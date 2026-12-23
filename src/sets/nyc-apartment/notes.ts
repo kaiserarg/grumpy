@@ -1,6 +1,6 @@
 import { settings } from "../../game/settings.ts";
 import type { GameContext, GameModule, Id, Pending } from "../../game/types.ts";
-import { assignOthers, between, botsJudge, isInt, pick, shuffle } from "../../game/util.ts";
+import { assignOthers, between, isInt, pick, shuffle } from "../../game/util.ts";
 import content from "./content.json" with { type: "json" };
 
 const S = settings.notes;
@@ -18,6 +18,8 @@ interface Fight {
 	noteByDoorman: boolean;
 	replyByDoorman: boolean;
 	votes: Record<Id, Side>;
+	/** Every person is in it, so nobody can judge. */
+	unjudged?: boolean;
 }
 
 export interface NotesState {
@@ -32,9 +34,8 @@ export interface NotesState {
 }
 
 const real = (ctx: GameContext): Array<Id> => ctx.players.filter((id) => !ctx.isDoorman(id));
-/** Bots can't tell what's funny, so they only vote when there are too few people to. */
-const voters = (ctx: GameContext): Array<Id> =>
-	real(ctx).filter((id) => !ctx.isBot(id) || botsJudge(ctx));
+/** Bots can't tell what's funny, so they never vote. */
+const voters = (ctx: GameContext): Array<Id> => real(ctx).filter((id) => !ctx.isBot(id));
 const picksEach = (ctx: GameContext): number => (ctx.players.length <= S.onePickUpTo ? 1 : 2);
 
 /** The fights on the board that this player may vote on. */
@@ -84,6 +85,13 @@ export const notes: GameModule<NotesState> = {
 			s.batch++;
 			const batch = s.batches[s.batch];
 			if (batch) {
+				for (const i of batch) {
+					s.fights[i].unjudged = !voters(ctx).some((id) => votable(s, id).includes(i));
+				}
+				if (batch.every((i) => s.fights[i].unjudged)) {
+					s.step = "voteReveal";
+					return { name: "voteReveal", seconds: S.voteReveal };
+				}
 				s.step = "vote";
 				return { name: "vote", seconds: batch.length > 1 ? S.voteTwo : S.voteOne };
 			}
@@ -258,19 +266,6 @@ export const notes: GameModule<NotesState> = {
 	},
 
 	bot(ctx, s, id, mind) {
-		const soon = between(ctx, settings.bot.think);
-		if (s.step === "vote" && botsJudge(ctx)) {
-			const fight = votable(s, id).find((i) => !s.fights[i].votes[id]);
-			const side = pick(ctx, ["note", "reply"]);
-			return fight === undefined ? null : { in: soon, act: { do: "vote", fight, side } };
-		}
-		if (s.step === "pick" && botsJudge(ctx) && !s.picks[id]) {
-			const others = s.replies.flatMap((r, i) =>
-				r.by === id || ctx.covered(`${ctx.prefix}building:${i}`) ? [] : [i],
-			);
-			const picks = shuffle(ctx, others).slice(0, picksEach(ctx));
-			return { in: soon, act: { do: "pick", picks } };
-		}
 		const { problem, text } = notes.view(ctx, s, id);
 		if (!["write", "reply", "building"].includes(s.step) || (text ?? null) !== null) {
 			return null;
@@ -286,7 +281,7 @@ export const notes: GameModule<NotesState> = {
 		if (ctx.rule === "fiveWords") {
 			line = line.split(" ").slice(0, 5).join(" ");
 		}
-		return { in: soon, act: { do: "write", text: line } };
+		return { in: between(ctx, settings.bot.think), act: { do: "write", text: line } };
 	},
 
 	view(ctx, s, viewer) {
@@ -303,6 +298,7 @@ export const notes: GameModule<NotesState> = {
 					author: f.author,
 					replier: f.replier,
 					votes: { note: countVotes(f, "note"), reply: countVotes(f, "reply") },
+					unjudged: f.unjudged ?? false,
 				}),
 			};
 		};
@@ -352,11 +348,13 @@ export const notes: GameModule<NotesState> = {
 	scores(ctx, s) {
 		const out: Record<Id, number> = Object.fromEntries(ctx.players.map((id) => [id, 0]));
 		for (const f of s.fights) {
+			const earned = (side: Side) =>
+				f.unjudged ? S.pointsUnjudged : countVotes(f, side) * S.pointsPerVote;
 			if (!f.noteByDoorman) {
-				out[f.author] += countVotes(f, "note") * S.pointsPerVote;
+				out[f.author] += earned("note");
 			}
 			if (!f.replyByDoorman && f.replier) {
-				out[f.replier] += countVotes(f, "reply") * S.pointsPerVote;
+				out[f.replier] += earned("reply");
 			}
 		}
 		s.replies.forEach((r, i) => {

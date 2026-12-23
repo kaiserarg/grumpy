@@ -48,9 +48,6 @@ export function Lobby() {
 							{n === 0 ? "None" : s1(n, "bot")}
 						</label>
 					))}
-					{here < settings.bot.judgeBelow && (
-						<p>Bots play every game. With two people they vote and tip too, at random.</p>
-					)}
 				</fieldset>
 			)}
 			<fieldset disabled={!isHost}>

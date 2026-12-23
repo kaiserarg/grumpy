@@ -44,7 +44,7 @@ export const settings = {
 		most: 2,
 		/** Every game needs this many players, so a host can't pick fewer bots than that. */
 		minSeats: 3,
-		/** With fewer people than this, bots judge jokes too, at random. */
+		/** With fewer people than this, bots tip pitches too, at random. */
 		judgeBelow: 3,
 		/** Thinking time. It never keeps people waiting once they're all done. */
 		think: [3, 8],
@@ -102,6 +102,8 @@ export const settings = {
 		onePickUpTo: 5,
 		pointsPerVote: 1,
 		pointsPerPick: 2,
+		/** Each side of a fight that nobody is free to judge. */
+		pointsUnjudged: 1,
 	},
 
 	shower: {

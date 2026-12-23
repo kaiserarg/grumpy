@@ -138,24 +138,69 @@ describe("two people", () => {
 		}
 	});
 
-	it("has the bots vote and pick at random, but never for themselves", () => {
-		const sides = new Set<string>();
-		for (let seed = 1; seed <= 10; seed++) {
-			const t = new Table(2, seed);
-			t.start();
-			t.play((x) => x.s.phase.name === "game:notes:reveal");
-			const g = t.s.match!.game as NotesState;
-			for (const f of g.fights) {
-				const judges = t.s.match!.players.filter((id) => id !== f.author && id !== f.replier);
-				expect(Object.keys(f.votes).sort()).toEqual(judges.sort());
-				Object.values(f.votes).forEach((v) => sides.add(v));
-			}
-			for (const p of t.s.people.filter((x) => x.bot)) {
-				expect(g.picks[p.id]).toHaveLength(1);
-				expect(g.replies[g.picks[p.id][0]].by).not.toBe(p.id);
+	it("leaves judging notes to people, and gives a point each when nobody can", () => {
+		let shared = 0;
+		for (const bots of [1, 2]) {
+			for (let seed = 1; seed <= 12; seed++) {
+				const t = new Table(2, seed);
+				t.must(t.ids[0], { do: "bots", bots });
+				t.start();
+				const voted = new Set<number>();
+				t.play((x) => {
+					if (x.s.phase.name === "game:notes:vote") {
+						const g = x.s.match!.game as NotesState;
+						g.batches[g.batch].forEach((i) => voted.add(i));
+					}
+					return x.s.phase.name === "game:notes:reveal";
+				});
+				const g = t.s.match!.game as NotesState;
+				const points: Record<string, number> = {};
+				const add = (id: string, n: number) => (points[id] = (points[id] ?? 0) + n);
+				g.fights.forEach((f, i) => {
+					const judges = t.ids.filter((id) => id !== f.author && id !== f.replier);
+					expect(Object.keys(f.votes).sort()).toEqual(judges.sort());
+					expect(f.unjudged).toBe(judges.length === 0);
+					expect(voted.has(i)).toBe(judges.length > 0);
+					shared += Number(f.unjudged);
+					const votes = Object.values(f.votes);
+					add(f.author, f.unjudged ? 1 : votes.filter((v) => v === "note").length);
+					add(f.replier, f.unjudged ? 1 : votes.filter((v) => v === "reply").length);
+				});
+				expect(Object.keys(g.picks).sort()).toEqual([...t.ids].sort());
+				for (const [k] of Object.values(g.picks)) {
+					add(g.replies[k].by, 2);
+				}
+				expect(t.view(t.ids[0]).stage["scores"]).toEqual(points);
 			}
 		}
-		expect(sides.size).toBe(2);
+		expect(shared).toBeGreaterThan(0);
+	});
+
+	it("takes turns on whose poster only the one bot can guess", () => {
+		for (let seed = 1; seed <= 20; seed++) {
+			const t = new Table(2, seed);
+			t.must(t.ids[0], { do: "bots", bots: 1 });
+			t.start();
+			t.play((x) => x.s.match!.index === 3);
+			const [a, b] = t.ids;
+			t.s.match!.hunts = seed % 2 ? [{ hunter: a, target: b }] : [];
+			const onlyBot = [0, 1].map((round) => {
+				t.play((x) => {
+					const g = x.s.match!.game as PetsState | null;
+					return x.s.phase.name === "game:pets:ruin" && g?.round === round;
+				});
+				const { posters } = t.s.match!.game as PetsState;
+				expect(new Set(posters.map((p) => p.vandal)).size).toBe(3);
+				expect(posters.every((p) => p.vandal !== p.artist)).toBe(true);
+				return posters
+					.filter((p) => t.ids.includes(p.artist) && t.ids.includes(p.vandal!))
+					.map((p) => p.artist);
+			});
+			expect(onlyBot.flat().sort()).toEqual([a, b].sort());
+			if (seed % 2) {
+				expect(onlyBot[0]).toEqual([b]);
+			}
+		}
 	});
 
 	it("has the bots tip every coin to other people's pitches", () => {

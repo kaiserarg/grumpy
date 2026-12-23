@@ -60,10 +60,17 @@ export function Notes() {
 			author?: Id;
 			replier?: Id;
 			votes?: Record<string, number>;
+			unjudged?: boolean;
 		};
 		return (
 			<>
-				<h1>{open ? "And the winner is…" : "Take sides"}</h1>
+				<h1>
+					{!open
+						? "Take sides"
+						: (s["fights"] as Array<Fight>).every((f) => f.unjudged)
+							? "Too close to call"
+							: "And the winner is…"}
+				</h1>
 				<div className="grid">
 					{(s["fights"] as Array<Fight>).map((f) => (
 						<section key={f.i} className="card">
@@ -75,7 +82,8 @@ export function Notes() {
 									</blockquote>
 									{open ? (
 										<p>
-											<Who id={side === "note" ? f.author! : f.replier!} />: {f.votes![side]} votes
+											<Who id={side === "note" ? f.author! : f.replier!} />
+											{!f.unjudged && `: ${f.votes![side]} votes`}
 										</p>
 									) : (
 										playing &&
@@ -91,6 +99,7 @@ export function Notes() {
 									)}
 								</div>
 							))}
+							{f.unjudged && <p>Nobody is left to judge this one. A point each.</p>}
 							{f.mine && !open && <p>You wrote the {f.mine}, so no vote for you.</p>}
 						</section>
 					))}

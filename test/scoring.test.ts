@@ -198,6 +198,14 @@ describe("Per My Last Note", () => {
 			expect(s.batches.map((b) => b.length)).toEqual(sizes);
 		}
 	});
+	it("gives nothing for a doorman's line in a fight nobody can judge", () => {
+		const ctx = context(4);
+		const s = notes.start(ctx);
+		s.fights = [
+			{ ...s.fights[0], author: "a", replier: "b", replyByDoorman: true, unjudged: true },
+		];
+		expect(notes.scores(ctx, s)).toEqual({ a: 1, b: 0, c: 0, d: 0 });
+	});
 	it("blocks votes on your own fight and picks of your own reply", () => {
 		const ctx = context(4);
 		const s = notes.start(ctx);
