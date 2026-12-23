@@ -16,7 +16,7 @@ export function Lobby() {
 	const isHost = v.host === you;
 	const here = v.people.filter((p) => !p.watching && p.connected).length;
 	const { minPlayers, maxPlayers } = settings.room;
-	const games = set.games.filter((g) => here >= (g.minPeople ?? 0)).length;
+	const games = set.games.length;
 	const link = `${location.origin}/${v.code}`;
 	return (
 		<>
@@ -32,12 +32,27 @@ export function Lobby() {
 			)}
 			<p>
 				{here} of {maxPlayers} players.{" "}
-				{here < minPlayers
-					? `You need at least ${minPlayers}.`
-					: here < settings.bot.fillTo
-						? `${settings.bot.fillTo - here === 1 ? "A bot" : "Bots"} will fill the room to ${settings.bot.fillTo}.`
-						: "Ready when you are."}
+				{here < minPlayers ? `You need at least ${minPlayers}.` : "Ready when you are."}
 			</p>
+			{here >= minPlayers && v.botChoices.length > 0 && (
+				<fieldset disabled={!isHost}>
+					<legend>Bots</legend>
+					{v.botChoices.map((n) => (
+						<label key={n}>
+							<input
+								type="radio"
+								name="bots"
+								checked={v.bots === n}
+								onChange={() => act({ do: "bots", bots: n })}
+							/>
+							{n === 0 ? "None" : s1(n, "bot")}
+						</label>
+					))}
+					{here < settings.bot.judgeBelow && (
+						<p>Bots play every game. With two people they vote and tip too, at random.</p>
+					)}
+				</fieldset>
+			)}
 			<fieldset disabled={!isHost}>
 				<legend>Where</legend>
 				{Object.values(sets).map((x) => (
@@ -63,7 +78,7 @@ export function Lobby() {
 							onChange={() => act({ do: "kind", kind: k })}
 						/>
 						{k === "full"
-							? `Full: ${games === set.games.length ? "all " : ""}${games} games, about ${games * 5} minutes`
+							? `Full: all ${games} games, about ${games * 5} minutes`
 							: "Quick: two games you vote for, about 10 minutes"}
 					</label>
 				))}

@@ -13,7 +13,7 @@ describe("full matches with pretend players", () => {
 					t.play();
 					const m = t.s.match!;
 					expect(m.winner).not.toBeNull();
-					expect(m.games).toHaveLength(kind === "quick" ? 2 : n === 2 ? 3 : 4);
+					expect(m.games).toHaveLength(kind === "quick" ? 2 : 4);
 					expect(new Set(m.rides.map((r) => r.n)).size).toBe(m.games.length);
 					expect(Object.values(m.levels).every((l) => l >= 0)).toBe(true);
 					expect(realPlayers(t.s)).toHaveLength(Math.max(4, n));

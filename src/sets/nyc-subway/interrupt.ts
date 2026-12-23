@@ -1,6 +1,6 @@
 import { settings } from "../../game/settings.ts";
 import type { GameContext, GameModule, Id, Moment, Pending } from "../../game/types.ts";
-import { assignOthers, between, int, isInt, pick, shuffle } from "../../game/util.ts";
+import { assignOthers, between, botsJudge, int, isInt, pick, shuffle } from "../../game/util.ts";
 import content from "./content.json" with { type: "json" };
 
 const S = settings.interrupt;
@@ -41,8 +41,9 @@ export interface InterruptState {
 }
 
 const real = (ctx: GameContext): Array<Id> => ctx.players.filter((id) => !ctx.isDoorman(id));
-/** Bots can't judge a joke, so they have no coins. */
-const tippers = (ctx: GameContext): Array<Id> => real(ctx).filter((id) => !ctx.isBot(id));
+/** Bots can't tell what's funny, so they only get coins when there are too few people. */
+const tippers = (ctx: GameContext): Array<Id> =>
+	real(ctx).filter((id) => !ctx.isBot(id) || botsJudge(ctx));
 const cut = (ctx: GameContext, line: string): string =>
 	ctx.rule === "fiveWords" ? line.split(" ").slice(0, 5).join(" ") : line;
 
@@ -235,7 +236,7 @@ export const interrupt: GameModule<InterruptState> = {
 			// The whole split at once, in the order the pitches are shown.
 			const coins = a["coins"];
 			const show = onShow(s);
-			if (ctx.isBot(id) || !ctx.players.includes(id)) {
+			if (!tippers(ctx).includes(id)) {
 				return "You don't have any coins.";
 			}
 			if (!Array.isArray(coins) || coins.length !== show.length) {
@@ -296,6 +297,17 @@ export const interrupt: GameModule<InterruptState> = {
 		if (s.step === "pitch" || s.step === "salePitch") {
 			const p = list(s).find((x) => x.by === id && x.text === null);
 			return p ? { in: soon, act: { do: "pitch", text: cut(ctx, p.stock) } } : null;
+		}
+		const tipping = s.step === "tip" || s.step === "saleTip";
+		if (tipping && tippers(ctx).includes(id) && placed(s, id) === 0) {
+			const show = onShow(s);
+			const others = show.flatMap((i, k) => (list(s)[i].by === id ? [] : [k]));
+			const coins = show.map(() => 0);
+			for (let left = coinsEach(ctx, s); left > 0 && others.length > 0; left--) {
+				coins[pick(ctx, others)]++;
+			}
+			// Like everyone else, it waits until every pitch is out.
+			return { in: onShow(s).length * S.perPitch + soon, act: { do: "tip", coins } };
 		}
 		return null;
 	},

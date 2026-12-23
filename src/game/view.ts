@@ -1,4 +1,6 @@
 import {
+	botChoices,
+	botsFor,
 	covered,
 	currentGame,
 	facts,
@@ -8,6 +10,7 @@ import {
 	pending,
 	person,
 	ridesNow,
+	seated,
 	setOf,
 	votesNeeded,
 } from "./room.ts";
@@ -45,6 +48,9 @@ export interface RoomView {
 	setId: string;
 	kind: "full" | "quick";
 	rule: string | null;
+	/** How many bots join at the start, and what the host can pick. */
+	bots: number;
+	botChoices: Array<number>;
 	host: Id | null;
 	you: Id | null;
 	people: Array<PersonView>;
@@ -91,6 +97,7 @@ export interface QuestionView {
 export function view(s: RoomState, env: Env, viewer: Id | null): RoomView {
 	const m = s.match;
 	const wait = pending(s, env);
+	const here = seated(s).filter((p) => p.connected && !p.bot).length;
 	return {
 		now: env.now,
 		code: s.code,
@@ -98,6 +105,8 @@ export function view(s: RoomState, env: Env, viewer: Id | null): RoomView {
 		setId: s.setId,
 		kind: s.kind,
 		rule: s.rule,
+		bots: botsFor(s, here),
+		botChoices: botChoices(here),
 		host: host(s),
 		you: viewer,
 		people: s.people.map((p) => ({
