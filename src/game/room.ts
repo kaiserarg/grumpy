@@ -822,7 +822,8 @@ export function nextAt(s: RoomState, env: Env): number | null {
 			times.push(p.leftAt + ms(s, R.disconnectGrace));
 		}
 	}
-	return times.length > 0 ? Math.min(...times) : null;
+	// Whole milliseconds, because a clock never reads a fraction of one.
+	return times.length > 0 ? Math.ceil(Math.min(...times)) : null;
 }
 
 // ---------- People coming and going ----------
