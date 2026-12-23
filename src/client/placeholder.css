@@ -1,0 +1,254 @@
+/* Deliberately plain. All of this goes when the real screens arrive. */
+:root {
+	font:
+		16px/1.45 system-ui,
+		sans-serif;
+	color: #222;
+	background: #eee;
+}
+* {
+	box-sizing: border-box;
+}
+body {
+	margin: 0;
+}
+button,
+input,
+textarea {
+	font: inherit;
+}
+button {
+	padding: 8px 14px;
+	border: 1px solid #777;
+	background: #fff;
+	cursor: pointer;
+}
+button:disabled {
+	cursor: default;
+	opacity: 0.7;
+}
+button[aria-pressed="true"] {
+	background: #222;
+	color: #fff;
+}
+button.main {
+	font-weight: 700;
+	padding: 12px 20px;
+}
+button.quiet {
+	border: 0;
+	background: none;
+	text-decoration: underline;
+	font-size: 13px;
+	padding: 2px 4px;
+	color: #555;
+}
+:focus-visible {
+	outline: 3px solid #06c;
+	outline-offset: 2px;
+}
+textarea {
+	display: block;
+	width: 100%;
+	max-width: 640px;
+	margin: 8px 0;
+}
+fieldset {
+	border: 1px solid #aaa;
+	margin: 16px 0;
+}
+fieldset label {
+	display: block;
+	padding: 4px 0;
+}
+blockquote {
+	margin: 8px 0;
+	padding: 8px 14px;
+	border-left: 4px solid #999;
+	font-size: 20px;
+	overflow-wrap: anywhere;
+}
+.placeholder {
+	margin: 0;
+	padding: 4px;
+	text-align: center;
+	background: #ddd;
+	font-size: 13px;
+}
+.small-screen {
+	display: none;
+}
+@media (max-width: 760px) {
+	.small-screen {
+		display: block;
+		padding: 8px 16px;
+	}
+	.table {
+		grid-template-columns: 1fr !important;
+	}
+}
+.home {
+	max-width: 640px;
+	margin: 40px auto;
+	padding: 24px;
+	background: #fff;
+	display: grid;
+	gap: 16px;
+	justify-items: start;
+}
+.table {
+	max-width: 1440px;
+	min-height: calc(100vh - 30px);
+	margin: 0 auto;
+	display: grid;
+	grid-template-columns: 1fr 300px;
+}
+.stage {
+	position: relative;
+	background: #fff;
+	padding: 24px 32px;
+}
+aside {
+	padding: 16px;
+	border-left: 1px solid #ccc;
+}
+aside ul,
+.scores,
+.steps,
+.curtains {
+	list-style: none;
+	padding: 0;
+}
+.chat {
+	max-height: 300px;
+	overflow: auto;
+	overflow-wrap: anywhere;
+}
+.timer {
+	position: absolute;
+	top: 16px;
+	right: 24px;
+	font:
+		700 40px/1 ui-monospace,
+		monospace;
+}
+.who {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 12px;
+	margin: 16px 0;
+}
+.lineup {
+	grid-template-columns: repeat(3, 1fr);
+	flex: 1;
+}
+.big {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	margin: 16px 0;
+}
+.big button {
+	font-size: 22px;
+	padding: 20px 28px;
+}
+.big p {
+	width: 100%;
+	margin: 0;
+}
+.row {
+	display: flex;
+	gap: 20px;
+	align-items: flex-start;
+	flex-wrap: wrap;
+}
+.row.area {
+	flex-wrap: nowrap;
+}
+.area {
+	position: relative;
+}
+.card {
+	border: 1px solid #aaa;
+	padding: 12px;
+	overflow-wrap: anywhere;
+}
+.right {
+	outline: 4px solid #222;
+}
+.poster {
+	background: #fff;
+	border: 1px solid #555;
+}
+.pad {
+	display: flex;
+	gap: 16px;
+}
+.tools {
+	display: grid;
+	gap: 8px;
+	align-content: start;
+}
+.ink {
+	display: inline-block;
+	width: 14px;
+	height: 14px;
+}
+.shower {
+	width: 320px;
+	height: 200px;
+	font-size: 32px;
+	touch-action: none;
+	user-select: none;
+}
+.curtains {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.curtains li {
+	border: 1px solid #aaa;
+	padding: 8px;
+}
+.curtains .in {
+	background: #ccc;
+}
+.cursor {
+	position: absolute;
+	pointer-events: none;
+	background: #222;
+	color: #fff;
+	font-size: 12px;
+	padding: 1px 5px;
+	transition:
+		left 0.2s linear,
+		top 0.2s linear;
+}
+.reconnecting {
+	position: fixed;
+	inset: 0 0 auto;
+	margin: 0;
+	padding: 8px;
+	text-align: center;
+	background: #222;
+	color: #fff;
+	z-index: 1;
+}
+.error {
+	min-height: 1.5em;
+	font-weight: 700;
+}
+table {
+	border-collapse: collapse;
+}
+td,
+th {
+	text-align: left;
+	padding: 6px 16px 6px 0;
+	border-bottom: 1px solid #ccc;
+}

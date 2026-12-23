@@ -1,0 +1,425 @@
+{
+	"set": "nyc-apartment",
+	"note_problems": [
+		"Someone is practicing the tuba at 3am.",
+		"Someone microwaves fish in the laundry room.",
+		"There is a horse in the elevator again.",
+		"A neighbor's package has been ticking since Tuesday.",
+		"Somebody is running a restaurant out of 2C, and it has better reviews than yours.",
+		"Someone keeps taking one sock from every load of laundry.",
+		"The person above you owns a bowling ball, and apparently no floor.",
+		"Someone has been feeding the pigeons indoors.",
+		"A neighbor sings one line of the same song through the wall, every night, wrong.",
+		"Someone put a couch in the stairwell and is now living on it.",
+		"Your neighbor's smoke alarm has been chirping since the spring.",
+		"Someone is stealing newspapers. Nobody here gets a newspaper.",
+		"A neighbor holds band practice. The band is eleven people.",
+		"Someone keeps pressing every button in the elevator.",
+		"The hallway smells like soup. Nobody will admit to soup.",
+		"Someone moved your laundry while it was still wet.",
+		"A neighbor's dog has learned to use the intercom.",
+		"Someone has claimed the roof and put up a velvet rope.",
+		"The person next door drills one hole every Sunday at 7am.",
+		"Someone is growing something in the mailroom, and it's taller than you.",
+		"A neighbor keeps borrowing sugar and has never once baked.",
+		"Someone left a bathtub in the hallway with a note that says 'free, haunted'.",
+		"Your upstairs neighbor took up tap dancing to relax.",
+		"Someone has been signing for your packages as you, and their signature is nicer.",
+		"A neighbor hosts a silent disco and still manages to be loud.",
+		"Someone parks a hot dog cart in the lobby overnight.",
+		"The kid in 5A sells lemonade in the elevator, and there's no way out until you buy some.",
+		"Someone keeps rearranging the lobby furniture to face the wall.",
+		"A neighbor leaves their door open so everyone can hear their podcast. They are the host.",
+		"Someone is doing CrossFit directly above your bed.",
+		"The person in 3D returns everything they borrow, but damp.",
+		"Someone replaced the lobby painting with a portrait of themselves.",
+		"A neighbor's rooster believes it's always morning.",
+		"Someone writes 'we need to talk' on every door, and then never talks.",
+		"Somebody taped over the peepholes, from the inside.",
+		"A neighbor practices magic, and three umbrellas are still missing.",
+		"Someone keeps leaving one shoe in the elevator. It's always a left.",
+		"The couple in 6B argue in whispers, so now everyone has to lean in.",
+		"Someone cooks bacon at midnight and never offers any.",
+		"A neighbor put a tip jar next to the door they hold open.",
+		"Someone turned the bike room into a sauna.",
+		"Your neighbor waters their plants and, below them, you.",
+		"Someone rings your buzzer every night and says 'it's me'. It's never who you think.",
+		"A neighbor is training for a marathon in the hallway.",
+		"Someone keeps putting googly eyes on the fire extinguishers.",
+		"The person in 4C narrates their own life out loud, badly.",
+		"Someone's cat has been holding meetings on the fire escape.",
+		"A neighbor uses the communal grill to dry shoes.",
+		"Someone labels everything in the shared fridge 'mine', including the fridge.",
+		"The person below you knocks on the ceiling whenever you laugh.",
+		"Someone has been leaving very honest reviews of everyone's outfits in the lobby.",
+		"A neighbor installed a doorbell that plays the full version.",
+		"Someone keeps throwing water balloons, and it's January.",
+		"The person next door is learning ventriloquism, and the puppet doesn't like you.",
+		"Someone brings a full Thanksgiving dinner on the elevator every week.",
+		"A neighbor's wind chimes have joined forces with the wind.",
+		"Someone keeps shoveling the snow in front of your door, onto your door.",
+		"Somebody has been subletting the broom closet by the hour.",
+		"A neighbor hung their laundry across the entire hallway, including the big underwear.",
+		"Someone replaced the lightbulbs with disco lights and calls it self-care.",
+		"The person in 1A greets everyone by the wrong name, confidently.",
+		"Someone keeps making eye contact through the mail slot.",
+		"A neighbor is raising bees 'on a trial basis'.",
+		"Someone started a building newsletter, and it's mostly about you."
+	],
+	"management_notes": [
+		"Effective Monday, the stairs are a premium amenity.",
+		"We are aware of the smell. We are not going to talk about the smell.",
+		"Rent is going up because of what one of you did in the elevator.",
+		"The heat will be on for one hour. We won't say which hour.",
+		"Please stop calling the super. He has feelings and a new number.",
+		"The roof is closed. You all know why.",
+		"Your windows now count as an ocean view. The ocean fee is attached.",
+		"We found your cat. We are keeping your cat.",
+		"There will be no hot water from today until morale improves.",
+		"Quiet hours are now all of them.",
+		"The mystery stain in the hallway has been given its own apartment.",
+		"We have replaced the front door with a riddle.",
+		"One of you has been here since 1974 and has never paid rent. Impressive. Stop.",
+		"The laundry room now accepts only exact change and apologies.",
+		"The elevator is not broken. It is taking time for itself.",
+		"All packages must be opened in front of the group.",
+		"Pets are allowed. Whatever is in 3F is not a pet.",
+		"We painted over the outlets, the windows and a tenant. Please check on 2B.",
+		"The gym is a treadmill. The treadmill is a hallway. Please walk.",
+		"Whoever keeps winning at bingo, we would like to speak with you.",
+		"The intercom hears everything, and it is disappointed.",
+		"Due to complaints, complaining is now ten dollars.",
+		"The new tenant in 5C is a very large bird. Be normal about it.",
+		"The building turns 100 this week. Do not touch it.",
+		"The basement has a second basement. Do not go there after nine.",
+		"Someone returned the lobby plant with bite marks. Human ones.",
+		"We are introducing assigned seating in the stairwell.",
+		"The mice have formed a tenants' association and they have good points.",
+		"Your lease says 'cozy'. That was a warning.",
+		"Tonight's fire drill is not a drill, but please act surprised."
+	],
+	"packages": [
+		{
+			"clue": "It's warm",
+			"good": [
+				"Fresh bagels",
+				"A heated blanket that loves you",
+				"Laundry someone else folded",
+				"A pizza with nothing missing",
+				"Soup from someone's actual grandmother"
+			],
+			"nasty": [
+				"A raccoon who knows your name",
+				"A phone that has been on one call since March",
+				"Milk that took the scenic route",
+				"A stranger's sweatpants, recently worn",
+				"Somebody's retainer, still in use"
+			]
+		},
+		{
+			"clue": "It rattles",
+			"good": [
+				"Keys to a parking spot",
+				"A jar of quarters for the laundry",
+				"A full set of matching food containers",
+				"Fancy chocolates",
+				"A 1920s chandelier, only slightly stolen"
+			],
+			"nasty": [
+				"400 loose teeth",
+				"A bookshelf with no instructions and one extra screw",
+				"Maracas for the child upstairs",
+				"Somebody's other hip",
+				"A mousetrap collection, armed"
+			]
+		},
+		{
+			"clue": "It smells like the ocean",
+			"good": [
+				"Lobster dinner",
+				"A weekend at the beach, all paid for",
+				"Sea salt caramels",
+				"A very expensive candle",
+				"A tiny yacht"
+			],
+			"nasty": [
+				"Someone else's fish, from March",
+				"A bucket of the East River",
+				"An octopus with a law degree",
+				"A gym bag that was left on a boat",
+				"A clam who won't stop staring"
+			]
+		},
+		{
+			"clue": "It's humming",
+			"good": [
+				"A working air conditioner",
+				"A mini fridge, already full",
+				"An electric toothbrush with good reviews",
+				"A robot vacuum that respects you",
+				"A vintage jukebox"
+			],
+			"nasty": [
+				"Bees, on a trial basis",
+				"A cursed music box",
+				"One mosquito, but it's confident",
+				"A neighbor who fits in boxes",
+				"A leaf blower that can't be turned off"
+			]
+		},
+		{
+			"clue": "It's surprisingly heavy",
+			"good": [
+				"A cast iron pan, already seasoned",
+				"A gold bar, or a very good doorstop",
+				"A whole wheel of cheese",
+				"A marble countertop",
+				"Every quarter you ever lost"
+			],
+			"nasty": [
+				"Forty years of someone's tax returns",
+				"A bowling ball with a grudge",
+				"Wet sand",
+				"The emotional baggage from 4B",
+				"A manhole cover, still wanted by the city"
+			]
+		},
+		{
+			"clue": "It's dripping",
+			"good": [
+				"Ice cream, just in time",
+				"An ice sculpture of you looking great",
+				"Fresh oysters",
+				"A houseplant somebody actually watered",
+				"A snow globe the size of a dog"
+			],
+			"nasty": [
+				"The leak from 3A, now yours",
+				"Pickle juice, no pickles",
+				"A mop that has seen things",
+				"Something the plumber said to never mention",
+				"A sponge from the subway"
+			]
+		},
+		{
+			"clue": "Something inside is moving",
+			"good": [
+				"A kitten with a clean bill of health",
+				"A wind-up robot butler",
+				"A lava lamp from the good years",
+				"A self-winding watch",
+				"A tiny dog in a tiny coat"
+			],
+			"nasty": [
+				"Live subway pigeons",
+				"The world's angriest crab",
+				"A hundred crickets and one conductor",
+				"A snake named Kevin",
+				"A rat with a slice of pizza and a plan"
+			]
+		},
+		{
+			"clue": "It says 'fragile'",
+			"good": [
+				"Crystal glasses",
+				"A signed photo of someone actually famous",
+				"A dozen perfect eggs",
+				"Your security deposit, in full",
+				"A handmade cake"
+			],
+			"nasty": [
+				"The landlord's ego",
+				"A stranger's diary, and you're in it",
+				"A vase with someone's uncle in it",
+				"A very old egg",
+				"A clown's heart"
+			]
+		},
+		{
+			"clue": "It has your name on it, spelled wrong",
+			"good": [
+				"A rent-controlled lease",
+				"Front row tickets",
+				"A birthday cake with extra frosting",
+				"A winning lottery ticket, a small one",
+				"A custom leather jacket"
+			],
+			"nasty": [
+				"Jury duty",
+				"A gym membership you can never cancel",
+				"A family portrait you're not in",
+				"An invoice for the elevator",
+				"A restraining order from a goose"
+			]
+		},
+		{
+			"clue": "It smells like a restaurant",
+			"good": [
+				"Dumplings, still steaming",
+				"A pastrami sandwich the size of a baby",
+				"Truffle fries",
+				"A reservation at the impossible place",
+				"Garlic bread for eight"
+			],
+			"nasty": [
+				"The grease trap",
+				"Sixty packets of duck sauce, open",
+				"A waiter who won't leave",
+				"Last year's leftovers",
+				"A single wet menu"
+			]
+		},
+		{
+			"clue": "It ticks",
+			"good": [
+				"An antique clock worth more than the building",
+				"A fancy kitchen timer",
+				"A designer watch",
+				"A metronome once owned by a genius",
+				"A pocket watch with a secret compartment"
+			],
+			"nasty": [
+				"Your upstairs neighbor's biological clock",
+				"An overdue library book, counting",
+				"A doll that blinks on the hour",
+				"A parking meter, still running",
+				"Eleven alarm clocks set to 4am"
+			]
+		},
+		{
+			"clue": "It's wrapped in way too much tape",
+			"good": [
+				"A working air fryer",
+				"A brand new TV",
+				"Grandma's secret recipe book",
+				"Noise-canceling headphones",
+				"A very nice coat"
+			],
+			"nasty": [
+				"More tape",
+				"A ghost, clearly sealed in for a reason",
+				"A glitter bomb",
+				"A mannequin that wasn't smiling before",
+				"Somebody's wedding video, six hours long"
+			]
+		}
+	],
+	"lost_pets": {
+		"cat": {
+			"base": ["round", "long", "scruffy", "tiny", "enormous"],
+			"ears": ["pointy", "one torn", "folded", "missing one", "huge"],
+			"tail": ["long", "stubby", "question mark", "ringed", "two tails"],
+			"markings": ["stripes", "one big spot", "socks", "a heart", "half and half"],
+			"face": ["one eyebrow", "crossed eyes", "a mustache", "an underbite", "very tired"],
+			"wearing": ["a bow tie", "a tiny hat", "one boot", "reading glasses", "nothing at all"]
+		},
+		"round_two": ["pigeon", "subway rat", "raccoon in a coat"],
+		"rule": "The decoy differs from the real pet in exactly 2 features. The other four each differ in 2 to 4 features, and no two pets in a lineup match."
+	},
+	"elevator_lines": [
+		"I'll hold, I swear.",
+		"You can trust me.",
+		"Remember last time?",
+		"I have never closed a door in my life.",
+		"My finger slipped last time.",
+		"I'll hold if you hold.",
+		"Don't you dare.",
+		"I know where you live. It's here.",
+		"We're a team.",
+		"I'm so tired. Please.",
+		"No comment.",
+		"Ladies first. Everyone first. Me first."
+	],
+	"doorman_lines": [
+		"Evening.",
+		"I only hold doors.",
+		"Not my department.",
+		"They stepped out.",
+		"I've seen worse."
+	],
+	"roof_questions": [
+		{
+			"template": "Who wrote this? \"{line}\"",
+			"answers": "players",
+			"about": "the writer",
+			"source": "notes and replies that got at least 1 vote"
+		},
+		{
+			"template": "Which one was {name}'s real cat?",
+			"answers": "4 pets",
+			"about": "the artist",
+			"source": "Lost Cat"
+		},
+		{
+			"template": "Who ruined this poster?",
+			"answers": "players",
+			"about": "the vandal",
+			"source": "Lost Cat"
+		},
+		{
+			"template": "What was really in {name}'s last package?",
+			"answers": "4 items",
+			"about": "the owner",
+			"source": "Not My Package"
+		},
+		{
+			"template": "Who labeled their package \"{line}\"?",
+			"answers": "players",
+			"about": "the owner",
+			"source": "Not My Package"
+		},
+		{
+			"template": "Who stole the most packages with something nasty inside?",
+			"answers": "players",
+			"about": "the thief",
+			"source": "Not My Package, only if nobody ties"
+		},
+		{
+			"template": "Who got iced the most?",
+			"answers": "players",
+			"about": "that player",
+			"source": "No Hot Water, only if nobody ties"
+		},
+		{
+			"template": "Who flushed first?",
+			"answers": "players",
+			"about": "the flusher",
+			"source": "No Hot Water, if anyone flushed"
+		},
+		{
+			"template": "Who did {name} close the door on?",
+			"answers": "players",
+			"about": "the closer",
+			"source": "Elevator, only if they closed on exactly one person"
+		},
+		{
+			"template": "Who won {game}?",
+			"answers": "players",
+			"about": "the winner",
+			"source": "Any game, only if nobody tied for 1st"
+		}
+	],
+	"house_rules": [
+		"No promises in the elevator.",
+		"Every promise in the elevator is made for you.",
+		"All notes must be five words or fewer.",
+		"Everyone's flush drains twice as much.",
+		"Posters are drawn in one color.",
+		"The first ride counts double too.",
+		"Every package clue is 'something inside is moving'.",
+		"Nobody's elevator record is shown.",
+		"Vandals get twice as much ink.",
+		"The practice shower counts."
+	],
+	"board_awards": [
+		{ "title": "Best Note", "how": "Most votes on one note or reply" },
+		{ "title": "Worst Cat", "how": "Fewest right picks on one poster" },
+		{
+			"title": "Biggest Betrayal",
+			"how": "Closed the door after promising to hold, on the ride with the most floors at stake"
+		},
+		{ "title": "Coldest Shower", "how": "Most points lost to ice at once" },
+		{ "title": "Porch Pirate", "how": "Most good packages stolen" },
+		{ "title": "Longest Hunt", "how": "Most floors taken back from people who betrayed them" }
+	]
+}

@@ -1,0 +1,206 @@
+export type Id = string;
+
+/** A character is seven small numbers. The art decides what they mean. */
+export const lookKeys = ["skin", "head", "nose", "eyes", "mouth", "hair", "outfit"] as const;
+export type Look = Record<(typeof lookKeys)[number], number>;
+
+/** Time and chance come from outside, so tests can control both. */
+export interface Env {
+	now: number;
+	/** Same contract as Math.random. */
+	random: () => number;
+}
+
+export interface Hunt {
+	hunter: Id;
+	target: Id;
+}
+
+/** Why the doorman is sitting in for someone. */
+export type DoormanReason = "gone" | "idle" | "removed";
+
+export interface Person {
+	id: Id;
+	/** Private rejoin key. Must never be sent to anyone else. */
+	key: string;
+	name: string;
+	look: Look;
+	connected: boolean;
+	leftAt: number | null;
+	missed: number;
+	doorman: DoormanReason | null;
+	/** In the room but not in the match. */
+	watching: boolean;
+}
+
+export interface Phase {
+	name: string;
+	startedAt: number;
+	/** null means no limit. */
+	endsAt: number | null;
+	/** True when the end time itself is a secret, such as the hot water tank. */
+	hideEnd: boolean;
+	seq: number;
+}
+
+/** What a phase is waiting for. */
+export interface Pending {
+	need: Array<Id>;
+	done: Array<Id>;
+	/** End the phase as soon as everyone is done. */
+	early: boolean;
+	/** Doing nothing counts as a missed turn. */
+	counts: boolean;
+	/** Naming who is still thinking would give a secret away. */
+	secret?: boolean;
+}
+
+export type Stroke = {
+	/** Color slot, not a color. */
+	c: number;
+	/** Brush slot. */
+	b: number;
+	/** x0, y0, x1, y1... in poster units. */
+	p: Array<number>;
+};
+
+/** Things that happened, kept for the final race and the board. */
+export type Moment =
+	| { kind: "line"; text: string; by: Id; votes: number; target: string }
+	| { kind: "label"; text: string; by: Id; target: string }
+	| { kind: "package"; by: Id; item: string; good: boolean; others: Array<string>; round: number }
+	| { kind: "theft"; by: Id; good: boolean }
+	| {
+			kind: "pet";
+			by: Id;
+			vandal: Id | null;
+			species: string;
+			real: Array<number>;
+			options: Array<number>[];
+			drawing: Array<Stroke>;
+			marks: Array<Stroke>;
+			right: number;
+			target: string;
+	  }
+	| { kind: "iced"; by: Id; lost: number }
+	| { kind: "firstFlush"; by: Id }
+	| { kind: "won"; by: Id; game: string }
+	| { kind: "hunt"; by: Id; levels: number };
+
+export interface GamePhase {
+	name: string;
+	/** null: the game ends it through onEvent. */
+	seconds: number | null;
+	hideEnd?: boolean;
+}
+
+/** What a game can see and use while it runs. */
+export interface GameContext extends Env {
+	players: Array<Id>;
+	hunts: Array<Hunt>;
+	rule: string | null;
+	/** Prefix that makes cover targets unique in a match. */
+	prefix: string;
+	isDoorman: (id: Id) => boolean;
+	covered: (target: string) => boolean;
+	/** Seconds to milliseconds, at this room's speed. */
+	ms: (seconds: number) => number;
+	/** Tidies text and checks length and the word filter. */
+	text: (value: unknown, max: number) => { ok: true; text: string } | { ok: false; error: string };
+}
+
+export type Action = { do: string } & Record<string, unknown>;
+
+/**
+ * The agreement every game follows. A game gets the players and hunts, runs its
+ * own phases, and hands back a score for each player plus moments to ask about.
+ * State must be plain JSON, because the room saves it.
+ */
+export interface GameModule<S = unknown> {
+	id: string;
+	start(ctx: GameContext): S;
+	/** Moves to the next phase. The first call opens the game, null ends it. */
+	advance(ctx: GameContext, s: S): GamePhase | null;
+	/** Returns an error message for the player, or null when it worked. */
+	act(ctx: GameContext, s: S, id: Id, a: Action): string | null;
+	pending(ctx: GameContext, s: S): Pending;
+	/** Acts for someone the doorman is covering. */
+	auto(ctx: GameContext, s: S, id: Id): void;
+	/** Next time something happens inside a phase. */
+	nextEvent?(ctx: GameContext, s: S): number | null;
+	/** Returns true when the phase is over. */
+	onEvent?(ctx: GameContext, s: S): boolean;
+	/** What one player may see. null is someone watching. */
+	view(ctx: GameContext, s: S, viewer: Id | null): Record<string, unknown>;
+	scores(ctx: GameContext, s: S): Record<Id, number>;
+	moments(ctx: GameContext, s: S): Array<Moment>;
+}
+
+export type QuestionOption =
+	| { player: Id }
+	| { text: string }
+	| { pet: Array<number>; species: string };
+
+export interface Question {
+	kind: string;
+	text: string;
+	about: Id;
+	options: Array<QuestionOption>;
+	answer: number;
+	poster?: Array<Stroke>;
+	target?: string;
+}
+
+export interface Award {
+	title: string;
+	who: Id;
+	text?: string;
+	poster?: Array<Stroke>;
+	amount?: number;
+}
+
+/** What a set can read when it builds questions and awards. */
+export interface MatchFacts {
+	players: Array<Id>;
+	moments: Array<Moment>;
+	rides: Array<Ride>;
+	name: (id: Id) => string;
+	isDoorman: (id: Id) => boolean;
+	covered: (target: string) => boolean;
+}
+
+export interface PromiseLine {
+	text: string;
+	/** Counts as promising to hold. */
+	promise: boolean;
+}
+
+export interface GameSet {
+	id: string;
+	// Each game keeps its own state type, which the match never looks into.
+	// oxlint-disable-next-line typescript/no-explicit-any
+	games: Array<{ id: string; name: string; rule: string; module: GameModule<any> }>;
+	words: { level: string; trust: string; goal: string; bottom: string };
+	promiseLines: Array<PromiseLine>;
+	doormanLines: Array<string>;
+	houseRules: Array<{ id: string; text: string }>;
+	questions(facts: MatchFacts, env: Env): Array<Question>;
+	awards(facts: MatchFacts): Array<Award>;
+}
+
+export type Choice = "hold" | "close";
+
+export interface Ride {
+	/** Which ride of the match, from 0. */
+	n: number;
+	a: Id;
+	/** null: rode alone. */
+	b: Id | null;
+	lines: Record<Id, number>;
+	choices: Record<Id, Choice>;
+	gains: Record<Id, number>;
+	/** Levels for holding together on this ride. */
+	stake: number;
+	/** Set once the doors open. */
+	open: boolean;
+}
