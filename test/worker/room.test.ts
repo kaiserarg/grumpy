@@ -1,19 +1,21 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { botAction } from "../../src/bots/bot.ts";
 import type { RoomView } from "../../src/game/view.ts";
 import type { ClientMessage, PublicRoom, ServerMessage } from "../../src/protocol.ts";
 
 const site = "https://game.test";
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const realNow = Date.now;
+const realTimeout = globalThis.setTimeout;
+const wait = (ms: number) => new Promise((r) => realTimeout(r, ms));
 
 async function until<T>(
 	get: () => T | null | undefined | false,
 	what: string,
 	ms = 5000,
 ): Promise<T> {
-	for (const end = Date.now() + ms; Date.now() < end; await wait(5)) {
+	for (const end = realNow() + ms; realNow() < end; await wait(5)) {
 		const value = get();
 		if (value) {
 			return value;
@@ -254,6 +256,66 @@ describe("rooms on Cloudflare", () => {
 		await runDurableObjectAlarm(stub);
 		expect(await stub.exists()).toBe(false);
 	});
+
+	/**
+	 * On Cloudflare the clock stands still between events, and a timer only moves
+	 * it by its own whole milliseconds. Local runs don't do that by themselves.
+	 */
+	it("gets through the showers on Cloudflare's clock without saving in circles", async () => {
+		const code = await open();
+		const players = await table(code, 2);
+		let writes = 0;
+		let phase = "";
+		let held = 0;
+		let showers = 0;
+		await runInDurableObject(exports.Room.getByName(code), (room, ctx) => {
+			const { state } = room as unknown as { state: { speed: number; phase: { name: string } } };
+			// Slow enough that late timers on a busy machine never cost a player the
+			// chance to get in. Missing it twice ends the match.
+			state.speed = 0.25;
+			const { kv } = ctx.storage;
+			const put = kv.put.bind(kv);
+			const setAlarm = ctx.storage.setAlarm.bind(ctx.storage);
+			vi.spyOn(kv, "put").mockImplementation((...a) => (writes++, put(...a)));
+			vi.spyOn(ctx.storage, "setAlarm").mockImplementation((...a) => (writes++, setAlarm(...a)));
+		});
+		let clock = realNow();
+		vi.spyOn(Date, "now").mockImplementation(() => clock);
+		vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms = 0) => {
+			const at = clock + Math.trunc(ms);
+			return realTimeout(() => {
+				clock = Math.max(clock, at);
+				run();
+			}, ms);
+		}) as typeof setTimeout);
+		try {
+			players[0].act({ do: "start" });
+			await until(() => players[0].view!.match, "the match to start");
+			await until(() => (phase = players[0].view!.phase.name) === "game:shower:ready", "the water");
+			await until(
+				() => {
+					const { name, seq } = players[0].view!.phase;
+					phase = name;
+					if (phase === "game:shower:ready" && seq !== held) {
+						held = seq;
+						showers++;
+						// A message from a browser moves the clock.
+						clock = Math.max(clock, realNow());
+						for (const p of players) {
+							p.act({ do: "hold" });
+						}
+					}
+					return writes > 300 || showers === 3 || phase === "board";
+				},
+				"two showers to finish",
+				20_000,
+			);
+		} finally {
+			vi.restoreAllMocks();
+		}
+		expect({ phase, showers }).toEqual({ phase: "game:shower:ready", showers: 3 });
+		expect(writes).toBeLessThan(100);
+	}, 30_000);
 
 	it("plays a whole quick match over real connections", async () => {
 		const code = await open();

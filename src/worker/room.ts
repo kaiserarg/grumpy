@@ -24,6 +24,8 @@ const MAX_MESSAGE = 100_000;
 const SILENT = 90_000;
 /** The alarm is a safety net behind the more exact timer. */
 const ALARM_SLACK = 2000;
+/** Longest pause between timers that find nothing to do. */
+const IDLE_PAUSE = 5000;
 
 interface Attachment {
 	id: Id | null;
@@ -37,20 +39,36 @@ export class Room extends DurableObject<Env> {
 	private state: RoomState | null;
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private listed = "";
+	/** What storage holds. Every write counts towards Cloudflare's daily limit. */
+	private saved = "";
+	private alarmAt: number | null = null;
+	/** Timers in a row that changed nothing. */
+	private idle = 0;
+	/** The latest time a timer or alarm was set for. Cloudflare's clock can lag behind it. */
+	private reached = 0;
 	private budgets = new WeakMap<WebSocket, { left: number; at: number }>();
 	private lastLive = new Map<Id, number>();
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
 		this.state = ctx.storage.kv.get<RoomState>("room") ?? null;
+		this.saved = JSON.stringify(this.state);
 		ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(ping, pong));
 		if (this.state) {
 			this.pickUp(this.state);
 		}
 	}
 
+	/**
+	 * On Cloudflare the clock stands still until something arrives from outside,
+	 * so a timer or alarm going off counts as proof that its time has come.
+	 */
+	private clock(): number {
+		return Math.max(Date.now(), this.reached);
+	}
+
 	private now(): GameEnv {
-		return { now: Date.now(), random };
+		return { now: this.clock(), random };
 	}
 
 	/** Opens the room, private until its host says otherwise. False when the code is taken. */
@@ -130,7 +148,9 @@ export class Room extends DurableObject<Env> {
 		this.gone(ws);
 	}
 
-	override async alarm(): Promise<void> {
+	override async alarm(info?: AlarmInvocationInfo): Promise<void> {
+		this.alarmAt = null;
+		this.reached = Math.max(this.reached, info?.scheduledTime ?? 0);
 		if (!this.state) {
 			return;
 		}
@@ -143,7 +163,7 @@ export class Room extends DurableObject<Env> {
 			await this.erase();
 			return;
 		}
-		this.change(() => {});
+		this.change(() => {}, false);
 	}
 
 	// ---------- Inside ----------
@@ -175,6 +195,8 @@ export class Room extends DurableObject<Env> {
 		if (this.timer) {
 			clearTimeout(this.timer);
 		}
+		this.saved = "";
+		this.alarmAt = null;
 		await this.ctx.storage.deleteAlarm();
 		await this.ctx.storage.deleteAll();
 	}
@@ -194,16 +216,17 @@ export class Room extends DurableObject<Env> {
 		}
 	}
 
-	/** Runs a change, then saves, tells everyone and sets the next timer. */
-	private change(work: (s: RoomState, env: GameEnv) => void): void {
+	/** Runs a change. If it did anything, saves and tells everyone. Then sets the next timer. */
+	private change(work: (s: RoomState, env: GameEnv) => void, always = true): void {
 		if (!this.state) {
 			return;
 		}
+		let changed: boolean;
 		try {
 			this.dropSilent();
 			work(this.state, this.now());
 			tick(this.state, this.now());
-			this.save();
+			changed = this.save();
 		} catch (error) {
 			console.error(
 				JSON.stringify({
@@ -217,13 +240,35 @@ export class Room extends DurableObject<Env> {
 			this.schedule(1000);
 			return;
 		}
-		this.tellEveryone();
+		this.idle = changed || always ? 0 : this.idle + 1;
+		if (changed || always) {
+			this.tellEveryone();
+		}
 		this.schedule();
 		this.list();
 	}
 
-	private save(): void {
+	/** False when there was nothing new to save. */
+	private save(): boolean {
+		const text = JSON.stringify(this.state);
+		if (text === this.saved) {
+			return false;
+		}
 		this.ctx.storage.kv.put("room", this.state);
+		this.saved = text;
+		return true;
+	}
+
+	/**
+	 * An alarm that's already due sooner can stay. It finds nothing to do and
+	 * sets the next one, which takes fewer writes than moving it every time.
+	 */
+	private setAlarm(at: number): void {
+		if (this.alarmAt !== null && this.alarmAt > this.clock() && this.alarmAt <= at) {
+			return;
+		}
+		this.alarmAt = at;
+		void this.ctx.storage.setAlarm(at);
 	}
 
 	private tellEveryone(): void {
@@ -307,21 +352,34 @@ export class Room extends DurableObject<Env> {
 		if (!s) {
 			return;
 		}
-		const next = retryIn === undefined ? nextAt(s, this.now()) : Date.now() + retryIn;
-		if (next !== null) {
-			this.timer = setTimeout(() => this.change(() => {}), Math.max(0, next - Date.now()));
-			void this.ctx.storage.setAlarm(next + ALARM_SLACK);
+		const due = retryIn === undefined ? nextAt(s, this.now()) : this.clock() + retryIn;
+		if (due !== null) {
+			// A timer that keeps finding nothing to do waits longer each time, so
+			// that no mistake in a game can ever keep a room spinning.
+			const pause = this.idle > 1 ? Math.min(IDLE_PAUSE, 2 ** this.idle) : 0;
+			const next = Math.max(due, this.clock() + pause);
+			this.timer = setTimeout(
+				() => {
+					this.reached = Math.max(this.reached, next);
+					this.change(() => {}, false);
+				},
+				Math.max(1, next - this.clock()),
+			);
+			this.setAlarm(next + ALARM_SLACK);
 			return;
 		}
 		if (this.sockets().some((x) => x.id !== null)) {
-			void this.ctx.storage.deleteAlarm();
+			if (this.alarmAt !== null) {
+				this.alarmAt = null;
+				void this.ctx.storage.deleteAlarm();
+			}
 			return;
 		}
 		let empty = this.ctx.storage.kv.get<number>("emptySince");
 		if (empty === undefined) {
 			this.ctx.storage.kv.put("emptySince", (empty = Date.now()));
 		}
-		void this.ctx.storage.setAlarm(empty + this.keepFor());
+		this.setAlarm(empty + this.keepFor());
 	}
 
 	/** Keeps the public list right, only calling it when something changed. */

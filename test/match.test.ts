@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { disconnect, humans, join, realPlayers } from "../src/game/room.ts";
+import { disconnect, humans, join, realPlayers, nextAt } from "../src/game/room.ts";
 import type { MatchKind } from "../src/game/room.ts";
 import { seeded, Table } from "./helpers.ts";
 
@@ -228,6 +228,16 @@ describe("rooms", () => {
 		t.add("Two");
 		expect(t.act(t.ids[1], { do: "start" })).toMatch(/host/);
 		expect(t.act(t.ids[0], { do: "start" })).toBeNull();
+	});
+
+	it("only ever asks to be woken on a whole millisecond", () => {
+		const t = new Table(4, 3);
+		t.onView = (_v, id) => {
+			const at = id === null ? nextAt(t.s, t.env) : null;
+			expect(at === null || Number.isInteger(at)).toBe(true);
+		};
+		t.start();
+		t.play((x) => x.s.match!.index === 2);
 	});
 
 	it("covers something for the room once two people hide it", () => {
