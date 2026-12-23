@@ -29,7 +29,13 @@ function Line({ line, open = false }: { line: MapLine; open?: boolean }) {
 			))}
 			{line.p.length > 0 && (
 				<g>
-					<circle cx={line.p[0][0]} cy={line.p[0][1]} r={0.7} fill={ink} />
+					<rect
+						x={line.p[0][0] - 0.65}
+						y={line.p[0][1] - 0.65}
+						width={1.3}
+						height={1.3}
+						fill={ink}
+					/>
 					<text
 						x={line.p[0][0]}
 						y={line.p[0][1] + 0.35}

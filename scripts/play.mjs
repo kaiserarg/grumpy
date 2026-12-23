@@ -75,6 +75,9 @@ async function play(page, phase, i, done) {
 		}
 	} else if (phase === "game:shower:results") {
 		if (once("up")) {
+			showers.seen++;
+			const mine = await stage.locator("li", { hasText: "You" }).first().textContent(quick);
+			showers.out += Number(!/iced|never/.test(mine));
 			await page.keyboard.up("Space");
 		}
 	} else if (/write|reply|building|label|:pack$|pitch$|explain|rename/i.test(phase)) {
@@ -157,6 +160,7 @@ async function play(page, phase, i, done) {
 	}
 }
 
+const showers = { seen: 0, out: 0 };
 const seen = new Set();
 const deadline = Date.now() + 20 * 60 * 1000;
 await Promise.all(
@@ -206,6 +210,9 @@ if (shots) {
 	await pages[1].screenshot({ path: `${shots}/99-board.png` });
 }
 console.log(`Finished after ${seen.size} kinds of phase: ${[...seen].join(", ")}`);
+if (showers.seen > 0 && showers.out === 0) {
+	problems.push("Nobody ever got out of the shower");
+}
 const real = problems.filter((p) => !p.includes("WebSocket is closed"));
 for (const p of new Set(real)) {
 	console.error(p);

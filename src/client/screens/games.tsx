@@ -153,7 +153,10 @@ export function Shower() {
 	const c = useConnection();
 	const now = useNow(100);
 	const step = v.phase.name.split(":")[2];
-	const held = useRef(false);
+	// This screen starts over when the water starts, with the key still down.
+	const held = useRef(
+		you !== null && !!(s[step === "ready" ? "holding" : "inside"] as Array<Id>)?.includes(you),
+	);
 
 	useEffect(() => {
 		if (!playing || step === "results") {
