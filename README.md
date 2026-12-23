@@ -47,7 +47,7 @@ A character is seven small numbers. `src/client/me.ts` holds how many options th
 
 ### Adding a set
 
-Copy the shape of `src/sets/nyc-apartment/index.ts`, write its games to the `GameModule` agreement in `src/game/types.ts` (including `bot`, which plays the bots' seats, and judges when fewer than three people are here), and add it to `src/sets/index.ts`. The lobby lists every set there. Questions and awards that work anywhere are in `src/sets/shared.ts`. Its screens go in `src/client/screens/index.ts`.
+Copy the shape of `src/sets/nyc-apartment/index.ts`, write its games to the `GameModule` agreement in `src/game/types.ts` (including `bot`, which plays the bots' seats), and add it to `src/sets/index.ts`. The lobby lists every set there. Questions and awards that work anywhere are in `src/sets/shared.ts`. Its screens go in `src/client/screens/index.ts`.
 
 ## Going live
 

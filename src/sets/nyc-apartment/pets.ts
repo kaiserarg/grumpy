@@ -29,6 +29,8 @@ export interface PetsState {
 	rounds: number;
 	/** This round's posters, in a random order that says nothing about the artist. */
 	posters: Array<Poster>;
+	/** Who ruined whose poster last round: `ruined[vandal] = artist`. */
+	ruined?: Record<Id, Id>;
 	poster: number;
 	finished: Array<Id>;
 	past: Array<{ round: number; index: number; poster: Poster; right: number }>;
@@ -212,18 +214,29 @@ export const pets: GameModule<PetsState> = {
 				const hunts = ctx.hunts.filter(
 					(h) => mixed(h.hunter, h.target) || (s.round === 0 && !ctx.isBot(h.hunter)),
 				);
-				const vandals =
+				// With one bot, somebody's poster can only be guessed by the bot. Turning
+				// the second round around makes it each person's turn once.
+				const before = s.ruined;
+				const turn =
+					two &&
+					artists.length === 3 &&
+					!!before &&
+					artists.every((id) => before[id] !== undefined);
+				const vandals: Record<Id, Id> =
 					artists.length < 2
 						? {}
-						: assignOthers(
-								ctx,
-								artists,
-								hunts.map((h) => ({ from: h.hunter, to: h.target })),
-								mixed,
-							);
+						: turn
+							? Object.fromEntries(artists.map((id) => [before[id], id]))
+							: assignOthers(
+									ctx,
+									artists,
+									hunts.map((h) => ({ from: h.hunter, to: h.target })),
+									mixed,
+								);
 				for (const [vandal, artist] of Object.entries(vandals)) {
 					s.posters.find((p) => p.artist === artist)!.vandal = vandal;
 				}
+				s.ruined = vandals;
 				s.finished = [];
 				s.step = "ruin";
 				return { name: "ruin", seconds: S.ruin };
