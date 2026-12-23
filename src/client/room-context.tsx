@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
-import type { Id } from "../game/types.ts";
+import type { GameSet, Id } from "../game/types.ts";
 import type { RoomView } from "../game/view.ts";
+import { getSet } from "../sets/index.ts";
 import type { Connection, Snapshot } from "./connection.ts";
 
 export const RoomContext = createContext<Connection | null>(null);
@@ -16,6 +17,8 @@ export function useConnection(): Connection {
 /** Everything a screen needs. */
 export function useRoom(): Snapshot & {
 	v: RoomView;
+	/** The set this room is playing: its games, words and lines. */
+	set: GameSet;
 	/** This phase's data. Its shape is set by the phase's `view` in src/game or src/sets. */
 	s: Record<string, any>;
 	act: Connection["act"];
@@ -30,6 +33,7 @@ export function useRoom(): Snapshot & {
 	return {
 		...snap,
 		v,
+		set: getSet(v.setId),
 		s: v.stage,
 		act: c.act,
 		name: (id) => (id === v.you ? "You" : (v.people.find((p) => p.id === id)?.name ?? "Someone")),

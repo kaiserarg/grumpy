@@ -1,17 +1,16 @@
 import { settings } from "../../game/settings.ts";
-import type { Id, Question, Stroke } from "../../game/types.ts";
+import type { GameSet, Id, Question, Stroke } from "../../game/types.ts";
 import type { RideView, TrustRecord } from "../../game/view.ts";
-import set from "../../sets/nyc-apartment/index.ts";
 import { Poster } from "../draw.tsx";
 import { Pet } from "../pet.tsx";
 import { useRoom } from "../room-context.tsx";
 import { Scores, Waiting, Who } from "../ui.tsx";
 
-const gameOf = (id: string | undefined) => set.games.find((g) => g.id === id);
+const gameOf = (set: GameSet, id: string | undefined) => set.games.find((g) => g.id === id);
 const s1 = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function Lobby() {
-	const { v, act, you } = useRoom();
+	const { v, act, you, set } = useRoom();
 	const isHost = v.host === you;
 	const here = v.people.filter((p) => !p.watching && p.connected).length;
 	const { minPlayers, maxPlayers } = settings.room;
@@ -67,7 +66,7 @@ export function Lobby() {
 }
 
 export function PickGames() {
-	const { s, act, playing } = useRoom();
+	const { s, act, playing, set } = useRoom();
 	const picked = s["picked"] as Array<number>;
 	if (!playing) {
 		return <Waiting />;
@@ -101,8 +100,8 @@ export function PickGames() {
 }
 
 export function Intro() {
-	const { v, act, locked, playing, name, you } = useRoom();
-	const g = gameOf(v.match!.games[v.match!.index]);
+	const { v, act, locked, playing, name, you, set } = useRoom();
+	const g = gameOf(set, v.match!.games[v.match!.index]);
 	return (
 		<>
 			<p>
@@ -132,7 +131,7 @@ export function Intro() {
 }
 
 export function Climb() {
-	const { v, name } = useRoom();
+	const { v, name, set } = useRoom();
 	const r = v.match!.result!;
 	return (
 		<>
@@ -175,7 +174,7 @@ export function Climb() {
 }
 
 export function Trust() {
-	const { v, s, act, name, you, playing } = useRoom();
+	const { v, s, act, name, you, playing, set } = useRoom();
 	const step = v.phase.name.split(":")[1];
 	const rides = s["rides"] as Array<RideView>;
 	const partner = s["partner"] as Id | null;
@@ -376,7 +375,7 @@ export function Race() {
 }
 
 export function Board() {
-	const { v, s, act, you, name } = useRoom();
+	const { v, s, act, you, name, set } = useRoom();
 	const awards = s["awards"] as Array<{
 		title: string;
 		who: Id;
