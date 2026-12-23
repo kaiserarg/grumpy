@@ -98,13 +98,13 @@ async function play(page, phase, i, done) {
 		if (once("a")) {
 			await stage
 				.locator(".grid button")
-				.nth(i % 4)
+				.nth(i % 3)
 				.click(quick);
 		}
 		if (once("b")) {
 			await stage
 				.locator(".grid button")
-				.nth((i + 1) % 4)
+				.nth((i + 1) % 3)
 				.click(quick);
 		}
 	} else if (phase === "race:question") {

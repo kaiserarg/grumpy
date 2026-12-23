@@ -30,6 +30,7 @@ export interface PersonView {
 	look: Look;
 	connected: boolean;
 	doorman: boolean;
+	bot: boolean;
 	watching: boolean;
 	level: number | null;
 	removeVotes: number;
@@ -103,6 +104,7 @@ export function view(s: RoomState, env: Env, viewer: Id | null): RoomView {
 			look: p.look,
 			connected: p.connected,
 			doorman: p.doorman !== null,
+			bot: p.bot !== undefined,
 			watching: p.watching,
 			level: m?.levels[p.id] ?? null,
 			removeVotes: s.removeVotes[p.id]?.length ?? 0,
@@ -157,7 +159,7 @@ function stage(s: RoomState, env: Env, viewer: Id | null): Record<string, unknow
 	}
 	switch (s.phase.name) {
 		case "pickGames":
-			return { picked: (viewer && m.votes[viewer]) ?? [] };
+			return { choices: m.games, picked: (viewer && m.votes[viewer]) ?? [] };
 		case "trust:promise":
 		case "trust:choice":
 		case "trust:reveal": {

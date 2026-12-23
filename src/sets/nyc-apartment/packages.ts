@@ -1,6 +1,6 @@
 import { settings } from "../../game/settings.ts";
 import type { Env, GameContext, GameModule, Id, Moment, Pending } from "../../game/types.ts";
-import { isInt, pick, round1, shuffle } from "../../game/util.ts";
+import { between, isInt, pick, round1, shuffle } from "../../game/util.ts";
 import content from "./content.json" with { type: "json" };
 
 const S = settings.packages;
@@ -227,6 +227,40 @@ export const packages: GameModule<PackagesState> = {
 		} else if (s.step === "steal") {
 			hands(s)[id] ??= randomBox(ctx, s, id);
 		}
+	},
+
+	bot(ctx, s, id) {
+		const B = settings.bot;
+		if (s.step === "label") {
+			const box = boxes(s).find((b) => b.owner === id);
+			if (!box || box.label !== null) {
+				return null;
+			}
+			const says = box.good === ctx.random() < B.packages.truth ? "says_good" : "says_nasty";
+			// Under the "same clue" rule no clue fits, so any line will do.
+			const group =
+				content.packages.find((p) => p.clue === box.clue) ?? pick(ctx, content.packages);
+			const text = pick(ctx, group.bot_labels[says]);
+			return { in: between(ctx, B.think), act: { do: "label", text } };
+		}
+		if (s.step !== "steal" || hands(s)[id] !== undefined) {
+			return null;
+		}
+		const { canPeek, peek } = packages.view(ctx, s, id) as {
+			canPeek: boolean;
+			peek: { box: number; good: boolean } | null;
+		};
+		if (canPeek) {
+			return { in: between(ctx, B.packages.peekAfter), act: { do: "peek" } };
+		}
+		let box = randomBox(ctx, s, id);
+		while (peek && !peek.good && box === peek.box) {
+			box = randomBox(ctx, s, id);
+		}
+		return {
+			in: between(ctx, B.think),
+			act: { do: "take", box: peek?.good ? peek.box : box },
+		};
 	},
 
 	view(ctx, s, viewer) {

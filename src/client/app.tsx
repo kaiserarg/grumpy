@@ -260,27 +260,30 @@ function Side() {
 				</p>
 			)}
 			<ul className="people">
-				{v.people.map((p) => (
-					<li key={p.id}>
-						<Face look={p.look} size={28} /> {p.name}
-						{p.id === you && " (you)"}
-						{p.id === v.host && " · host"}
-						{p.watching && " · watching"}
-						{p.doorman && " · doorman"}
-						{!p.connected && " · away"}
-						{p.level !== null && !p.watching && ` · floor ${p.level}`}
-						{v.locked?.includes(p.id) && " ✓"}{" "}
-						{p.id !== you && (
-							<button
-								type="button"
-								className="quiet"
-								onClick={() => act({ do: "voteRemove", who: p.id })}
-							>
-								Vote out{p.removeVotes > 0 && ` (${p.removeVotes} of ${p.removeNeeded})`}
-							</button>
-						)}
-					</li>
-				))}
+				{v.people
+					.filter((p) => !(p.bot && p.watching))
+					.map((p) => (
+						<li key={p.id}>
+							<Face look={p.look} size={28} /> {p.name}
+							{p.id === you && " (you)"}
+							{p.id === v.host && " · host"}
+							{p.watching && " · watching"}
+							{p.doorman && " · doorman"}
+							{p.bot && " · bot"}
+							{!p.connected && " · away"}
+							{p.level !== null && !p.watching && ` · floor ${p.level}`}
+							{v.locked?.includes(p.id) && " ✓"}{" "}
+							{p.id !== you && !p.bot && (
+								<button
+									type="button"
+									className="quiet"
+									onClick={() => act({ do: "voteRemove", who: p.id })}
+								>
+									Vote out{p.removeVotes > 0 && ` (${p.removeVotes} of ${p.removeNeeded})`}
+								</button>
+							)}
+						</li>
+					))}
 			</ul>
 			<ul className="chat">
 				{v.chat.map((c) => (

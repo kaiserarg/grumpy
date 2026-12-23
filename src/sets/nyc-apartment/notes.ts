@@ -1,6 +1,6 @@
 import { settings } from "../../game/settings.ts";
 import type { GameContext, GameModule, Id, Pending } from "../../game/types.ts";
-import { assignOthers, isInt, pick, shuffle } from "../../game/util.ts";
+import { assignOthers, between, isInt, pick, shuffle } from "../../game/util.ts";
 import content from "./content.json" with { type: "json" };
 
 const S = settings.notes;
@@ -32,6 +32,8 @@ export interface NotesState {
 }
 
 const real = (ctx: GameContext): Array<Id> => ctx.players.filter((id) => !ctx.isDoorman(id));
+/** The bot never votes, so nobody waits for it to. */
+const voters = (ctx: GameContext): Array<Id> => real(ctx).filter((id) => !ctx.isBot(id));
 const picksEach = (ctx: GameContext): number => (ctx.players.length <= S.onePickUpTo ? 1 : 2);
 
 /** The fights on the board that this player may vote on. */
@@ -213,7 +215,7 @@ export const notes: GameModule<NotesState> = {
 					done: s.fights.filter((f) => f.reply !== null).map((f) => f.replier),
 				};
 			case "vote": {
-				const need = people.filter((id) => votable(s, id).length > 0);
+				const need = voters(ctx).filter((id) => votable(s, id).length > 0);
 				const done = need.filter((id) => votable(s, id).every((i) => s.fights[i].votes[id]));
 				return { ...base, need, done, secret: true };
 			}
@@ -226,8 +228,8 @@ export const notes: GameModule<NotesState> = {
 			case "pick":
 				return {
 					...base,
-					need: people,
-					done: people.filter((id) => s.picks[id]?.length === picksEach(ctx)),
+					need: voters(ctx),
+					done: voters(ctx).filter((id) => s.picks[id]?.length === picksEach(ctx)),
 				};
 			default:
 				return { need: [], done: [], early: false, counts: false };
@@ -252,6 +254,25 @@ export const notes: GameModule<NotesState> = {
 				Object.assign(r, { text: line, byDoorman: true });
 			}
 		}
+	},
+
+	bot(ctx, s, id, mind) {
+		const { problem, text } = notes.view(ctx, s, id);
+		if (!["write", "reply", "building"].includes(s.step) || (text ?? null) !== null) {
+			return null;
+		}
+		const { notes_by_problem: written, replies_and_management_replies: replies } = content.bot;
+		let line = s.step === "write" && written.find((n) => n.problem === problem)?.note;
+		if (!line) {
+			const fresh = replies.flatMap((_, i) => (mind.used.includes(i) ? [] : [i]));
+			const i = pick(ctx, fresh);
+			mind.used.push(i);
+			line = replies[i];
+		}
+		if (ctx.rule === "fiveWords") {
+			line = line.split(" ").slice(0, 5).join(" ");
+		}
+		return { in: between(ctx, settings.bot.think), act: { do: "write", text: line } };
 	},
 
 	view(ctx, s, viewer) {

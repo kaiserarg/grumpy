@@ -155,7 +155,7 @@ export class Room extends DurableObject<Env> {
 	private pickUp(s: RoomState): void {
 		const here = new Set(this.sockets().map((x) => x.id));
 		for (const p of s.people) {
-			if (p.connected && !here.has(p.id)) {
+			if (p.connected && !p.bot && !here.has(p.id)) {
 				Object.assign(p, { connected: false, leftAt: Date.now() });
 			}
 		}
@@ -335,7 +335,7 @@ export class Room extends DurableObject<Env> {
 			}
 			return;
 		}
-		const players = seated(s).filter((p) => p.connected).length;
+		const players = seated(s).filter((p) => p.connected && !p.bot).length;
 		const room: PublicRoom = {
 			code: s.code,
 			host: person(s, host(s) ?? "")?.name ?? "",

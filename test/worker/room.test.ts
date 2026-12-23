@@ -136,6 +136,24 @@ describe("rooms on Cloudflare", () => {
 		await until(() => back[0].view!.locked!.length === 2, "the room to answer again");
 	});
 
+	it("keeps the bot in its seat after a restart", async () => {
+		const code = await open();
+		const players = await table(code, 3);
+		players[0].act({ do: "start" });
+		await until(() => players[2].view!.phase.name === "intro", "the match to start");
+		const stub = exports.Room.getByName(code);
+		await runInDurableObject(stub, (_room, ctx) => ctx.abort("test restart")).catch(() => {});
+		const back = await Promise.all(players.map((p) => Browser.join(code, { key: p.key })));
+		await Promise.all(back.map((b) => b.ready()));
+		for (const b of back) {
+			b.act({ do: "ready" });
+		}
+		await until(() => back[0].view!.phase.name === "game:notes:write", "the first game");
+		const bot = back[0].view!.people.find((p) => p.bot)!;
+		expect(bot).toMatchObject({ connected: true, doorman: false, watching: false });
+		await until(() => back[0].view!.locked!.includes(bot.id), "the bot to write", 9000);
+	}, 15_000);
+
 	it("moves on by alarm alone if the timer was lost", async () => {
 		const code = await open();
 		const players = await table(code);

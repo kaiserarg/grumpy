@@ -112,13 +112,17 @@ export const answered = (race: Race, id: Id): boolean => {
 	return a?.bet !== undefined || (a?.pick !== undefined && a.run !== undefined);
 };
 
-/** Moves everyone at once. `ids` are the real players. */
-export function moveAll(race: Race, ids: Array<Id>): void {
+/** Moves everyone at once. A bot stops one step short, so only a person can win. */
+export function moveAll(
+	race: Race,
+	ids: Array<Id>,
+	isBot: (id: Id) => boolean = () => false,
+): void {
 	const q = race.question!;
 	const others = ids.filter((id) => id !== q.about);
 	const isRight = (id: Id) => race.answers[id]?.pick === q.answer;
 	race.mostRight = others.filter(isRight).length > others.length / 2;
-	const clamp = (n: number) => Math.max(0, Math.min(S.goal, n));
+	const clamp = (id: Id, n: number) => Math.max(0, Math.min(isBot(id) ? S.goal - 1 : S.goal, n));
 	const won = new Set<Id>();
 	for (const id of ids) {
 		const from = race.steps[id] ?? 0;
@@ -137,7 +141,7 @@ export function moveAll(race: Race, ids: Array<Id>): void {
 		if (right) {
 			won.add(id);
 		}
-		race.steps[id] = clamp(from + by);
+		race.steps[id] = clamp(id, from + by);
 		race.moves[id] = { from, to: race.steps[id], right };
 	}
 	if (race.number === 1) {
@@ -145,7 +149,7 @@ export function moveAll(race: Race, ids: Array<Id>): void {
 			if (!won.has(s.hunter) || !ids.includes(s.target)) {
 				continue;
 			}
-			race.steps[s.target] = clamp(race.steps[s.target] - S.shove);
+			race.steps[s.target] = clamp(s.target, race.steps[s.target] - S.shove);
 			race.moves[s.target].to = race.steps[s.target]!;
 			race.shoved.push(s.target);
 		}

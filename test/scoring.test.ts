@@ -31,6 +31,7 @@ function context(n: number, o: Partial<GameContext> = {}): GameContext {
 		rule: null,
 		prefix: "0:",
 		isDoorman: nobody,
+		isBot: nobody,
 		covered: nobody,
 		ms: (s) => s * 1000,
 		text: (v) => ({ ok: true, text: String(v) }),

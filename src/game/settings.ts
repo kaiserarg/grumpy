@@ -13,26 +13,52 @@ export const settings = {
 	},
 
 	room: {
-		minPlayers: 4,
+		/** People needed to start. Bots fill the room up to `bot.fillTo`. */
+		minPlayers: 2,
 		maxPlayers: 8,
 		/** Players plus people watching. */
 		maxPeople: 16,
 		nameLength: 14,
 		chatLength: 140,
 		chatKept: 50,
-		/** A public room starts this long after the 4th player joins. */
-		publicStart: 20,
+		/** A public room starts this long after the 2nd, 3rd and 4th person or later. */
+		publicStart: [60, 45, 20],
 		/** A public room goes back to the lobby this long after a match. */
 		publicBoard: 60,
 		/** The doorman takes over after this long without a connection. */
 		disconnectGrace: 20,
 		/** ...or after this many missed turns in a row. */
 		missedTurns: 2,
-		/** The match ends when only this many real players are left. */
-		tooFewPlayers: 2,
+		/** The match ends when only this many people are left. */
+		tooFewPlayers: 1,
 		/** Hours a room is kept after the last person leaves. */
 		keepHours: 24,
 		coversNeeded: 2,
+	},
+
+	/** The bots' odds. Not playtested yet. `[a, b]` is a random time between a and b. */
+	bot: {
+		/** Bots join until there are this many players. */
+		fillTo: 4,
+		/** Thinking time. It never keeps people waiting once they're all done. */
+		think: [3, 8],
+		/** How often the "coin flip" personality closes after promising to hold. */
+		lies: 0.5,
+		shower: {
+			getIn: [0.3, 1.5],
+			stay: [5, 9],
+			afterKnock: [0.5, 3],
+			flush: 0.2,
+			flushAfter: [0.3, 1.2],
+		},
+		packages: { truth: 0.5, peekAfter: [0.5, 1.5] },
+		pets: {
+			/** Features it gets wrong in its own drawing, at least and at most. */
+			wrong: [1, 2],
+			picksReal: 0.5,
+			picksDecoy: 0.25,
+		},
+		race: { right: 0.5, run: 0.2 },
 	},
 
 	/** "strict" blocks swearing and slurs, "slurs" only blocks slurs. */
@@ -52,6 +78,8 @@ export const settings = {
 	hunt: { steal: 3 },
 
 	notes: {
+		/** Bots can't judge a joke, so with fewer people than this the game is skipped. */
+		minPeople: 3,
 		write: 45,
 		reply: 40,
 		voteOne: 18,

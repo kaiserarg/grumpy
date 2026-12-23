@@ -5,7 +5,15 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
 	test: {
 		projects: [
-			{ test: { name: "game", include: ["test/*.test.ts"], environment: "node" } },
+			{
+				test: {
+					name: "game",
+					include: ["test/*.test.ts"],
+					environment: "node",
+					// Some tests play a hundred whole matches, which is slow on small machines.
+					testTimeout: 30_000,
+				},
+			},
 			{
 				plugins: [cloudflareTest({ config: true })],
 				test: {
