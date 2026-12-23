@@ -430,7 +430,7 @@ describe("Wrong Train", () => {
 	it("splits evenly, and shares out the smaller train", () => {
 		for (let seed = 1; seed < 40; seed++) {
 			const env = { now: 0, random: seeded(seed) };
-			for (let n = 4; n <= 8; n++) {
+			for (let n = 3; n <= 8; n++) {
 				const small: Record<Id, number> = Object.fromEntries(names(n).map((id) => [id, 0]));
 				for (const sides of dealSides(env, names(n))) {
 					const on = names(n).filter((id) => sides[id] === 0).length;
@@ -448,7 +448,7 @@ describe("Wrong Train", () => {
 	});
 	it("deals one or two misleading things, and none twice", () => {
 		for (let seed = 1; seed < 40; seed++) {
-			for (let n = 4; n <= 8; n++) {
+			for (let n = 3; n <= 8; n++) {
 				const s = trains.start(context(n, { random: seeded(seed) }));
 				expect(new Set(s.rides.map((r) => r.places[0])).size).toBe(3);
 				for (const r of s.rides) {
