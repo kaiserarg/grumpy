@@ -1,7 +1,8 @@
 import { settings } from "../../game/settings.ts";
 import type { Env, GameContext, GameModule, Id, Pending, Stroke } from "../../game/types.ts";
-import { assignOthers, int, isInt, pick, shuffle } from "../../game/util.ts";
+import { assignOthers, between, int, isInt, pick, shuffle } from "../../game/util.ts";
 import content from "./content.json" with { type: "json" };
+import { addFeature, sketch } from "./sketch.ts";
 
 const S = settings.pets;
 const FEATURES = 6;
@@ -303,6 +304,51 @@ export const pets: GameModule<PetsState> = {
 
 	// Drawings are saved while someone draws, so a half-finished poster still counts.
 	auto() {},
+
+	bot(ctx, s, id) {
+		const B = settings.bot;
+		const soon = between(ctx, B.think);
+		if (s.step === "draw" || s.step === "ruin") {
+			if (s.finished.includes(id)) {
+				return null;
+			}
+			const own = s.posters.find((p) => p.artist === id);
+			const job = s.posters.find((p) => p.vandal === id);
+			if (s.step === "ruin") {
+				return (
+					(job && {
+						in: soon,
+						act: {
+							do: "finish",
+							strokes: addFeature(ctx, job, colors(ctx)),
+						},
+					}) ??
+					null
+				);
+			}
+			if (!own) {
+				return null;
+			}
+			const [least, most] = B.pets.wrong;
+			const seen = vary(ctx, own.real, least + int(ctx, most - least + 1));
+			return { in: soon, act: { do: "finish", strokes: sketch(ctx, seen, colors(ctx)) } };
+		}
+		const p = current(s);
+		if (s.step !== "find" || !p || !pickers(ctx, p).includes(id) || p.picks[id] !== undefined) {
+			return null;
+		}
+		const roll = ctx.random();
+		const want =
+			roll < B.pets.picksReal
+				? p.real
+				: roll < B.pets.picksReal + B.pets.picksDecoy
+					? p.decoy
+					: pick(
+							ctx,
+							p.lineup.filter((x) => !same(x, p.real) && !same(x, p.decoy)),
+						);
+		return { in: soon, act: { do: "pick", pet: p.lineup.findIndex((x) => same(x, want)) } };
+	},
 
 	view(ctx, s, viewer) {
 		const head = {

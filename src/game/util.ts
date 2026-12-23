@@ -5,6 +5,8 @@ export const round1 = (n: number): number => Math.round(n * 10) / 10;
 
 export const int = (env: Env, n: number): number => Math.floor(env.random() * n);
 export const range = (env: Env, lo: number, hi: number): number => lo + env.random() * (hi - lo);
+/** A random number from a `[from, to]` setting. */
+export const between = (env: Env, [lo, hi]: Array<number>): number => range(env, lo, hi);
 
 export function pick<T>(env: Env, list: ReadonlyArray<T>): T {
 	const item = list[int(env, list.length)];

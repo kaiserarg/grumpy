@@ -29,7 +29,11 @@ export function Lobby() {
 			)}
 			<p>
 				{here} of {maxPlayers} players.{" "}
-				{here < minPlayers ? `You need at least ${minPlayers}.` : "Ready when you are."}
+				{here < minPlayers
+					? `You need at least ${minPlayers}.`
+					: here < settings.bot.fillTo
+						? "A bot will take the fourth seat."
+						: "Ready when you are."}
 			</p>
 			<fieldset disabled={!isHost}>
 				<legend>Match length</legend>

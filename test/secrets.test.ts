@@ -29,6 +29,7 @@ function idsIn(value: unknown): Set<string> {
 function check(s: RoomState, v: RoomView, id: Id | null): void {
 	const text = JSON.stringify(v);
 	expect(text).not.toContain("secret-key");
+	expect(text).not.toMatch(/"(personality|used|plan|key)":/);
 	const stage = v.stage as Record<string, any>;
 	const own = id === null ? [] : [id];
 	const onlyMe = (value: unknown) =>
@@ -143,14 +144,15 @@ function check(s: RoomState, v: RoomView, id: Id | null): void {
 	}
 }
 
-it("never sends a browser anything it should not know yet", () => {
-	const phases = new Set<string>();
-	for (const [n, seed] of [
-		[4, 1],
-		[5, 2],
-		[6, 3],
-		[8, 4],
-	] as const) {
+const phases = new Set<string>();
+for (const [n, seed] of [
+	[3, 5],
+	[4, 1],
+	[5, 2],
+	[6, 3],
+	[8, 4],
+] as const) {
+	it(`never sends a browser anything it should not know yet, with ${n} people`, () => {
 		const t = new Table(n, seed);
 		t.onView = (v, id) => {
 			phases.add(t.s.phase.name);
@@ -158,7 +160,10 @@ it("never sends a browser anything it should not know yet", () => {
 		};
 		t.start();
 		t.play();
-	}
+	});
+}
+
+it("checked every kind of phase", () => {
 	// Make sure the check really saw every kind of phase.
 	expect([...phases].sort()).toMatchInlineSnapshot(`
 		[

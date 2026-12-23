@@ -276,6 +276,7 @@ const set: GameSet = {
 	words: { level: "floor", trust: "elevator", goal: "roof", bottom: "basement" },
 	promiseLines: content.elevator_lines.map((text) => ({ text, promise: promises.has(text) })),
 	doormanLines: content.doorman_lines,
+	botNames: content.bot.names,
 	houseRules: content.house_rules.map((text, i) => ({ id: houseRules[i], text })),
 	questions,
 	awards,

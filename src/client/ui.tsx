@@ -26,6 +26,7 @@ export function Who({ id }: { id: Id }) {
 			{p && <Face look={p.look} size={28} />}
 			{name(id)}
 			{p?.doorman && <small> (doorman)</small>}
+			{p?.bot && <small> (bot)</small>}
 		</span>
 	);
 }

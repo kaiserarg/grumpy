@@ -13,15 +13,18 @@ export const settings = {
 	},
 
 	room: {
-		minPlayers: 4,
+		/** People needed to start. A bot takes the 4th seat when only 3 are here. */
+		minPlayers: 3,
 		maxPlayers: 8,
 		/** Players plus people watching. */
 		maxPeople: 16,
 		nameLength: 14,
 		chatLength: 140,
 		chatKept: 50,
-		/** A public room starts this long after the 4th player joins. */
+		/** A public room starts this long after the 4th player joins... */
 		publicStart: 20,
+		/** ...or this long after the 3rd, with a bot. */
+		publicStartWithBot: 45,
 		/** A public room goes back to the lobby this long after a match. */
 		publicBoard: 60,
 		/** The doorman takes over after this long without a connection. */
@@ -33,6 +36,31 @@ export const settings = {
 		/** Hours a room is kept after the last person leaves. */
 		keepHours: 24,
 		coversNeeded: 2,
+	},
+
+	/** The bot's odds. Not playtested yet. `[a, b]` is a random time between a and b. */
+	bot: {
+		/** It joins when there are fewer people than this. */
+		fillTo: 4,
+		/** Thinking time. It never keeps people waiting once they're all done. */
+		think: [3, 8],
+		/** How often the "coin flip" personality closes after promising to hold. */
+		lies: 0.5,
+		shower: {
+			getIn: [0.3, 1.5],
+			stay: [5, 9],
+			afterKnock: [0.5, 3],
+			flush: 0.2,
+			flushAfter: [0.3, 1.2],
+		},
+		packages: { truth: 0.5, peekAfter: [0.5, 1.5] },
+		pets: {
+			/** Features it gets wrong in its own drawing, at least and at most. */
+			wrong: [1, 2],
+			picksReal: 0.5,
+			picksDecoy: 0.25,
+		},
+		race: { right: 0.5, run: 0.2 },
 	},
 
 	/** "strict" blocks swearing and slurs, "slurs" only blocks slurs. */

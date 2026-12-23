@@ -31,6 +31,26 @@ export interface Person {
 	doorman: DoormanReason | null;
 	/** In the room but not in the match. */
 	watching: boolean;
+	/** Only the bot in the fourth seat has one. Must never be sent to a browser. */
+	bot?: BotMind;
+}
+
+/** How the bot treats people in the elevator. One per match, and never announced. */
+export type Personality = "mirror" | "soreLoser" | "coinFlip";
+
+/** What the bot remembers during one match. */
+export interface BotMind {
+	personality: Personality;
+	/** Lines it has already used, by number. */
+	used: Array<number>;
+	/** The next thing it will do. */
+	plan: { at: number; act: Action } | null;
+}
+
+/** Something the bot will do in this many seconds. */
+export interface BotPlan {
+	in: number;
+	act: Action;
 }
 
 export interface Phase {
@@ -102,6 +122,8 @@ export interface GameContext extends Env {
 	/** Prefix that makes cover targets unique in a match. */
 	prefix: string;
 	isDoorman: (id: Id) => boolean;
+	/** A bot plays and scores like a person, but never votes for anyone's writing. */
+	isBot: (id: Id) => boolean;
 	covered: (target: string) => boolean;
 	/** Seconds to milliseconds, at this room's speed. */
 	ms: (seconds: number) => number;
@@ -126,6 +148,13 @@ export interface GameModule<S = unknown> {
 	pending(ctx: GameContext, s: S): Pending;
 	/** Acts for someone the doorman is covering. */
 	auto(ctx: GameContext, s: S, id: Id): void;
+	/**
+	 * What the bot does next. Asked when a phase starts, after an event inside it
+	 * and after each thing the bot does. null: nothing. "keep": the plan stands.
+	 * It should only use what `view` shows its seat, except where the settings
+	 * give it set odds.
+	 */
+	bot(ctx: GameContext, s: S, id: Id, mind: BotMind): BotPlan | null | "keep";
 	/** Next time something happens inside a phase. */
 	nextEvent?(ctx: GameContext, s: S): number | null;
 	/** Returns true when the phase is over. */
@@ -183,6 +212,7 @@ export interface GameSet {
 	words: { level: string; trust: string; goal: string; bottom: string };
 	promiseLines: Array<PromiseLine>;
 	doormanLines: Array<string>;
+	botNames: Array<string>;
 	houseRules: Array<{ id: string; text: string }>;
 	questions(facts: MatchFacts, env: Env): Array<Question>;
 	awards(facts: MatchFacts): Array<Award>;

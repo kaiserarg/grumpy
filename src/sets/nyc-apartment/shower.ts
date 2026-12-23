@@ -1,6 +1,6 @@
 import { settings } from "../../game/settings.ts";
 import type { GameContext, GameModule, Id, Moment } from "../../game/types.ts";
-import { range, round1 } from "../../game/util.ts";
+import { between, range, round1 } from "../../game/util.ts";
 
 const S = settings.shower;
 
@@ -223,6 +223,32 @@ export const shower: GameModule<ShowerState> = {
 		if (s.step === "ready" && !s.holding.includes(id)) {
 			s.holding.push(id);
 		}
+	},
+
+	bot(ctx, s, id) {
+		const B = settings.bot.shower;
+		if (s.step === "ready") {
+			return s.holding.includes(id) ? null : { in: between(ctx, B.getIn), act: { do: "hold" } };
+		}
+		if (s.step !== "run") {
+			return null;
+		}
+		if (inside(s).includes(id)) {
+			if (s.knocked === ctx.now) {
+				return { in: between(ctx, B.afterKnock), act: { do: "release" } };
+			}
+			return ctx.now === s.startedAt
+				? { in: between(ctx, B.stay), act: { do: "release" } }
+				: "keep";
+		}
+		const { canFlush, huntFlush } = shower.view(ctx, s, id);
+		// Asked again after events, but it only decides once, right as it gets out.
+		if (s.exits[id] !== ctx.now) {
+			return "keep";
+		}
+		return canFlush && (huntFlush || ctx.random() < B.flush)
+			? { in: between(ctx, B.flushAfter), act: { do: "flush" } }
+			: null;
 	},
 
 	nextEvent(ctx, s) {
