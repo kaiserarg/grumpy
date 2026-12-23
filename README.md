@@ -1,6 +1,6 @@
 # grumpy (working title)
 
-A party game for 2 to 8 bad neighbors, each on their own screen. Bots fill the room to four. Four short games, a ride with someone you can't trust, and a race to the end. The host picks the place: the NYC apartment or the subway.
+A party game for 2 to 8 bad neighbors, each on their own screen. Bots fill the room to four, or the host picks how many. Four short games, a ride with someone you can't trust, and a race to the end. The host picks the place: the NYC apartment or the subway.
 
 The rules, timers, scoring and live rooms are built. **Every screen is a plain stand-in** until the design is approved.
 
@@ -47,7 +47,7 @@ A character is seven small numbers. `src/client/me.ts` holds how many options th
 
 ### Adding a set
 
-Copy the shape of `src/sets/nyc-apartment/index.ts`, write its games to the `GameModule` agreement in `src/game/types.ts` (including `bot`, which plays the empty seats when fewer than four people are here), and add it to `src/sets/index.ts`. The lobby lists every set there. Questions and awards that work anywhere are in `src/sets/shared.ts`. Its screens go in `src/client/screens/index.ts`.
+Copy the shape of `src/sets/nyc-apartment/index.ts`, write its games to the `GameModule` agreement in `src/game/types.ts` (including `bot`, which plays the bots' seats, and judges when fewer than three people are here), and add it to `src/sets/index.ts`. The lobby lists every set there. Questions and awards that work anywhere are in `src/sets/shared.ts`. Its screens go in `src/client/screens/index.ts`.
 
 ## Going live
 

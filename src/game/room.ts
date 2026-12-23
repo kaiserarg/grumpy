@@ -53,6 +53,8 @@ export interface RoomState {
 	phase: Phase;
 	kind: MatchKind;
 	rule: string | null;
+	/** How many bots the host wants, or null to fill the room up. */
+	bots: number | null;
 	chat: Array<ChatLine>;
 	nextChat: number;
 	/** Who has hidden what. Enough people hiding a thing covers it for the room. */
@@ -81,6 +83,7 @@ export function createRoom(
 		// Strangers get the short match by default.
 		kind: o.visibility === "public" ? "quick" : "full",
 		rule: null,
+		bots: null,
 		chat: [],
 		nextChat: 1,
 		covers: {},
@@ -105,6 +108,23 @@ export const realPlayers = (s: RoomState): Array<Id> =>
 /** Only the people. */
 export const humans = (s: RoomState): Array<Id> => realPlayers(s).filter((id) => !isBot(s, id));
 export const seated = (s: RoomState): Array<Person> => s.people.filter((p) => !p.watching);
+
+/** The bot numbers a host can pick with this many people. */
+export function botChoices(people: number): Array<number> {
+	const least = Math.max(0, settings.bot.minSeats - people);
+	const most = Math.min(settings.bot.most, R.maxPlayers - people);
+	return Array.from({ length: Math.max(0, most - least + 1) }, (_, i) => least + i);
+}
+
+/** How many bots play with this many people. */
+export function botsFor(s: RoomState, people: number): number {
+	const choices = botChoices(people);
+	// Rooms saved before hosts could choose have no number.
+	const wanted = s.bots ?? null;
+	return wanted === null || choices.length === 0
+		? Math.max(0, settings.bot.fillTo - people)
+		: Math.min(Math.max(wanted, choices[0]), choices.at(-1)!);
+}
 
 /** The chosen host while they're here, otherwise the first person who is. */
 export function host(s: RoomState): Id | null {
@@ -290,7 +310,7 @@ function startMatch(s: RoomState, env: Env): void {
 		Object.assign(p, { missed: 0, doorman: null });
 		delete p.out;
 	}
-	while (seated(s).length < settings.bot.fillTo) {
+	for (let n = botsFor(s, seated(s).length); n > 0; n--) {
 		addBot(s, env);
 	}
 	const players = seated(s).map((p) => p.id);
@@ -312,7 +332,6 @@ function startMatch(s: RoomState, env: Env): void {
 		winner: null,
 		said: shuffle(env, setOf(s).announcements ?? []),
 	};
-	s.match.games = s.match.games.filter((g) => enoughPeople(s, g));
 	if (s.kind === "quick") {
 		enter(s, env, "pickGames", P.pickGames);
 	} else {
@@ -320,12 +339,8 @@ function startMatch(s: RoomState, env: Env): void {
 	}
 }
 
-const enoughPeople = (s: RoomState, game: number): boolean =>
-	humans(s).length >= (setOf(s).games[game].minPeople ?? 0);
-
 function choosePickedGames(s: RoomState, env: Env): void {
 	const m = s.match!;
-	m.games = m.games.filter((g) => enoughPeople(s, g));
 	const votes = m.games.map((g) => Object.values(m.votes).filter((v) => v.includes(g)).length);
 	m.games = shuffle(env, m.games)
 		.sort((a, b) => votes[b] - votes[a])
@@ -347,7 +362,7 @@ function emptySeat(m: Match, id: Id): void {
 
 /**
  * Settles who plays the next game. People who came back get their seat, people
- * waiting get a bot's or a new one, and with fewer than four people left, bots
+ * waiting get a bot's or a new one, and while the room should have bots, they
  * take over from the doorman.
  */
 function arrangeSeats(s: RoomState, env: Env): void {
@@ -414,7 +429,7 @@ function arrangeSeats(s: RoomState, env: Env): void {
 		sit(p);
 	}
 
-	const wanted = Math.max(0, settings.bot.fillTo - humans(s).length);
+	const wanted = botsFor(s, humans(s).length);
 	for (const bot of botsInMatch(s).slice(wanted)) {
 		emptySeat(m, bot.id);
 		retire(bot);
@@ -445,7 +460,6 @@ function beginGame(s: RoomState, env: Env): void {
 	m.game = null;
 	m.result = null;
 	m.ready = [];
-	m.games = m.games.filter((g, i) => i <= m.index || enoughPeople(s, g));
 	if (m.index + 1 >= m.games.length) {
 		return beginRace(s, env);
 	}
@@ -749,18 +763,6 @@ function tickOnce(s: RoomState, env: Env): boolean {
 		endMatch(s, env);
 		return true;
 	}
-	const playing = s.match?.games[s.match.index];
-	if (playing !== undefined && !enoughPeople(s, playing)) {
-		if (inGame(s)) {
-			finishGame(s, env);
-			return true;
-		}
-		if (s.phase.name === "intro") {
-			s.match!.index--;
-			beginGame(s, env);
-			return true;
-		}
-	}
 	if (inMatch(s) && botActs(s, env)) {
 		return true;
 	}
@@ -1038,6 +1040,15 @@ function actInner(s: RoomState, env: Env, p: Person, a: Action): string | null {
 				return "Pick full or quick.";
 			}
 			s.kind = a["kind"];
+			return null;
+		case "bots":
+			if (!isHost || s.phase.name !== "lobby") {
+				return "Only the host can change that.";
+			}
+			if (!botChoices(seated(s).filter((p) => p.connected).length).includes(a["bots"] as number)) {
+				return "Pick how many bots.";
+			}
+			s.bots = a["bots"] as number;
 			return null;
 		case "set":
 			if (!isHost || s.phase.name !== "lobby") {

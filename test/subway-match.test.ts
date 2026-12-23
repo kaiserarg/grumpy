@@ -42,7 +42,7 @@ describe("full subway matches with pretend players", () => {
 					});
 					const m = t.s.match!;
 					expect(m.winner).not.toBeNull();
-					expect(m.games).toHaveLength(kind === "quick" ? 2 : n === 2 ? 3 : 4);
+					expect(m.games).toHaveLength(kind === "quick" ? 2 : 4);
 					expect(realPlayers(t.s)).toHaveLength(Math.max(4, n));
 					expect(Object.values(m.levels).every((l) => l >= 0)).toBe(true);
 					expect(t.s.people.every((p) => p.missed === 0)).toBe(true);

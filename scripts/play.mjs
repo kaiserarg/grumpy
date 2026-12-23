@@ -2,7 +2,7 @@
  * Real browsers play a whole match against a running server.
  *
  *   npx cf dev --mode fast      (in one terminal, timers run 5x faster)
- *   node scripts/play.mjs [url] [players] [full|quick] [screenshot folder] [apartment|subway]
+ *   node scripts/play.mjs [url] [players] [full|quick] [screenshot folder] [apartment|subway] [bots]
  *
  * Needs Playwright with Chromium. It clicks what a person would click, and
  * fails on any page error or a phase that never ends.
@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 // Finds a global Playwright too, so the project doesn't have to carry it.
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const [url = "http://localhost:5173", count = "4", kind = "quick", shots, set = "apartment"] =
+const [url = "http://localhost:5173", count = "4", kind = "quick", shots, set = "apartment", bots] =
 	process.argv.slice(2);
 const n = Number(count);
 const browser = await chromium.launch();
@@ -41,6 +41,9 @@ for (let i = 0; i < n; i++) {
 }
 await pages[0].getByLabel(set === "subway" ? /^Subway/ : /^NYC apartment/).click();
 await pages[0].getByLabel(kind === "full" ? /^Full/ : /^Quick/).click();
+if (bots) {
+	await pages[0].getByLabel(bots === "0" ? "None" : new RegExp(`^${bots} bots?$`)).click();
+}
 await pages[0].getByRole("button", { name: "Start the match" }).click();
 
 const random = (list) => list[Math.floor(Math.random() * list.length)];
@@ -90,7 +93,7 @@ async function play(page, phase, i, done) {
 		}
 	} else if (/scale:(try|draw)/.test(phase)) {
 		if (once("lines")) {
-			const box = await stage.locator(".map-pad").boundingBox();
+			const box = await stage.locator(".map-pad").boundingBox(quick);
 			for (let line = 1; line <= 2; line++) {
 				await stage.getByRole("button", { name: `Line ${line}`, exact: true }).click(quick);
 				for (let k = 0; k < 4; k++) {
@@ -121,7 +124,7 @@ async function play(page, phase, i, done) {
 		}
 	} else if (/draw|ruin/.test(phase)) {
 		if (once("draw")) {
-			const box = await stage.locator("canvas").first().boundingBox();
+			const box = await stage.locator("canvas").first().boundingBox(quick);
 			for (let k = 0; k < 2; k++) {
 				const at = () => [box.x + 60 + Math.random() * 300, box.y + 60 + Math.random() * 400];
 				await page.mouse.move(...at());
@@ -212,6 +215,9 @@ if (shots) {
 console.log(`Finished after ${seen.size} kinds of phase: ${[...seen].join(", ")}`);
 if (showers.seen > 0 && showers.out === 0) {
 	problems.push("Nobody ever got out of the shower");
+}
+if (![...seen].some((phase) => phase.startsWith("race:"))) {
+	problems.push("The match ended before the final race");
 }
 const real = problems.filter((p) => !p.includes("WebSocket is closed"));
 for (const p of new Set(real)) {

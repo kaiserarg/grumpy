@@ -274,8 +274,6 @@ export interface GameSet {
 		id: string;
 		name: string;
 		rule: string;
-		/** Skipped with fewer people, or cut short if they leave during it. */
-		minPeople?: number;
 		// Each game keeps its own state type, which the match never looks into.
 		// oxlint-disable-next-line typescript/no-explicit-any
 		module: GameModule<any>;

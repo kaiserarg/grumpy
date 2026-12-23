@@ -38,8 +38,14 @@ export const settings = {
 
 	/** The bots' odds. Not playtested yet. `[a, b]` is a random time between a and b. */
 	bot: {
-		/** Bots join until there are this many players. */
+		/** Bots join until there are this many players, unless the host picks a number. */
 		fillTo: 4,
+		/** The most bots a host can pick. */
+		most: 2,
+		/** Every game needs this many players, so a host can't pick fewer bots than that. */
+		minSeats: 3,
+		/** With fewer people than this, bots judge jokes too, at random. */
+		judgeBelow: 3,
 		/** Thinking time. It never keeps people waiting once they're all done. */
 		think: [3, 8],
 		/** How often the "coin flip" personality closes after promising to hold. */
@@ -81,8 +87,6 @@ export const settings = {
 	hunt: { steal: 3 },
 
 	notes: {
-		/** Bots can't judge a joke, so with fewer people than this the game is skipped. */
-		minPeople: 3,
 		write: 45,
 		reply: 40,
 		voteOne: 18,
@@ -153,8 +157,6 @@ export const settings = {
 	},
 
 	interrupt: {
-		/** Bots can't judge a pitch, so with fewer people than this the game is skipped. */
-		minPeople: 3,
 		pack: 25,
 		packHunted: 35,
 		pitch: 40,
@@ -185,7 +187,7 @@ export const settings = {
 		/** One per stop. */
 		stopTimes: [1, 1, 1, 1, 2, 2],
 		/** Strangers, by number of players. */
-		strangers: { 4: 3, 5: 3, 6: 4, 7: 5, 8: 5 } as Record<number, number>,
+		strangers: { 3: 2, 4: 3, 5: 3, 6: 4, 7: 5, 8: 5 } as Record<number, number>,
 		/** Chance of leaving at a stranger's 1st, 2nd, 3rd and 4th stop. */
 		leaves: [0.25, 0.45, 0.7, 1],
 		/** Share of the first strangers who have already been there for a stop. */

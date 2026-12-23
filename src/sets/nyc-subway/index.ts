@@ -1,4 +1,3 @@
-import { settings } from "../../game/settings.ts";
 import type { Award, Env, GameSet, Id, MatchFacts, Question } from "../../game/types.ts";
 import {
 	allowed,
@@ -135,7 +134,6 @@ const set: GameSet = {
 			id: interrupt.id,
 			name: "Sorry to Interrupt",
 			rule: rule(interrupt.id),
-			minPeople: settings.interrupt.minPeople,
 			module: interrupt,
 		},
 		{

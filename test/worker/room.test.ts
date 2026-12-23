@@ -2,6 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { botAction } from "../../src/bots/bot.ts";
+import type { RoomState } from "../../src/game/room.ts";
 import type { RoomView } from "../../src/game/view.ts";
 import type { ClientMessage, PublicRoom, ServerMessage } from "../../src/protocol.ts";
 
@@ -153,11 +154,11 @@ describe("rooms on Cloudflare", () => {
 		for (const b of back) {
 			b.act({ do: "ready" });
 		}
-		const first = "game:someones-sitting-there:stand";
+		const first = "game:sorry-to-interrupt:pack";
 		await until(() => back[0].view!.phase.name === first, "the first subway game");
-		back[0].act({ do: "stand", seat: 0 });
+		back[0].act({ do: "pack", text: "A wet sandwich" });
 		const me = back[0].view!.you!;
-		await until(() => (back[1].view!.stage as any).places[me]?.seat === 0, "the other to see it");
+		await until(() => back[1].view!.locked?.includes(me), "the other to see it");
 	});
 
 	it("keeps the bot in its seat after a restart", async () => {
@@ -291,6 +292,10 @@ describe("rooms on Cloudflare", () => {
 		try {
 			players[0].act({ do: "start" });
 			await until(() => players[0].view!.match, "the match to start");
+			await runInDurableObject(exports.Room.getByName(code), (room) => {
+				// Straight to the showers.
+				(room as unknown as { state: RoomState }).state.match!.games = [1];
+			});
 			await until(() => (phase = players[0].view!.phase.name) === "game:shower:ready", "the water");
 			await until(
 				() => {

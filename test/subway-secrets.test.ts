@@ -130,6 +130,6 @@ for (const [n, seed] of [
 		t.start();
 		t.play(undefined, 0.5);
 		const games = [...phases].filter((p) => p.startsWith("game:"));
-		expect(games).toHaveLength(n === 2 ? 13 : 19);
+		expect(games).toHaveLength(19);
 	});
 }

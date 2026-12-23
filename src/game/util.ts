@@ -1,4 +1,5 @@
-import type { Env, Id } from "./types.ts";
+import { settings } from "./settings.ts";
+import type { Env, GameContext, Id } from "./types.ts";
 
 /** Scores keep one decimal. */
 export const round1 = (n: number): number => Math.round(n * 10) / 10;
@@ -71,3 +72,7 @@ export function places(scores: Record<Id, number>): Record<Id, number> {
 
 export const isInt = (v: unknown, lo: number, hi: number): v is number =>
 	typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
+
+/** Bots help judge when there aren't enough people to. Seats only change between games. */
+export const botsJudge = (ctx: GameContext): boolean =>
+	ctx.players.filter((id) => !ctx.isBot(id)).length < settings.bot.judgeBelow;

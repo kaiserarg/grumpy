@@ -1,5 +1,4 @@
 import type { Award, Env, GameSet, MatchFacts, Question } from "../../game/types.ts";
-import { settings } from "../../game/settings.ts";
 import content from "./content.json" with { type: "json" };
 import {
 	allowed,
@@ -139,7 +138,6 @@ const set: GameSet = {
 			id: "notes",
 			name: "Per My Last Note",
 			rule: "Leave a petty note, then answer someone else’s.",
-			minPeople: settings.notes.minPeople,
 			module: notes,
 		},
 		{

@@ -6,6 +6,7 @@ import type { RoomState } from "../src/game/room.ts";
 import { settings } from "../src/game/settings.ts";
 import type { BotMind, Id, Person, Personality, Ride } from "../src/game/types.ts";
 import content from "../src/sets/nyc-apartment/content.json" with { type: "json" };
+import type { InterruptState } from "../src/sets/nyc-subway/interrupt.ts";
 import type { NotesState } from "../src/sets/nyc-apartment/notes.ts";
 import type { PackagesState } from "../src/sets/nyc-apartment/packages.ts";
 import { inkUsed, makeLineup, readStrokes } from "../src/sets/nyc-apartment/pets.ts";
@@ -123,13 +124,13 @@ describe("the seats", () => {
 });
 
 describe("two people", () => {
-	it("skips Per My Last Note, and rides together at the end for double", () => {
+	it("plays all four games, and rides together at the end for double", () => {
 		for (let seed = 1; seed <= 15; seed++) {
 			const t = new Table(2, seed);
 			t.start();
-			expect(t.view(t.ids[0]).match!.games).toEqual(["shower", "packages", "pets"]);
+			expect(t.view(t.ids[0]).match!.games).toEqual(["notes", "shower", "packages", "pets"]);
 			t.play();
-			const last = t.s.match!.rides.filter((r) => r.n === 2);
+			const last = t.s.match!.rides.filter((r) => r.n === 3);
 			expect(last.some((r) => t.ids.includes(r.a) && t.ids.includes(r.b!))).toBe(true);
 			expect(last.every((r) => r.stake === 4)).toBe(true);
 			expect(t.ids).toContain(t.s.match!.winner);
@@ -137,11 +138,43 @@ describe("two people", () => {
 		}
 	});
 
-	it("only offers the three playable games in a quick match", () => {
-		const t = new Table(2, 1, { kind: "quick" });
-		t.start();
-		expect(t.view(t.ids[0]).stage["choices"]).toEqual([1, 2, 3]);
-		expect(t.act(t.ids[0], { do: "pickGames", games: [0, 1] })).toMatch(/two/);
+	it("has the bots vote and pick at random, but never for themselves", () => {
+		const sides = new Set<string>();
+		for (let seed = 1; seed <= 10; seed++) {
+			const t = new Table(2, seed);
+			t.start();
+			t.play((x) => x.s.phase.name === "game:notes:reveal");
+			const g = t.s.match!.game as NotesState;
+			for (const f of g.fights) {
+				const judges = t.s.match!.players.filter((id) => id !== f.author && id !== f.replier);
+				expect(Object.keys(f.votes).sort()).toEqual(judges.sort());
+				Object.values(f.votes).forEach((v) => sides.add(v));
+			}
+			for (const p of t.s.people.filter((x) => x.bot)) {
+				expect(g.picks[p.id]).toHaveLength(1);
+				expect(g.replies[g.picks[p.id][0]].by).not.toBe(p.id);
+			}
+		}
+		expect(sides.size).toBe(2);
+	});
+
+	it("has the bots tip every coin to other people's pitches", () => {
+		for (let seed = 1; seed <= 10; seed++) {
+			const t = new Table(2, seed, { set: "nyc-subway" });
+			t.start();
+			t.play((x) => x.s.phase.name === "game:sorry-to-interrupt:results");
+			const g = t.s.match!.game as InterruptState;
+			for (const [pitches, coins] of [
+				[g.pitches, 4],
+				[g.salePitches, 2],
+			] as const) {
+				for (const id of t.s.match!.players) {
+					expect(pitches.reduce((n, p) => n + (p.tips[id] ?? 0), 0)).toBe(coins);
+					expect(pitches.find((p) => p.by === id)!.tips[id] ?? 0).toBe(0);
+				}
+			}
+			expect(botOf(t).missed).toBe(0);
+		}
 	});
 
 	it("always leaves a person to guess, unless one is hunting the other", () => {
@@ -149,7 +182,7 @@ describe("two people", () => {
 			const t = new Table(2, seed);
 			t.start();
 			const people = t.ids;
-			t.play((x) => x.s.match!.index === 2);
+			t.play((x) => x.s.match!.index === 3);
 			const hunting = seed % 3 === 0;
 			const bot = botOf(t).id;
 			t.s.match!.hunts = hunting
@@ -234,38 +267,89 @@ describe("dropping out", () => {
 		expect(t.s.match!.players).toHaveLength(4);
 	});
 
-	it("ends Per My Last Note when two are left, and keeps the points so far", () => {
+	it("carries on with Per My Last Note when two are left", () => {
 		const t = new Table(3, 5);
 		t.start();
 		t.play((x) => x.s.phase.name === "game:notes:building");
-		const before = (t.s.match!.game as NotesState).fights.flatMap((f) => Object.values(f.votes));
-		expect(before.length).toBeGreaterThan(0);
 		t.act(t.ids[2], { do: "leave" });
-		expect(t.s.phase.name).toBe("climb");
-		const { scores } = t.s.match!.result!;
-		expect(Object.values(scores).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+		expect(t.s.phase.name).toBe("game:notes:building");
+		nextGame(t);
+		expect(inPlay(t).filter((p) => p.bot)).toHaveLength(2);
 		t.play();
 		expect(t.ids.slice(0, 2)).toContain(t.s.match!.winner);
 	});
+});
 
-	it("skips Per My Last Note when two are left before it starts", () => {
-		const t = new Table(3, 5);
+describe("the number of bots", () => {
+	const count = (t: Table) => t.s.match!.players.filter((id) => !t.ids.includes(id)).length;
+
+	it("is the host's to pick, in the lobby, and never leaves fewer than three seats", () => {
+		const t = new Table(2, 1);
+		const [host, guest] = t.ids;
+		expect(t.view(host)).toMatchObject({ bots: 2, botChoices: [1, 2] });
+		expect(t.act(guest, { do: "bots", bots: 1 })).toMatch(/host/);
+		for (const bots of [0, 3, 1.5, "1", null]) {
+			expect(t.act(host, { do: "bots", bots })).toMatch(/how many/);
+		}
+		t.must(host, { do: "bots", bots: 1 });
+		expect(t.view(guest).bots).toBe(1);
 		t.start();
-		expect(t.s.phase.name).toBe("intro");
+		expect(count(t)).toBe(1);
+		expect(t.act(host, { do: "bots", bots: 2 })).toMatch(/host/);
+	});
+
+	it("follows people joining and leaving the lobby", () => {
+		const t = new Table(3, 1);
+		expect(t.view(null)).toMatchObject({ bots: 1, botChoices: [0, 1, 2] });
+		t.must(t.ids[0], { do: "bots", bots: 0 });
+		expect(t.view(null).bots).toBe(0);
 		t.act(t.ids[2], { do: "leave" });
-		expect(t.s.phase.name).toBe("intro");
-		expect(t.view(t.ids[0]).match).toMatchObject({
-			games: ["shower", "packages", "pets"],
-			index: 0,
-		});
-		expect(inPlay(t).filter((p) => p.bot)).toHaveLength(2);
-		t.play();
-		expect(t.s.match!.rides.filter((r) => r.stake === 4).length).toBeGreaterThan(0);
+		expect(t.view(null)).toMatchObject({ bots: 1, botChoices: [1, 2] });
+		for (const [n, choices] of [
+			[6, [0, 1, 2]],
+			[7, [0, 1]],
+			[8, [0]],
+		] as const) {
+			expect(new Table(n).view(null)).toMatchObject({ bots: 0, botChoices: choices });
+		}
+	});
+
+	it("works in a room saved before hosts could pick", () => {
+		const t = new Table(2, 1);
+		delete (t.s as Partial<typeof t.s>).bots;
+		expect(t.view(null).bots).toBe(2);
+		t.start();
+		expect(count(t)).toBe(2);
+	});
+
+	it("holds for the whole match, in both sets", () => {
+		for (const set of ["nyc-apartment", "nyc-subway"]) {
+			for (const [people, bots] of [
+				[2, 1],
+				[3, 0],
+				[3, 2],
+				[5, 1],
+				[6, 2],
+			] as const) {
+				for (let seed = 1; seed <= 6; seed++) {
+					const t = new Table(people, seed * 10 + people, { set });
+					t.must(t.ids[0], { do: "bots", bots });
+					t.start();
+					t.play((x) => {
+						expect(count(x)).toBe(bots);
+						return false;
+					});
+					expect(t.s.match!.games).toHaveLength(4);
+					expect(t.ids).toContain(t.s.match!.winner);
+					expect(t.s.people.every((p) => p.missed === 0)).toBe(true);
+				}
+			}
+		}
 	});
 });
 
 describe("playing", () => {
-	it("takes every turn, never votes, never repeats a reply and never wins", () => {
+	it("takes every turn, leaves voting to three people, never repeats a reply and never wins", () => {
 		let top = 0;
 		for (let seed = 1; seed <= 25; seed++) {
 			const t = new Table(3, seed);

@@ -1,6 +1,6 @@
 import { settings } from "../../game/settings.ts";
 import type { GameContext, GameModule, Id, Pending } from "../../game/types.ts";
-import { assignOthers, between, isInt, pick, shuffle } from "../../game/util.ts";
+import { assignOthers, between, botsJudge, isInt, pick, shuffle } from "../../game/util.ts";
 import content from "./content.json" with { type: "json" };
 
 const S = settings.notes;
@@ -32,8 +32,9 @@ export interface NotesState {
 }
 
 const real = (ctx: GameContext): Array<Id> => ctx.players.filter((id) => !ctx.isDoorman(id));
-/** The bot never votes, so nobody waits for it to. */
-const voters = (ctx: GameContext): Array<Id> => real(ctx).filter((id) => !ctx.isBot(id));
+/** Bots can't tell what's funny, so they only vote when there are too few people to. */
+const voters = (ctx: GameContext): Array<Id> =>
+	real(ctx).filter((id) => !ctx.isBot(id) || botsJudge(ctx));
 const picksEach = (ctx: GameContext): number => (ctx.players.length <= S.onePickUpTo ? 1 : 2);
 
 /** The fights on the board that this player may vote on. */
@@ -257,6 +258,19 @@ export const notes: GameModule<NotesState> = {
 	},
 
 	bot(ctx, s, id, mind) {
+		const soon = between(ctx, settings.bot.think);
+		if (s.step === "vote" && botsJudge(ctx)) {
+			const fight = votable(s, id).find((i) => !s.fights[i].votes[id]);
+			const side = pick(ctx, ["note", "reply"]);
+			return fight === undefined ? null : { in: soon, act: { do: "vote", fight, side } };
+		}
+		if (s.step === "pick" && botsJudge(ctx) && !s.picks[id]) {
+			const others = s.replies.flatMap((r, i) =>
+				r.by === id || ctx.covered(`${ctx.prefix}building:${i}`) ? [] : [i],
+			);
+			const picks = shuffle(ctx, others).slice(0, picksEach(ctx));
+			return { in: soon, act: { do: "pick", picks } };
+		}
 		const { problem, text } = notes.view(ctx, s, id);
 		if (!["write", "reply", "building"].includes(s.step) || (text ?? null) !== null) {
 			return null;
@@ -272,7 +286,7 @@ export const notes: GameModule<NotesState> = {
 		if (ctx.rule === "fiveWords") {
 			line = line.split(" ").slice(0, 5).join(" ");
 		}
-		return { in: between(ctx, settings.bot.think), act: { do: "write", text: line } };
+		return { in: soon, act: { do: "write", text: line } };
 	},
 
 	view(ctx, s, viewer) {
