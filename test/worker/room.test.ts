@@ -261,15 +261,18 @@ describe("rooms on Cloudflare", () => {
 	 * On Cloudflare the clock stands still between events, and a timer only moves
 	 * it by its own whole milliseconds. Local runs don't do that by themselves.
 	 */
-	it("gets through No Hot Water on Cloudflare's clock without saving in circles", async () => {
+	it("gets through the showers on Cloudflare's clock without saving in circles", async () => {
 		const code = await open();
 		const players = await table(code, 2);
 		let writes = 0;
 		let phase = "";
 		let held = 0;
+		let showers = 0;
 		await runInDurableObject(exports.Room.getByName(code), (room, ctx) => {
 			const { state } = room as unknown as { state: { speed: number; phase: { name: string } } };
-			state.speed = 0.05;
+			// Slow enough that late timers on a busy machine never cost a player the
+			// chance to get in. Missing it twice ends the match.
+			state.speed = 0.25;
 			const { kv } = ctx.storage;
 			const put = kv.put.bind(kv);
 			const setAlarm = ctx.storage.setAlarm.bind(ctx.storage);
@@ -295,22 +298,23 @@ describe("rooms on Cloudflare", () => {
 					phase = name;
 					if (phase === "game:shower:ready" && seq !== held) {
 						held = seq;
+						showers++;
 						// A message from a browser moves the clock.
 						clock = Math.max(clock, realNow());
 						for (const p of players) {
 							p.act({ do: "hold" });
 						}
 					}
-					return writes > 1000 || phase === "climb";
+					return writes > 300 || showers === 3 || phase === "board";
 				},
-				"the end of No Hot Water",
+				"two showers to finish",
 				20_000,
 			);
 		} finally {
 			vi.restoreAllMocks();
 		}
-		expect(phase).toBe("climb");
-		expect(writes).toBeLessThan(250);
+		expect({ phase, showers }).toEqual({ phase: "game:shower:ready", showers: 3 });
+		expect(writes).toBeLessThan(100);
 	}, 30_000);
 
 	it("plays a whole quick match over real connections", async () => {

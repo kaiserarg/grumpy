@@ -44,7 +44,7 @@ export class Room extends DurableObject<Env> {
 	private alarmAt: number | null = null;
 	/** Timers in a row that changed nothing. */
 	private idle = 0;
-	/** The time a timer was set for. Cloudflare's clock can lag behind it. */
+	/** The latest time a timer or alarm was set for. Cloudflare's clock can lag behind it. */
 	private reached = 0;
 	private budgets = new WeakMap<WebSocket, { left: number; at: number }>();
 	private lastLive = new Map<Id, number>();
@@ -61,7 +61,7 @@ export class Room extends DurableObject<Env> {
 
 	/**
 	 * On Cloudflare the clock stands still until something arrives from outside,
-	 * so a timer counts as proof that its time has come.
+	 * so a timer or alarm going off counts as proof that its time has come.
 	 */
 	private clock(): number {
 		return Math.max(Date.now(), this.reached);
@@ -148,8 +148,9 @@ export class Room extends DurableObject<Env> {
 		this.gone(ws);
 	}
 
-	override async alarm(): Promise<void> {
+	override async alarm(info?: AlarmInvocationInfo): Promise<void> {
 		this.alarmAt = null;
+		this.reached = Math.max(this.reached, info?.scheduledTime ?? 0);
 		if (!this.state) {
 			return;
 		}
@@ -263,7 +264,7 @@ export class Room extends DurableObject<Env> {
 	 * sets the next one, which takes fewer writes than moving it every time.
 	 */
 	private setAlarm(at: number): void {
-		if (this.alarmAt !== null && this.alarmAt > Date.now() && this.alarmAt <= at) {
+		if (this.alarmAt !== null && this.alarmAt > this.clock() && this.alarmAt <= at) {
 			return;
 		}
 		this.alarmAt = at;
@@ -362,7 +363,7 @@ export class Room extends DurableObject<Env> {
 					this.reached = Math.max(this.reached, next);
 					this.change(() => {}, false);
 				},
-				Math.max(1, next - Date.now()),
+				Math.max(1, next - this.clock()),
 			);
 			this.setAlarm(next + ALARM_SLACK);
 			return;
