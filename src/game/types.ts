@@ -28,6 +28,8 @@ export interface Person {
 	connected: boolean;
 	leftAt: number | null;
 	missed: number;
+	/** The last phase they did anything in, by number. Doing something is never a missed turn. */
+	acted?: number;
 	doorman: DoormanReason | null;
 	/** In the room but not in the match. */
 	watching: boolean;
@@ -89,6 +91,12 @@ export type Stroke = {
 	p: Array<number>;
 };
 
+/** A line on a transit map: a color slot and the stops, as grid points. */
+export interface MapLine {
+	c: number;
+	p: Array<[number, number]>;
+}
+
 /** Things that happened, kept for the final race and the board. */
 export type Moment =
 	| { kind: "line"; text: string; by: Id; votes: number; target: string }
@@ -109,6 +117,34 @@ export type Moment =
 	  }
 	| { kind: "iced"; by: Id; lost: number }
 	| { kind: "firstFlush"; by: Id }
+	| { kind: "pitch"; text: string; by: Id; coins: number; target: string }
+	| { kind: "thing"; text: string; by: Id; target: string }
+	| { kind: "clearance"; text: string; by: Id; others: Array<string>; target: string }
+	| { kind: "sat"; by: Id }
+	| { kind: "slept"; by: Id }
+	| { kind: "stood"; by: Id }
+	| { kind: "excuse"; text: string; by: Id; target: string }
+	| {
+			kind: "trip";
+			by: Id;
+			/** Both trains, and which one was theirs. */
+			places: Array<string>;
+			side: number;
+			thing: string;
+			others: Array<string>;
+	  }
+	| { kind: "tricked"; by: Id; count: number }
+	| {
+			kind: "map";
+			by: Id;
+			lines: Array<MapLine>;
+			/** The four titles as they were shown, and which is real. */
+			titles: Array<string>;
+			real: number;
+			right: number;
+			fakes: Array<{ by: Id; text: string; picks: number; target: string }>;
+			target: string;
+	  }
 	| { kind: "won"; by: Id; game: string }
 	| { kind: "hunt"; by: Id; levels: number };
 
@@ -182,6 +218,7 @@ export interface Question {
 	options: Array<QuestionOption>;
 	answer: number;
 	poster?: Array<Stroke>;
+	map?: Array<MapLine>;
 	target?: string;
 }
 
@@ -190,6 +227,7 @@ export interface Award {
 	who: Id;
 	text?: string;
 	poster?: Array<Stroke>;
+	map?: Array<MapLine>;
 	amount?: number;
 }
 
@@ -209,6 +247,27 @@ export interface PromiseLine {
 	promise: boolean;
 }
 
+/** What this place calls the parts every set shares. */
+export interface SetWords {
+	level: string;
+	levels: string;
+	/** The hold-or-close ride. */
+	trust: string;
+	hold: string;
+	close: string;
+	held: string;
+	closed: string;
+	/** What happens to someone with nobody to ride with. */
+	alone: string;
+	/** Who covers for people who drop out. */
+	standIn: string;
+	/** The final race, and where it ends. */
+	final: string;
+	goal: string;
+	/** What the winner becomes. */
+	winner: string;
+}
+
 export interface GameSet {
 	id: string;
 	games: Array<{
@@ -221,7 +280,12 @@ export interface GameSet {
 		// oxlint-disable-next-line typescript/no-explicit-any
 		module: GameModule<any>;
 	}>;
-	words: { level: string; trust: string; goal: string; bottom: string };
+	name: string;
+	words: SetWords;
+	/** One is shown before each game, never twice in a match. */
+	announcements?: Array<string>;
+	/** What its games let people hide, as the first part of a cover target. */
+	coverable: Array<string>;
 	promiseLines: Array<PromiseLine>;
 	doormanLines: Array<string>;
 	botNames: Array<string>;

@@ -22,11 +22,17 @@ const slurs = new Set([
 	"tranny",
 ]);
 
+/** Harmless words that the word list trips over. */
+const fine = ["assort"];
+
 const build = (keep: (word: string) => boolean): RegExpMatcher =>
 	new RegExpMatcher({
 		...new DataSet<{ originalWord: string }>()
 			.addAll(englishDataset)
 			.removePhrasesIf((p) => !keep(p.metadata?.originalWord ?? ""))
+			.addPhrase((p) =>
+				fine.reduce((all, w) => all.addWhitelistedTerm(w), p.setMetadata({ originalWord: "" })),
+			)
 			.build(),
 		...englishRecommendedTransformers,
 	});

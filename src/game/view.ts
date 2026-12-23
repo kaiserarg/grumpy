@@ -19,6 +19,7 @@ import type {
 	Hunt,
 	Id,
 	Look,
+	MapLine,
 	Question,
 	QuestionOption,
 	Stroke,
@@ -82,6 +83,7 @@ export interface QuestionView {
 	about: Id;
 	options: Array<QuestionOption>;
 	poster?: Array<Stroke>;
+	map?: Array<MapLine>;
 	answer?: number;
 }
 
@@ -144,6 +146,7 @@ function question(q: Question, open: boolean): QuestionView {
 		about: q.about,
 		options: q.options,
 		...(q.poster && { poster: q.poster }),
+		...(q.map && { map: q.map }),
 		...(open && { answer: q.answer }),
 	};
 }
@@ -160,6 +163,8 @@ function stage(s: RoomState, env: Env, viewer: Id | null): Record<string, unknow
 	switch (s.phase.name) {
 		case "pickGames":
 			return { choices: m.games, picked: (viewer && m.votes[viewer]) ?? [] };
+		case "intro":
+			return { announcement: m.said?.[m.index] ?? null };
 		case "trust:promise":
 		case "trust:choice":
 		case "trust:reveal": {

@@ -67,7 +67,7 @@ function Home() {
 	return (
 		<main className="home">
 			<h1>{settings.siteName}</h1>
-			<p>A party game for 4 to 8 bad neighbors.</p>
+			<p>A party game for 2 to 8 bad neighbors.</p>
 			<button type="button" className="main" onClick={() => void open()}>
 				Start a room
 			</button>
@@ -209,7 +209,7 @@ function JoinForm({
 }
 
 function Table() {
-	const { v, error, act, you } = useRoom();
+	const { v, error, act, you, set } = useRoom();
 	const Screen = screenFor(v.phase.name);
 	const me = v.people.find((p) => p.id === you);
 	return (
@@ -218,7 +218,7 @@ function Table() {
 				<Timer />
 				{me?.doorman && (
 					<p role="alert">
-						The doorman is covering for you.{" "}
+						The {set.words.standIn} is covering for you.{" "}
 						<button type="button" onClick={() => act({ do: "here" })}>
 							I’m back
 						</button>
@@ -236,7 +236,7 @@ function Table() {
 }
 
 function Side() {
-	const { v, act, you } = useRoom();
+	const { v, act, you, set } = useRoom();
 	const [text, setText] = useState("");
 	return (
 		<aside>
@@ -268,10 +268,10 @@ function Side() {
 							{p.id === you && " (you)"}
 							{p.id === v.host && " · host"}
 							{p.watching && " · watching"}
-							{p.doorman && " · doorman"}
+							{p.doorman && ` · ${set.words.standIn}`}
 							{p.bot && " · bot"}
 							{!p.connected && " · away"}
-							{p.level !== null && !p.watching && ` · floor ${p.level}`}
+							{p.level !== null && !p.watching && ` · ${set.words.level} ${p.level}`}
 							{v.locked?.includes(p.id) && " ✓"}{" "}
 							{p.id !== you && !p.bot && (
 								<button

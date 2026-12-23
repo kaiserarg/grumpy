@@ -112,6 +112,22 @@ describe("dropping out", () => {
 		}
 	});
 
+	it("never counts someone who drew but didn't hand it in as gone", () => {
+		const t = new Table(4, 5);
+		t.start();
+		t.play((x) => x.s.phase.name === "game:pets:draw");
+		const strokes = [{ c: 0, b: 0, p: [10, 10, 50, 50] }];
+		for (const next of ["game:pets:ruin", "game:pets:find"]) {
+			for (const id of t.ids) {
+				t.must(id, { do: "draft", strokes });
+			}
+			t.until(next);
+			for (const p of t.s.people) {
+				expect(p).toMatchObject({ missed: 0, doorman: null });
+			}
+		}
+	});
+
 	it("goes straight to the board with one person left", () => {
 		const t = new Table(4, 5);
 		t.start();

@@ -252,3 +252,17 @@ th {
 	padding: 6px 16px 6px 0;
 	border-bottom: 1px solid #ccc;
 }
+.map-pad {
+	width: min(860px, 100%);
+	touch-action: none;
+	cursor: crosshair;
+}
+.titles {
+	display: grid;
+	gap: 8px;
+	flex: 1;
+	min-width: 300px;
+}
+fieldset label {
+	display: block;
+}

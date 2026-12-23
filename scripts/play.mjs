@@ -2,7 +2,7 @@
  * Real browsers play a whole match against a running server.
  *
  *   npx cf dev --mode fast      (in one terminal, timers run 5x faster)
- *   node scripts/play.mjs [url] [players] [full|quick] [screenshot folder]
+ *   node scripts/play.mjs [url] [players] [full|quick] [screenshot folder] [apartment|subway]
  *
  * Needs Playwright with Chromium. It clicks what a person would click, and
  * fails on any page error or a phase that never ends.
@@ -12,7 +12,8 @@ import { createRequire } from "node:module";
 // Finds a global Playwright too, so the project doesn't have to carry it.
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const [url = "http://localhost:5173", count = "4", kind = "quick", shots] = process.argv.slice(2);
+const [url = "http://localhost:5173", count = "4", kind = "quick", shots, set = "apartment"] =
+	process.argv.slice(2);
 const n = Number(count);
 const browser = await chromium.launch();
 const problems = [];
@@ -38,6 +39,7 @@ for (let i = 0; i < n; i++) {
 		.waitFor();
 	pages.push(page);
 }
+await pages[0].getByLabel(set === "subway" ? /^Subway/ : /^NYC apartment/).click();
 await pages[0].getByLabel(kind === "full" ? /^Full/ : /^Quick/).click();
 await pages[0].getByRole("button", { name: "Start the match" }).click();
 
@@ -75,12 +77,44 @@ async function play(page, phase, i, done) {
 		if (once("up")) {
 			await page.keyboard.up("Space");
 		}
-	} else if (/write|reply|building|label/.test(phase)) {
+	} else if (/write|reply|building|label|:pack$|pitch$|explain|rename/i.test(phase)) {
 		if (once("write")) {
-			await stage
-				.locator("textarea")
-				.fill(`Stop it, number ${i + 1}. ${random(["Soup", "Tuba", "Pigeon"])} again.`, quick);
-			await page.keyboard.press("Enter");
+			for (const box of await stage.locator("textarea").all()) {
+				const line = `${random(["Soup", "Tuba", "Pigeon"])} again, number ${i + 1}${random("abcdefgh")}`;
+				await box.fill(line, quick);
+				await page.keyboard.press("Enter");
+			}
+		}
+	} else if (/scale:(try|draw)/.test(phase)) {
+		if (once("lines")) {
+			const box = await stage.locator(".map-pad").boundingBox();
+			for (let line = 1; line <= 2; line++) {
+				await stage.getByRole("button", { name: `Line ${line}`, exact: true }).click(quick);
+				for (let k = 0; k < 4; k++) {
+					await page.mouse.click(
+						box.x + 30 + Math.random() * (box.width - 60),
+						box.y + 30 + Math.random() * (box.height - 60),
+					);
+				}
+			}
+			await stage.getByRole("button", { name: "Undo" }).click(quick);
+			if (phase.endsWith("draw")) {
+				await stage.getByRole("button", { name: "Done" }).click(quick);
+			}
+		}
+	} else if (/[tT]ip$/.test(phase)) {
+		const add = stage.locator("button.add:enabled");
+		if (await add.count()) {
+			await press(add);
+		}
+	} else if (/:stand$|grandma/.test(phase)) {
+		if (once("press")) {
+			await press(stage.locator(".card button, .big button"));
+		}
+	} else if (/:follow$/.test(phase)) {
+		if (once("press")) {
+			await press(stage.locator("button.follow"));
+			await press(stage.locator(".row button"));
 		}
 	} else if (/draw|ruin/.test(phase)) {
 		if (once("draw")) {
@@ -112,7 +146,7 @@ async function play(page, phase, i, done) {
 			await press(stage.locator(".grid button:enabled"));
 			await press(stage.locator(".big button"));
 		}
-	} else if (/intro|vote$|pick$|find|steal|trust/.test(phase)) {
+	} else if (/intro|vote$|pick$|find|steal|trust|read$/.test(phase)) {
 		if (once("press")) {
 			await press(
 				stage.locator(

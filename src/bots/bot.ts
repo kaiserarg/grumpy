@@ -1,6 +1,7 @@
 import { settings } from "../game/settings.ts";
-import type { Action, Stroke } from "../game/types.ts";
+import type { Action, MapLine, Stroke } from "../game/types.ts";
 import type { RoomView } from "../game/view.ts";
+import { snap } from "../sets/nyc-subway/map-rules.ts";
 
 /**
  * A pretend player that only knows what its own browser would know. Used by the
@@ -42,6 +43,15 @@ export function botAction(v: RoomView, random: () => number, now: number): Actio
 				y = Math.max(0, Math.min(settings.pets.canvas.height, y + n(81) - 40));
 			}
 			return { c: n(s["colors"] ?? 1), b: 0, p };
+		});
+	const tracks = (count: number): Array<MapLine> =>
+		Array.from({ length: 1 + n(count) }, (_, c) => {
+			const { grid } = settings.maps;
+			const p: MapLine["p"] = [[n(grid.width), n(grid.height)]];
+			while (p.length < 2 + n(6)) {
+				p.push(snap(p.at(-1)!, [n(grid.width), n(grid.height)]));
+			}
+			return { c, p };
 		});
 
 	switch (name) {
@@ -113,6 +123,66 @@ export function botAction(v: RoomView, random: () => number, now: number): Actio
 			return s["finished"] || !s["job"] ? null : { do: "finish", strokes: scribble(2, 6) };
 		case "game:pets:find":
 			return s["role"] || s["picked"] !== null ? null : { do: "pick", pet: n(6) };
+		case "game:sorry-to-interrupt:pack":
+			if (s["extra"] && s["extra"].text === null && chance(0.5)) {
+				return { do: "packFor", text: line(3) };
+			}
+			return s["text"] === null ? { do: "pack", text: line(3) } : null;
+		case "game:sorry-to-interrupt:pitch":
+		case "game:sorry-to-interrupt:salePitch":
+			return locked ? null : { do: "pitch", text: line() };
+		case "game:sorry-to-interrupt:tip":
+		case "game:sorry-to-interrupt:saleTip": {
+			const pitches = s["pitches"] as Array<{ mine: boolean; tip: number }>;
+			const coins = pitches.map((p) => p.tip);
+			if (coins.reduce((a, b) => a + b, 0) >= s["coins"]) {
+				return null;
+			}
+			const others = pitches.flatMap((p, i) => (p.mine ? [] : [i]));
+			coins[one(others)]++;
+			return { do: "tip", coins };
+		}
+		case "game:someones-sitting-there:stand":
+			if (s["canCut"] && chance(0.3)) {
+				return { do: "cut" };
+			}
+			return locked && !chance(0.01) ? null : { do: "stand", seat: n(s["strangers"].length) };
+		case "game:someones-sitting-there:grandma":
+			if (locked) {
+				return null;
+			}
+			return (s["sitters"] as Array<string>).includes(you)
+				? { do: "sleep", on: chance(0.5) }
+				: { do: "point", who: one(s["sitters"] as Array<string>) };
+		case "game:wrong-train:explain":
+		case "game:wrong-train:follow": {
+			if (s["canPeek"] && chance(0.3)) {
+				return { do: "peek" };
+			}
+			if (name.endsWith("explain")) {
+				return locked ? null : { do: "explain", text: line(4) };
+			}
+			if (chance(0.02)) {
+				return { do: "say", line: n(s["lines"].length) };
+			}
+			const others = (s["riders"] as Array<{ id: string }>).filter((r) => r.id !== you);
+			return locked && !chance(0.02) ? null : { do: "follow", who: one(others).id };
+		}
+		case "game:not-to-scale:draw":
+			return s["finished"] ? null : { do: "finish", lines: tracks(s["most"]) };
+		case "game:not-to-scale:rename": {
+			const job = (s["jobs"] as Array<{ i: number; text: string | null }>).find(
+				(j) => j.text === null,
+			);
+			return job ? { do: "rename", map: job.i, text: line(6).slice(0, 40) } : null;
+		}
+		case "game:not-to-scale:read": {
+			if (s["role"] === "artist" || s["picked"] !== null) {
+				return null;
+			}
+			const titles = (s["titles"] as Array<{ k: number; mine: boolean }>).filter((t) => !t.mine);
+			return { do: "pick", title: one(titles).k };
+		}
 		default:
 			return null;
 	}

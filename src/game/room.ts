@@ -1,4 +1,4 @@
-import { getSet, defaultSet } from "../sets/index.ts";
+import { defaultSet, getSet, sets } from "../sets/index.ts";
 import { botPlan, personalities } from "./bot.ts";
 import { isRude, tidy } from "./filter.ts";
 import type { FilterLevel } from "./filter.ts";
@@ -310,6 +310,7 @@ function startMatch(s: RoomState, env: Env): void {
 		result: null,
 		race: null,
 		winner: null,
+		said: shuffle(env, setOf(s).announcements ?? []),
 	};
 	s.match.games = s.match.games.filter((g) => enoughPeople(s, g));
 	if (s.kind === "quick") {
@@ -691,11 +692,10 @@ function countMissedTurns(s: RoomState, env: Env): void {
 	if (!p.counts) {
 		return;
 	}
-	const race = s.phase.name === "race:question" ? s.match!.race : null;
 	for (const id of p.need) {
 		const who = person(s, id)!;
-		// Picking an answer without walk or run is still taking part.
-		if (p.done.includes(id) || race?.answers[id]) {
+		// Half an answer, or a drawing nobody handed in, is still taking part.
+		if (p.done.includes(id) || who.acted === s.phase.seq) {
 			who.missed = 0;
 		} else if (++who.missed >= R.missedTurns && !who.bot) {
 			takeOver(s, env, who, "idle");
@@ -961,6 +961,7 @@ export function act(s: RoomState, env: Env, id: Id, a: Action): string | null {
 		comeBack(p);
 	}
 	tick(s, env);
+	p.acted = s.phase.seq;
 	const error = actInner(s, env, p, a);
 	tick(s, env);
 	return error;
@@ -1036,6 +1037,19 @@ function actInner(s: RoomState, env: Env, p: Person, a: Action): string | null {
 				return "Pick full or quick.";
 			}
 			s.kind = a["kind"];
+			return null;
+		case "set":
+			if (!isHost || s.phase.name !== "lobby") {
+				return "Only the host can change that.";
+			}
+			if (typeof a["set"] !== "string" || !Object.hasOwn(sets, a["set"])) {
+				return "Pick a set.";
+			}
+			s.setId = a["set"];
+			// The winner's house rule stays if this set has it too.
+			if (!setOf(s).houseRules.some((r) => r.id === s.rule)) {
+				s.rule = null;
+			}
 			return null;
 		case "visibility":
 			if (!isHost) {
@@ -1140,13 +1154,13 @@ function isTarget(s: RoomState, target: string): boolean {
 	if (chat) {
 		return s.chat.some((c) => c.id === Number(chat[1]));
 	}
-	if (
-		!s.match ||
-		!/^\d:(note|reply|building|label|poster|marks):\d{1,2}(:\d{1,2})?$/.test(target)
-	) {
-		return false;
-	}
-	return Number(target[0]) <= s.match.index;
+	const made = /^(\d):([a-z]+)(:\d{1,2}){1,3}$/.exec(target);
+	return (
+		s.match !== null &&
+		made !== null &&
+		setOf(s).coverable.includes(made[2]) &&
+		Number(made[1]) <= s.match.index
+	);
 }
 
 /** Live hands and cursors are passed on without being saved. */

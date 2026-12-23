@@ -154,6 +154,8 @@ export function openDoors(
 }
 
 export interface Match {
+	/** The set's announcements in the order they'll be made. */
+	said?: Array<string>;
 	players: Array<Id>;
 	/** Indexes into the set's games, in play order. */
 	games: Array<number>;
