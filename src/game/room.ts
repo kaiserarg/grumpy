@@ -825,7 +825,7 @@ function actInner(s: RoomState, env: Env, p: Person, a: Action): string | null {
 			s.kind = a["kind"];
 			return null;
 		case "visibility":
-			if (!isHost || s.phase.name !== "lobby") {
+			if (!isHost) {
 				return "Only the host can change that.";
 			}
 			if (a["to"] !== "public" && a["to"] !== "private") {
@@ -836,8 +836,11 @@ function actInner(s: RoomState, env: Env, p: Person, a: Action): string | null {
 			}
 			if (s.visibility !== a["to"]) {
 				s.visibility = a["to"];
-				s.phase.endsAt = null;
-				countdown(s, env);
+				// Closing only stops new strangers. Everyone already in stays.
+				if (s.phase.name === "lobby") {
+					s.phase.endsAt = null;
+					countdown(s, env);
+				}
 			}
 			return null;
 		case "start":

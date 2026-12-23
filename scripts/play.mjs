@@ -18,7 +18,7 @@ const browser = await chromium.launch();
 const problems = [];
 const pages = [];
 
-const made = await fetch(`${url}/api/rooms`, { method: "POST", body: "{}" });
+const made = await fetch(`${url}/api/rooms`, { method: "POST" });
 const { code } = await made.json();
 console.log(`Room ${code}`);
 

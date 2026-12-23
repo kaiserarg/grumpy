@@ -12,7 +12,7 @@ import {
 	seated,
 	tick,
 } from "../game/room.ts";
-import type { RoomState, Visibility } from "../game/room.ts";
+import type { RoomState } from "../game/room.ts";
 import { settings } from "../game/settings.ts";
 import type { Action, Env as GameEnv, Id } from "../game/types.ts";
 import { view } from "../game/view.ts";
@@ -53,12 +53,16 @@ export class Room extends DurableObject<Env> {
 		return { now: Date.now(), random };
 	}
 
-	/** Opens the room. False when the code is taken. */
-	create(code: string, visibility: Visibility): boolean {
+	/** Opens the room, private until its host says otherwise. False when the code is taken. */
+	create(code: string): boolean {
 		if (this.state) {
 			return false;
 		}
-		this.state = createRoom(this.now(), { code, visibility, speed: Number(this.env.SPEED) || 1 });
+		this.state = createRoom(this.now(), {
+			code,
+			visibility: "private",
+			speed: Number(this.env.SPEED) || 1,
+		});
 		this.save();
 		this.schedule();
 		return true;

@@ -52,8 +52,8 @@ Copy the shape of `src/sets/nyc-apartment/index.ts`, write its games to the `Gam
 
 `npm run deploy` publishes to `grumpy.grumpygame.workers.dev`. It needs a Cloudflare sign-in (`npx cf auth login`), or the repository connected under Workers & Pages in the Cloudflare dashboard with:
 
-- Build command: `npm run build`
-- Deploy command: `npx cf deploy --prebuilt`
+- Build command: leave it empty
+- Deploy command: `npx cf deploy`
 
 ## Not decided yet
 

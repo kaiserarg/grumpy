@@ -50,13 +50,10 @@ function Home() {
 		const t = setInterval(load, 10_000);
 		return () => clearInterval(t);
 	}, []);
-	const open = async (isPublic: boolean) => {
+	const open = async () => {
 		setError("");
 		try {
-			const r = await fetch("/api/rooms", {
-				method: "POST",
-				body: JSON.stringify({ public: isPublic }),
-			});
+			const r = await fetch("/api/rooms", { method: "POST" });
 			const body = (await r.json()) as { code?: string; error?: string };
 			if (body.code) {
 				go(`/${body.code}`);
@@ -71,8 +68,8 @@ function Home() {
 		<main className="home">
 			<h1>{settings.siteName}</h1>
 			<p>A party game for 4 to 8 bad neighbors.</p>
-			<button type="button" className="main" onClick={() => void open(false)}>
-				Start a room for friends
+			<button type="button" className="main" onClick={() => void open()}>
+				Start a room
 			</button>
 			<form
 				onSubmit={(e) => {
@@ -95,7 +92,9 @@ function Home() {
 			{settings.features.publicRooms && (
 				<section>
 					<h2>Open rooms</h2>
-					{rooms.length === 0 && <p>Nobody’s home. Start one and invite friends.</p>}
+					{rooms.length === 0 && (
+						<p>Nobody’s home. Start one, and make it public to let strangers in.</p>
+					)}
 					<ul>
 						{rooms.map((r) => (
 							<li key={r.code}>
@@ -106,9 +105,6 @@ function Home() {
 							</li>
 						))}
 					</ul>
-					<button type="button" onClick={() => void open(true)}>
-						Start a public room
-					</button>
 				</section>
 			)}
 			<p role="alert">{error}</p>
@@ -245,6 +241,24 @@ function Side() {
 	return (
 		<aside>
 			<h2>Room {v.code}</h2>
+			{settings.features.publicRooms && (
+				<p>
+					{v.visibility === "private"
+						? "Private: only people with the link."
+						: "Public: strangers can find it and join."}{" "}
+					{v.host === you && (
+						<button
+							type="button"
+							className="quiet"
+							onClick={() =>
+								act({ do: "visibility", to: v.visibility === "private" ? "public" : "private" })
+							}
+						>
+							Make it {v.visibility === "private" ? "public" : "private"}
+						</button>
+					)}
+				</p>
+			)}
 			<ul className="people">
 				{v.people.map((p) => (
 					<li key={p.id}>

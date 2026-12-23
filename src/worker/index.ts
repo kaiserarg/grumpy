@@ -13,14 +13,9 @@ async function createRoom(request: Request): Promise<Response> {
 	if (!(await env.CREATE_LIMIT.limit({ key: who })).success) {
 		return json({ error: "That's a lot of rooms. Try again in a minute." }, 429);
 	}
-	const body = await request.json<{ public?: unknown }>().catch(() => null);
-	const wantsPublic = body?.public === true;
-	if (wantsPublic && !settings.features.publicRooms) {
-		return json({ error: "Public rooms are off." }, 403);
-	}
 	for (let tries = 0; tries < 20; tries++) {
 		const code = newCode();
-		if (await exports.Room.getByName(code).create(code, wantsPublic ? "public" : "private")) {
+		if (await exports.Room.getByName(code).create(code)) {
 			return json({ code }, 201);
 		}
 	}

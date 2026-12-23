@@ -22,11 +22,8 @@ async function until<T>(
 	throw new Error(`Timed out waiting for ${what}`);
 }
 
-async function open(isPublic = false): Promise<string> {
-	const r = await exports.default.fetch(`${site}/api/rooms`, {
-		method: "POST",
-		body: JSON.stringify({ public: isPublic }),
-	});
+async function open(): Promise<string> {
+	const r = await exports.default.fetch(`${site}/api/rooms`, { method: "POST" });
 	expect(r.status).toBe(201);
 	return (await r.json<{ code: string }>()).code;
 }
@@ -176,10 +173,12 @@ describe("rooms on Cloudflare", () => {
 	});
 
 	it("lists public rooms, and only those", async () => {
-		const hidden = await open(false);
-		const shown = await open(true);
+		const hidden = await open();
+		const shown = await open();
 		await table(hidden, 1);
 		const [a] = await table(shown, 2);
+		a.act({ do: "visibility", to: "public" });
+		await until(() => a.view!.visibility === "public", "the room to open");
 		const list = async () =>
 			(
 				await (
@@ -194,6 +193,11 @@ describe("rooms on Cloudflare", () => {
 			seats: 6,
 			playing: false,
 		});
+		a.act({ do: "visibility", to: "private" });
+		await until(() => a.view!.visibility === "private", "the room to close");
+		await wait(50);
+		expect((await list()).map((r) => r.code)).not.toContain(shown);
+		expect(a.view!.people).toHaveLength(2);
 		a.act({ do: "leave" });
 		expect(await until(() => a.closed, "leaving")).toBe(4002);
 	});

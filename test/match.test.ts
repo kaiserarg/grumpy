@@ -199,7 +199,8 @@ describe("rooms", () => {
 		t.wait(60);
 		expect(t.s.phase.name).toBe("lobby");
 		t.start();
-		expect(t.act(t.ids[0], { do: "visibility", to: "public" })).toMatch(/host/);
+		t.must(t.ids[0], { do: "visibility", to: "public" });
+		expect(t.s.phase.name).toBe("intro");
 	});
 
 	it("blocks starting with too few, and starting by anyone but the host", () => {

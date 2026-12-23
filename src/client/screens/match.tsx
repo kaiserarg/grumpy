@@ -32,24 +32,6 @@ export function Lobby() {
 				{here} of {maxPlayers} players.{" "}
 				{here < minPlayers ? `You need at least ${minPlayers}.` : "Ready when you are."}
 			</p>
-			{settings.features.publicRooms && (
-				<fieldset disabled={!isHost}>
-					<legend>Who can join</legend>
-					{(["private", "public"] as const).map((k) => (
-						<label key={k}>
-							<input
-								type="radio"
-								name="visibility"
-								checked={v.visibility === k}
-								onChange={() => act({ do: "visibility", to: k })}
-							/>
-							{k === "private"
-								? "Private: only people with the link"
-								: "Public: anyone can find this room and join"}
-						</label>
-					))}
-				</fieldset>
-			)}
 			<fieldset disabled={!isHost}>
 				<legend>Match length</legend>
 				{(["full", "quick"] as const).map((k) => (
