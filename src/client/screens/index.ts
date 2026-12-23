@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { Notes, Packages, Pets, Shower } from "./games.tsx";
+import { Interrupt, Maps, Seats, Trains } from "./subway.tsx";
 import { Board, Climb, Intro, Lobby, PickGames, Race, Trust } from "./match.tsx";
 
 /**
@@ -17,6 +18,10 @@ const screens: Record<string, ComponentType> = {
 	"game:shower": Shower,
 	"game:packages": Packages,
 	"game:pets": Pets,
+	"game:sorry-to-interrupt": Interrupt,
+	"game:someones-sitting-there": Seats,
+	"game:wrong-train": Trains,
+	"game:not-to-scale": Maps,
 	climb: Climb,
 	trust: Trust,
 	race: Race,

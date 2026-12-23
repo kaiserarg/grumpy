@@ -1,16 +1,18 @@
-import type {
-	Award,
-	Env,
-	GameSet,
-	Id,
-	MatchFacts,
-	Moment,
-	Question,
-	QuestionOption,
-} from "../../game/types.ts";
+import type { Award, Env, GameSet, MatchFacts, Question } from "../../game/types.ts";
 import { settings } from "../../game/settings.ts";
-import { shuffle } from "../../game/util.ts";
 import content from "./content.json" with { type: "json" };
+import {
+	allowed,
+	asker,
+	best,
+	biggestBetrayal,
+	longestHunt,
+	of,
+	only,
+	tally,
+	unique,
+} from "../shared.ts";
+import type { Of } from "../shared.ts";
 import { notes } from "./notes.ts";
 import { packages } from "./packages.ts";
 import { pets } from "./pets.ts";
@@ -39,78 +41,13 @@ const houseRules = [
 	"practiceCounts",
 ];
 
-type Of<K extends Moment["kind"]> = Extract<Moment, { kind: K }>;
-const of = <K extends Moment["kind"]>(facts: MatchFacts, kind: K): Array<Of<K>> =>
-	facts.moments.filter((m): m is Of<K> => m.kind === kind);
-
-/** The one person with the most, or null when it's a tie or nobody has any. */
-function only(counts: Map<Id, number>): Id | null {
-	const top = Math.max(0, ...counts.values());
-	const best = [...counts].filter(([, n]) => n === top && n > 0);
-	return best.length === 1 ? best[0][0] : null;
-}
-function tally(ids: Array<Id>): Map<Id, number> {
-	const out = new Map<Id, number>();
-	for (const id of ids) {
-		out.set(id, (out.get(id) ?? 0) + 1);
-	}
-	return out;
-}
 /** The fake marks, unless the room covered them. */
 const visibleMarks = (facts: MatchFacts, p: Of<"pet">) =>
 	facts.covered(p.target.replace("poster", "marks")) ? [] : p.marks;
-const plain = (text: string): string => text.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, "");
 
 function questions(facts: MatchFacts, env: Env): Array<Question> {
-	const out: Array<Question> = [];
-	const people = facts.players.filter((id) => !facts.isDoorman(id));
-	const name = facts.name;
-	const usable = (id: Id | null): id is Id => id !== null && people.includes(id);
-
-	const who = (
-		kind: string,
-		text: string,
-		about: Id | null,
-		extra: Partial<Question> = {},
-		not?: Id,
-	) => {
-		if (!usable(about)) {
-			return;
-		}
-		const options = people.filter((id) => id !== not);
-		if (options.length < 2) {
-			return;
-		}
-		out.push({
-			kind,
-			text,
-			about,
-			options: options.map((player) => ({ player })),
-			answer: options.indexOf(about),
-			...extra,
-		});
-	};
-	const list = (
-		kind: string,
-		text: string,
-		about: Id,
-		options: Array<QuestionOption>,
-		isRight: (o: QuestionOption) => boolean,
-		extra: Partial<Question> = {},
-	) => {
-		if (!usable(about)) {
-			return;
-		}
-		const mixed = shuffle(env, options);
-		out.push({ kind, text, about, options: mixed, answer: mixed.findIndex(isRight), ...extra });
-	};
-
-	/** Lines that two people wrote the same way have two right answers. */
-	const unique = <T extends { text: string; by: Id }>(all: Array<T>): Array<T> =>
-		all.filter(
-			(l) =>
-				plain(l.text) !== "" && !all.some((o) => o.by !== l.by && plain(o.text) === plain(l.text)),
-		);
+	const { who, list, doors, wins, done } = asker(facts, env);
+	const { name } = facts;
 
 	for (const l of unique(of(facts, "line"))) {
 		if (l.votes > 0) {
@@ -151,42 +88,14 @@ function questions(facts: MatchFacts, env: Env): Array<Question> {
 	);
 	who("iced", "Who got iced the most?", only(tally(of(facts, "iced").map((m) => m.by))));
 	who("flush", "Who flushed first?", of(facts, "firstFlush")[0]?.by ?? null);
-	for (const id of people) {
-		// Only when they betrayed exactly one person, and that person is still here.
-		const shut = facts.rides.flatMap((r) => {
-			const other = r.a === id ? r.b : r.b === id ? r.a : null;
-			return other && r.choices[id] === "close" ? [other] : [];
-		});
-		const victims = new Set(shut);
-		const [victim] = victims;
-		if (victims.size !== 1 || !usable(victim ?? null)) {
-			continue;
-		}
-		const options = people.filter((p) => p !== id);
-		list(
-			"door",
-			`Who did ${name(id)} close the door on?`,
-			id,
-			options.map((player) => ({ player })),
-			(o) => "player" in o && o.player === victim,
-		);
-	}
-	const wins = of(facts, "won");
-	for (const g of set.games) {
-		const winners = wins.filter((w) => w.game === g.id);
-		if (winners.length === 1) {
-			who("won", `Who won ${g.name}?`, winners[0].by);
-		}
-	}
-	return out.filter((q) => q.answer >= 0 && !(q.target && facts.covered(q.target)));
+	doors((closer) => `Who did ${closer} close the door on?`);
+	wins(set.games);
+	return done();
 }
 
 function awards(facts: MatchFacts): Array<Award> {
 	const out: Array<Award> = [];
-	const best = <T>(items: Array<T>, score: (item: T) => number): T | undefined =>
-		items.filter((i) => score(i) > 0).sort((a, b) => score(b) - score(a))[0];
-	const okay = (m: { by: Id; target?: string }) =>
-		!facts.isDoorman(m.by) && !(m.target && facts.covered(m.target));
+	const okay = allowed(facts);
 
 	const note = best(of(facts, "line").filter(okay), (l) => l.votes);
 	if (note) {
@@ -205,22 +114,7 @@ function awards(facts: MatchFacts): Array<Award> {
 		});
 	}
 
-	const betrayal = best(
-		facts.rides.flatMap((r) =>
-			[r.a, r.b].flatMap((id) => {
-				if (!id || facts.isDoorman(id) || r.choices[id] !== "close") {
-					return [];
-				}
-				const line = r.lines[id];
-				const said = line === undefined ? undefined : set.promiseLines[line];
-				return said?.promise ? [{ by: id, text: said.text, stake: r.stake }] : [];
-			}),
-		),
-		(b) => b.stake,
-	);
-	if (betrayal) {
-		out.push({ title: "Biggest Betrayal", who: betrayal.by, text: betrayal.text });
-	}
+	out.push(...biggestBetrayal(facts, set.promiseLines));
 
 	const cold = best(of(facts, "iced").filter(okay), (m) => m.lost);
 	if (cold) {
@@ -233,21 +127,13 @@ function awards(facts: MatchFacts): Array<Award> {
 		out.push({ title: "Porch Pirate", who: pirate[0], amount: pirate[1] });
 	}
 
-	const hunts = new Map<Id, number>();
-	for (const h of of(facts, "hunt")) {
-		if (okay(h)) {
-			hunts.set(h.by, (hunts.get(h.by) ?? 0) + h.levels);
-		}
-	}
-	const hunter = best([...hunts], ([, n]) => n);
-	if (hunter) {
-		out.push({ title: "Longest Hunt", who: hunter[0], amount: hunter[1] });
-	}
+	out.push(...longestHunt(facts));
 	return out;
 }
 
 const set: GameSet = {
 	id: content.set,
+	name: "NYC apartment",
 	games: [
 		{
 			id: "notes",
@@ -275,7 +161,21 @@ const set: GameSet = {
 			module: pets,
 		},
 	],
-	words: { level: "floor", trust: "elevator", goal: "roof", bottom: "basement" },
+	words: {
+		level: "floor",
+		levels: "floors",
+		trust: "The elevator",
+		hold: "Hold the door",
+		close: "Close the door",
+		held: "held the door",
+		closed: "closed the door",
+		alone: "You take the stairs.",
+		standIn: "doorman",
+		final: "Roof Rush",
+		goal: "the roof",
+		winner: "super",
+	},
+	coverable: ["note", "reply", "building", "label", "poster", "marks"],
 	promiseLines: content.elevator_lines.map((text) => ({ text, promise: promises.has(text) })),
 	doormanLines: content.doorman_lines,
 	botNames: content.bot.names,

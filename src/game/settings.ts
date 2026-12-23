@@ -59,6 +59,9 @@ export const settings = {
 			picksDecoy: 0.25,
 		},
 		race: { right: 0.5, run: 0.2 },
+		seats: { choose: [1, 5], cutAfter: [0.3, 1.5], stays: 0.5, sleeps: 0.5 },
+		trains: { truth: 0.5, peekAfter: [0.5, 1.5] },
+		maps: { picksReal: 0.5 },
 	},
 
 	/** "strict" blocks swearing and slurs, "slurs" only blocks slurs. */
@@ -147,6 +150,94 @@ export const settings = {
 		finder: 1,
 		artist: 1,
 		vandal: 2,
+	},
+
+	interrupt: {
+		/** Bots can't judge a pitch, so with fewer people than this the game is skipped. */
+		minPeople: 3,
+		pack: 25,
+		packHunted: 35,
+		pitch: 40,
+		/** Each pitch gets this long to appear, then everyone finishes tipping. */
+		perPitch: 3,
+		tip: 22,
+		salePitch: 35,
+		saleTip: 20,
+		results: 10,
+		thingLength: 40,
+		pitchLength: 90,
+		/** Pitches go up in two carloads from this many players. */
+		twoCarloadsFrom: 6,
+		/** Clearance coins: `few` up to this many players, otherwise `many`. */
+		saleCoins: { few: 2, upTo: 5, many: 3 },
+		perCoin: 1,
+		perSaleCoin: 2,
+		bestSeller: 2,
+	},
+
+	seats: {
+		stand: 10,
+		doors: 5,
+		grandma: 8,
+		/** Her first visit, while people read the rules. */
+		grandmaFirst: 14,
+		answer: 4,
+		/** One per stop. */
+		stopTimes: [1, 1, 1, 1, 2, 2],
+		/** Strangers, by number of players. */
+		strangers: { 4: 3, 5: 3, 6: 4, 7: 5, 8: 5 } as Record<number, number>,
+		/** Chance of leaving at a stranger's 1st, 2nd, 3rd and 4th stop. */
+		leaves: [0.25, 0.45, 0.7, 1],
+		/** Share of the first strangers who have already been there for a stop. */
+		alreadyThere: 1 / 3,
+		/** How often each habit shows a sign, when leaving and when staying. */
+		habits: { honest: [0.9, 0.05], fidgety: [0.9, 0.8], still: [0.05, 0.05] },
+		alone: 3,
+		tie: 2,
+		stoodUp: 1,
+		pointed: 1,
+		/** Sitters it takes for grandma to come, and to stand up for her. */
+		grandmaNeeds: { sitters: 2, stand: 1 },
+		twoGrandmas: { sitters: 3, stand: 2 },
+		/** A hunter can cut in line this long into Stand. */
+		cut: 6,
+	},
+
+	trains: {
+		ticket: 6,
+		explain: 30,
+		follow: 30,
+		doors: 14,
+		length: 70,
+		rideTimes: [1, 1, 2],
+		/** Things that suit the other train: `few` below this many players, otherwise `many`. */
+		misleading: { few: 1, from: 6, many: 2 },
+		sameTrain: 3,
+		tricked: 2,
+		joined: 1,
+		followersCounted: 3,
+	},
+
+	maps: {
+		try: 10,
+		draw: 60,
+		rename: 30,
+		read: 12,
+		reveal: 6,
+		/** Two rounds up to this many players, otherwise one. */
+		twoRoundsUpTo: 4,
+		grid: { width: 32, height: 20 },
+		lines: 5,
+		/** For a hunted artist, or everyone under the "three lines" rule. */
+		fewLines: 3,
+		stops: [2, 8],
+		length: 40,
+		fakers: 2,
+		/** A fake this many letters away from a title on the map is sent back. */
+		tooClose: 2,
+		finder: 1,
+		artist: 2,
+		faker: 2,
 	},
 
 	race: {

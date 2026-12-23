@@ -27,10 +27,18 @@ export class Table {
 	seen: Array<string> = [];
 	onView: ((v: RoomView, id: Id | null) => void) | null = null;
 
-	constructor(n: number, seed = 1, o: { kind?: MatchKind; visibility?: Visibility } = {}) {
+	constructor(
+		n: number,
+		seed = 1,
+		o: { kind?: MatchKind; visibility?: Visibility; set?: string } = {},
+	) {
 		this.env = { now: 1_000_000, random: seeded(seed) };
 		this.bots = seeded(seed + 9999);
-		this.s = createRoom(this.env, { code: "TEST", visibility: o.visibility ?? "private" });
+		this.s = createRoom(this.env, {
+			code: "TEST",
+			visibility: o.visibility ?? "private",
+			...(o.set && { setId: o.set }),
+		});
 		for (let i = 0; i < n; i++) {
 			this.add(botNames[i]);
 		}

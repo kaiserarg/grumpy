@@ -1,8 +1,10 @@
 import { settings } from "../../game/settings.ts";
-import type { GameSet, Id, Question, Stroke } from "../../game/types.ts";
+import type { Award, GameSet, Id, Question } from "../../game/types.ts";
 import type { RideView, TrustRecord } from "../../game/view.ts";
 import { Poster } from "../draw.tsx";
+import { LineMapView } from "../line-map.tsx";
 import { Pet } from "../pet.tsx";
+import { sets } from "../../sets/index.ts";
 import { useRoom } from "../room-context.tsx";
 import { Scores, Waiting, Who } from "../ui.tsx";
 
@@ -14,6 +16,7 @@ export function Lobby() {
 	const isHost = v.host === you;
 	const here = v.people.filter((p) => !p.watching && p.connected).length;
 	const { minPlayers, maxPlayers } = settings.room;
+	const games = set.games.filter((g) => here >= (g.minPeople ?? 0)).length;
 	const link = `${location.origin}/${v.code}`;
 	return (
 		<>
@@ -36,6 +39,20 @@ export function Lobby() {
 						: "Ready when you are."}
 			</p>
 			<fieldset disabled={!isHost}>
+				<legend>Where</legend>
+				{Object.values(sets).map((x) => (
+					<label key={x.id}>
+						<input
+							type="radio"
+							name="set"
+							checked={v.setId === x.id}
+							onChange={() => act({ do: "set", set: x.id })}
+						/>
+						{x.name}: {x.games.map((g) => g.name).join(", ")}
+					</label>
+				))}
+			</fieldset>
+			<fieldset disabled={!isHost}>
 				<legend>Match length</legend>
 				{(["full", "quick"] as const).map((k) => (
 					<label key={k}>
@@ -46,7 +63,7 @@ export function Lobby() {
 							onChange={() => act({ do: "kind", kind: k })}
 						/>
 						{k === "full"
-							? `Full: ${here < settings.notes.minPeople ? "three" : "all four"} games, about ${here < settings.notes.minPeople ? 15 : 20} minutes`
+							? `Full: ${games === set.games.length ? "all " : ""}${games} games, about ${games * 5} minutes`
 							: "Quick: two games you vote for, about 10 minutes"}
 					</label>
 				))}
@@ -108,7 +125,7 @@ export function PickGames() {
 }
 
 export function Intro() {
-	const { v, act, locked, playing, name, you, set } = useRoom();
+	const { v, s, act, locked, playing, name, you, set } = useRoom();
 	const g = gameOf(set, v.match!.games[v.match!.index]);
 	return (
 		<>
@@ -117,6 +134,7 @@ export function Intro() {
 			</p>
 			<h1>{g?.name}</h1>
 			<p>{g?.rule}</p>
+			{s["announcement"] && <blockquote>“{s["announcement"]}”</blockquote>}
 			{v.match!.hunts.map((h) => (
 				<p key={h.hunter}>
 					<b>
@@ -197,7 +215,7 @@ export function Trust() {
 						<li key={r.a}>
 							{r.b === null ? (
 								<>
-									<Who id={r.a} /> took the stairs: +{r.gains?.[r.a]}
+									<Who id={r.a} /> was alone: +{r.gains?.[r.a]}
 								</>
 							) : (
 								[r.a, r.b].map((id) => (
@@ -205,7 +223,7 @@ export function Trust() {
 										<Who id={id} />{" "}
 										{r.lines?.[id] !== undefined &&
 											`said “${set.promiseLines[r.lines[id]]?.text}” and `}
-										<b>{r.choices?.[id] === "close" ? "closed the door" : "held the door"}</b>: +
+										<b>{r.choices?.[id] === "close" ? set.words.closed : set.words.held}</b>: +
 										{r.gains?.[id]}
 									</p>
 								))
@@ -223,12 +241,14 @@ export function Trust() {
 	}
 	return (
 		<>
-			<h1>The {set.words.trust}</h1>
+			<h1>{set.words.trust}</h1>
 			{s["last"] && <p>Last ride. Everything counts double.</p>}
 			{!playing ? (
 				<Waiting />
 			) : partner === null ? (
-				<p>Nobody to ride with. You take the stairs and climb {s["stake"]}.</p>
+				<p>
+					{set.words.alone} You climb {s["stake"]}.
+				</p>
 			) : (
 				<>
 					<p>
@@ -265,15 +285,15 @@ export function Trust() {
 									aria-pressed={s["choice"] === c}
 									onClick={() => act({ do: "door", choice: c })}
 								>
-									{c === "hold" ? "Hold the door" : "Close the door"}
+									{set.words[c]}
 								</button>
 							))}
 						</div>
 					)}
 					<p>
 						<small>
-							Both hold: {s["stake"]} each. Close on someone who holds: {s["stake"] * 2} for you, 0
-							for them, and they hunt you. Both close: 0.
+							Both hold: {s["stake"]} {set.words.levels} each. Close on someone who holds:{" "}
+							{s["stake"] * 2} for you, 0 for them, and they hunt you. Both close: 0.
 						</small>
 					</p>
 				</>
@@ -297,13 +317,13 @@ function Steps({ of }: { of: Record<Id, number> }) {
 }
 
 export function Race() {
-	const { v, s, act, you, playing, name } = useRoom();
+	const { v, s, act, you, playing, name, set } = useRoom();
 	const steps = s["steps"] as Record<Id, number>;
 	const q = s["question"] as (Omit<Question, "answer"> & { answer?: number }) | undefined;
 	if (!q) {
 		return (
 			<>
-				<h1>Roof Rush</h1>
+				<h1>{set.words.final}</h1>
 				<p>First to step {settings.race.goal} wins.</p>
 				<Steps of={steps} />
 			</>
@@ -321,6 +341,7 @@ export function Race() {
 			<p>Question {s["number"]}</p>
 			<h1>{q.text}</h1>
 			{q.poster && <Poster strokes={q.poster} size={200} label="The poster" />}
+			{q.map && <LineMapView lines={q.map} width={360} label="The map" />}
 			<div className="grid">
 				{q.options.map((o, i) => (
 					<button
@@ -384,32 +405,27 @@ export function Race() {
 
 export function Board() {
 	const { v, s, act, you, name, set } = useRoom();
-	const awards = s["awards"] as Array<{
-		title: string;
-		who: Id;
-		text?: string;
-		poster?: Stroke[];
-		amount?: number;
-	}>;
+	const awards = s["awards"] as Array<Award>;
 	const winner = s["winner"] as Id | null;
 	const label = (id: Id) =>
 		id === you ? "You" : ((s["names"] as Record<Id, string>)[id] ?? name(id));
 	return (
 		<>
-			<h1>{winner ? `${label(winner)} made it to the ${set.words.goal}` : "Nobody won"}</h1>
+			<h1>{winner ? `${label(winner)} made it to ${set.words.goal}` : "Nobody won"}</h1>
 			<div className="grid">
 				{awards.map((a) => (
 					<section key={a.title} className="card">
 						<h3>{a.title}</h3>
 						<p>{label(a.who)}</p>
 						{a.text && <p>“{a.text}”</p>}
+						{a.map && <LineMapView lines={a.map} width={240} label="The map" />}
 						{a.poster && <Poster strokes={a.poster} size={120} label="The poster" />}
 					</section>
 				))}
 			</div>
 			{winner === you ? (
 				<fieldset>
-					<legend>You’re the new super. Pick a house rule for the rematch.</legend>
+					<legend>You’re the new {set.words.winner}. Pick a house rule for the rematch.</legend>
 					{set.houseRules.map((r) => (
 						<label key={r.id}>
 							<input
@@ -438,7 +454,7 @@ export function Board() {
 				of={Object.fromEntries(
 					v.match!.players.map((id) => [id, v.people.find((p) => p.id === id)?.level ?? 0]),
 				)}
-				title="Floors"
+				title={`Final ${set.words.levels}`}
 			/>
 		</>
 	);

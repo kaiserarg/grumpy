@@ -19,13 +19,13 @@ export function Face({ look, size = 40 }: { look: Look; size?: number }) {
 }
 
 export function Who({ id }: { id: Id }) {
-	const { v, name } = useRoom();
+	const { v, name, set } = useRoom();
 	const p = v.people.find((x) => x.id === id);
 	return (
 		<span className="who">
 			{p && <Face look={p.look} size={28} />}
 			{name(id)}
-			{p?.doorman && <small> (doorman)</small>}
+			{p?.doorman && <small> ({set.words.standIn})</small>}
 			{p?.bot && <small> (bot)</small>}
 		</span>
 	);
@@ -51,8 +51,13 @@ export function WriteBox({
 	max,
 	saved,
 	label,
+	extra,
+	focus = true,
 }: {
 	action: string;
+	/** Sent along with the text. */
+	extra?: Record<string, unknown>;
+	focus?: boolean;
 	max: number;
 	saved: string | null;
 	label: string;
@@ -60,9 +65,9 @@ export function WriteBox({
 	const { v, act } = useRoom();
 	const c = useConnection();
 	const [text, setText] = useState(saved ?? "");
-	const latest = useRef({ text, saved });
+	const latest = useRef({ text, saved, extra });
 	useEffect(() => {
-		latest.current = { text, saved };
+		latest.current = { text, saved, extra };
 	});
 	const { endsAt } = v.phase;
 	useEffect(() => {
@@ -71,9 +76,9 @@ export function WriteBox({
 		}
 		const t = setTimeout(
 			() => {
-				const { text: draft, saved: sent } = latest.current;
+				const { text: draft, saved: sent, extra: more } = latest.current;
 				if (draft.trim() && draft.trim() !== sent) {
-					act({ do: action, text: draft });
+					act({ ...more, do: action, text: draft });
 				}
 			},
 			Math.max(0, endsAt - c.now() - 700),
@@ -84,13 +89,13 @@ export function WriteBox({
 		<form
 			onSubmit={(e) => {
 				e.preventDefault();
-				act({ do: action, text });
+				act({ ...extra, do: action, text });
 			}}
 		>
 			<label>
 				{label}
 				<textarea
-					autoFocus
+					autoFocus={focus}
 					rows={3}
 					maxLength={max}
 					value={text}

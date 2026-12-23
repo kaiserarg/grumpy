@@ -136,6 +136,28 @@ describe("rooms on Cloudflare", () => {
 		await until(() => back[0].view!.locked!.length === 2, "the room to answer again");
 	});
 
+	it("remembers the set the host picked, and plays it after a restart", async () => {
+		const code = await open();
+		const players = await table(code, 2);
+		players[0].act({ do: "set", set: "nyc-subway" });
+		await until(() => players[1].view!.setId === "nyc-subway", "everyone to see the subway");
+		const stub = exports.Room.getByName(code);
+		await runInDurableObject(stub, (_room, ctx) => ctx.abort("test restart")).catch(() => {});
+		const back = await Promise.all(players.map((p) => Browser.join(code, { key: p.key })));
+		await Promise.all(back.map((b) => b.ready()));
+		back[0].act({ do: "start" });
+		await until(() => back[1].view!.phase.name === "intro", "the match to start");
+		expect(back[1].view!.stage["announcement"]).toEqual(expect.any(String));
+		for (const b of back) {
+			b.act({ do: "ready" });
+		}
+		const first = "game:someones-sitting-there:stand";
+		await until(() => back[0].view!.phase.name === first, "the first subway game");
+		back[0].act({ do: "stand", seat: 0 });
+		const me = back[0].view!.you!;
+		await until(() => (back[1].view!.stage as any).places[me]?.seat === 0, "the other to see it");
+	});
+
 	it("keeps the bot in its seat after a restart", async () => {
 		const code = await open();
 		const players = await table(code, 3);

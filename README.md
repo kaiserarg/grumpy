@@ -1,6 +1,6 @@
 # grumpy (working title)
 
-A party game for 2 to 8 bad neighbors, each on their own screen. Bots fill the room to four. Four short games, an elevator you can't trust, and a race to the roof.
+A party game for 2 to 8 bad neighbors, each on their own screen. Bots fill the room to four. Four short games, a ride with someone you can't trust, and a race to the end. The host picks the place: the NYC apartment or the subway.
 
 The rules, timers, scoring and live rooms are built. **Every screen is a plain stand-in** until the design is approved.
 
@@ -29,6 +29,7 @@ npm run bots -- CODE 3    # adds 3 pretend players to your room
 | `src/game/settings.ts`    | Every score, timer and switch. Start here after a playtest                                           |
 | `src/game/`               | The match: rooms, seats, climbing, the hold-or-close ride, hunts, the final race. No Cloudflare code |
 | `src/sets/nyc-apartment/` | The first set: its four games, jokes and question templates                                          |
+| `src/sets/nyc-subway/`    | The second set, built from the "Build spec" tab of its rules doc. Not playtested                     |
 | `src/worker/`             | Cloudflare: one Durable Object per room, and one that lists public rooms                             |
 | `src/client/`             | The browser. `connection.ts` stays, `screens/` gets replaced                                         |
 
@@ -46,7 +47,7 @@ A character is seven small numbers. `src/client/me.ts` holds how many options th
 
 ### Adding a set
 
-Copy the shape of `src/sets/nyc-apartment/index.ts`, write its games to the `GameModule` agreement in `src/game/types.ts` (including `bot`, which plays the empty seats when fewer than four people are here), and add it to `src/sets/index.ts`.
+Copy the shape of `src/sets/nyc-apartment/index.ts`, write its games to the `GameModule` agreement in `src/game/types.ts` (including `bot`, which plays the empty seats when fewer than four people are here), and add it to `src/sets/index.ts`. The lobby lists every set there. Questions and awards that work anywhere are in `src/sets/shared.ts`. Its screens go in `src/client/screens/index.ts`.
 
 ## Going live
 
