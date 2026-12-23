@@ -9,6 +9,7 @@ import { settings } from "./settings.ts";
 import { lookKeys } from "./types.ts";
 import type {
 	Action,
+	BotMind,
 	DoormanReason,
 	Env,
 	GameContext,
@@ -194,58 +195,63 @@ function enter(
 			doormanActs(s, env, id);
 		}
 	}
-	const bot = botInMatch(s)?.bot;
-	if (bot) {
+	for (const { bot } of botsInMatch(s)) {
 		bot.plan = null;
-		botThinks(s, env);
 	}
+	botsThink(s, env);
 }
 
-const botInMatch = (s: RoomState): Person | undefined =>
-	s.people.find((p) => p.bot && s.match?.players.includes(p.id));
+type Bot = Person & { bot: BotMind };
+const botsInMatch = (s: RoomState): Array<Bot> =>
+	s.people.filter((p): p is Bot => !!p.bot && !!s.match?.players.includes(p.id));
 
-function botThinks(s: RoomState, env: Env): void {
-	const p = botInMatch(s);
-	if (!p?.bot) {
-		return;
-	}
+function botThinks(s: RoomState, env: Env, { id, bot }: Bot): void {
 	const game = currentGame(s);
 	const next =
 		inGame(s) && game
-			? game.module.bot(gameContext(s, env), s.match!.game, p.id, p.bot)
-			: botPlan(s, env, p.id, p.bot);
+			? game.module.bot(gameContext(s, env), s.match!.game, id, bot)
+			: botPlan(s, env, id, bot);
 	if (next !== "keep") {
-		p.bot.plan = next && { at: env.now + ms(s, next.in), act: next.act };
+		bot.plan = next && { at: env.now + ms(s, next.in), act: next.act };
+	}
+}
+function botsThink(s: RoomState, env: Env): void {
+	for (const p of botsInMatch(s)) {
+		botThinks(s, env, p);
 	}
 }
 
-/** Does what the bot planned, once it's time or everyone else is waiting for it. */
+/** Lets one bot do what it planned, once it's time or the people are all waiting for it. */
 function botActs(s: RoomState, env: Env): boolean {
-	const p = botInMatch(s);
-	const plan = p?.bot?.plan;
-	if (!p?.bot || !plan) {
+	const bots = botsInMatch(s).filter((p) => p.bot.plan);
+	if (bots.length === 0) {
 		return false;
 	}
-	if (env.now < plan.at) {
-		const { need, done, early } = pending(s, env);
-		const others = need.filter((id) => id !== p.id);
-		const waiting = early && need.includes(p.id) && !done.includes(p.id);
-		if (!waiting || others.length === 0 || !others.every((id) => done.includes(id))) {
-			return false;
-		}
+	const { need, done, early } = pending(s, env);
+	const people = need.filter((id) => !isBot(s, id));
+	const waiting = early && people.length > 0 && people.every((id) => done.includes(id));
+	const p = bots.find(
+		({ id, bot }) =>
+			env.now >= bot.plan!.at || (waiting && need.includes(id) && !done.includes(id)),
+	);
+	if (!p) {
+		return false;
 	}
+	const { act: a } = p.bot.plan!;
 	p.bot.plan = null;
-	actInner(s, env, p, plan.act);
-	botThinks(s, env);
+	actInner(s, env, p, a);
+	botThinks(s, env, p);
 	return true;
 }
 
-function addBot(s: RoomState, env: Env): void {
+function addBot(s: RoomState, env: Env): Id {
 	const free = setOf(s).botNames.filter(
 		(n) => !s.people.some((p) => p.name.toLowerCase() === n.toLowerCase()),
 	);
+	const taken = new Set(s.people.map((p) => (p.watching ? null : p.bot?.personality)));
+	const id = `p${s.nextId++}`;
 	s.people.push({
-		id: `p${s.nextId++}`,
+		id,
 		key: "",
 		name: free.length > 0 ? pick(env, free) : uniqueName(s, env, "Bot"),
 		look: readLook(null, env),
@@ -254,8 +260,16 @@ function addBot(s: RoomState, env: Env): void {
 		missed: 0,
 		doorman: null,
 		watching: false,
-		bot: { personality: pick(env, personalities), used: [], plan: null },
+		bot: {
+			personality: pick(
+				env,
+				personalities.filter((x) => !taken.has(x)),
+			),
+			used: [],
+			plan: null,
+		},
 	});
+	return id;
 }
 
 function doormanActs(s: RoomState, env: Env, id: Id): void {
@@ -274,8 +288,9 @@ function startMatch(s: RoomState, env: Env): void {
 	s.people = s.people.filter((p) => p.connected && !p.bot);
 	for (const p of s.people) {
 		Object.assign(p, { missed: 0, doorman: null });
+		delete p.out;
 	}
-	if (seated(s).length < settings.bot.fillTo) {
+	while (seated(s).length < settings.bot.fillTo) {
 		addBot(s, env);
 	}
 	const players = seated(s).map((p) => p.id);
@@ -296,6 +311,7 @@ function startMatch(s: RoomState, env: Env): void {
 		race: null,
 		winner: null,
 	};
+	s.match.games = s.match.games.filter((g) => enoughPeople(s, g));
 	if (s.kind === "quick") {
 		enter(s, env, "pickGames", P.pickGames);
 	} else {
@@ -303,8 +319,12 @@ function startMatch(s: RoomState, env: Env): void {
 	}
 }
 
+const enoughPeople = (s: RoomState, game: number): boolean =>
+	humans(s).length >= (setOf(s).games[game].minPeople ?? 0);
+
 function choosePickedGames(s: RoomState, env: Env): void {
 	const m = s.match!;
+	m.games = m.games.filter((g) => enoughPeople(s, g));
 	const votes = m.games.map((g) => Object.values(m.votes).filter((v) => v.includes(g)).length);
 	m.games = shuffle(env, m.games)
 		.sort((a, b) => votes[b] - votes[a])
@@ -312,26 +332,70 @@ function choosePickedGames(s: RoomState, env: Env): void {
 		.sort((a, b) => a - b);
 }
 
+/** Puts someone else in a seat. They get its floors and hunts. */
+function swapSeat(m: Match, from: Id, to: Id): void {
+	const swap = (id: Id) => (id === from ? to : id);
+	m.players = m.players.map(swap);
+	m.levels[to] = m.levels[from];
+	m.hunts = m.hunts.map((h) => ({ hunter: swap(h.hunter), target: swap(h.target) }));
+}
+function emptySeat(m: Match, id: Id): void {
+	m.players = m.players.filter((x) => x !== id);
+	m.hunts = m.hunts.filter((h) => h.hunter !== id && h.target !== id);
+}
+
 /**
- * People waiting get a seat. The first one takes over the bot's, with its floors
- * and hunts. Anyone else starts level with the lowest player.
+ * Settles who plays the next game. People who came back get their seat, people
+ * waiting get a bot's or a new one, and with fewer than four people left, bots
+ * take over from the doorman.
  */
-function seatWatchers(s: RoomState): void {
+function arrangeSeats(s: RoomState, env: Env): void {
 	const m = s.match!;
+	const sit = (p: Person) => {
+		Object.assign(p, { watching: false, missed: 0 });
+		delete p.out;
+	};
+	const ownerOf = (bot: Id) => s.people.find((p) => p.out?.bot === bot);
+	/** The bot is gone, but whoever's seat it kept still has those floors. */
+	const retire = (bot: Bot) => {
+		bot.watching = true;
+		bot.bot.plan = null;
+		const owner = ownerOf(bot.id);
+		if (owner) {
+			owner.out = { bot: null };
+			m.levels[owner.id] = m.levels[bot.id];
+		}
+	};
+
 	for (const p of s.people) {
-		if (!p.watching || !p.connected || p.doorman || p.bot) {
+		if (!p.out || !p.connected || p.doorman) {
 			continue;
 		}
-		const bot = botInMatch(s);
+		const keeper = botsInMatch(s).find((b) => b.id === p.out!.bot);
+		if (keeper) {
+			swapSeat(m, keeper.id, p.id);
+		} else if (m.players.length < R.maxPlayers) {
+			m.players.push(p.id);
+		} else {
+			continue;
+		}
+		sit(p);
+		if (keeper) {
+			retire(keeper);
+		}
+	}
+
+	for (const p of s.people) {
+		if (!p.watching || !p.connected || p.doorman || p.bot || p.out) {
+			continue;
+		}
+		const bots = botsInMatch(s);
+		// Rather one that isn't keeping a seat for somebody.
+		const bot = bots.find((b) => !ownerOf(b.id)) ?? bots[0];
 		if (bot) {
-			const swap = (id: Id) => (id === bot.id ? p.id : id);
-			m.players = m.players.map(swap);
-			m.levels[p.id] = m.levels[bot.id];
-			m.hunts = m.hunts.map((h) => ({ hunter: swap(h.hunter), target: swap(h.target) }));
-			bot.watching = true;
-			bot.bot!.plan = null;
-			p.watching = false;
-			p.missed = 0;
+			swapSeat(m, bot.id, p.id);
+			retire(bot);
+			sit(p);
 			continue;
 		}
 		if (m.players.length >= R.maxPlayers) {
@@ -339,29 +403,52 @@ function seatWatchers(s: RoomState): void {
 				["gone", "removed"].includes(person(s, id)?.doorman ?? ""),
 			);
 			if (!empty) {
-				return;
+				break;
 			}
-			m.players = m.players.filter((id) => id !== empty);
-			person(s, empty)!.watching = true;
-			person(s, empty)!.doorman = null;
-			m.hunts = m.hunts.filter((h) => h.hunter !== empty && h.target !== empty);
+			emptySeat(m, empty);
+			Object.assign(person(s, empty)!, { watching: true, doorman: null });
 		}
-		const lowest = Math.min(...m.players.map((id) => m.levels[id]));
+		m.levels[p.id] = Math.min(...m.players.map((id) => m.levels[id]));
 		m.players.push(p.id);
-		m.levels[p.id] = lowest;
-		p.watching = false;
-		p.missed = 0;
+		sit(p);
+	}
+
+	const wanted = Math.max(0, settings.bot.fillTo - humans(s).length);
+	for (const bot of botsInMatch(s).slice(wanted)) {
+		emptySeat(m, bot.id);
+		retire(bot);
+	}
+	if (wanted === 0) {
+		return;
+	}
+	for (const id of m.players.filter((x) => isDoorman(s, x))) {
+		const p = person(s, id)!;
+		let bot: Id | null = null;
+		if (botsInMatch(s).length < wanted) {
+			bot = addBot(s, env);
+			swapSeat(m, id, bot);
+		} else {
+			emptySeat(m, id);
+		}
+		p.watching = true;
+		if (p.doorman !== "removed") {
+			p.out = { bot };
+		}
 	}
 }
 
 function beginGame(s: RoomState, env: Env): void {
 	const m = s.match!;
-	seatWatchers(s);
-	m.index++;
+	m.hunts = m.hunts.filter((h) => !isDoorman(s, h.hunter) && !isDoorman(s, h.target));
+	arrangeSeats(s, env);
 	m.game = null;
 	m.result = null;
 	m.ready = [];
-	m.hunts = m.hunts.filter((h) => !isDoorman(s, h.hunter) && !isDoorman(s, h.target));
+	m.games = m.games.filter((g, i) => i <= m.index || enoughPeople(s, g));
+	if (m.index + 1 >= m.games.length) {
+		return beginRace(s, env);
+	}
+	m.index++;
 	enter(s, env, "intro", P.intro);
 }
 
@@ -407,7 +494,16 @@ const ridesNow = (m: Match) => m.rides.filter((r) => r.n === m.index);
 function startRide(s: RoomState, env: Env): void {
 	const m = s.match!;
 	const stake = settings.trust.bothHold * rideTimes(s);
-	const rides = pairUp(env, m.players, m.levels, m.rides, m.index, stake, (id) => isDoorman(s, id));
+	const rides = pairUp(
+		env,
+		m.players,
+		m.levels,
+		m.rides,
+		m.index,
+		stake,
+		(id) => isDoorman(s, id),
+		isLastRide(m) ? humans(s) : [],
+	);
 	m.rides.push(...rides);
 	if (s.rule === "forcedPromises") {
 		const lines = setOf(s).promiseLines.flatMap((l, i) => (l.promise ? [i] : []));
@@ -481,6 +577,7 @@ function backToLobby(s: RoomState, env: Env): void {
 	for (const p of s.people) {
 		p.doorman = null;
 		p.missed = 0;
+		delete p.out;
 		p.watching = p.watching && seated(s).length >= R.maxPlayers;
 	}
 	s.match = null;
@@ -494,8 +591,8 @@ function countdown(s: RoomState, env: Env): void {
 		return;
 	}
 	const here = seated(s).filter((p) => p.connected).length;
-	const wait = here < settings.bot.fillTo ? R.publicStartWithBot : R.publicStart;
-	s.phase.endsAt = canStart(s) ? env.now + ms(s, wait) : null;
+	const wait = R.publicStart[Math.min(here - R.minPlayers, R.publicStart.length - 1)];
+	s.phase.endsAt = wait !== undefined && canStart(s) ? env.now + ms(s, wait) : null;
 }
 
 /** Leaves the current phase for the next one. */
@@ -632,6 +729,9 @@ export function tick(s: RoomState, env: Env): void {
 
 function tickOnce(s: RoomState, env: Env): boolean {
 	for (const p of s.people) {
+		if (p.out && inMatch(s)) {
+			continue;
+		}
 		if (p.connected || p.leftAt === null || env.now < p.leftAt + ms(s, R.disconnectGrace)) {
 			continue;
 		}
@@ -649,6 +749,18 @@ function tickOnce(s: RoomState, env: Env): boolean {
 		endMatch(s, env);
 		return true;
 	}
+	const playing = s.match?.games[s.match.index];
+	if (playing !== undefined && !enoughPeople(s, playing)) {
+		if (inGame(s)) {
+			finishGame(s, env);
+			return true;
+		}
+		if (s.phase.name === "intro") {
+			s.match!.index--;
+			beginGame(s, env);
+			return true;
+		}
+	}
 	if (inMatch(s) && botActs(s, env)) {
 		return true;
 	}
@@ -660,7 +772,7 @@ function tickOnce(s: RoomState, env: Env): boolean {
 			if (game.module.onEvent(ctx, s.match!.game)) {
 				step(s, env);
 			} else {
-				botThinks(s, env);
+				botsThink(s, env);
 			}
 			return true;
 		}
@@ -688,9 +800,10 @@ export function nextAt(s: RoomState, env: Env): number | null {
 	if (s.phase.endsAt !== null) {
 		times.push(s.phase.endsAt);
 	}
-	const plan = inMatch(s) ? botInMatch(s)?.bot?.plan : null;
-	if (plan) {
-		times.push(plan.at);
+	for (const { bot } of inMatch(s) ? botsInMatch(s) : []) {
+		if (bot.plan) {
+			times.push(bot.plan.at);
+		}
 	}
 	const game = currentGame(s);
 	if (inGame(s) && game?.module.nextEvent) {
@@ -700,7 +813,7 @@ export function nextAt(s: RoomState, env: Env): number | null {
 		}
 	}
 	for (const p of s.people) {
-		if (p.connected || p.leftAt === null) {
+		if (p.connected || p.leftAt === null || (p.out && inMatch(s))) {
 			continue;
 		}
 		const covered = p.doorman === "gone" || p.doorman === "removed";
@@ -978,14 +1091,13 @@ function actInner(s: RoomState, env: Env, p: Person, a: Action): string | null {
 	switch (`${s.phase.name}/${a.do}`) {
 		case "pickGames/pickGames": {
 			const list = a["games"];
-			const last = setOf(s).games.length - 1;
 			if (!Array.isArray(list) || list.length > 2 || new Set(list).size !== list.length) {
 				return "Pick two games.";
 			}
-			if (!list.every((g): g is number => isInt(g, 0, last))) {
+			if (!(list as Array<unknown>).every((g): g is number => m.games.some((x) => x === g))) {
 				return "Pick two games.";
 			}
-			m.votes[id] = list;
+			m.votes[id] = list as Array<number>;
 			return null;
 		}
 		case "intro/ready":

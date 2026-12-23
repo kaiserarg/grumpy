@@ -146,6 +146,7 @@ function check(s: RoomState, v: RoomView, id: Id | null): void {
 
 const phases = new Set<string>();
 for (const [n, seed] of [
+	[2, 6],
 	[3, 5],
 	[4, 1],
 	[5, 2],

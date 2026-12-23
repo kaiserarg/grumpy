@@ -59,7 +59,10 @@ export function isDoubleRide(n: number, last: boolean, rule: string | null): boo
 	return last || (n === 0 && rule === "firstRideDouble");
 }
 
-/** Pairs everyone up, avoiding pairs that have already ridden together. */
+/**
+ * Pairs everyone up, avoiding pairs that have already ridden together.
+ * `together` always share a ride.
+ */
 export function pairUp(
 	env: Env,
 	players: Array<Id>,
@@ -68,6 +71,7 @@ export function pairUp(
 	n: number,
 	stake: number,
 	isDoorman: (id: Id) => boolean,
+	together: Array<Id> = [],
 ): Array<Ride> {
 	const ride = (a: Id, b: Id | null): Ride => ({
 		n,
@@ -81,6 +85,10 @@ export function pairUp(
 	});
 	let rest = shuffle(env, players);
 	const out: Array<Ride> = [];
+	if (together.length === 2) {
+		out.push(ride(together[0], together[1]));
+		rest = rest.filter((id) => !together.includes(id));
+	}
 	if (rest.length % 2 === 1) {
 		const alone = new Set(past.filter((r) => r.b === null).map((r) => r.a));
 		const fresh = rest.filter((id) => !alone.has(id));

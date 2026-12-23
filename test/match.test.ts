@@ -5,7 +5,7 @@ import { seeded, Table } from "./helpers.ts";
 
 describe("full matches with pretend players", () => {
 	for (const kind of ["full", "quick"] as Array<MatchKind>) {
-		for (const n of [3, 4, 5, 6, 7, 8]) {
+		for (const n of [2, 3, 4, 5, 6, 7, 8]) {
 			it(`${kind} match with ${n}`, () => {
 				for (let seed = 1; seed <= 4; seed++) {
 					const t = new Table(n, seed * 100 + n, { kind });
@@ -13,7 +13,7 @@ describe("full matches with pretend players", () => {
 					t.play();
 					const m = t.s.match!;
 					expect(m.winner).not.toBeNull();
-					expect(m.games).toHaveLength(kind === "full" ? 4 : 2);
+					expect(m.games).toHaveLength(kind === "quick" ? 2 : n === 2 ? 3 : 4);
 					expect(new Set(m.rides.map((r) => r.n)).size).toBe(m.games.length);
 					expect(Object.values(m.levels).every((l) => l >= 0)).toBe(true);
 					expect(realPlayers(t.s)).toHaveLength(Math.max(4, n));
@@ -78,9 +78,9 @@ it("refreshing the page in every phase brings you back to the same place", () =>
 
 describe("dropping out", () => {
 	it("survives random leaving, idling, returning and removing", () => {
-		for (let seed = 1; seed <= 60; seed++) {
+		for (let seed = 1; seed <= 100; seed++) {
 			const chaos = seeded(seed);
-			const n = 3 + (seed % 6);
+			const n = 2 + (seed % 7);
 			const t = new Table(n, seed, { kind: seed % 3 ? "full" : "quick" });
 			t.start();
 			t.play((x) => {
@@ -112,13 +112,15 @@ describe("dropping out", () => {
 		}
 	});
 
-	it("goes straight to the board with two real players left", () => {
+	it("goes straight to the board with one person left", () => {
 		const t = new Table(4, 5);
 		t.start();
 		t.until("game:notes:write");
 		t.act(t.ids[0], { do: "leave" });
 		expect(t.s.phase.name).toBe("game:notes:write");
 		t.act(t.ids[1], { do: "leave" });
+		expect(t.s.phase.name).not.toBe("board");
+		t.act(t.ids[2], { do: "leave" });
 		expect(t.s.phase.name).toBe("board");
 	});
 
@@ -205,9 +207,9 @@ describe("rooms", () => {
 	});
 
 	it("blocks starting with too few, and starting by anyone but the host", () => {
-		const t = new Table(2);
-		expect(t.act(t.ids[0], { do: "start" })).toMatch(/3 to 8/);
-		t.add("Three");
+		const t = new Table(1);
+		expect(t.act(t.ids[0], { do: "start" })).toMatch(/2 to 8/);
+		t.add("Two");
 		expect(t.act(t.ids[1], { do: "start" })).toMatch(/host/);
 		expect(t.act(t.ids[0], { do: "start" })).toBeNull();
 	});

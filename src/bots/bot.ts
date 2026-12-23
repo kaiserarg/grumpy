@@ -48,7 +48,10 @@ export function botAction(v: RoomView, random: () => number, now: number): Actio
 		case "pickGames":
 			return locked
 				? null
-				: { do: "pickGames", games: [0, 1, 2, 3].sort(() => random() - 0.5).slice(0, 2) };
+				: {
+						do: "pickGames",
+						games: [...(s["choices"] as Array<number>)].sort(() => random() - 0.5).slice(0, 2),
+					};
 		case "intro":
 			return locked ? null : { do: "ready" };
 		case "trust:promise":

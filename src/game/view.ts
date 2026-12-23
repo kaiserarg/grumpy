@@ -159,7 +159,7 @@ function stage(s: RoomState, env: Env, viewer: Id | null): Record<string, unknow
 	}
 	switch (s.phase.name) {
 		case "pickGames":
-			return { picked: (viewer && m.votes[viewer]) ?? [] };
+			return { choices: m.games, picked: (viewer && m.votes[viewer]) ?? [] };
 		case "trust:promise":
 		case "trust:choice":
 		case "trust:reveal": {

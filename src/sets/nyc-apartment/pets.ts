@@ -205,13 +205,21 @@ export const pets: GameModule<PetsState> = {
 				return { name: "draw", seconds: S.draw };
 			case "draw": {
 				const artists = ctx.players.filter((id) => !ctx.isDoorman(id));
+				// With two people, each must be left free to guess the other's poster.
+				// Only a person hunting the other one breaks that, and only once.
+				const two = artists.filter((id) => !ctx.isBot(id)).length === 2;
+				const mixed = (a: Id, b: Id) => !two || ctx.isBot(a) !== ctx.isBot(b);
+				const hunts = ctx.hunts.filter(
+					(h) => mixed(h.hunter, h.target) || (s.round === 0 && !ctx.isBot(h.hunter)),
+				);
 				const vandals =
 					artists.length < 2
 						? {}
 						: assignOthers(
 								ctx,
 								artists,
-								ctx.hunts.map((h) => ({ from: h.hunter, to: h.target })),
+								hunts.map((h) => ({ from: h.hunter, to: h.target })),
+								mixed,
 							);
 				for (const [vandal, artist] of Object.entries(vandals)) {
 					s.posters.find((p) => p.artist === artist)!.vandal = vandal;

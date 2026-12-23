@@ -32,7 +32,7 @@ export function Lobby() {
 				{here < minPlayers
 					? `You need at least ${minPlayers}.`
 					: here < settings.bot.fillTo
-						? "A bot will take the fourth seat."
+						? `${settings.bot.fillTo - here === 1 ? "A bot" : "Bots"} will fill the room to ${settings.bot.fillTo}.`
 						: "Ready when you are."}
 			</p>
 			<fieldset disabled={!isHost}>
@@ -46,7 +46,7 @@ export function Lobby() {
 							onChange={() => act({ do: "kind", kind: k })}
 						/>
 						{k === "full"
-							? "Full: all four games, about 20 minutes"
+							? `Full: ${here < settings.notes.minPeople ? "three" : "all four"} games, about ${here < settings.notes.minPeople ? 15 : 20} minutes`
 							: "Quick: two games you vote for, about 10 minutes"}
 					</label>
 				))}
@@ -72,6 +72,7 @@ export function Lobby() {
 export function PickGames() {
 	const { s, act, playing, set } = useRoom();
 	const picked = s["picked"] as Array<number>;
+	const choices = s["choices"] as Array<number>;
 	if (!playing) {
 		return <Waiting />;
 	}
@@ -79,25 +80,28 @@ export function PickGames() {
 		<>
 			<h1>Vote for two games</h1>
 			<div className="grid">
-				{set.games.map((g, i) => (
-					<button
-						key={g.id}
-						type="button"
-						aria-pressed={picked.includes(i)}
-						onClick={() =>
-							act({
-								do: "pickGames",
-								games: picked.includes(i)
-									? picked.filter((x) => x !== i)
-									: [...picked, i].slice(-2),
-							})
-						}
-					>
-						<b>{g.name}</b>
-						<br />
-						{g.rule}
-					</button>
-				))}
+				{choices.map((i) => {
+					const g = set.games[i];
+					return (
+						<button
+							key={g.id}
+							type="button"
+							aria-pressed={picked.includes(i)}
+							onClick={() =>
+								act({
+									do: "pickGames",
+									games: picked.includes(i)
+										? picked.filter((x) => x !== i)
+										: [...picked, i].slice(-2),
+								})
+							}
+						>
+							<b>{g.name}</b>
+							<br />
+							{g.rule}
+						</button>
+					);
+				})}
 			</div>
 		</>
 	);

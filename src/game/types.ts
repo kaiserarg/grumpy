@@ -31,8 +31,13 @@ export interface Person {
 	doorman: DoormanReason | null;
 	/** In the room but not in the match. */
 	watching: boolean;
-	/** Only the bot in the fourth seat has one. Must never be sent to a browser. */
+	/** Only a bot has one. Must never be sent to a browser. */
 	bot?: BotMind;
+	/**
+	 * Set for someone who dropped out and lost their seat until the next game.
+	 * `bot` is keeping it warm, or null when the seat sits out.
+	 */
+	out?: { bot: Id | null };
 }
 
 /** How the bot treats people in the elevator. One per match, and never announced. */
@@ -206,9 +211,16 @@ export interface PromiseLine {
 
 export interface GameSet {
 	id: string;
-	// Each game keeps its own state type, which the match never looks into.
-	// oxlint-disable-next-line typescript/no-explicit-any
-	games: Array<{ id: string; name: string; rule: string; module: GameModule<any> }>;
+	games: Array<{
+		id: string;
+		name: string;
+		rule: string;
+		/** Skipped with fewer people, or cut short if they leave during it. */
+		minPeople?: number;
+		// Each game keeps its own state type, which the match never looks into.
+		// oxlint-disable-next-line typescript/no-explicit-any
+		module: GameModule<any>;
+	}>;
 	words: { level: string; trust: string; goal: string; bottom: string };
 	promiseLines: Array<PromiseLine>;
 	doormanLines: Array<string>;

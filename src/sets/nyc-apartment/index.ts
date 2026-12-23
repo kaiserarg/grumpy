@@ -8,6 +8,7 @@ import type {
 	Question,
 	QuestionOption,
 } from "../../game/types.ts";
+import { settings } from "../../game/settings.ts";
 import { shuffle } from "../../game/util.ts";
 import content from "./content.json" with { type: "json" };
 import { notes } from "./notes.ts";
@@ -252,6 +253,7 @@ const set: GameSet = {
 			id: "notes",
 			name: "Per My Last Note",
 			rule: "Leave a petty note, then answer someone else’s.",
+			minPeople: settings.notes.minPeople,
 			module: notes,
 		},
 		{

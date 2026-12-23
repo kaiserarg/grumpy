@@ -27,28 +27,36 @@ export function shuffle<T>(env: Env, list: ReadonlyArray<T>): Array<T> {
 
 /**
  * Gives everyone someone else's thing, so that `result[giver] = owner`.
- * `fixed` pairs are kept, which is how a hunter gets their target.
+ * `fixed` pairs are kept, which is how a hunter gets their target. As many of
+ * the other pairs as possible are ones that `good` likes.
  */
 export function assignOthers(
 	env: Env,
 	ids: ReadonlyArray<Id>,
 	fixed: ReadonlyArray<{ from: Id; to: Id }> = [],
+	good: (from: Id, to: Id) => boolean = () => true,
 ): Record<Id, Id> {
 	const usable = fixed.filter((f) => ids.includes(f.from) && ids.includes(f.to));
 	const from = ids.filter((id) => !usable.some((f) => f.from === id));
 	const to = ids.filter((id) => !usable.some((f) => f.to === id));
-	for (let tries = 0; tries < 500; tries++) {
+	let best: Array<Id> | null = null;
+	let most = -1;
+	for (let tries = 0; tries < 500 && most < from.length; tries++) {
 		const mixed = shuffle(env, to);
-		if (from.every((id, i) => mixed[i] !== id)) {
-			return Object.fromEntries([
-				...usable.map((f) => [f.from, f.to] as const),
-				...from.map((id, i) => [id, mixed[i]] as const),
-			]);
+		const liked = from.filter((id, i) => good(id, mixed[i])).length;
+		if (liked > most && from.every((id, i) => mixed[i] !== id)) {
+			[best, most] = [mixed, liked];
 		}
+	}
+	if (best) {
+		return Object.fromEntries([
+			...usable.map((f) => [f.from, f.to] as const),
+			...from.map((id, i) => [id, best[i]] as const),
+		]);
 	}
 	// Only reachable when the fixed pairs leave no answer. Drop them.
 	if (usable.length > 0) {
-		return assignOthers(env, ids);
+		return assignOthers(env, ids, [], good);
 	}
 	throw new Error("assignOthers needs at least two people");
 }
