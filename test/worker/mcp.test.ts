@@ -434,6 +434,8 @@ describe("tools", () => {
 		for (const [name, args] of wrong) {
 			expect([args, (await call(token, name, args)).isError]).toEqual([args, true]);
 		}
+		const decimal = await call(token, "database_update", { ...update, set: { total: 12.5 } });
+		expect(decimal.text).toContain("set.total: Use text, a whole number, true, false or null");
 		for (const name of ["undo", "approve", "run_command", "constructor"]) {
 			const { body } = await modern(token, "tools/call", { name, arguments: {} });
 			expect(body.error?.code).toBe(-32602);
