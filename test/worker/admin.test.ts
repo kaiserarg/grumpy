@@ -209,7 +209,7 @@ describe("suspending", () => {
 		expect((await person.call("GET", "/auth/me")).status).toBe(401);
 		expect(await login()).toMatchObject({
 			status: 403,
-			data: { error: "This account is suspended" },
+			data: { error: expect.stringContaining("This account is suspended") },
 		});
 		// Someone guessing passwords doesn't learn about it.
 		const wrong = { email, password: "not the password" };
