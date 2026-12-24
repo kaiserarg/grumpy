@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
+import { product } from "../../src/shared/product";
 import type { Me } from "../../src/shared/schemas";
 import { deliver, type Message, sendEmail } from "../../src/worker/email";
 import app from "../../src/worker/index";
@@ -197,7 +198,9 @@ describe("the outbox", () => {
 		const sent: Message[] = [];
 		const send = async (message: Message) => sent.push(message);
 		await Promise.all([deliver(env, send), deliver(env, send)]);
-		expect(sent.filter((m) => m.to === to)).toEqual([{ to, subject: "Hi Bcc: x", text: link }]);
+		expect(sent.filter((m) => m.to === to)).toEqual([
+			{ to, subject: "Hi Bcc: x", text: `${link}\n\n${product.name}` },
+		]);
 		expect(await outbox(to)).toMatchObject([
 			{ status: "sent", text: "https://app.test/reset/[removed]" },
 		]);
@@ -237,10 +240,10 @@ describe("the outbox", () => {
 		await sendEmail(ready, { to, subject: "Hi", text: "Hello" });
 		await vi.waitFor(() =>
 			expect(send).toHaveBeenCalledWith({
-				from: "app@example.com",
+				from: { name: product.name, email: "app@example.com" },
 				to,
 				subject: "Hi",
-				text: "Hello",
+				text: `Hello\n\n${product.name}`,
 			}),
 		);
 	});
