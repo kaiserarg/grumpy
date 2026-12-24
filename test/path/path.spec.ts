@@ -127,5 +127,5 @@ async function pair(page: Page, stage: Stage) {
 	const command = page.getByText(/devices accept/).first();
 	await expect(command).toBeVisible();
 	const publicKey = (await command.innerText()).match(/accept\s+([\w-]{80,})/)?.[1] as string;
-	await stage.airlock("devices", "accept", publicKey, "--name", "Phone");
+	await stage.airlock("devices", "accept", publicKey, "--name", "Phone", "--yes");
 }
