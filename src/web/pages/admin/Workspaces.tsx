@@ -39,7 +39,7 @@ export function WorkspacePage() {
 	return (
 		<SettingsPage title={workspace.name}>
 			<Facts>
-				<Fact name="Made">
+				<Fact name="Created">
 					<When at={workspace.createdAt} time />
 				</Fact>
 				<Fact name="Id">{workspace.id}</Fact>

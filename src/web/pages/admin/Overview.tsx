@@ -15,7 +15,11 @@ import { useApi } from "@/lib/hooks";
 import type { Overview as Numbers } from "../../../shared/admin";
 
 const number = new Intl.NumberFormat("en");
-const dayFormat = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", timeZone: "UTC" });
+const dayFormat = new Intl.DateTimeFormat("en", {
+	day: "numeric",
+	month: "short",
+	timeZone: "UTC",
+});
 const dayName = (day: string) => dayFormat.format(new Date(day));
 
 export function Overview() {
