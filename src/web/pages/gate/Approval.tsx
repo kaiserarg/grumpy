@@ -153,12 +153,13 @@ function WhatHappens({ record, replaced }: { record: OperationRecord; replaced: 
 			</section>
 		);
 	}
+	const isLook = plan.preview.type === "look";
 	return (
 		<>
-			{(state === "waiting" || state === "approved") && <Risk plan={plan} />}
+			{(state === "waiting" || state === "approved") && !isLook && <Risk plan={plan} />}
 			<section aria-labelledby={title} className="space-y-3">
 				<h3 id={title} className="font-semibold">
-					{state === "done" ? "What changed" : "What would change"}
+					{isLook ? "What was asked" : state === "done" ? "What changed" : "What would change"}
 				</h3>
 				<PlanView plan={plan} onFolded={setFolded} />
 			</section>

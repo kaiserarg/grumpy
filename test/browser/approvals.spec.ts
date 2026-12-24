@@ -348,6 +348,29 @@ test("what the server hid is pointed out, and accepted when it would be written"
 	await inspect(ann.page, "Approval");
 });
 
+test("a query that waits shows itself, and says that nothing changes", async ({ meet }) => {
+	const ann = await meet("Ann", { workspace: "Ann Co" });
+	const sql = "SELECT email FROM customers\nWHERE id < 10";
+	const gate = await fakeGate(ann, [
+		await waiting("op_1", {
+			operation: { kind: "database.read", database: "shop", sql },
+			summary: "Read rows. Nothing changes",
+			preview: { type: "look" },
+			before: null,
+			after: null,
+			rows: null,
+			undoable: false,
+		}),
+	]);
+	await gate.pair();
+	await gate.open("op_1");
+	await expect(ann.page.getByText("SELECT email FROM customers")).toBeVisible();
+	await expect(ann.page.getByText("The agent gets to read the answer.")).toBeVisible();
+	await expect(ann.page.getByText("Can't be undone.")).toHaveCount(0);
+	await expect(approve(ann.page)).toBeEnabled();
+	await inspect(ann.page, "Approval");
+});
+
 test("each reason why this browser can't approve says what to do", async ({ meet }) => {
 	const ann = await meet("Ann", { workspace: "Ann Co" });
 	const { page } = ann;
