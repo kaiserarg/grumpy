@@ -21,6 +21,7 @@ import {
 	SidebarMenuButton,
 	SidebarMenuItem,
 	SidebarProvider,
+	useSidebar,
 } from "@/components/ui/sidebar";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
@@ -62,6 +63,14 @@ const LAST_WORKSPACE = "last-workspace";
 const isWithin = (pathname: string, page: string) =>
 	pathname === page || pathname.startsWith(`${page}/`);
 
+/** On a phone the menu covers the page, so it closes when the person has picked something. */
+function CloseMenuOnArrival() {
+	const { pathname } = useLocation();
+	const { setOpenMobile } = useSidebar();
+	useEffect(() => setOpenMobile(false), [pathname, setOpenMobile]);
+	return null;
+}
+
 /** The frame around every signed-in page: workspace switcher, menu, account and sign out. */
 export function Shell() {
 	const { workspaceId } = useParams();
@@ -82,6 +91,7 @@ export function Shell() {
 	};
 	return (
 		<SidebarProvider>
+			<CloseMenuOnArrival />
 			<Sidebar role="navigation" aria-label="Main">
 				<SidebarHeader>
 					{workspace ? (
