@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { encode } from "uqr";
 import { ErrorNote, Loading, TextField } from "@/components/app";
 import { Confirm } from "@/components/Confirm";
+import { Alerts } from "@/components/gate/Alerts";
 import { CommandBlock } from "@/components/gate/ui/CommandBlock";
 import { Fingerprint } from "@/components/gate/ui/Fingerprint";
 import { SettingsPage, SettingsSection } from "@/components/SettingsLayout";
@@ -107,6 +108,8 @@ export function Devices() {
 						/>
 					))}
 			</SettingsSection>
+
+			<Alerts workspaceId={workspace.id} />
 
 			<PhoneSection />
 

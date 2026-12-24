@@ -92,6 +92,10 @@ const ROUTES: Record<string, Access> = {
 	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/approve": "member",
 	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/deny": "member",
 	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/undo": "member",
+	"GET /api/workspaces/:workspaceId/gate/alerts": "member",
+	"PUT /api/workspaces/:workspaceId/gate/alerts": "member",
+	"POST /api/workspaces/:workspaceId/gate/alerts/:id/test": "member",
+	"DELETE /api/workspaces/:workspaceId/gate/alerts/:id": "member",
 	"GET /api/workspaces/:workspaceId/gate/devices": "member",
 	"POST /api/workspaces/:workspaceId/gate/devices": "member",
 	"DELETE /api/workspaces/:workspaceId/gate/devices/:id": "member",
@@ -216,6 +220,7 @@ describe("access", () => {
 				"servers",
 				"enrollments",
 				"devices",
+				"alerts",
 				"agent_tokens",
 			];
 			const all = await env.DB.batch(
@@ -244,6 +249,13 @@ describe("access", () => {
 		)
 			.bind(victimsWorkspace, data.user.id)
 			.run();
+		await env.DB.prepare(
+			`INSERT INTO alerts (id, workspace_id, user_id, session_id, endpoint, p256dh, auth, origin, created_at)
+			 SELECT 'victims-alert', ?, user_id, id, 'https://fcm.googleapis.com/x', 'x', 'x', 'x', 0
+			 FROM sessions WHERE user_id = ? LIMIT 1`,
+		)
+			.bind(victimsWorkspace, data.user.id)
+			.run();
 		const connector = await FakeConnector.enroll(victimsWorkspace);
 		const one = (sql: string, id: string) => env.DB.prepare(sql).bind(id).first<string>("id");
 		/** Every parameter of a route that names something stored. A new one needs a line. */
@@ -264,6 +276,7 @@ describe("access", () => {
 				victimsWorkspace,
 			),
 			"/workspaces/:workspaceId/gate/devices/:id": "victims-device",
+			"/workspaces/:workspaceId/gate/alerts/:id": "victims-alert",
 		};
 		const before = await everything();
 		const targets = list.filter(

@@ -93,6 +93,12 @@ it("leaves nothing personal behind, except what is listed", async () => {
 		ann.id,
 	);
 	await run(
+		`INSERT INTO alerts (id, workspace_id, user_id, session_id, endpoint, p256dh, auth, origin, created_at)
+		 SELECT 'alert', ?, user_id, id, 'x', 'x', 'x', 'x', 1 FROM sessions WHERE user_id = ? LIMIT 1`,
+		host.workspace,
+		ann.id,
+	);
+	await run(
 		"INSERT INTO agent_tokens (id, workspace_id, name, created_by, created_at) VALUES (?, ?, 'Agent', ?, 1)",
 		crypto.randomUUID(),
 		host.workspace,

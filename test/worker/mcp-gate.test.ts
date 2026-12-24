@@ -103,3 +103,32 @@ it("can't ask a server that is over the plan's limit, not even to look", async (
 	await second.answer((await second.next("ask"))?.operationId ?? "", text("a line"));
 	expect((await reading).text).toContain("a line");
 });
+
+it("ends what an agent still has open when its maker is demoted, removed, or deletes their account", async () => {
+	const { owner, workspace, connector } = await setUp();
+	await connector.connect();
+	const members = `/workspaces/${workspace}/members`;
+	const ways: ((admin: Person, id: string) => Promise<{ status: number }>)[] = [
+		(_, id) => owner.call("PATCH", `${members}/${id}`, { role: "member" }),
+		(_, id) => owner.call("DELETE", `${members}/${id}`),
+		(admin) => admin.call("DELETE", "/account", { password: "correct horse battery" }),
+	];
+	for (const way of ways) {
+		const invites = `/workspaces/${workspace}/invites`;
+		const { data: invite } = await owner.call("POST", invites, { role: "admin" });
+		const admin = new Person();
+		await admin.signUp("Admin");
+		await admin.call("POST", `/join/${invite.token}`, {});
+		const me = await admin.call<{ user: { id: string } }>("GET", "/auth/me");
+		const made = await admin.call<{ agent: { id: string } }>(
+			"POST",
+			`/workspaces/${workspace}/gate/agents`,
+			{ name: "Theirs", serverIds: null },
+		);
+		const operation = { kind: "file.write", path: write.path, content: "NEW" } as const;
+		const { id } = await connector.ask(operation, { id: made.data.agent.id, name: "Theirs" });
+		await connector.next("ask");
+		expect((await way(admin, me.data.user.id)).status).toBe(200);
+		expect((await connector.next("denied"))?.operationId).toBe(id);
+	}
+});

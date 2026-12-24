@@ -42,6 +42,7 @@ Raised before the part was built, and checked in the finished code.
 - **A hacked website can mislead a person.** It could change the page that shows the plan and signs. The server's own rules and limits still hold, and operations marked critical need the command on the server.
 - **A removed phone stays trusted by the server until it is removed there too.** The service refuses it at once, so this matters only together with a hacked service.
 - **The service can refuse to work**, hold messages back or show nothing. It can't make a server do something with that.
+- **Alerts go through the browser maker's push service** (Google, Apple, Mozilla or Microsoft), and only to those. They are encrypted for the browser, so the service sees that something was sent and when, not what. A lock screen may show the server's name and the summary (`alerts.test.ts`). Low.
 - **Hiding secrets is best effort.** [secrets.md](secrets.md) lists what isn't recognized.
 - **Planning a database change locks the rows** for a moment, ten seconds at most, before anybody approved. Low.
 - **A database's own error can tell that a value exists**, for example in a unique column. Low.
