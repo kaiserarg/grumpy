@@ -53,7 +53,7 @@ export function Site({ title, children }: { title?: string; children: ReactNode 
 				<Link to="/privacy" className={quietLink}>
 					Privacy
 				</Link>
-				<Link to="/contact" className={link}>
+				<Link to="/contact" className={quietLink}>
 					Contact
 				</Link>
 				<ThemeSelect />
