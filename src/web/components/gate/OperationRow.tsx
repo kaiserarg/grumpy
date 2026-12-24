@@ -40,7 +40,7 @@ export function OperationRow({
 	showUndo?: boolean;
 	/** Turn off under a heading that says the day. */
 	showDay?: boolean;
-	/** More for the right side, such as the time left. */
+	/** What to show in place of the state. */
 	children?: ReactNode;
 }) {
 	const workspace = useWorkspace();
@@ -86,8 +86,7 @@ export function OperationRow({
 				)}
 			</div>
 			<div className="flex items-center gap-3 self-start sm:justify-end">
-				<StateBadge state={state} />
-				{children}
+				{children ?? <StateBadge state={state} />}
 				{showUndo && <UndoButton operation={operation} size="sm" />}
 			</div>
 		</li>

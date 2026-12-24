@@ -9,10 +9,13 @@ import { parseArgs } from "node:util";
 import type { Json } from "../../src/gate/canonical.ts";
 import { planSchema } from "../../src/gate/envelope.ts";
 import { policyHash, policyProblems } from "../../src/gate/evaluate.ts";
+import { matchesPath, normalizePath } from "../../src/gate/paths.ts";
+import { PROTECTED_PATHS } from "../../src/gate/policy.ts";
 import { hashOf, importPublic, keyId } from "../../src/gate/sign.ts";
 import { product } from "../../src/shared/product.ts";
 import { databaseProblems } from "./db/check.ts";
 import { enroll, writeSettings } from "./enroll.ts";
+import { Refusal } from "./executor.ts";
 import { fileExecutors } from "./files.ts";
 import { type HelperOptions, serveHelper } from "./helper.ts";
 import { helperClient } from "./helper-client.ts";
@@ -20,6 +23,7 @@ import { readEntry } from "./journal.ts";
 import { approveLocally, folders, isPaused, writeWhole } from "./local.ts";
 import { startConnector, VERSION } from "./main.ts";
 import { executors } from "./registry.ts";
+import { restorePointsIn } from "./restore.ts";
 import { readPolicy, readSettings } from "./settings.ts";
 import { grouped, plain, planLines } from "./show.ts";
 
@@ -31,6 +35,9 @@ Early preview: do not use on production until an outside security review.
   helper                          the part that needs root. Started by the system
   status                          what is set up, and what is running
   pause, resume                   stop everything at once, and go on
+  folders list                    folders agents may be let into
+  folders add PATH                let agents into a folder, if it is safe to
+  folders remove PATH             take that back
   devices list                    phones that may approve changes on this server
   devices accept KEY --name NAME  accept a phone, once its key's short name matches
   devices remove KEY              stop trusting a phone, by its key or its short name
@@ -90,7 +97,8 @@ async function enrollCommand([url, code]: string[], replace: boolean) {
 		`Connected as "${plain(serverName)}".`,
 		`The workspace's key is ${grouped(workspaceKeyId)}. From now on only messages signed with it count.`,
 		"",
-		`Next, in ${at.settingsFile}: list the folders and databases agents may be let into. None are yet.`,
+		`Next, in ${at.settingsFile}: list the databases agents may be let into. None are yet.`,
+		"For folders: airlock folders add /srv/shop",
 		`This server's own rules are in ${at.policyFile}. Nothing from the network can change them.`,
 		"Then start it: systemctl enable --now airlock-helper airlock",
 	);
@@ -193,6 +201,59 @@ async function status() {
 		}
 	}
 	if (waiting.length) say("Waiting for a person:", ...waiting);
+}
+
+/** What agents may be let into at all. The folder has to be one that the file operations accept. */
+async function foldersCommand([action, given]: string[]) {
+	const listing = action === "list";
+	if (!listing && ((action !== "add" && action !== "remove") || !given)) {
+		throw wrong("Use: folders list, folders add PATH, or folders remove PATH");
+	}
+	const settings = await readSettings(at.config);
+	if (listing || !given) {
+		return say(...(settings.folders.length ? settings.folders.map(plain) : ["None yet."]));
+	}
+	needOwner();
+	const path = normalizePath(given.length > 1 ? given.replace(/\/+$/, "") : given);
+	if (!path) throw new Problem('Give the full path, without "..", "." or hidden characters');
+	const others = settings.folders.filter((folder) => folder !== path);
+	if (action === "remove") {
+		if (others.length === settings.folders.length)
+			throw new Problem("That folder isn't on the list");
+		await writeSettings(at, { ...settings, folders: others });
+		return say(`Removed. Agents can't get into ${plain(path)} from now on.`);
+	}
+	if (others.length < settings.folders.length)
+		throw new Problem("That folder is on the list already");
+	if (path === "/") throw new Problem("That is the whole server. Name the folders agents need");
+	if (PROTECTED_PATHS.some((pattern) => matchesPath(pattern, path))) {
+		throw new Problem(`${plain(path)} is protected. No rule and no approval opens it`);
+	}
+	// In folders for trying it out, the person who tries it counts as the owner.
+	const trying = Boolean(process.env.AIRLOCK_CONFIG && process.env.AIRLOCK_STATE);
+	const look = fileExecutors(trying ? { uids: [0, me], from: path } : undefined)["file.list"];
+	try {
+		await look(
+			{ kind: "file.list", path },
+			{
+				operationId: "check",
+				settings: { ...settings, folders: [path] },
+				restorePoints: restorePointsIn(at.helper),
+				signal: AbortSignal.timeout(10_000),
+			},
+		);
+	} catch (error) {
+		if (!(error instanceof Refusal)) throw error;
+		throw new Problem(
+			`${error.message}\nThe folder wasn't added. docs/files.md in the source says what is needed.`,
+		);
+	}
+	await writeSettings(at, { ...settings, folders: [...others, path] });
+	say(
+		`Added. Agents can read what is in ${plain(path)}, and ask to change it.`,
+		"Hiding passwords in files is best effort. To keep a file out altogether, add a rule to",
+		`${at.policyFile}: { "id": "no-env", "outcome": "never", "paths": [${JSON.stringify(plain(`${path}/.env`))}] }`,
+	);
 }
 
 async function pause(on: boolean) {
@@ -315,6 +376,7 @@ async function main() {
 	if (command === "helper") return helper();
 	if (command === "status") return status();
 	if (command === "pause" || command === "resume") return pause(command === "pause");
+	if (command === "folders") return foldersCommand(rest);
 	if (command === "devices") return devices(rest, values.name, values.yes ?? false);
 	if (command === "approve") return approve(rest, values.plan);
 	if (command === "policy" && rest[0] === "check") return policyCheck();

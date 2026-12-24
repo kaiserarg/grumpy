@@ -68,7 +68,7 @@ Under `/api/workspaces/:workspaceId/gate`, for members unless it says otherwise.
 | `POST /agents` `{ name, serverIds }`                             | Admin. `{ agent, token }`. The token starts with `alk_`, and is shown once        |
 | `DELETE /agents/:id`                                             | Admin                                                                             |
 | `GET /policy`, `PUT /policy`                                     | `{ policy: Policy }`. Changing it is for admins                                   |
-| `GET /operations?state=&serverId=&agent=&before=`                | `{ operations: OperationRecord[], more: boolean }`, 50 at a time, without plans   |
+| `GET /operations?state=&serverId=&agent=&changes=1&before=`      | `{ operations: OperationRecord[], more: boolean }`, 50 at a time, without plans   |
 | `GET /operations/:id`                                            | `{ operation: OperationRecord }`                                                  |
 | `POST /operations/:id/approve` `{ approval }`                    | `{ operation }`                                                                   |
 | `POST /operations/:id/deny`, `POST /operations/:id/undo`         | `{ operation }`. For undo, the new one                                            |
@@ -82,4 +82,4 @@ Outside the app's session: `POST /api/connector/enroll`, `GET /api/connector/con
 
 `node connector/src/cli.ts COMMAND`, or `airlock COMMAND` once installed.
 
-`enroll URL CODE`, `run`, `helper`, `status`, `pause`, `resume`, `devices list`, `devices accept PUBLIC_KEY --name NAME`, `devices remove KEY`, `approve OPERATION_ID`, `policy check`. `AIRLOCK_CONFIG` and `AIRLOCK_STATE` name other folders than `/etc/airlock` and `/var/lib/airlock`, for trying it out.
+`enroll URL CODE`, `run`, `helper`, `status`, `pause`, `resume`, `folders list`, `folders add PATH`, `folders remove PATH`, `devices list`, `devices accept PUBLIC_KEY --name NAME`, `devices remove KEY`, `approve OPERATION_ID`, `policy check`. `AIRLOCK_CONFIG` and `AIRLOCK_STATE` name other folders than `/etc/airlock` and `/var/lib/airlock`, for trying it out.

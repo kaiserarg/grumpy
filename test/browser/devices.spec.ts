@@ -52,13 +52,17 @@ test("someone pairs this browser, sees which servers trust it, and removes it", 
 }) => {
 	const { page, workspaceId } = await meet("Ann", { workspace: "Ann Co" });
 	await servers(page, { "web-1": [], "web-2": [] });
-	const address = `/w/${workspaceId}/settings/devices`;
-	await page.goto(address);
+	await page.goto(`/w/${workspaceId}/settings/devices?approval=an-operation`);
 	await expect(page.getByText("Not paired yet.")).toBeVisible();
 	await inspect(page, "Settings");
 	await page.getByLabel("Name").fill("Ann's phone");
 	await page.getByRole("button", { name: "Pair this browser" }).click();
 
+	// They came from an approval, and can go on there.
+	await expect(page.getByRole("link", { name: "Back to the approval" })).toHaveAttribute(
+		"href",
+		`/w/${workspaceId}/approvals/an-operation`,
+	);
 	const row = item(page, "Ann's phone");
 	await expect(row).toContainText("This browser");
 	await expect(row).toContainText("Not trusted yet by web-1 and web-2.");

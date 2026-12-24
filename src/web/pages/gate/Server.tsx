@@ -358,7 +358,7 @@ function Remove({ server }: { server: ServerRecord }) {
 			{server.enrolledAt && (
 				<p>
 					This doesn't delete anything on the server. To take the connector off it too, run{" "}
-					<Mono>sudo /opt/airlock/connector/install/uninstall.sh</Mono> there.
+					<Mono>sudo /opt/airlock/connector/install/uninstall.sh</Mono> there. Restore points stay.
 				</p>
 			)}
 			<Button variant="destructive" onClick={() => setAsking(true)}>
