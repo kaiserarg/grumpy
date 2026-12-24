@@ -23,21 +23,28 @@ export function address(c: Context<AppEnv>) {
 
 type Limit = { key: string; max: number; minutes: number };
 
-/** Counts one try against each limit. Answers 429 when any of them is used up. */
+/**
+ * Counts one try against each limit. Answers 429 when any of them is used up. A try that one limit
+ * refuses doesn't count for the ones after it, so put the limit on one visitor before the limit
+ * that everyone shares: then one visitor can't use that up.
+ */
 export async function countTry(c: Context<AppEnv>, ...limits: Limit[]) {
 	const now = Date.now();
+	const keys = await Promise.all(limits.map(({ key }) => hashToken(key)));
 	const rows = await c.env.DB.batch<{ count: number; expires_at: number }>(
-		await Promise.all(
-			limits.map(async ({ key, minutes }) =>
-				c.env.DB.prepare(
-					`INSERT INTO tries (key, count, expires_at) VALUES (?1, 1, ?2)
-					 ON CONFLICT (key) DO UPDATE SET
-						count = CASE WHEN expires_at <= ?3 THEN 1 ELSE count + 1 END,
-						expires_at = CASE WHEN expires_at <= ?3 THEN ?2 ELSE expires_at END
-					 RETURNING count, expires_at`,
-				).bind(await hashToken(key), now + minutes * MINUTE, now),
-			),
-		),
+		limits.map(({ minutes }, i) => {
+			const earlier = limits.slice(0, i).map(({ max }, j) => ({ key: keys[j], max }));
+			return c.env.DB.prepare(
+				`INSERT INTO tries (key, count, expires_at) SELECT ?1, 1, ?2
+				 WHERE NOT EXISTS (
+					SELECT 1 FROM json_each(?4) AS earlier JOIN tries ON tries.key = earlier.value ->> 'key'
+					WHERE tries.count > earlier.value ->> 'max' AND tries.expires_at > ?3)
+				 ON CONFLICT (key) DO UPDATE SET
+					count = CASE WHEN expires_at <= ?3 THEN 1 ELSE count + 1 END,
+					expires_at = CASE WHEN expires_at <= ?3 THEN ?2 ELSE expires_at END
+				 RETURNING count, expires_at`,
+			).bind(keys[i], now + minutes * MINUTE, now, JSON.stringify(earlier));
+		}),
 	);
 	const waits = limits.map(({ max }, i) => {
 		const row = rows[i]?.results[0];
@@ -63,18 +70,17 @@ export async function forgiveTry(c: Context<AppEnv>, ...limits: Limit[]) {
 
 /**
  * Limits wrong passwords. Call it before checking the password, and `right()` when it was correct.
- * - One address on one account: 10. Runs first, so that alone can't use up the account's limit.
+ * - One address on one account: 10. It comes first, so that alone can't use up the account's limit.
  * - One address over all accounts: 50. Only wrong tries count, so a shared office isn't locked out.
  * - One account from everywhere: 100 an hour, for attackers with many addresses.
  */
 export async function passwordTry(c: Context<AppEnv>, email: string) {
 	const from = address(c);
-	const pair = { key: `password:${from}:${email}`, max: 10, minutes: 15 };
-	const wide = [
+	const limits = [
+		{ key: `password:${from}:${email}`, max: 10, minutes: 15 },
 		{ key: `password:from:${from}`, max: 50, minutes: 15 },
 		{ key: `password:for:${email}`, max: 100, minutes: 60 },
 	];
-	await countTry(c, pair);
-	await countTry(c, ...wide);
-	return { right: () => forgiveTry(c, pair, ...wide) };
+	await countTry(c, ...limits);
+	return { right: () => forgiveTry(c, ...limits) };
 }
