@@ -180,6 +180,35 @@ describe("sign-in limits", () => {
 	});
 });
 
+describe("limits in a row", () => {
+	it("don't let one visitor use up what everyone shares", async () => {
+		const flood = new Person();
+		const send = (from: Person) =>
+			from.call("POST", "/support", { email: "a@example.com", text: "Hello, I need some help" });
+		const statuses: number[] = [];
+		for (let i = 0; i < 9; i++) statuses.push((await send(flood)).status);
+		expect(statuses).toEqual([201, 201, 201, 201, 201, 429, 429, 429, 429]);
+		const shared = await env.DB.prepare("SELECT count FROM tries WHERE key = ?")
+			.bind(await hashToken("support"))
+			.first("count");
+		expect(shared).toBe(5);
+		expect((await send(new Person())).status).toBe(201);
+	});
+
+	it("start again when their time is over", async () => {
+		const flood = new Person();
+		const send = async () =>
+			(await flood.call("POST", "/support", { email: "a@example.com", text: "Hello again, all" }))
+				.status;
+		for (let i = 0; i < 6; i++) await send();
+		expect(await send()).toBe(429);
+		await env.DB.prepare("UPDATE tries SET expires_at = ? WHERE key = ?")
+			.bind(Date.now(), await hashToken(`support:${flood.ip}`))
+			.run();
+		expect(await send()).toBe(201);
+	});
+});
+
 describe("clean-up", () => {
 	it("knows every table with an expiry", async () => {
 		const { results } = await env.DB.prepare(

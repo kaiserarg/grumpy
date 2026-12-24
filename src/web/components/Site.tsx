@@ -47,15 +47,20 @@ export function Site({ title, children }: { title?: string; children: ReactNode 
 			</main>
 			<footer className="mt-24 flex flex-wrap items-center gap-x-6 gap-y-3 border-t py-6 text-sm text-muted-foreground">
 				<span className="mr-auto">{product.name}</span>
-				<Link to="/terms" className={quietLink}>
-					Terms
-				</Link>
-				<Link to="/privacy" className={quietLink}>
-					Privacy
-				</Link>
-				<Link to="/contact" className={quietLink}>
-					Contact
-				</Link>
+				<nav
+					aria-label="Small print"
+					className="order-last flex w-full gap-6 sm:order-none sm:w-auto"
+				>
+					<Link to="/terms" className={quietLink}>
+						Terms
+					</Link>
+					<Link to="/privacy" className={quietLink}>
+						Privacy
+					</Link>
+					<Link to="/contact" className={quietLink}>
+						Contact
+					</Link>
+				</nav>
 				<ThemeSelect />
 			</footer>
 		</div>

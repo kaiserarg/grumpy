@@ -101,19 +101,19 @@ export function Members() {
 				</div>
 			)}
 			{data && shown?.length === 0 && (
-				<p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+				<p className="border-t pt-4 text-sm text-muted-foreground">
 					Nobody here is called “{query.trim()}”.
 				</p>
 			)}
 			{shown && shown.length > 0 && (
-				<ul aria-label="Members" className="divide-y rounded-lg border">
+				<ul aria-label="Members" className="divide-y border-y">
 					{shown.map((member) => (
-						<li key={member.id} className="flex min-h-15 items-center gap-3 p-3 text-sm">
+						<li key={member.id} className="flex min-h-15 items-center gap-3 py-3 text-sm">
 							<div className="min-w-0 flex-1">
-								<p className="truncate font-medium">
-									{member.name}
+								<p className="flex gap-1 font-medium">
+									<span className="truncate">{member.name}</span>
 									{member.id === me?.user.id && (
-										<span className="font-normal text-muted-foreground"> (you)</span>
+										<span className="font-normal text-muted-foreground">(you)</span>
 									)}
 								</p>
 								<p className="truncate text-muted-foreground">{member.email}</p>
