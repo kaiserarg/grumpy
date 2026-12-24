@@ -146,20 +146,45 @@ export async function accessible(page: Page) {
 
 async function rulesIn(page: Page, scheme: "light" | "dark") {
 	await page.emulateMedia({ colorScheme: scheme });
-	await page.evaluate(async (dark) => {
-		document.documentElement.classList.toggle("dark", dark);
-		// Colors that are still fading would be measured halfway.
-		await new Promise(requestAnimationFrame);
-		await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
-	}, scheme === "dark");
+	await page.evaluate(
+		(dark) => document.documentElement.classList.toggle("dark", dark),
+		scheme === "dark",
+	);
+	await settle(page);
+	let found = await violations(page, scheme);
+	// A message that faded out during the check was measured halfway. What is really too faint still is
+	// the second time, when nothing moves any more.
+	if (found.some((text) => text.includes("color-contrast"))) {
+		await settle(page);
+		found = await violations(page, scheme);
+	}
+	expect.soft(found, `Accessibility of ${page.url()}`).toEqual([]);
+}
+
+/** Waits until colors and positions have stopped changing. */
+function settle(page: Page) {
+	return page.evaluate(async () => {
+		for (;;) {
+			await new Promise(requestAnimationFrame);
+			const moving = document.getAnimations().filter((animation) => {
+				// Something that pulses for ever has no end to wait for.
+				const end = animation.effect?.getComputedTiming().endTime;
+				return animation.playState === "running" && end !== Number.POSITIVE_INFINITY;
+			});
+			if (!moving.length) return;
+			await Promise.allSettled(moving.map((animation) => animation.finished));
+		}
+	});
+}
+
+async function violations(page: Page, scheme: "light" | "dark") {
 	const axe = new AxeBuilder({ page });
 	// Only colors differ in the dark.
 	if (scheme === "dark") axe.withRules("color-contrast");
 	const { violations } = await axe.analyze();
-	const found = violations.flatMap(({ id, help, nodes }) =>
+	return violations.flatMap(({ id, help, nodes }) =>
 		nodes.map((node) => `${scheme}: ${id} (${help}) at ${node.target.join(" ")}\n${node.html}`),
 	);
-	expect.soft(found, `Accessibility of ${page.url()}`).toEqual([]);
 }
 
 export const item = (page: Page, name: string): Locator =>
