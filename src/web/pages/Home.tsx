@@ -1,18 +1,24 @@
 import { Check } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useCallback, useEffect } from "react";
 import { Link } from "react-router";
 import { ErrorNote, Loading, Page } from "@/components/app";
 import { OperationRow } from "@/components/gate/OperationRow";
-import { Mono, ServerDot } from "@/components/gate/ui";
+import { Mono, ServerDot, TimeLeft } from "@/components/gate/ui";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/lib/hooks";
 import { useWorkspace } from "@/lib/me";
 import { useOperations } from "@/lib/operations";
 import { useServers } from "@/lib/servers";
 import { cn, quietLink } from "@/lib/utils";
-import type { AgentToken, Device, OperationState, Server } from "../../gate/records";
+import {
+	type AgentToken,
+	type Device,
+	type OperationState,
+	type Server,
+	WAITING_TIME,
+} from "../../gate/records";
 
-/** Everything but what waits, which has its own place at the top. */
+/** Everything but what waits for a person, which has its own place at the top. */
 const SETTLED: OperationState[] = [
 	"sent",
 	"approved",
@@ -30,17 +36,13 @@ export function Home() {
 	const devices = useApi<{ devices: Device[] }>(`/workspaces/${id}/gate/devices`);
 	const { servers, error: serversError, reload: reloadServers } = useServers();
 	const waiting = useOperations({ states: ["waiting"] });
-	const recent = useOperations({ states: SETTLED });
+	const recent = useOperations({ states: SETTLED, changes: true });
 
-	// An agent's first question finishes a step of the setup.
-	const newest = `${recent.data?.[0]?.id} ${waiting.data?.[0]?.id}`;
-	useEffect(() => {
-		if (!newest) return;
+	const reloadSetup = useCallback(() => {
 		reloadServers();
 		agents.reload();
 		devices.reload();
-	}, [newest, reloadServers, agents.reload, devices.reload]);
-
+	}, [reloadServers, agents.reload, devices.reload]);
 	const setup =
 		servers && agents.data && devices.data
 			? steps(servers, agents.data.agents, devices.data.devices)
@@ -50,9 +52,9 @@ export function Home() {
 	return (
 		<Page title="Home">
 			<Waiting {...waiting} />
-			{isNew && setup && <Setup steps={setup} />}
+			{isNew && setup && <Setup steps={setup} onNews={reloadSetup} />}
 			<div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-				<Section title="Last operations" link={{ to: "history", label: "All history" }}>
+				<Section title="Last changes" link={{ to: "history", label: "All history" }}>
 					{recent.error ? (
 						<ErrorNote>{recent.error.message}</ErrorNote>
 					) : !recent.data ? (
@@ -64,7 +66,7 @@ export function Home() {
 							))}
 						</ul>
 					) : (
-						<Quiet>Nothing has run yet. Everything an agent asks for shows up here.</Quiet>
+						<Quiet>No changes yet. What agents looked at is in the history.</Quiet>
 					)}
 				</Section>
 				<Section title="Servers" link={{ to: "servers", label: "All servers" }}>
@@ -99,7 +101,11 @@ function Waiting({ data, error, more }: ReturnType<typeof useOperations>) {
 			/>
 			<ul className="divide-y">
 				{data.slice(0, 5).map((operation) => (
-					<OperationRow key={operation.id} operation={operation} />
+					<OperationRow key={operation.id} operation={operation}>
+						<span className="text-sm text-muted-foreground">
+							<TimeLeft until={operation.createdAt + WAITING_TIME} /> left
+						</span>
+					</OperationRow>
 				))}
 			</ul>
 		</section>
@@ -208,8 +214,13 @@ function steps(servers: Server[], agents: AgentToken[], devices: Device[]): Step
 	];
 }
 
-function Setup({ steps }: { steps: Step[] }) {
+function Setup({ steps, onNews }: { steps: Step[]; onNews: () => void }) {
 	const { id, role } = useWorkspace();
+	// An agent's first question finishes a step, also when it only looks at something.
+	const newest = useOperations().data?.[0]?.id;
+	useEffect(() => {
+		if (newest) onNews();
+	}, [newest, onNews]);
 	const next = steps.findIndex(({ done }) => !done);
 	return (
 		<section aria-label="Setup" className="rounded-lg border">

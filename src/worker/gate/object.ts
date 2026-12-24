@@ -10,7 +10,15 @@ import {
 	seal,
 } from "../../gate/envelope";
 import { evaluate } from "../../gate/evaluate";
-import type { Approval, Challenge, Plan, ToService, Welcome } from "../../gate/messages";
+import {
+	APPROVAL_TIME,
+	type Approval,
+	type Challenge,
+	CLOCK_SKEW,
+	type Plan,
+	type ToService,
+	type Welcome,
+} from "../../gate/messages";
 import type { Operation } from "../../gate/operations";
 import { type Policy, stricter } from "../../gate/policy";
 import { type OperationRecord, SENT_TIME, WAITING_TIME } from "../../gate/records";
@@ -65,6 +73,8 @@ const OUTPUT_TIME = 10 * MINUTE;
 const RUN_TIME = 60 * MINUTE;
 /** A connector pings every 30 seconds. After this long without one it counts as gone. */
 const SILENCE = 90 * 1000;
+/** Someone who just approved is watching, so screens hear by then if the server went silent. */
+const SILENCE_CHECK = SILENCE + 5000;
 /** How long a new connection has to prove which server it is, and how many may be trying at once. */
 const PROOF_TIME = 10 * 1000;
 const MAX_UNPROVEN = 20;
@@ -73,7 +83,14 @@ const SCREEN_TIME = 60 * MINUTE;
 const MAX_SCREENS = 200;
 const MAX_WAIT = 25 * 1000;
 
-const CLOSE = { again: 4000, replaced: 4001, gone: 4002, refused: 4003, tooLong: 1009 };
+const CLOSE = {
+	again: 4000,
+	replaced: 4001,
+	gone: 4002,
+	refused: 4003,
+	clock: 4004,
+	tooLong: 1009,
+};
 
 type ServerSocket = {
 	type: "server";
@@ -246,7 +263,16 @@ export class Gate extends DurableObject<Env> {
 			planHash: before.plan_hash,
 			now: this.clock(),
 		});
-		if (!opened.ok) return refuse(`That approval can't be used. ${opened.reason}`);
+		if (!opened.ok) {
+			const age = this.clock() - approval.body.issuedAt;
+			// It is signed the moment someone presses the button, so either is most likely the device's clock.
+			if (age < -CLOCK_SKEW || age > APPROVAL_TIME) {
+				return refuse(
+					"This device's clock is wrong, or that was pressed long ago. Set the clock and approve again",
+				);
+			}
+			return refuse(`That approval can't be used. ${opened.reason}`);
+		}
 		const problem = await this.forbidden(before, plan);
 		if (problem) return refuse(problem);
 		// An approval lasts minutes, so it can't wait for a server to come back.
@@ -267,7 +293,7 @@ export class Gate extends DurableObject<Env> {
 			pending: "approved",
 			updated_at: now,
 		});
-		await this.wakeBy(now + RUN_TIME);
+		await this.wakeBy(now + SILENCE_CHECK);
 		this.changed(id);
 		await this.sendPending(id);
 		return this.result(id);
@@ -484,6 +510,16 @@ export class Gate extends DurableObject<Env> {
 			hello.body.challenge !== server.challenge
 		) {
 			return close(socket, CLOSE.refused, "That isn't this server's key");
+		}
+		// It would look connected, and then every message would be refused as too old or too new.
+		const off = Math.round((hello.body.now - this.clock()) / 1000);
+		if (Math.abs(off) * 1000 > CLOCK_SKEW) {
+			const how = `${Math.abs(off)} s ${off > 0 ? "ahead" : "behind"}`;
+			return close(
+				socket,
+				CLOSE.clock,
+				`This server's clock is ${how}. Set it, for example with NTP`,
+			);
 		}
 		const keys = await this.ownKeys();
 		// Continues above what the server has seen, or it would refuse everything as old.
@@ -734,6 +770,7 @@ export class Gate extends DurableObject<Env> {
 
 	override async alarm() {
 		await this.expire();
+		await this.tellOnline();
 		const now = this.clock();
 		this.store.clearContents(now);
 		this.store.deleteBefore(now - HISTORY_TIME);
@@ -771,10 +808,15 @@ export class Gate extends DurableObject<Env> {
 	}
 
 	private nextDue() {
-		const times = this.store.open().map((row) => dueAt(row) ?? Number.POSITIVE_INFINITY);
+		const now = this.clock();
+		const times = this.store.open().map((row) => {
+			const check = row.updated_at + SILENCE_CHECK;
+			if (row.state === "approved" && check > now) return check;
+			return dueAt(row) ?? Number.POSITIVE_INFINITY;
+		});
 		const full = this.store.oldest(true);
 		// What is still open at a day old is asked about again when its own time comes.
-		if (full !== null) times.push(Math.max(full + WAITING_TIME, this.clock() + 10 * MINUTE));
+		if (full !== null) times.push(Math.max(full + WAITING_TIME, now + 10 * MINUTE));
 		return Math.min(...times);
 	}
 }

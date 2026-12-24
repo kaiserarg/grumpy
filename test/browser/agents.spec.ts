@@ -1,4 +1,4 @@
-import { accessible, expect, inspect, invite, item, test } from "./people";
+import { accessible, expect, inspect, invite, item, post, test } from "./people";
 
 test("add an agent, connect with its token, and revoke it", async ({ meet }) => {
 	const ann = await meet("Ann", { workspace: "Ann Co" });
@@ -45,4 +45,21 @@ test("add an agent, connect with its token, and revoke it", async ({ meet }) => 
 	await page.getByRole("button", { name: "Revoke", exact: true }).click();
 	await expect(page.getByText("No agents yet.")).toBeVisible();
 	expect((await list()).status).toBe(401);
+});
+
+test("an agent for one server only, with names as long as they get", async ({ meet }) => {
+	const { page, workspaceId } = await meet("Ann", { workspace: "Ann Co" });
+	const server = "w".repeat(40);
+	await post(page, `/workspaces/${workspaceId}/gate/servers`, { name: server });
+	await page.goto(`/w/${workspaceId}/settings/agents`);
+	await page.getByRole("button", { name: "Add an agent" }).click();
+	await page.getByLabel("Name").fill("A".repeat(80));
+	await page.getByRole("radio", { name: "Only some" }).click();
+	await page.getByRole("button", { name: "Make a token" }).click();
+	await expect(page.getByRole("alert")).toHaveText("Choose at least one server");
+	await page.getByRole("checkbox", { name: server }).click();
+	await accessible(page);
+	await page.getByRole("button", { name: "Make a token" }).click();
+	await expect(item(page, "A".repeat(80))).toContainText(`${server}. Never used`);
+	await inspect(page, "Settings");
 });

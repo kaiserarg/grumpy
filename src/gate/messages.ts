@@ -154,6 +154,8 @@ export type Hello = {
 	ownChallenge: string;
 	/** The highest `seq` the connector has seen from the service. */
 	lastSeq: number;
+	/** The server's time. When it is off by more than CLOCK_SKEW, both sides would refuse every message. */
+	now: number;
 };
 export type Welcome = { v: 1; serverId: string; challenge: string; lastSeq: number };
 
