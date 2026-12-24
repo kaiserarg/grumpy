@@ -637,7 +637,6 @@ export class Gate extends DurableObject<Env> {
 		await this.send(server.id, { type: "received", answerTo: message.answerId });
 	}
 
-	/** Stores an answer, unless it was stored before or makes no sense. */
 	/** To people's phones, at most one a minute while other changes wait too: they see those on the way. */
 	private alert(row: Row, summary: string) {
 		const now = this.clock();
@@ -653,6 +652,7 @@ export class Gate extends DurableObject<Env> {
 		);
 	}
 
+	/** Stores an answer, unless it was stored before or makes no sense. */
 	private async answered(
 		serverId: string,
 		{ operationId, answerId, answer }: Extract<ToService, { type: "answer" }>,

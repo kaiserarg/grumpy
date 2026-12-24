@@ -34,13 +34,17 @@ function tableParts(pattern: string) {
 	return { database, schema, name };
 }
 
-/** Whether a kind is named by a rule: exactly, by family as in "file.*", or by naming none. */
+/**
+ * Whether a kind is named by a rule: exactly, by family as in "file.*", or by naming none. Changing part of
+ * a file is a way of writing it, so a rule about writing holds for that too.
+ */
 const namesKind = (rule: Rule, kind: Kind) =>
 	rule.kinds.length === 0 ||
 	rule.kinds.some(
 		(named) =>
 			named === "*" ||
 			named === kind ||
+			(named === "file.write" && kind === "file.edit") ||
 			(named.endsWith(".*") && kind.startsWith(named.slice(0, -1))),
 	);
 

@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
+import type { Plan } from "../../src/gate/messages";
 import { hasUnseen, reveal } from "../../src/web/components/gate/plan/exact";
+import { gapsIn } from "../../src/web/components/gate/plan/gaps";
 import { diffLines, fold } from "../../src/web/components/gate/plan/lines";
 
 const side = (lines: ReturnType<typeof diffLines>, without: string) =>
@@ -84,4 +86,16 @@ test("characters that can't be seen are named", () => {
 	expect(reveal("a\tb", "\t")).toEqual([{ text: "a\tb", hidden: false }]);
 	expect(hasUnseen({ set: { "na\u200bme": "x" } })).toBe(true);
 	expect(hasUnseen([{ content: "a\n\tb", more: null, rows: 3 }])).toBe(false);
+});
+
+test("changing part of a file only warns of hidden parts that are new", () => {
+	const secret = (n: number) => `P=[hidden ${n}: looks like a password]\n`;
+	const gaps = (kind: string, before: string, after: string) => {
+		const preview = { type: "file", path: "/a", before, after, mode: "0644" };
+		return gapsIn({ operation: { kind }, preview, before: "x", after: "y" } as unknown as Plan);
+	};
+	expect(gaps("file.edit", `a\n${secret(1)}`, `b\n${secret(1)}`)).toEqual([]);
+	expect(gaps("file.edit", `a\n${secret(1)}`, `b\n${secret(2)}`)).toHaveLength(1);
+	expect(gaps("file.edit", "a\n", secret(1))).toHaveLength(1);
+	expect(gaps("undo", secret(1), secret(1))).toHaveLength(1);
 });

@@ -5,6 +5,7 @@ import type { Kind } from "../../../../gate/operations";
 /** What undoing leaves as it is, or why there is nothing to undo. */
 const NOT_UNDONE: Partial<Record<Kind, string>> = {
 	"file.write": "Undo doesn't take back what programs did after reading the new file.",
+	"file.edit": "Undo doesn't take back what programs did after reading the new file.",
 	"file.delete": "Undo doesn't take back what programs did while the file was gone.",
 	"container.start": "Undo stops it again, but not what it did while it ran.",
 	"container.stop": "Undo starts it again, but requests that failed in between stay failed.",
@@ -19,6 +20,7 @@ const NOT_UNDONE: Partial<Record<Kind, string>> = {
 };
 const ONLY_IF: Partial<Record<Kind, string>> = {
 	"file.write": "The old content comes back, unless someone changes the file again first.",
+	"file.edit": "The old content comes back, unless someone changes the file again first.",
 	"file.delete":
 		"The file comes back with its content, owner and mode, unless a new one takes its place.",
 	"container.start": "The container can be stopped again.",

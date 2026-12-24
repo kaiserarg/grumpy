@@ -20,6 +20,7 @@ We attack our own unreleased product, on test machines only. This is not a secur
 | 8   | The connector handed on a message as it came, not as it had been checked. A field that the check would have added or dropped could have meant something else to the next part      | Low: we found no way to use it                                                   | `envelope.test.ts`, "can't give themselves more time, another version or an unknown type"       |
 | 9   | A misspelled limit in a rule was dropped in silence, so the rule allowed more than its owner meant                                                                                 | Medium                                                                           | Found by the policy's owner. `policy.test.ts`, "refuses a misspelled limit", `settings.test.ts` |
 | 10  | A limit on rows held for one operation, so an agent could empty a table 50 rows at a time without anybody being asked (#162)                                                       | Medium: only with a rule that lets changes run                                   | `policy.test.ts`, `dispatch.test.ts`                                                            |
+| 11  | Writing what a file already held was refused with that reason, so an agent could check a guess for a hidden password                                                               | Low: each wrong guess left a change waiting for a person                         | `files.test.ts`, "doesn't tell whether a whole file was guessed right"                          |
 
 ## Prevented
 
@@ -45,7 +46,6 @@ Raised before the part was built, and checked in the finished code.
 - **Hiding secrets is best effort.** [secrets.md](secrets.md) lists what isn't recognized.
 - **Planning a database change locks the rows** for a moment, ten seconds at most, before anybody approved. Low.
 - **A database's own error can tell that a value exists**, for example in a unique column. Low.
-- **Trying to write what a file already holds is refused with that reason**, so an agent that knows everything else in the file can check a guess for a hidden password. Low: each wrong guess leaves a change waiting for a person, and an agent may have 25 of those.
 - **The first connection is taken on trust.** When a server is enrolled, it believes the service about the workspace's key, over HTTPS. `airlock enroll` shows the key's short name. The server's own rules and the phones accepted there don't come from the service.
 - **Replacing a file loses its access lists and extended attributes.** Owner and mode are kept. Low. See [files.md](files.md).
 - **Two connectors started at the same moment after a crash could both run.** Low: systemd starts one, the service keeps one connection, and the helper keeps its own record of what it started.

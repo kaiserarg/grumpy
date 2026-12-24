@@ -34,7 +34,7 @@ Undo is a new operation of kind `undo`. It goes the same way, with a plan and an
 - The connector hides secrets in a plan before it hashes it. The hash covers exactly what the person sees, markers included. `before` and `after` in the plan are hashes of the real content, so a hidden part that changes between approval and running stops the change, like any other.
 - Markers in a preview are numbered: `[hidden 1: looks like a password]`. The same number is the same secret, so replacing one by another shows. The person approves "this secret, which I can't see here", and knows it.
 - What the agent sent itself is never hidden in `after`. The service has it already, and a harmful line can't pose as a secret. In an undo, both sides come from the server, so both can have hidden parts.
-- A change whose new content holds a marker is refused. An agent that read a file with a hidden password and wrote it back would destroy the password.
+- A change whose new content holds a marker is refused. An agent that read a file with a hidden password and wrote it back would destroy the password. It uses `file.edit` instead, which leaves the rest of the file as it is: [files.md](files.md).
 - What is recognized and what isn't: [secrets.md](secrets.md).
 
 ## A connector's connection
