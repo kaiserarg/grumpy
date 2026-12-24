@@ -68,7 +68,17 @@ export async function startStage({
 			cwd: root,
 			...options,
 			stdio: ["ignore", "pipe", "pipe"],
+			// A group of its own, so that what it starts in turn, such as the build, ends with it.
+			detached: true,
 		});
+		const kill = (signal: NodeJS.Signals) => {
+			if (!child.pid) return;
+			try {
+				process.kill(-child.pid, signal);
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+			}
+		};
 		let printed = "";
 		const keep = (data: Buffer) => {
 			printed += data;
@@ -77,8 +87,8 @@ export async function startStage({
 		child.stderr?.on("data", keep);
 		const ended = new Promise<void>((resolve) => child.on("close", () => resolve()));
 		const end = async () => {
-			child.kill("SIGTERM");
-			const force = setTimeout(() => child.kill("SIGKILL"), 5000);
+			kill("SIGTERM");
+			const force = setTimeout(() => kill("SIGKILL"), 5000);
 			await ended;
 			clearTimeout(force);
 		};

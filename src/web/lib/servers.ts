@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Server } from "../../gate/records";
 import { ApiError, api } from "./api";
 import { useWorkspace } from "./me";
@@ -13,23 +13,30 @@ export function useServers({ waiting = false } = {}) {
 	const { id } = useWorkspace();
 	const online = useOnline();
 	const [state, setState] = useState<{ of: string; servers?: Server[]; error?: Error }>({ of: id });
-	const reload = useCallback(
-		() =>
-			api<{ servers: Server[] }>("GET", `/workspaces/${id}/gate/servers`).then(
-				({ servers }) => setState({ of: id, servers }),
-				(error: Error) =>
-					setState((old) => {
-						const lostAccess = error instanceof ApiError && [401, 403, 404].includes(error.status);
-						// A moment without a connection shouldn't replace what is on the page.
-						return old.of === id && old.servers && !lostAccess ? old : { of: id, error };
-					}),
-			),
-		[id],
-	);
-	const connected = online?.toSorted().join();
+	const newest = useRef(0);
+	const reload = useCallback(() => {
+		const asked = ++newest.current;
+		/** An answer that was overtaken by a later question may be out of date. */
+		const isNewest = () => asked === newest.current;
+		return api<{ servers: Server[] }>("GET", `/workspaces/${id}/gate/servers`).then(
+			({ servers }) => {
+				if (isNewest()) setState({ of: id, servers });
+			},
+			(error: Error) => {
+				if (!isNewest()) return;
+				setState((old) => {
+					const lostAccess = error instanceof ApiError && [401, 403, 404].includes(error.status);
+					// A moment without a connection shouldn't replace what is on the page.
+					return old.of === id && old.servers && !lostAccess ? old : { of: id, error };
+				});
+			},
+		);
+	}, [id]);
+	// The service sends the list again when a server says something new about itself, such as that it is
+	// paused. So the same names in a new list are news too.
 	useEffect(() => {
 		reload();
-	}, [reload, connected]);
+	}, [reload, online]);
 	useEffect(() => {
 		const again = () => document.visibilityState === "visible" && reload();
 		const timer = setInterval(again, waiting ? SOON : SOMETIMES);
