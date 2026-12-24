@@ -68,6 +68,7 @@ export const PROTECTED_PATHS = [
 	"/lib/systemd/**",
 	"/usr/lib/systemd/**",
 	"/etc/ld.so*",
+	"/etc/ld.so*/**",
 	"/etc/pam.d/**",
 	"/proc/**",
 	"/sys/**",
