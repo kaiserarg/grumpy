@@ -1,7 +1,7 @@
 import { waitUntil } from "cloudflare:workers";
 import type { Context } from "hono";
 import { hashToken, newId, newToken } from "./crypto";
-import type { AppEnv } from "./http";
+import { type AppEnv, fail } from "./http";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -140,12 +140,50 @@ export async function sendReset(c: Context<AppEnv>, email: string) {
 	});
 }
 
-/** Tells people that their account changed, in case it wasn't them. Send it with `background`. */
-export function sendNotice(c: Context<AppEnv>, to: string, changed: "email" | "password") {
-	const { origin } = new URL(c.req.url);
-	return sendEmail(c.env, {
+/** Keeps people from using invites to flood strangers: 50 a day by one person, 3 a day to one address. */
+export async function limitInvites(c: Context<AppEnv>, to: string) {
+	const { success } = await c.env.MAIL_LIMIT.limit({ key: c.var.user.id });
+	if (!success) return fail(429, "Too many emails at once. Wait a minute and try again.");
+	const since = Date.now() - DAY;
+	const sent = await c.env.DB.prepare(
+		`SELECT (SELECT count(*) FROM outbox WHERE sent_by = ?1 AND created_at > ?3) AS byPerson,
+		 (SELECT count(*) FROM outbox WHERE to_email = ?2 AND sent_by IS NOT NULL AND created_at > ?3) AS toAddress`,
+	)
+		.bind(c.var.user.id, to, since)
+		.first<{ byPerson: number; toAddress: number }>();
+	if (sent && (sent.byPerson >= 50 || sent.toAddress >= 3)) {
+		return fail(429, "Enough invites were emailed today. Copy the link instead.");
+	}
+}
+
+/** Use inside a workspace. */
+export async function sendInvite(c: Context<AppEnv>, to: string, token: string) {
+	const { user, workspaceId } = c.var;
+	const workspace = await c.env.DB.prepare("SELECT name FROM workspaces WHERE id = ?")
+		.bind(workspaceId)
+		.first<{ name: string }>();
+	await sendEmail(c.env, {
 		to,
-		subject: `Your ${changed === "email" ? "email address" : "password"} was changed`,
+		subject: `${user.name} invited you to ${workspace?.name}`,
+		text: `${user.name} (${user.email}) invited you to join ${workspace?.name}. Open this link to accept:\n\n${new URL(c.req.url).origin}/join/${token}\n\nIt works for 7 days. If you don't know this person, you can ignore this message.`,
+		sentBy: user.id,
+		goodFor: 7 * DAY,
+	});
+}
+
+/** Tells people that their account changed, in case it wasn't them. Send it with `background`. At most three an hour. */
+export async function sendNotice(c: Context<AppEnv>, to: string, changed: "email" | "password") {
+	const { origin } = new URL(c.req.url);
+	const subject = `Your ${changed === "email" ? "email address" : "password"} was changed`;
+	const recent = await c.env.DB.prepare(
+		"SELECT count(*) AS count FROM outbox WHERE created_at > ? AND to_email = ? AND subject = ?",
+	)
+		.bind(Date.now() - HOUR, to, subject)
+		.first<{ count: number }>();
+	if (recent && recent.count >= 3) return;
+	await sendEmail(c.env, {
+		to,
+		subject,
 		text:
 			changed === "email"
 				? `Your account at ${origin} now uses another email address, so you can't sign in with this one any more.\n\nIf you did this, there is nothing to do. If you didn't, someone else has your password: contact us right away.`

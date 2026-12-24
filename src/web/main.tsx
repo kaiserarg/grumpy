@@ -21,6 +21,9 @@ const NewWorkspace = page(() => import("./pages/NewWorkspace"), "NewWorkspace");
 const LogIn = page(() => import("./pages/SignIn"), "LogIn");
 const SignUp = page(() => import("./pages/SignIn"), "SignUp");
 const Join = page(() => import("./pages/SignIn"), "Join");
+const Forgot = page(() => import("./pages/Recovery"), "Forgot");
+const Reset = page(() => import("./pages/Recovery"), "Reset");
+const Confirm = page(() => import("./pages/Recovery"), "Confirm");
 const Toaster = lazy(() =>
 	import("./components/ui/sonner").then((file) => ({ default: file.Toaster })),
 );
@@ -45,6 +48,9 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 							<Route element={<AppFrame />}>
 								<Route path="/login" element={<LogIn />} />
 								<Route path="/signup" element={<SignUp />} />
+								<Route path="/forgot" element={<Forgot />} />
+								<Route path="/reset/:token" element={<Reset />} />
+								<Route path="/confirm/:token" element={<Confirm />} />
 								<Route path="/join/:token" element={<Join />} />
 								<Route path="/new" element={<NewWorkspace />} />
 								<Route path="/w/:workspaceId" element={<Shell />}>
