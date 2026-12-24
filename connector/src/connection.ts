@@ -1,11 +1,5 @@
 import { z } from "zod";
-import {
-	type Keys,
-	open,
-	openSigned,
-	seal,
-	welcomeSchema,
-} from "../../src/gate/envelope.ts";
+import { type Keys, open, openSigned, seal, welcomeSchema } from "../../src/gate/envelope.ts";
 import type { Hello, ServerInfo, ToServer } from "../../src/gate/messages.ts";
 import { type Signed, sign, toBase64 } from "../../src/gate/sign.ts";
 import type { Answered } from "./dispatch.ts";
@@ -176,12 +170,7 @@ export class Connection {
 			socket.send(JSON.stringify(await sign("hello", hello, this.#options.keys)));
 		};
 		const welcome = async (text: string) => {
-			const opened = await openSigned(
-				"to-server",
-				welcomeSchema,
-				text,
-				this.#options.workspaceKey,
-			);
+			const opened = await openSigned("to-server", welcomeSchema, text, this.#options.workspaceKey);
 			if (!opened.ok) throw new Error(opened.reason);
 			if (opened.body.serverId !== serverId || opened.body.challenge !== ownChallenge) {
 				throw new Error("The service answered another connection");

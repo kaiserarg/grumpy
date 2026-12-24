@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { describe, expect, test, vi } from "vitest";
 import type { Answer } from "../../src/gate/messages.ts";
 import type { Operation } from "../../src/gate/operations.ts";
-import { Refusal } from "../src/executor.ts";
+import { type Draft, Refusal } from "../src/executor.ts";
 import type { Runner } from "../src/registry.ts";
 import { approvalOf, newKeys, rules, testDispatch } from "./service.ts";
 
@@ -51,9 +51,9 @@ describe("asking", () => {
 	});
 
 	test("it decides again when the rows are counted", async () => {
-		const plan = {
+		const plan: Omit<Draft, "rows"> = {
 			summary: "Delete rows",
-			preview: { type: "rows", table: "t", columns: [], key: [], changes: [], more: 0 } as const,
+			preview: { type: "rows", table: "t", columns: [], key: [], changes: [], more: 0 },
 			before: null,
 			after: null,
 			undoable: true,
@@ -128,7 +128,14 @@ describe("approving", () => {
 		await t.ask("op1", write);
 		const approval = await approvalOf(t.plan(), t.phone, t.time.now);
 		await Promise.all([t.approved("op1", approval), t.approved("op1", approval)]);
-		await t.approved("op1", await approvalOf(t.sent[0]?.answer.state === "waiting" ? t.sent[0].answer.plan : t.plan(), t.phone, t.time.now));
+		await t.approved(
+			"op1",
+			await approvalOf(
+				t.sent[0]?.answer.state === "waiting" ? t.sent[0].answer.plan : t.plan(),
+				t.phone,
+				t.time.now,
+			),
+		);
 		expect(t.log.runs).toBe(1);
 		expect(t.last()).toMatchObject({ state: "done", undoable: true });
 		await t.restart();
@@ -275,7 +282,9 @@ describe("undoing", () => {
 		expect(await t.approve(t.plan())).toMatchObject({ state: "done", undoable: false });
 		expect(t.files.get("/srv/a")).toBe("old");
 		expect((await t.ask("op3", undo))?.state).toBe("refused");
-		expect(reason(await t.ask("op4", { kind: "undo", operationId: "op2" }))).toMatch(/nothing to undo/);
+		expect(reason(await t.ask("op4", { kind: "undo", operationId: "op2" }))).toMatch(
+			/nothing to undo/,
+		);
 	});
 
 	test("is judged as the change it takes back", async () => {

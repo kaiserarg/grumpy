@@ -16,7 +16,9 @@ const settingsSchema = z.object({
 	service,
 	workspaceKey: z.string().min(1),
 	folders: z.array(z.string().startsWith("/")).default([]),
-	databases: z.record(z.string(), z.object({ readUrl: z.string(), writeUrl: z.string() })).default({}),
+	databases: z
+		.record(z.string(), z.object({ readUrl: z.string(), writeUrl: z.string() }))
+		.default({}),
 	dockerSocket: z.string().nullable().default(null),
 	devices: z
 		.array(z.object({ key: z.string(), publicKey: z.string(), name: z.string() }))
@@ -32,7 +34,9 @@ export async function readSettings(configFolder: string): Promise<Settings> {
 		value = JSON.parse(await readFile(file, "utf8"));
 	} catch (error) {
 		const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
-		throw new Error(missing ? `There is no ${file}. Run "airlock enroll" first` : `Can't read ${file}`);
+		throw new Error(
+			missing ? `There is no ${file}. Run "airlock enroll" first` : `Can't read ${file}`,
+		);
 	}
 	const parsed = settingsSchema.safeParse(value);
 	if (parsed.success) return parsed.data;

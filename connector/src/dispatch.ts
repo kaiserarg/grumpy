@@ -1,12 +1,17 @@
-import { join } from "../../src/gate/evaluate.ts";
-import { policyHash } from "../../src/gate/evaluate.ts";
 import { canonical, type Json } from "../../src/gate/canonical.ts";
 import { openApproval } from "../../src/gate/envelope.ts";
+import { join, policyHash } from "../../src/gate/evaluate.ts";
 import type { Answer, Approval, Plan, ToServer } from "../../src/gate/messages.ts";
 import { KINDS, type Operation } from "../../src/gate/operations.ts";
 import { type Decision, type Policy, stricter } from "../../src/gate/policy.ts";
 import { hashOf, type Signed } from "../../src/gate/sign.ts";
-import { type Context, type Draft, Refusal, type RestorePoints, type Settings } from "./executor.ts";
+import {
+	type Context,
+	type Draft,
+	Refusal,
+	type RestorePoints,
+	type Settings,
+} from "./executor.ts";
 import type { Ask, Entry, Journal } from "./journal.ts";
 import type { Runner } from "./registry.ts";
 
@@ -80,7 +85,10 @@ export async function checkApproval(
 	}
 	const device = settings.devices.find(({ key }) => key === approval.key);
 	if (!device) {
-		return { ok: false, reason: "This server's owner hasn't accepted the phone that approved this" };
+		return {
+			ok: false,
+			reason: "This server's owner hasn't accepted the phone that approved this",
+		};
 	}
 	const opened = await openApproval(approval, {
 		publicKey: device.publicKey,
@@ -184,7 +192,9 @@ export class Dispatch {
 		await this.#alone(found.operationId, async () => {
 			const entry = journal.get(found.operationId);
 			if (entry?.answerId !== answerId || entry.received) return;
-			await journal.save(entry.state === "answered" ? trimmed(entry) : { ...entry, received: true });
+			await journal.save(
+				entry.state === "answered" ? trimmed(entry) : { ...entry, received: true },
+			);
 		});
 	}
 
@@ -409,7 +419,10 @@ export class Dispatch {
 		const sendable = fits(answer);
 		const result: Answer = sendable
 			? answer
-			: { state: "failed", message: "What came back is too large, or isn't text, so it can't be sent" };
+			: {
+					state: "failed",
+					message: "What came back is too large, or isn't text, so it can't be sent",
+				};
 		// A change that is done stays done, whatever is wrong with telling it.
 		if (!sendable && answer.state === "done" && !isLook(entry.operation)) {
 			return this.#answer(entry, "answered", { ...answer, plan: null });
@@ -483,7 +496,10 @@ const lookDraft = (operation: Operation): Draft => ({
 /** What a look found isn't kept on disk. */
 const withoutOutput = (entry: Entry): Entry =>
 	entry.answer?.state === "done"
-		? { ...entry, answer: { state: "failed", message: "The result was lost in a restart. Ask again" } }
+		? {
+				...entry,
+				answer: { state: "failed", message: "The result was lost in a restart. Ask again" },
+			}
 		: entry;
 
 /** What is left once the service has the answer: enough to recognize a repeat and to judge an undo. */
