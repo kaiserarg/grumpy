@@ -82,6 +82,14 @@ describe("password reset", () => {
 		expect(await reset(link)).toBe(400);
 	});
 
+	it("ends when the password is changed while signed in", async () => {
+		const { person, email } = await signedUp();
+		await person.call("POST", "/auth/forgot", { email });
+		const input = { token: await token(email, "Reset"), password: "a brand new password" };
+		await person.call("PUT", "/account/password", { current: PASSWORD, password: PASSWORD });
+		expect((await person.call("POST", "/auth/reset", input)).status).toBe(400);
+	});
+
 	it("sends one address no more than three an hour, without saying so", async () => {
 		const { email } = await signedUp();
 		for (let i = 0; i < 5; i++) {
@@ -94,7 +102,8 @@ describe("password reset", () => {
 	it.each(["forgot", "reset", "confirm"])("limits tries of /%s", async (path) => {
 		const guesser = new Person();
 		let status = 0;
-		for (let i = 0; i < 11; i++) {
+		// The count starts again each clock minute, so 21 tries surely have 11 in one of them.
+		for (let i = 0; i < 21 && status !== 429; i++) {
 			const input = { email: "nobody@example.com", token: "guess", password: PASSWORD };
 			status = (await guesser.call("POST", `/auth/${path}`, input)).status;
 		}
@@ -117,6 +126,34 @@ describe("confirming an email address", () => {
 		expect(await confirmed(changed)).toBe(false);
 	});
 
+	it("starts over when the address changes, and tells the old one", async () => {
+		const { person, email } = await signedUp();
+		const [next, last] = [newEmail(), newEmail()];
+		const change = (to: string) =>
+			person.call("PUT", "/account/email", { email: to, password: PASSWORD });
+		const old = await token(email, "Confirm");
+		expect((await change(next)).status).toBe(200);
+		expect((await person.call("POST", "/auth/confirm", { token: old })).status).toBe(400);
+		const link = { token: await token(next, "Confirm") };
+		expect((await person.call("POST", "/auth/confirm", link)).status).toBe(200);
+		expect((await change(last)).status).toBe(200);
+		await vi.waitFor(async () =>
+			expect((await outbox(next)).at(-1)?.subject).toBe("Your email address was changed"),
+		);
+	});
+
+	it("doesn't flood an address with notices", async () => {
+		const { person, email } = await signedUp();
+		const change = (to: string) =>
+			person.call("PUT", "/account/email", { email: to, password: PASSWORD });
+		for (let i = 0; i < 4; i++) {
+			expect((await change(newEmail())).status).toBe(200);
+			expect((await change(email)).status).toBe(200);
+		}
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect((await outbox(email)).filter((m) => m.subject.includes("changed"))).toHaveLength(3);
+	});
+
 	it("sends the link again, a few times", async () => {
 		const { person, email } = await signedUp();
 		await token(email, "Confirm");
@@ -130,7 +167,10 @@ describe("confirming an email address", () => {
 		const link = { token: await token(email, "Confirm") };
 		const asks = async (extra: object) => {
 			const init = { headers: { cookie: person.cookie } };
-			const response = await app.request("/api/auth/me", init, { ...env, ...extra });
+			const response = await app.request("https://app.test/api/auth/me", init, {
+				...env,
+				...extra,
+			});
 			return (await response.json<Me>()).confirmEmail;
 		};
 		const provider = { EMAIL: { send: async () => ({}) }, EMAIL_FROM: "app@example.com" };
@@ -203,5 +243,35 @@ describe("the outbox", () => {
 				text: "Hello",
 			}),
 		);
+	});
+});
+
+describe("invites by email", () => {
+	it("sends the link to join, and hands it out for copying", async () => {
+		const { person, email } = await signedUp();
+		const { data: me } = await person.call<Me>("GET", "/auth/me");
+		const path = `/workspaces/${me.workspaces[0]?.id}/invites`;
+		const to = newEmail();
+		const input = { role: "member", email: to };
+		const { status, data } = await person.call<{ token: string }>("POST", path, input);
+		expect(status).toBe(201);
+		expect(data).toEqual({ token: await token(to, "Ann invited you"), emailed: false });
+		const guest = new Person();
+		await guest.signUp("Bo", { email: to, invite: data.token });
+		expect((await guest.call("POST", path, { ...input, email })).status).toBe(403);
+		expect((await person.call("POST", path, { ...input, email: "nonsense" })).status).toBe(400);
+	});
+
+	it("stops at three a day to one address, and five a minute from one person", async () => {
+		const { person } = await signedUp();
+		const { data: me } = await person.call<Me>("GET", "/auth/me");
+		const path = `/workspaces/${me.workspaces[0]?.id}/invites`;
+		const invite = async (email: string) =>
+			(await person.call("POST", path, { role: "member", email })).status;
+		const to = newEmail();
+		expect([await invite(to), await invite(to), await invite(to)]).toEqual([201, 201, 201]);
+		expect([await invite(to), await invite(newEmail())]).toEqual([429, 201]);
+		expect(await invite(newEmail())).toBe(429);
+		expect((await person.call("POST", path, { role: "member" })).status).toBe(201);
 	});
 });

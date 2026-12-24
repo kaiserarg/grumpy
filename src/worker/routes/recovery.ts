@@ -1,14 +1,20 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { confirmInput, forgotInput, resetInput } from "../../shared/email";
 import { hashPassword } from "../crypto";
 import { background, canSend, sendConfirmation, sendNotice, sendReset, useLink } from "../email";
 import { type AppEnv, body, fail } from "../http";
+import { address } from "../limit";
 import { signedIn } from "../session";
-import { limit } from "./auth";
 
 /** Password reset and email confirmation, under /auth. */
 export const recovery = new Hono<AppEnv>();
 
+/** Ten tries a minute from one address. */
+async function limit(c: Context<AppEnv>, next: () => Promise<void>) {
+	const { success } = await c.env.AUTH_LIMIT.limit({ key: address(c) });
+	if (!success) return fail(429, "Too many tries. Wait a minute and try again.");
+	await next();
+}
 recovery.use("/forgot", limit).use("/reset", limit).use("/confirm", limit);
 
 /** The answer and its timing are the same whether or not the email has an account. */
