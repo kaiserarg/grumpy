@@ -11,6 +11,7 @@ import { auth } from "./routes/auth";
 import { join } from "./routes/join";
 import { recovery } from "./routes/recovery";
 import { webhook } from "./routes/stripe";
+import { support } from "./routes/support";
 import { workspaces } from "./routes/workspaces";
 import { refuseLiveKey, StripeError } from "./stripe";
 
@@ -41,6 +42,7 @@ app.route("/admin", admin);
 app.route("/auth", auth);
 app.route("/auth", recovery);
 app.route("/join", join);
+app.route("/support", support);
 app.route("/workspaces", workspaces);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

@@ -4,6 +4,7 @@ import { expect, inspect, invite, type Person, test } from "./people";
 const PUBLIC = {
 	"/login": "Sign in",
 	"/signup": "Create an account",
+	"/contact": "Contact",
 	"/deleted": "Your account is deleted",
 };
 

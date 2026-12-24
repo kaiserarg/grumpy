@@ -55,6 +55,9 @@ export function Site({ title, children }: { title?: string; children: ReactNode 
 				<Link to="/privacy" className={link}>
 					Privacy
 				</Link>
+				<Link to="/contact" className={link}>
+					Contact
+				</Link>
 				<ThemeSelect />
 			</footer>
 		</div>

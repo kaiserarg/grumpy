@@ -18,6 +18,7 @@ const AdminShell = page(() => import("./components/AdminShell"), "AdminShell");
 const Pricing = page(() => import("./pages/Pricing"), "Pricing");
 const Terms = page(() => import("./pages/Legal"), "Terms");
 const Privacy = page(() => import("./pages/Legal"), "Privacy");
+const Contact = page(() => import("./pages/Contact"), "Contact");
 const Home = page(() => import("./pages/Home"), "Home");
 const SettingsLayout = page(() => import("./components/SettingsLayout"), "SettingsLayout");
 const NewWorkspace = page(() => import("./pages/NewWorkspace"), "NewWorkspace");
@@ -49,6 +50,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 							<Route path="/pricing" element={<Pricing />} />
 							<Route path="/terms" element={<Terms />} />
 							<Route path="/privacy" element={<Privacy />} />
+							<Route path="/contact" element={<Contact />} />
 							<Route path="/deleted" element={<Deleted />} />
 							{/* Pages that need to know who is signed in */}
 							<Route element={<AppFrame />}>
