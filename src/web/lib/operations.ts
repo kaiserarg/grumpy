@@ -9,6 +9,7 @@ import {
 	type OperationFilter,
 	type OperationsPage,
 	refreshed,
+	withNews,
 } from "./operation-list";
 
 export type { OperationFilter } from "./operation-list";
@@ -251,7 +252,7 @@ function useLiveApi<T, Answer>(
 	return { data: current.data, error: current.error, live: state.live, reload, load };
 }
 
-/** What agents asked for, newest first, kept up to date. `loadMore` adds the next 50; it throws. */
+/** What agents asked for, without their plans, newest first, kept up to date. `loadMore` adds the next 50; it throws. */
 export function useOperations(filter: OperationFilter = {}) {
 	const workspace = useWorkspace();
 	const query = new URLSearchParams();
@@ -281,16 +282,25 @@ export function useOperations(filter: OperationFilter = {}) {
 	};
 }
 
-/** One operation, kept up to date. */
+/** One operation with its whole plan, kept up to date. */
 export function useOperation(id: string) {
 	const workspace = useWorkspace();
-	const newest = (known: OperationRecord | undefined, next: OperationRecord) =>
-		next.id === id && isCurrent(known, next) ? next : (known as OperationRecord);
 	const { data, error, live, reload } = useLiveApi<OperationRecord, { operation: OperationRecord }>(
 		`${gate(workspace.id)}/operations/${encodeURIComponent(id)}`,
-		newest,
-		(known, answer) => newest(known, answer.operation),
+		withNews,
+		(known, { operation }) => (known && !isCurrent(known, operation) ? known : operation),
 	);
+	// What arrives live says that something changed, but leaves the plan out.
+	useEffect(() => {
+		const { changes } = liveFor(workspace.id);
+		const change = (operation: OperationRecord) => {
+			if (operation.id === id) reload();
+		};
+		changes.add(change);
+		return () => {
+			changes.delete(change);
+		};
+	}, [workspace.id, id, reload]);
 	return { data, error, live, reload };
 }
 

@@ -61,3 +61,17 @@ export function refreshed(old: OperationsPage | undefined, first: OperationsPage
 	const at = old.operations.findIndex(({ id }) => id === last.id);
 	return at < 0 ? first : append(first, { ...old, operations: old.operations.slice(at + 1) });
 }
+
+/**
+ * One operation after a change that arrived live. Those come without the plan and without output, so what is
+ * known is kept, as long as it is about the same plan.
+ */
+export function withNews(known: OperationRecord, news: OperationRecord): OperationRecord {
+	if (news.id !== known.id || !isCurrent(known, news)) return known;
+	const samePlan = news.planHash === known.planHash;
+	return {
+		...news,
+		plan: news.plan ?? (samePlan ? known.plan : null),
+		answer: news.answer ?? (news.state === known.state ? known.answer : null),
+	};
+}

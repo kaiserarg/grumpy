@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import type { OperationRecord } from "../../src/gate/records";
-import { append, applyChange, matches, refreshed } from "../../src/web/lib/operation-list";
+import {
+	append,
+	applyChange,
+	matches,
+	refreshed,
+	withNews,
+} from "../../src/web/lib/operation-list";
 
 const make = (createdAt: number, more: Partial<OperationRecord> = {}): OperationRecord => ({
 	id: `op${createdAt}`,
@@ -71,4 +77,14 @@ it("tells an agent from a person of the same name", () => {
 	const undo = make(1, { operation: { kind: "undo", operationId: "op0" } });
 	expect(matches(undo, { agent })).toBe(false);
 	expect(matches(make(1), { serverId: "s2" })).toBe(false);
+});
+
+it("keeps the plan when news comes without it, but never one that isn't the news's own", () => {
+	const plan = { summary: "Delete /srv/a" } as OperationRecord["plan"];
+	const known = make(1, { plan, planHash: "h1", updatedAt: 5 });
+	const news = make(1, { planHash: "h1", state: "approved", updatedAt: 6 });
+	expect(withNews(known, news)).toMatchObject({ plan, state: "approved" });
+	expect(withNews(known, { ...news, planHash: "h2" }).plan).toBeNull();
+	expect(withNews(known, { ...news, updatedAt: 4 })).toBe(known);
+	expect(withNews(known, { ...news, id: "other" })).toBe(known);
 });
