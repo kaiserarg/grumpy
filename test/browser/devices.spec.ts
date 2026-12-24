@@ -71,8 +71,8 @@ test("someone pairs this browser, sees which servers trust it, and removes it", 
 	);
 	expect(await storedKeys(page)).toEqual(["InvalidAccessError"]);
 
+	// Someone runs the command on one of them, and this page shows it by itself.
 	await servers(page, { "web-1": [device.key], "web-2": [] });
-	await page.reload();
 	await expect(row).toContainText("Trusted by web-1.");
 	await expect(row).toContainText("Not trusted yet by web-2.");
 	await inspect(page, "Settings");
