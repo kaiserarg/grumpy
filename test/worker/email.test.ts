@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { product } from "../../src/shared/product";
 import type { Me } from "../../src/shared/schemas";
+import { hashToken } from "../../src/worker/crypto";
 import { deliver, type Message, sendEmail } from "../../src/worker/email";
 import app from "../../src/worker/index";
 import { Person } from "./client";
@@ -281,5 +282,36 @@ describe("invites by email", () => {
 		expect([await invite(to), await invite(newEmail())]).toEqual([429, 201]);
 		expect(await invite(newEmail())).toBe(429);
 		expect((await person.call("POST", path, { role: "member" })).status).toBe(201);
+	});
+
+	it("still counts for an address after the sender deleted their account", async () => {
+		const to = newEmail();
+		const flood = async () => {
+			const { person } = await signedUp();
+			const { data: me } = await person.call<Me>("GET", "/auth/me");
+			const path = `/workspaces/${me.workspaces[0]?.id}/invites`;
+			const { status } = await person.call("POST", path, { role: "member", email: to });
+			await person.call("DELETE", "/account", { password: PASSWORD });
+			return status;
+		};
+		expect([await flood(), await flood(), await flood(), await flood()]).toEqual([
+			201, 201, 201, 429,
+		]);
+	});
+
+	it("doesn't let sign-ups with someone's address flood them", async () => {
+		const email = newEmail();
+		for (let i = 0; i < 7; i++) {
+			const person = new Person();
+			await person.signUp("Eve", { email });
+			await person.call("DELETE", "/account", { password: PASSWORD });
+		}
+		await new Person().signUp("Eve", { email });
+		const key = await hashToken(`confirm:to:${email}`);
+		await vi.waitFor(async () => {
+			const counted = env.DB.prepare("SELECT count FROM tries WHERE key = ?").bind(key);
+			expect(await counted.first("count")).toBe(8);
+		});
+		expect((await outbox(email)).length).toBe(0);
 	});
 });
