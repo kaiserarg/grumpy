@@ -19,7 +19,7 @@ const FINE: Record<string, unknown> = {
 	userId: "nobody",
 	token: "f".repeat(64),
 	code: "123456",
-	plan: "pro",
+	plan: "solo",
 	interval: "month",
 	policy: { version: 1, rules: [] },
 };

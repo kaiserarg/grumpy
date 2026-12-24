@@ -1,7 +1,11 @@
 import { KINDS, type Operation } from "../../gate/operations";
 import type { Policy } from "../../gate/policy";
+import { serversInPlan } from "../billing";
 
-/** The server and the rules that hold for it, or null when there is no such server or it isn't set up yet. */
+/**
+ * The server and the rules that hold for it, or null when there is no such server or it isn't set up yet.
+ * Agents may ask only when it is `inPlan`. A person may undo on any server.
+ */
 export async function askable(db: D1Database, workspaceId: string, serverId: string) {
 	const row = await db
 		.prepare(
@@ -13,7 +17,8 @@ export async function askable(db: D1Database, workspaceId: string, serverId: str
 		.first<{ id: string; name: string; policy: string | null }>();
 	if (!row) return null;
 	const policy: Policy = row.policy ? JSON.parse(row.policy) : { version: 1, rules: [] };
-	return { server: { id: row.id, name: row.name }, policy };
+	const inPlan = (await serversInPlan(db, workspaceId)).has(row.id);
+	return { server: { id: row.id, name: row.name }, policy, inPlan };
 }
 
 /** One line for the list until the server has answered with a better one. */

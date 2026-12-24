@@ -5,6 +5,7 @@ import { decide } from "./decide";
 import { devices } from "./devices";
 import { operations } from "./operations";
 import { policy } from "./policy";
+import { report } from "./report";
 import { servers } from "./servers";
 
 /** Under /api/workspaces/:workspaceId/gate, behind `inWorkspace`. */
@@ -14,4 +15,5 @@ gate.route("/devices", devices);
 gate.route("/operations", decide);
 gate.route("/operations", operations);
 gate.route("/policy", policy);
+gate.route("/report", report);
 gate.route("/servers", servers);

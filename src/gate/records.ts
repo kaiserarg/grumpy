@@ -42,6 +42,8 @@ export type Server = {
 	enrolledAt: number | null;
 	lastSeenAt: number | null;
 	about: ServerInfo | null;
+	/** False when the workspace has more servers than its plan allows. Agents can't ask this one for anything. */
+	inPlan: boolean;
 	/** The service's rules for this server, or null when it uses the workspace's. */
 	policy: Policy | null;
 };

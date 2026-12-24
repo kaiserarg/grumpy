@@ -8,6 +8,7 @@ async function servers(page: Page, trusted: Record<string, string[]>) {
 		id: name,
 		name,
 		online: true,
+		inPlan: true,
 		enrolledAt: 1,
 		lastSeenAt: 1,
 		about: {

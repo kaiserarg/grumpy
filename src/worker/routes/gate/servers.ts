@@ -4,6 +4,7 @@ import type { Policy } from "../../../gate/policy";
 import type { Server } from "../../../gate/records";
 import { CODE_MINUTES, serverChanges, serverInput } from "../../../shared/servers";
 import { record } from "../../activity";
+import { hasRoom, planOf, serversInPlan } from "../../billing";
 import { hashToken, newId } from "../../crypto";
 import { gateOf } from "../../gate/stub";
 import { type AppEnv, body, fail } from "../../http";
@@ -22,10 +23,11 @@ type Row = {
 	last_seen_at: number | null;
 };
 
-const toServer = (row: Row, online: string[]): Server => ({
+const toServer = (row: Row, online: string[], inPlan: Set<string>): Server => ({
 	id: row.id,
 	name: row.name,
 	online: online.includes(row.id),
+	inPlan: inPlan.has(row.id),
 	enrolledAt: row.enrolled_at,
 	lastSeenAt: row.last_seen_at,
 	about: row.about ? (JSON.parse(row.about) as ServerInfo) : null,
@@ -72,23 +74,31 @@ servers.get("/", async (c) => {
 		.bind(c.var.workspaceId)
 		.all<Row>();
 	const online = results.length ? await gateOf(c.var.workspaceId).online() : [];
-	return c.json({ servers: results.map((row) => toServer(row, online)) });
+	const inPlan = await serversInPlan(c.env.DB, c.var.workspaceId);
+	return c.json({ servers: results.map((row) => toServer(row, online, inPlan)) });
 });
 
 servers.post("/", adminOnly, async (c) => {
 	const { name } = await body(c, serverInput);
 	const id = newId();
-	await c.env.DB.prepare(
-		"INSERT INTO servers (id, workspace_id, name, created_at) VALUES (?, ?, ?, ?)",
+	const added = await c.env.DB.prepare(
+		`INSERT INTO servers (id, workspace_id, name, created_at)
+		 SELECT ?1, ?2, ?3, ?4 WHERE ${hasRoom("?2", "servers")}`,
 	)
 		.bind(id, c.var.workspaceId, name, Date.now())
 		.run();
+	if (!added.meta.changes) {
+		const plan = await planOf(c.env.DB, c.var.workspaceId);
+		const most = plan.limits.servers === 1 ? "1 server" : `${plan.limits.servers} servers`;
+		return fail(409, `The ${plan.name} plan allows ${most}. Upgrade or remove one first.`);
+	}
 	const code = await giveCode(c, id);
 	await record(c, "server.added", { server: name });
 	const server: Server = {
 		id,
 		name,
 		online: false,
+		inPlan: true,
 		enrolledAt: null,
 		lastSeenAt: null,
 		about: null,

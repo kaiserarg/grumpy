@@ -42,9 +42,10 @@ export const pricing = {
 	title: "Pricing",
 	/** For search results and link previews. */
 	description: "What each plan costs, and what is in it.",
-	intro: "You pay per workspace, not per person. Start free and change plan when you need to.",
-	/** Take this out once the real prices are decided. */
-	note: "These plans and prices are examples. The real ones haven't been decided.",
+	intro:
+		"You pay per workspace, not per person. Approvals, restore points and undo are the same on every plan.",
+	/** Take this out once the prices are decided and Stripe is live. */
+	note: "This is an early preview, and these prices are a first guess. Payments are in test mode, so nobody is charged.",
 };
 
 type Legal = {
