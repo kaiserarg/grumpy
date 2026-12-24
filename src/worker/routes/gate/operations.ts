@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { OperationState } from "../../../gate/records";
 import { screenSocket } from "../../gate/object";
+import { gateOf } from "../../gate/stub";
 import { type AppEnv, fail } from "../../http";
 
 /** What agents asked for. */
@@ -35,7 +36,7 @@ operations.get("/", async (c) => {
 	const parsed = query.safeParse(c.req.query());
 	if (!parsed.success) return fail(400, parsed.error.issues[0]?.message ?? "Invalid request");
 	const { state: states, serverId, agent: askerId, before } = parsed.data;
-	const found = await c.env.GATE.getByName(c.var.workspaceId).list({
+	const found = await gateOf(c.var.workspaceId).list({
 		states,
 		serverId,
 		askerId,
@@ -54,10 +55,10 @@ operations.get("/live", async (c) => {
 	if (c.req.header("origin") !== new URL(c.req.url).origin) {
 		return fail(403, "That request isn't allowed");
 	}
-	return c.env.GATE.getByName(c.var.workspaceId).fetch(screenSocket(c.var.user.id));
+	return gateOf(c.var.workspaceId).fetch(screenSocket(c.var.user.id));
 });
 
 operations.get("/:operationId", async (c) => {
-	const operation = await c.env.GATE.getByName(c.var.workspaceId).get(c.req.param("operationId"));
+	const operation = await gateOf(c.var.workspaceId).get(c.req.param("operationId"));
 	return operation ? c.json({ operation }) : fail(404, "That operation is gone, or never was");
 });

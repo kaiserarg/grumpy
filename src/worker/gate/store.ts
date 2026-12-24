@@ -94,8 +94,7 @@ export function toRecord(row: Row, slim = false): OperationRecord {
 		summary: row.summary,
 		plan: slim || !row.plan ? null : JSON.parse(row.plan),
 		planHash: row.plan_hash,
-		answer:
-			slim && answer?.state === "done" ? { ...answer, output: { type: "nothing" } } : answer,
+		answer: slim && answer?.state === "done" ? { ...answer, output: { type: "nothing" } } : answer,
 		decidedBy: row.decided_by,
 		undoable: Boolean(row.undoable),
 		undoneBy: row.undone_by,
@@ -256,7 +255,11 @@ export class Store {
 	/** The ids stay, and lead to nobody once the account is gone. */
 	forgetName(personId: string) {
 		this.sql.exec("UPDATE operations SET asked_by = ? WHERE asker_id = ?", DELETED, personId);
-		this.sql.exec("UPDATE operations SET decided_by = ? WHERE decided_by_id = ?", DELETED, personId);
+		this.sql.exec(
+			"UPDATE operations SET decided_by = ? WHERE decided_by_id = ?",
+			DELETED,
+			personId,
+		);
 	}
 
 	sequences = (serverId: string) =>

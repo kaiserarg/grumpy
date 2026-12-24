@@ -579,7 +579,8 @@ export class Gate extends DurableObject<Env> {
 			(plan.operationId === operationId &&
 				plan.serverId === serverId &&
 				(answer.state !== "waiting" || answer.planHash === planHash) &&
-				(row.cleared === 1 || canonical(plan.operation as Json) === canonical(JSON.parse(row.operation))));
+				(row.cleared === 1 ||
+					canonical(plan.operation as Json) === canonical(JSON.parse(row.operation))));
 
 		if (answer.state === "waiting") {
 			if (row.state !== "sent") return;
@@ -629,8 +630,7 @@ export class Gate extends DurableObject<Env> {
 				plan: shown && !row.cleared ? JSON.stringify(shown) : null,
 				plan_hash: row.plan_hash ?? (fits ? planHash : null),
 				undoable: answer.undoable ? 1 : 0,
-				decided_by:
-					row.state === "waiting" && own ? "A command on the server" : row.decided_by,
+				decided_by: row.state === "waiting" && own ? "A command on the server" : row.decided_by,
 			});
 			if (row.undoes) {
 				const original = this.store.get(row.undoes);

@@ -1,3 +1,4 @@
+import { gateOf } from "./gate/stub";
 import { reportError } from "./problems";
 
 /** Workspaces that would be left without an owner if the person (?1) went. */
@@ -48,8 +49,8 @@ export async function forgetGates(
 	{ deleted, left }: { deleted: string[]; left: string[] },
 ) {
 	const results = await Promise.allSettled([
-		...deleted.map((id) => env.GATE.getByName(id).erase()),
-		...left.map((id) => env.GATE.getByName(id).forgetPerson(personId)),
+		...deleted.map((id) => gateOf(id).erase()),
+		...left.map((id) => gateOf(id).forgetPerson(personId)),
 	]);
 	for (const result of results) {
 		if (result.status === "rejected") reportError(env.DB, "forgetting operations", result.reason);

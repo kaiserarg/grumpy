@@ -14,6 +14,7 @@ import { newId } from "../crypto";
 import { background, canSend, limitInvites, sendInvite, sendMembership } from "../email";
 import { download, WORKSPACE } from "../export";
 import { forgetGates } from "../forget";
+import { gateOf } from "../gate/stub";
 import { type AppEnv, body, fail } from "../http";
 import { createInvite, dropInvitesBy } from "../invites";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
@@ -128,7 +129,7 @@ workspaces.delete("/:workspaceId/members/:userId", async (c) => {
 		dropInvitesBy(db, c.var.workspaceId, member.id),
 	]);
 	if (!removed?.meta.changes) return fail(409, "That person's role just changed. Try again.");
-	background(c.env.GATE.getByName(c.var.workspaceId).dropPerson(member.id));
+	background(gateOf(c.var.workspaceId).dropPerson(member.id));
 	if (leaving) await record(c, "member.left", {});
 	else {
 		await record(c, "member.removed", { userId: member.id });

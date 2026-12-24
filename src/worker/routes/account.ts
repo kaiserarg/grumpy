@@ -118,8 +118,14 @@ account.delete("/", async (c) => {
 		)
 		.bind(userId)
 		.all<{ id: string }>();
+	// Also workspaces they left or were removed from: their name is still in the history there.
 	const { results: all } = await db
-		.prepare("SELECT workspace_id AS id FROM members WHERE user_id = ?")
+		.prepare(
+			`SELECT workspace_id AS id FROM members WHERE user_id = ?1
+			 UNION SELECT workspace_id FROM activity WHERE user_id = ?1
+			 UNION SELECT workspace_id FROM activity
+				WHERE action = 'member.removed' AND details ->> 'userId' = ?1`,
+		)
 		.bind(userId)
 		.all<{ id: string }>();
 	for (const { id } of alone) await cancelBilling(c, id);
