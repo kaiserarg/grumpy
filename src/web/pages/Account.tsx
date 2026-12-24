@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ErrorNote, Loading, TextField } from "@/components/app";
+import { DownloadCard } from "@/components/DownloadCard";
 import { SettingsPage } from "@/components/SettingsLayout";
 import {
 	AlertDialog,
@@ -35,6 +36,12 @@ export function Profile() {
 		<SettingsPage title="Profile">
 			<NameCard key={`name ${me?.user.name}`} />
 			<EmailCard key={`email ${me?.user.email}`} />
+			<DownloadCard
+				title="Your data"
+				description="A JSON file with your profile, workspaces, devices, invites and activity."
+				path="/account/export"
+				file="my-data.json"
+			/>
 			<DeleteCard />
 		</SettingsPage>
 	);

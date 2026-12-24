@@ -18,6 +18,8 @@ export default defineConfig({
 			AUTH_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
 			// Emails one signed-in person can make the app send.
 			MAIL_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 5, period: 60 } }),
+			// Downloads of everything a person or workspace has.
+			EXPORT_LIMIT: bindings.rateLimit({ namespace: "1019", simple: { limit: 3, period: 60 } }),
 		},
 	},
 });
