@@ -166,6 +166,27 @@ export async function startStage({
 			serverIds: null,
 		});
 
+		/** Another server, with nothing on it yet: its own folders, and the commands an owner types. */
+		const bareServer = (name: string) => {
+			const env = {
+				...process.env,
+				AIRLOCK_CONFIG: join(folder, name, "config"),
+				AIRLOCK_STATE: join(folder, name, "state"),
+			};
+			const cli = join(root, "connector/src/cli.ts");
+			return {
+				airlock: async (...args: string[]) =>
+					(await run("node", [cli, ...args], { cwd: folder, env })).stdout,
+				start: () => start("node", [cli, "run", "--in-process"], { cwd: folder, env }),
+				/** The databases and folders its owner lists in the connector's settings. */
+				set(settings: object) {
+					const file = join(env.AIRLOCK_CONFIG, "connector.json");
+					const old = JSON.parse(readFileSync(file, "utf8"));
+					writeFileSync(file, JSON.stringify({ ...old, ...settings }, null, "\t"));
+				},
+			};
+		};
+
 		return {
 			url,
 			email,
@@ -174,6 +195,7 @@ export async function startStage({
 			serverId: server.id,
 			token,
 			site,
+			bareServer,
 			gate,
 			airlock,
 			isOnline,
