@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { Device } from "../../src/gate/records";
 import { exportPublic, keyId, newKeyPair } from "../../src/gate/sign";
-import { acceptCommand, fingerprint, removeCommand } from "../../src/shared/devices";
+import { acceptCommand, removeCommand } from "../../src/shared/devices";
 import type { Me } from "../../src/shared/schemas";
 import { hashToken } from "../../src/worker/crypto";
 import { policyFor } from "../../src/worker/gate/rules";
@@ -128,10 +128,6 @@ describe("the commands to paste on a server", () => {
 		}
 		expect(acceptCommand({ publicKey: "x; id", name: "P" })).not.toContain("; id");
 		expect(removeCommand("ab; id")).not.toContain("; id");
-	});
-
-	it("shows the whole key id to compare", () => {
-		expect(fingerprint("0123456789abcdef")).toBe("0123 4567 89ab cdef");
 	});
 });
 

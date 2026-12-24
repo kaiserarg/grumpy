@@ -1,36 +1,15 @@
 import { z } from "zod";
-import type { Approval } from "../gate/messages";
-import type { Signed } from "../gate/sign";
+import { signedApprovalSchema } from "../gate/envelope";
 import { nameField } from "./schemas";
 
 /** 65 bytes, the first of which is always 4. */
 const publicKey = z.string().regex(/^B[\w-]{86}$/, "That isn't a device's key");
 export const deviceInput = z.object({ name: nameField("Name the device"), publicKey });
 
-const hex = (length: number) => z.string().regex(new RegExp(`^[0-9a-f]{${length}}$`));
-const time = z.number().int().positive();
-const unreadable = { error: "That isn't a signed approval" };
-/** Strict, because the signature covers the whole body: anything else in it would go unread. */
-const signedApproval: z.ZodType<Signed<Approval>> = z.strictObject(
-	{
-		body: z.strictObject({
-			v: z.literal(1),
-			operationId: z.string().min(1).max(64),
-			serverId: z.string().min(1).max(64),
-			planHash: hex(64),
-			issuedAt: time,
-			expiresAt: time,
-			nonce: z.string().min(16).max(100),
-		}),
-		key: hex(32),
-		signature: z.string().regex(/^[\w-]{86}$/),
-	},
-	unreadable,
+export const approveInput = z.object(
+	{ approval: signedApprovalSchema },
+	{ error: "That isn't a signed approval" },
 );
-export const approveInput = z.object({ approval: signedApproval }, unreadable);
-
-/** A key's id as people compare it on two screens. The `airlock` command prints it the same way. */
-export const fingerprint = (key: string) => key.match(/.{1,4}/g)?.join(" ") ?? "";
 
 /**
  * What someone pastes into a root shell to make a server trust a device. Anyone in the workspace can
