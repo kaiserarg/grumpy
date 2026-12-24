@@ -61,12 +61,16 @@ export async function startConnector({
 			onAnswer: (answer) => connection?.answer(answer),
 			log,
 		});
+		let lastProblem: string | null = null;
 		const about = async (): Promise<ServerInfo> => {
 			const [now, { policy, problem }] = await Promise.all([
 				readSettings(folders.config),
 				readPolicy(folders.config),
 			]);
-			if (problem) log(`Nothing is allowed until this is mended: ${problem}`);
+			if (problem && problem !== lastProblem) {
+				log(`Nothing is allowed until this is mended: ${problem}`);
+			}
+			lastProblem = problem;
 			return {
 				hostname: hostname().slice(0, 255),
 				version: VERSION,
