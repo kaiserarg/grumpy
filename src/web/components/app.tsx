@@ -1,20 +1,25 @@
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useId } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useTitle } from "@/lib/page";
 
 /** A page inside the shell: its title, buttons on the right, and the content. */
 export function Page({
 	title,
+	tabTitle = title,
 	actions,
 	children,
 }: {
 	title: string;
+	/** The browser tab's name, when it should say more than the title. */
+	tabTitle?: string;
 	actions?: ReactNode;
 	children: ReactNode;
 }) {
+	useTitle(tabTitle);
 	return (
 		<>
 			<header className="flex min-h-14 items-center gap-2 border-b px-4">
@@ -33,11 +38,12 @@ export function TextField({
 	hint,
 	...props
 }: ComponentProps<"input"> & { label: string; name: string; hint?: string }) {
+	const id = useId();
 	return (
 		<Field>
-			<FieldLabel htmlFor={props.name}>{label}</FieldLabel>
-			<Input id={props.name} {...props} />
-			{hint && <FieldDescription>{hint}</FieldDescription>}
+			<FieldLabel htmlFor={id}>{label}</FieldLabel>
+			<Input aria-describedby={hint && `${id}-hint`} {...props} id={id} />
+			{hint && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
 		</Field>
 	);
 }

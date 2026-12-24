@@ -34,7 +34,7 @@ export function useAction<A extends unknown[]>(action: (...args: A) => Promise<u
 			setBusy(false);
 		}
 	};
-	return { run, busy, error };
+	return { run, busy, error, clear: () => setError(undefined) };
 }
 
 /** The fields of a submitted form, as strings. */
