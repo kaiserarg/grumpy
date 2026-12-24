@@ -23,8 +23,7 @@ test("turn on two-step sign-in, and sign in with the app and with a recovery cod
 	await page.getByRole("button", { name: "Continue" }).click();
 	const connect = page.getByRole("dialog", { name: "Connect your app" });
 	await expect(connect.getByRole("img", { name: /QR code/ })).toBeVisible();
-	await accessible(page, "dark");
-	await accessible(page, "light");
+	await accessible(page);
 	const secret = (await connect.locator(".font-mono").innerText()).replaceAll(" ", "");
 	await connect.getByLabel("Code from the app").fill("000000");
 	await connect.getByRole("button", { name: "Turn on" }).click();
@@ -36,7 +35,7 @@ test("turn on two-step sign-in, and sign in with the app and with a recovery cod
 	await expect(save.getByRole("listitem")).toHaveCount(8);
 	const codes = await save.getByRole("listitem").allInnerTexts();
 	await page.keyboard.press("Escape");
-	await accessible(page, "light");
+	await accessible(page);
 	const download = page.waitForEvent("download");
 	await save.getByRole("link", { name: "Download" }).click();
 	expect((await download).suggestedFilename()).toBe("recovery-codes.txt");
