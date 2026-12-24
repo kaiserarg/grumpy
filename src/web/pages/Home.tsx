@@ -3,14 +3,20 @@ import { type ReactNode, useCallback, useEffect } from "react";
 import { Link } from "react-router";
 import { ErrorNote, Loading, Page } from "@/components/app";
 import { OperationRow } from "@/components/gate/OperationRow";
-import { Mono, ServerDot } from "@/components/gate/ui";
+import { Mono, ServerDot, TimeLeft } from "@/components/gate/ui";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/lib/hooks";
 import { useWorkspace } from "@/lib/me";
 import { useOperations } from "@/lib/operations";
 import { useServers } from "@/lib/servers";
 import { cn, quietLink } from "@/lib/utils";
-import type { AgentToken, Device, OperationState, Server } from "../../gate/records";
+import {
+	type AgentToken,
+	type Device,
+	type OperationState,
+	type Server,
+	WAITING_TIME,
+} from "../../gate/records";
 
 /** Everything but what waits for a person, which has its own place at the top. */
 const SETTLED: OperationState[] = [
@@ -95,7 +101,11 @@ function Waiting({ data, error, more }: ReturnType<typeof useOperations>) {
 			/>
 			<ul className="divide-y">
 				{data.slice(0, 5).map((operation) => (
-					<OperationRow key={operation.id} operation={operation} />
+					<OperationRow key={operation.id} operation={operation}>
+						<span className="text-sm text-muted-foreground">
+							<TimeLeft until={operation.createdAt + WAITING_TIME} /> left
+						</span>
+					</OperationRow>
 				))}
 			</ul>
 		</section>

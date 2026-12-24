@@ -16,8 +16,6 @@ test("from sign-up to a first approved change, following Home's three steps", as
 		hasTouch: false,
 	});
 	const page = await context.newPage();
-	const shot = (name: string) =>
-		page.screenshot({ path: `/tmp/w13/setup-${name}.png`, fullPage: true });
 	const setup = page.getByRole("region", { name: "Setup" });
 	const goHome = () =>
 		page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" }).click();
@@ -30,7 +28,6 @@ test("from sign-up to a first approved change, following Home's three steps", as
 	await page.getByLabel(/workspace/i).fill("New Co");
 	await page.getByRole("button", { name: "Create account" }).click();
 	await expect(setup).toContainText("0 of 3 done");
-	await shot("1-home");
 
 	await test.step("a server", async () => {
 		await setup.getByRole("link", { name: "Add a server" }).click();
@@ -39,12 +36,10 @@ test("from sign-up to a first approved change, following Home's three steps", as
 		await dialog.getByLabel("Name").fill("shop-1");
 		await dialog.getByRole("button", { name: "Add server" }).click();
 		const command = await page.getByText(/sudo airlock enroll/).innerText();
-		await shot("2-server");
 		await bare.airlock(...command.trim().split(" ").slice(2));
 		bare.set({ folders: [stage.site] });
 		await bare.start();
 		await expect(page.getByText("Online").first()).toBeVisible({ timeout: 30_000 });
-		await shot("3-online");
 		await goHome();
 		await expect(setup).toContainText("1 of 3 done");
 	});
@@ -60,7 +55,6 @@ test("from sign-up to a first approved change, following Home's three steps", as
 			.getByText(/^alk_\S+$/)
 			.first()
 			.innerText();
-		await shot("4-agent");
 		await goHome();
 		await expect(setup).toContainText("1 of 3 done");
 		const agent = await connectAgent(stage.url, token.trim());
@@ -78,7 +72,6 @@ test("from sign-up to a first approved change, following Home's three steps", as
 	// It arrives while Home is open, and the menu counts it.
 	const waiting = page.getByRole("region", { name: "Waiting for you" });
 	await expect(waiting).toContainText("1 waiting for approval");
-	await shot("5-waiting");
 
 	await test.step("a device", async () => {
 		await setup.getByRole("link", { name: "Pair a device" }).click();
@@ -87,7 +80,6 @@ test("from sign-up to a first approved change, following Home's three steps", as
 			.getByText(/devices accept/)
 			.first()
 			.innerText();
-		await shot("6-device");
 		const args = command
 			.trim()
 			.split(" ")
@@ -98,15 +90,12 @@ test("from sign-up to a first approved change, following Home's three steps", as
 
 	await goHome();
 	await waiting.locator(`a[href$="/approvals/${operationId}"]`).click();
-	await shot("7-approval");
 	await approve(page, /\.conf/);
-	await shot("8-done");
 	const after = await agent.call("file_read", { server: "shop-1", path });
 	expect(after.text).toContain("retries = 3");
 	await goHome();
 	await expect(page.getByRole("region", { name: "Last changes" })).toContainText("Approved by");
 	await expect(setup).toHaveCount(0);
-	await shot("9-home");
 	await agent.close();
 	await context.close();
 });
