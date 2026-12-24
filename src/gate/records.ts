@@ -46,6 +46,8 @@ export type Device = {
 	id: string;
 	/** `keyId` of its public key. */
 	key: string;
+	/** For the command that accepts it on a server. */
+	publicKey: string;
 	name: string;
 	person: string;
 	mine: boolean;
