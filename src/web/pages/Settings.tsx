@@ -1,5 +1,6 @@
 import { toast } from "sonner";
-import { ErrorNote, Page, TextField } from "@/components/app";
+import { ErrorNote, TextField } from "@/components/app";
+import { SettingsPage } from "@/components/SettingsLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
@@ -16,7 +17,7 @@ export function Settings() {
 	});
 	const isAdmin = workspace.role !== "member";
 	return (
-		<Page title="Settings">
+		<SettingsPage title="General">
 			<Card className="max-w-lg">
 				<CardHeader>
 					<CardTitle>Workspace</CardTitle>
@@ -39,6 +40,6 @@ export function Settings() {
 					</form>
 				</CardContent>
 			</Card>
-		</Page>
+		</SettingsPage>
 	);
 }
