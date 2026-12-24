@@ -1,6 +1,5 @@
 import { formatDistanceToNow } from "date-fns";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ErrorNote, Loading, TextField } from "@/components/app";
 import { Confirm } from "@/components/Confirm";
@@ -107,14 +106,11 @@ function EmailCard() {
 }
 
 function DeleteCard() {
-	const { reload } = useMe();
-	const navigate = useNavigate();
 	const [asking, setAsking] = useState(false);
 	const remove = async (input: object) => {
 		await api("DELETE", "/account", input);
-		navigate("/");
-		await reload();
-		toast.success("Your account is deleted");
+		// A full load, so nothing of the account is left in the page.
+		location.assign("/");
 	};
 	return (
 		<Card>

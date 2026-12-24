@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { ErrorNote, TextField } from "@/components/app";
+import { SignInFirst } from "@/components/SignInFirst";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { fields, useAction } from "@/lib/hooks";
@@ -111,7 +112,7 @@ export function Confirm() {
 		navigate("/");
 		toast.success("Email address confirmed");
 	});
-	if (!me) return <Navigate to={`/login?next=/confirm/${token}`} replace />;
+	if (!me) return <SignInFirst />;
 	return (
 		<Narrow title="Confirm your email">
 			<div className="space-y-4">
