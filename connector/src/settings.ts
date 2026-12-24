@@ -11,7 +11,8 @@ const service = z.url().refine((text) => {
 	return url.protocol === "https:" || (url.protocol === "http:" && isLocal(url));
 }, "The service's address must start with https://");
 
-const settingsSchema = z.object({
+// Strict, so that a misspelled setting is an error and not silently the default.
+const settingsSchema = z.strictObject({
 	serverId: z.string().min(1).max(64),
 	service,
 	workspaceKey: z.string().min(1),

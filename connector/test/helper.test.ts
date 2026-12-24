@@ -8,7 +8,7 @@ import { policyHash } from "../../src/gate/evaluate.ts";
 import type { Approval, Plan } from "../../src/gate/messages.ts";
 import { type Operation, operationSchema } from "../../src/gate/operations.ts";
 import type { Policy } from "../../src/gate/policy.ts";
-import { hashOf, keyId, type Signed } from "../../src/gate/sign.ts";
+import { hashOf, keyId, type Signed, sign } from "../../src/gate/sign.ts";
 import type { Work } from "../src/dispatch.ts";
 import { Refusal, type Settings } from "../src/executor.ts";
 import { serveHelper } from "../src/helper.ts";
@@ -68,13 +68,13 @@ async function start() {
 		operationId: string,
 		operation: Operation,
 		{ keys = workspace, serverId = "server1", policy = state.service as Policy } = {},
-	) =>
-		JSON.parse(
+	) => {
+		const { body } = JSON.parse(
 			await seal(
 				"to-server",
 				{
 					type: "ask",
-					operationId,
+					operationId: "op",
 					operation: operationSchema.parse(operation),
 					policy,
 					askedBy: "Agent",
@@ -82,6 +82,9 @@ async function start() {
 				{ serverId, seq: ++seq, now: state.now, keys },
 			),
 		) as Signed<Ask>;
+		// Signed again, because `seal` refuses an id that a hostile service would send.
+		return sign("to-server", { ...body, operationId }, keys);
+	};
 	const work = (ask: Signed<Ask>, plan: Plan | null, approval: Signed<Approval> | null): Work => ({
 		...context,
 		operationId: ask.body.operationId,
@@ -98,6 +101,7 @@ async function start() {
 		phone,
 		settings,
 		state,
+		workspace,
 		askFor,
 		restart: async () => {
 			await new Promise((resolve) => server.close(resolve));
@@ -248,7 +252,9 @@ describe("whoever takes over the connector's user", () => {
 		});
 		await refused(h.look(await h.askFor("op1", operation)), "The helper doesn't do database.read");
 		await refused(h.look(await h.askFor("op2", write())), "can't be asked for in this way");
-		await refused(h.plan(await h.askFor("../../x", write())), "isn't a message we know");
+		const { body } = await h.askFor("op3", write());
+		const outside = await sign("to-server", { ...body, operationId: "../../x" }, h.workspace);
+		await refused(h.plan(outside as Signed<Ask>), "isn't a message we know");
 	});
 	it("can't approve a critical operation, but the owner can", async () => {
 		const h = await start();

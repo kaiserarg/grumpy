@@ -1,3 +1,5 @@
+import { chmodSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { type Browser, test as base, expect, type Page } from "playwright/test";
 import { connectAgent, type Speaks } from "./agent";
 import { type Stage, startStage } from "./stage";
@@ -38,24 +40,19 @@ for (const speaks of ["2026-07-28", "older"] satisfies Speaks[]) {
 		const untouched = await orders(stage);
 		const agent = await connectAgent(stage.url, stage.token, speaks);
 
-		const operationId = await test.step("the agent asks, and nothing happens yet", async () => {
-			expect(await agent.tools()).toContain("database_update");
-			const asked = await agent.call("database_update", {
-				server: "web-1",
-				database: "shop",
-				table: { schema: "public", name: "orders" },
-				where: PENDING,
-				set: PAID,
-			});
-			expect(asked.text).toMatch(/waiting/i);
-			expect(await orders(stage)).toEqual(untouched);
-			return asked.text.match(/Operation: (\S+)/)?.[1] as string;
+		expect(await agent.tools()).toContain("database_update");
+		const operationId = await ask(agent, "database_update", {
+			server: "web-1",
+			database: "shop",
+			table: { schema: "public", name: "orders" },
+			where: PENDING,
+			set: PAID,
 		});
+		expect(await orders(stage)).toEqual(untouched);
 
 		await test.step("the phone shows 37 rows, and approves", async () => {
-			await phone.goto(`${stage.url}/w/${stage.workspaceId}/approvals`);
-			await phone.locator(`a[href$="/approvals/${operationId}"]`).click();
-			await approve(phone);
+			await openFromInbox(phone, stage, operationId);
+			await approve(phone, /^Change 37 rows/);
 		});
 
 		await test.step("exactly those 37 rows changed", async () => {
@@ -73,16 +70,64 @@ for (const speaks of ["2026-07-28", "older"] satisfies Speaks[]) {
 		});
 
 		await test.step("undo waits for a press too, and gives back identical rows", async () => {
-			await phone.goto(`${stage.url}/w/${stage.workspaceId}/history`);
-			await phone.locator(`a[href$="/approvals/${operationId}"]`).first().click();
-			await phone.getByRole("button", { name: "Undo" }).click();
-			await phone.getByRole("alertdialog").getByRole("button", { name: /undo/i }).click();
-			await expect(phone).not.toHaveURL(new RegExp(operationId));
-			await approve(phone);
-			await expect.poll(() => orders(stage)).toEqual(untouched);
+			await undoFromHistory(phone, stage, operationId);
+			await approve(phone, /\b37 rows/);
+			expect(await orders(stage)).toEqual(untouched);
 		});
 		await agent.close();
 	});
+}
+
+test("a file changes after a press on a phone, and undo puts its bytes and mode back", async ({
+	stage,
+	phone,
+}) => {
+	const path = join(stage.site, "shop.conf");
+	chmodSync(path, 0o640);
+	const state = () => ({ content: readFileSync(path, "utf8"), mode: statSync(path).mode });
+	const untouched = state();
+	const content = untouched.content.replace("payment_timeout = 1", "payment_timeout = 30");
+	const agent = await connectAgent(stage.url, stage.token);
+
+	const read = await agent.call("file_read", { server: "web-1", path });
+	expect(read.text).toContain("payment_timeout = 1");
+	const operationId = await ask(agent, "file_write", { server: "web-1", path, content });
+	expect(state()).toEqual(untouched);
+
+	await openFromInbox(phone, stage, operationId);
+	await expect(phone.getByText("payment_timeout = 30").first()).toBeVisible();
+	await approve(phone, /shop\.conf/);
+	expect(state()).toEqual({ ...untouched, content });
+
+	await undoFromHistory(phone, stage, operationId);
+	await approve(phone, /shop\.conf/);
+	expect(state()).toEqual(untouched);
+	await agent.close();
+});
+
+type Agent = Awaited<ReturnType<typeof connectAgent>>;
+
+/** Asks for a change, which must wait for a person. Returns the operation's id. */
+async function ask(agent: Agent, tool: string, input: Record<string, unknown>) {
+	const { text } = await agent.call(tool, input);
+	expect(text).toMatch(/waiting/i);
+	return text.match(/Operation: (\S+)/)?.[1] as string;
+}
+
+async function openFromInbox(page: Page, stage: Stage, operationId: string) {
+	await page.goto(`${stage.url}/w/${stage.workspaceId}/approvals`);
+	await page.locator(`a[href$="/approvals/${operationId}"]`).click();
+}
+
+/** Opens the change from the history, and asks to undo it. That opens the undo, which waits too. */
+async function undoFromHistory(page: Page, stage: Stage, operationId: string) {
+	await page.goto(`${stage.url}/w/${stage.workspaceId}/history`);
+	await page.locator(`a[href$="/approvals/${operationId}"]`).first().click();
+	// The list has undo buttons of its own.
+	await expect(page.getByRole("heading", { name: "What changed" })).toBeVisible();
+	await page.getByRole("button", { name: /^Undo/ }).click();
+	await page.getByRole("button", { name: "Prepare the undo" }).click();
+	await expect(page).not.toHaveURL(new RegExp(operationId));
 }
 
 /** Every order as Postgres writes it, so that any difference in any value shows. */
@@ -91,12 +136,14 @@ async function orders(stage: Stage) {
 	return rows.map(({ row }) => row);
 }
 
-async function approve(page: Page) {
-	await expect(page.getByText(/\b37\b/).first()).toBeVisible();
+/** Reads the sentence, presses Approve, and waits until it is done. */
+async function approve(page: Page, sentence: RegExp) {
+	await expect(page.getByRole("heading", { name: sentence, level: 2 })).toBeVisible();
 	const button = page.getByRole("button", { name: "Approve" });
 	// It stays off until everything was shown, or the person says that a part is enough.
 	const partIsEnough = page.getByRole("checkbox");
-	await expect(button).toBeVisible();
+	// The server says within half a minute that it accepts a new phone.
+	await expect(button).toBeVisible({ timeout: 45_000 });
 	if (await partIsEnough.isVisible()) await partIsEnough.check();
 	await button.click();
 	await expect(page.getByText("Done", { exact: true }).first()).toBeVisible();
@@ -116,16 +163,16 @@ async function signIn(page: Page, { email, password }: Stage) {
 	await page.goto("/login");
 	await page.getByLabel("Email").fill(email);
 	await page.getByLabel("Password").fill(password);
-	await page.getByRole("button", { name: "Log in" }).click();
+	await page.getByRole("button", { name: "Sign in" }).click();
 	await expect(page).toHaveURL(/\/w\//);
 }
 
 /** Pairs this browser, and accepts it on the server with the command the page shows. */
 async function pair(page: Page, stage: Stage) {
 	await page.goto(`/w/${stage.workspaceId}/settings/devices`);
-	await page.getByRole("button", { name: /pair this/i }).click();
+	await page.getByRole("button", { name: "Pair this browser" }).click();
 	const command = page.getByText(/devices accept/).first();
 	await expect(command).toBeVisible();
 	const publicKey = (await command.innerText()).match(/accept\s+([\w-]{80,})/)?.[1] as string;
-	await stage.airlock("devices", "accept", publicKey, "--name", "Phone");
+	await stage.airlock("devices", "accept", publicKey, "--name", "Phone", "--yes");
 }

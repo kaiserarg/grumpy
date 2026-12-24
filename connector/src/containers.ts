@@ -85,7 +85,14 @@ async function draft(action: Action, name: string, container: InspectedContainer
 /** Acts on the id that was checked, so a name that moves to another container can't redirect it. */
 async function act(action: Action, name: string, id: string, context: Context) {
 	const docker = dockerOf(context);
-	if (!(await docker[action](id))) {
+	const acted = await docker[action](id).catch((error) => {
+		// Docker goes on by itself, and some containers take minutes to stop.
+		if (!context.signal.aborted) throw error;
+		throw new Error(
+			`Docker didn't finish in time to ${action} ${name}, and may still do it. Look before trying again`,
+		);
+	});
+	if (!acted) {
 		throw new Error(
 			`${name} was already ${LEADS_TO[action]} when Docker got to it. Nothing changed`,
 		);

@@ -14,6 +14,7 @@ export default defineConfig({
 		viewport: { width: 390, height: 844 },
 		isMobile: true,
 		hasTouch: true,
+		actionTimeout: 20_000,
 		trace: "retain-on-failure",
 		screenshot: "only-on-failure",
 	},

@@ -114,6 +114,7 @@ export function server(fields: Partial<Server> = {}): Server {
 		inPlan: true,
 		enrolledAt: now,
 		lastSeenAt: now,
+		inPlan: true,
 		about: null,
 		policy: null,
 		...fields,

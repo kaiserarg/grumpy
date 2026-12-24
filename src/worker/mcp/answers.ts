@@ -82,7 +82,7 @@ export function describe(record: OperationRecord, link: string): ToolResult {
 		case "refused": {
 			const reason = answer?.state === "refused" ? answer.decision.reason : record.summary;
 			return refuses(
-				`Refused. Nothing has changed, and no approval can let this through.\nThe reason:\n${untrusted(reason)}\nCall list_servers to see each server's rules. If the work needs this, tell the person why, and don't look for a way around it.`,
+				`Refused. Nothing has changed, and no approval can let this through.\nThe reason:\n${untrusted(reason)}\nIf the reason names a limit or what is allowed, ask again within that. Otherwise tell the person why the work needs this, and don't look for a way around it. list_servers shows each server's rules.`,
 			);
 		}
 		case "denied":

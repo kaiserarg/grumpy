@@ -47,8 +47,11 @@ export function Servers() {
 			{servers && servers.length > 0 && (
 				<ul aria-label="Servers" className="divide-y border-y">
 					{servers.map((server) => (
-						<li key={server.id} className="relative flex items-center gap-4 py-3.5 text-sm">
-							<div className="min-w-0 flex-1 space-y-0.5">
+						<li
+							key={server.id}
+							className="relative flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5 text-sm"
+						>
+							<div className="min-w-0 flex-1 basis-40 space-y-0.5">
 								<Link
 									to={server.id}
 									className="font-medium wrap-anywhere outline-none after:absolute after:inset-0 hover:underline focus-visible:after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
@@ -57,6 +60,7 @@ export function Servers() {
 								</Link>
 								<p className="wrap-anywhere text-muted-foreground">{summary(server)}</p>
 							</div>
+							{!server.inPlan && <Badge variant="outline">Over the plan's limit</Badge>}
 							{server.about?.paused && <Badge variant="secondary">Paused</Badge>}
 							{server.enrolledAt ? (
 								<ServerDot online={server.online} />

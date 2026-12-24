@@ -156,6 +156,7 @@ async function fakeGate({ page, workspaceId }: Person, records: OperationRecord[
 				inPlan: true,
 				enrolledAt: 1,
 				lastSeenAt: 1,
+				inPlan: true,
 				about: {
 					hostname: "shop-1",
 					version: "0.1.0",

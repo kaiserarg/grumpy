@@ -169,8 +169,21 @@ test("a member reads servers and rules, and changes nothing", async ({ meet }) =
 	await expect(item(page, "web-1")).toContainText("Online");
 	await expect(page.getByRole("button", { name: "Add server" })).toHaveCount(0);
 	await inspect(page, "Servers");
+	// As after a change to a smaller plan. The answer is changed here, not the plan.
+	await page.route("**/gate/servers", async (route) => {
+		const response = await route.fetch();
+		const { servers } = await response.json();
+		await route.fulfill({
+			response,
+			json: { servers: servers.map((each: object) => ({ ...each, inPlan: false })) },
+		});
+	});
+	await page.reload();
+	await expect(item(page, "web-1")).toContainText("Over the plan's limit");
+	await inspect(page, "Servers");
 	await page.getByRole("link", { name: "web-1" }).click();
 	await expect(page.getByText("web-1.internal")).toBeVisible();
+	await expect(page.getByText("You can still undo.")).toBeVisible();
 	await expect(page.getByRole("button", { name: /Remove|Rename|rules/ })).toHaveCount(0);
 	await page.goto(`/w/${ann.workspaceId}/rules`);
 	await expect(page.getByText("Only admins can change the rules.")).toBeVisible();
