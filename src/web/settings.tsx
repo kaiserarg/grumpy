@@ -1,4 +1,11 @@
-import { Settings as General, History, type LucideIcon, UserRound, Users } from "lucide-react";
+import {
+	Settings as General,
+	History,
+	type LucideIcon,
+	Shield,
+	UserRound,
+	Users,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Route } from "react-router";
 import { page } from "./lib/page";
@@ -8,6 +15,7 @@ const Settings = page(() => import("./pages/Settings"), "Settings");
 const Activity = page(() => import("./pages/Activity"), "Activity");
 const Members = page(() => import("./pages/Members"), "Members");
 const Profile = page(() => import("./pages/Account"), "Profile");
+const Security = page(() => import("./pages/Account"), "Security");
 
 /** A page in a settings layout. `path` is "" for the first one. `admin` hides it from plain members. */
 export type SettingsItem = {
@@ -28,6 +36,7 @@ export const WORKSPACE_SETTINGS: SettingsItem[] = [
 /** Pages under /account, which are about the person and not a workspace. */
 export const ACCOUNT_SETTINGS: SettingsItem[] = [
 	{ path: "", label: "Profile", icon: UserRound, element: <Profile /> },
+	{ path: "security", label: "Security", icon: Shield, element: <Security /> },
 ];
 
 /** The routes for a list of settings pages. Use inside the layout's route. */
