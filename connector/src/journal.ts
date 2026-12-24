@@ -36,6 +36,9 @@ export type Entry = {
 /** How long an operation can be undone, and how long its repeats are recognized. */
 export const KEEP_FOR = 30 * 24 * 60 * 60 * 1000;
 
+/** The service gives up on an approval after a day. This server's memory of it lasts a little longer. */
+const WAIT_FOR = 2 * 24 * 60 * 60 * 1000;
+
 const parse = (text: string) => JSON.parse(text) as Entry;
 
 /** One entry straight from the disk, for the commands. `folder` is `journal` in the state folder. */
@@ -111,10 +114,12 @@ export class Journal {
 		await syncFolder(this.#folder);
 	}
 
-	/** Forgets what is over and too old to undo. */
+	/** Forgets what is over and too old to undo, and what nobody approved in time. */
 	async prune(now: number) {
 		for (const entry of this.all()) {
-			if (entry.state !== "answered" || entry.updatedAt > now - KEEP_FOR) continue;
+			if (entry.state === "started") continue;
+			const keep = entry.state === "waiting" ? WAIT_FOR : KEEP_FOR;
+			if (entry.updatedAt > now - keep) continue;
 			await unlink(join(this.#folder, `${entry.operationId}.json`));
 			this.#entries.delete(entry.operationId);
 		}
