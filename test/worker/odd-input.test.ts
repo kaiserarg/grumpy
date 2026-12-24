@@ -1,5 +1,5 @@
 import { env, exports } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import { workspaceInput } from "../../src/shared/schemas";
 import app from "../../src/worker/index";
 import { Person } from "./client";
@@ -62,12 +62,17 @@ async function send(person: Person, method: string, path: string, body?: string)
 	return response.status;
 }
 
-it("no request makes the API answer 500", { timeout: 180_000 }, async () => {
-	const boss = new Person();
-	const bossWorkspace = await boss.signUp("Boss", { email: "boss@example.com" });
+const boss = new Person();
+let bossWorkspace = "";
+beforeAll(async () => {
+	bossWorkspace = await boss.signUp("Boss", { email: "boss@example.com" });
 	await env.DB.prepare("UPDATE users SET confirmed_email = email").run();
-	const broken: string[] = [];
-	for (const [name, { method, path }] of routes) {
+});
+
+// One test for each route, so the time limit doesn't get tighter with every route that is added.
+it.each(routes)(
+	"no request makes the API answer 500: %s",
+	async (_, { method, path }) => {
 		let person = boss;
 		let workspace = bossWorkspace;
 		if (!path.includes("/admin")) {
@@ -75,11 +80,11 @@ it("no request makes the API answer 500", { timeout: 180_000 }, async () => {
 			person = new Person();
 			workspace = await person.signUp("Ann");
 		}
+		const broken: string[] = [];
 		const at = path.replace(":workspaceId", workspace);
 		const check = async (address: string, body?: string) => {
 			const status = await send(person, method, address, body);
-			if (status >= 500)
-				broken.push(`${name} ${status}: ${address.slice(0, 120)} ${body?.slice(0, 200)}`);
+			if (status >= 500) broken.push(`${status}: ${address.slice(0, 120)} ${body?.slice(0, 200)}`);
 		};
 		if (path.includes(":")) {
 			for (const id of IDS)
@@ -92,9 +97,10 @@ it("no request makes the API answer 500", { timeout: 180_000 }, async () => {
 		const address = at.replace(/:\w+/g, "nothing");
 		if (method === "GET") for (const query of QUERIES) await check(address + query);
 		else for (const body of bodies) await check(address, body);
-	}
-	expect(broken).toEqual([]);
-});
+		expect(broken).toEqual([]);
+	},
+	60_000,
+);
 
 it("names are visible, on one line, and not a link", () => {
 	const name = (text: string) => workspaceInput.safeParse({ name: text }).data?.name;

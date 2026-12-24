@@ -114,3 +114,37 @@ test("a second person in the same browser needs a key of their own", async ({ me
 	await expect(page.getByRole("main")).toContainText("Paired as");
 	expect(await storedKeys(page)).toHaveLength(2);
 });
+
+test("an iPhone is told how to keep its key, and the Home Screen gets a name and icons", async ({
+	meet,
+}) => {
+	const { page, workspaceId } = await meet("Ann", { workspace: "Ann Co" });
+	const address = `/w/${workspaceId}/settings/devices`;
+	const note = page.getByText("Add to Home Screen");
+	await page.goto(address);
+	await expect(page.getByText("Not paired yet.")).toBeVisible();
+	await expect(note).toHaveCount(0);
+
+	const iPhone =
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+	await page.addInitScript((userAgent) => {
+		Object.defineProperty(navigator, "userAgent", { get: () => userAgent });
+	}, iPhone);
+	await page.goto(address);
+	await expect(note).toBeVisible();
+	await inspect(page, "Settings");
+
+	const link = page.locator("link[rel=manifest]");
+	const manifest = await (
+		await page.request.get((await link.getAttribute("href")) as string)
+	).json();
+	expect(manifest).toMatchObject({ name: "Airlock", display: "standalone", start_url: "/" });
+	const touchIcon = await page.locator("link[rel=apple-touch-icon]").getAttribute("href");
+	for (const icon of [touchIcon, ...manifest.icons.map(({ src }: { src: string }) => src)]) {
+		const response = await page.request.get(icon);
+		expect([icon, response.headers()["content-type"]]).toEqual([
+			icon,
+			expect.stringMatching(/^image\//),
+		]);
+	}
+});
