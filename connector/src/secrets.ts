@@ -74,6 +74,19 @@ const AFTER: [Kind, RegExp][] = [
 		"token",
 		/\bbearer[ \t]{1,5}((?=[A-Za-z._~+/=-]{0,200}[0-9]|[^\s"']{20})[A-Za-z0-9._~+/=-]{8,})/dgi,
 	],
+	// Short options, in a shell's command. "$NAME" is only where it comes from.
+	[
+		"password",
+		/\b(?:mysql|mariadb|mysqldump|mysqladmin|mariadb-admin|sshpass)[ \t][^\n|;&]{0,200}?(?<=[ \t])-p(?!\$[A-Z{]|\[hidden)([^\s"']+)/dg,
+	],
+	[
+		"password",
+		/\bredis-cli[ \t][^\n|;&]{0,200}?(?<=[ \t])-a[ \t]{0,3}(?!\$[A-Z{]|\[hidden)([^\s"']+)/dg,
+	],
+	[
+		"password",
+		/\bcurl[ \t][^\n|;&]{0,200}?(?<=[ \t])-u[ \t]{0,3}[^\s:"']{0,100}:(?!\$[A-Z{]|\[hidden)([^\s"']+)/dg,
+	],
 	["token", /hooks\.slack\.com\/(?:services|workflows)\/([A-Za-z0-9_/-]{10,})/dg],
 	["token", /discord(?:app)?\.com\/api\/webhooks\/([A-Za-z0-9_/-]{10,})/dg],
 	["token", /\bbot([0-9]{6,12}:[A-Za-z0-9_-]{30,})/dg],
@@ -84,7 +97,7 @@ const AFTER: [Kind, RegExp][] = [
 			"dg",
 		),
 	],
-	["hash", /(\$(?:2[abxy]|5|6|y|7|apr1|argon2[a-z]{1,2})\$[^\s:"',]{20,})/dg],
+	["hash", /(\${1,2}(?:2[abxy]|5|6|y|7|apr1|argon2[a-z]{1,2})\${1,2}[^\s:"',]{20,})/dg],
 ];
 
 const PASSWORD_NAME = /passw(?:or)?d|passphrase|passcode|pwd$/i;

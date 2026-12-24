@@ -51,6 +51,7 @@ describe("formats known by themselves", () => {
 		["SendGrid", `S${"G."}${random(22)}.${random(43)}`],
 		["our own", `al${"k_"}${random(40)}`],
 		["JWT", jwt],
+		["Traefik's hash", `$$apr1$$${random(30)}`],
 		["bcrypt", `$2b$10$${random(53)}`],
 	])("%s", (_name, secret) => {
 		expectHidden(`GET /orders ${secret} 500`, secret, ["GET /orders ", " 500"]);
@@ -150,6 +151,9 @@ describe("named values", () => {
 		["host=db user=app password=hunter2 dbname=shop", "hunter2"],
 		["Server=db;User=app;Password=hunter2;", "hunter2"],
 		["run --password hunter2 --verbose", "hunter2"],
+		["mysqladmin ping -h db -phunter2 || exit 1", "hunter2"],
+		["redis-cli -a hunter2 ping", "hunter2"],
+		["curl -s -u app:hunter2 https://x.example", "hunter2"],
 		["machine db login app password hunter2", "hunter2"],
 		["pgPassword = 123456", "123456"],
 		["env:\n  - name: DB_PASSWORD\n    value: hunter2", "hunter2"],
@@ -363,6 +367,9 @@ describe("256 KB made to be slow", () => {
 		"ab1\n",
 		"sk-ant-\n",
 		"eyJhbGciOi\n",
+		"mysql ",
+		"mysql -x ",
+		"curl -u ",
 		"password=",
 		"password: ",
 		'password="',
