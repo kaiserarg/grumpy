@@ -1,9 +1,13 @@
 import type { Answer, Approval } from "../../gate/messages";
-import { KINDS, type Kind, type Operation } from "../../gate/operations";
+import type { Operation } from "../../gate/operations";
 import type { Policy } from "../../gate/policy";
 import { type OperationRecord, type OperationState, WAITING_TIME } from "../../gate/records";
 import type { Signed } from "../../gate/sign";
 import { withoutContents } from "./ask";
+
+/** SQLite only uses an index with a condition for a query that says the same, word for word. */
+const IS_CHANGE = `operation ->> 'kind' NOT IN ('host.info', 'host.processes', 'file.list', 'file.read',
+	'container.list', 'container.inspect', 'container.logs', 'database.schema', 'database.read')`;
 
 export const MIGRATIONS = [
 	`
@@ -45,6 +49,8 @@ export const MIGRATIONS = [
 	-- The highest sequence number sent to and seen from each server.
 	CREATE TABLE sequences (server_id TEXT PRIMARY KEY, sent INTEGER NOT NULL, seen INTEGER NOT NULL);
 	`,
+	// Agents mostly look, so the few changes would be hard to find among a long history.
+	`CREATE INDEX operations_changes ON operations(created_at) WHERE ${IS_CHANGE}`,
 ];
 
 export type Pending = "ask" | "approved" | "denied";
@@ -103,8 +109,6 @@ export function toRecord(row: Row, slim = false): OperationRecord {
 		updatedAt: row.updated_at,
 	};
 }
-
-const CHANGES = JSON.stringify(Object.keys(KINDS).filter((kind) => KINDS[kind as Kind].changes));
 
 export type Filter = {
 	askerId?: string;
@@ -171,11 +175,12 @@ export class Store {
 		};
 		if (askerId) add("asker_id = ?", askerId);
 		if (serverId) add("server_id = ?", serverId);
-		// Every page asks what waits. This way that reads a few rows, however long the history is.
-		const open = states?.every((state) => UNSETTLED.includes(state));
-		if (open) add("open = 1");
+		// SQLite would go through the whole history by itself, and screens ask for what waits all the time.
+		const isOpen = states?.every((state) => UNSETTLED.includes(state));
+		const index = isOpen ? "operations_open" : changes ? "operations_changes" : null;
+		if (isOpen) add("open = 1");
 		if (states) add("state IN (SELECT value FROM json_each(?))", JSON.stringify(states));
-		if (changes) add("operation ->> 'kind' IN (SELECT value FROM json_each(?))", CHANGES);
+		if (changes) add(IS_CHANGE);
 		if (since !== undefined) add("created_at >= ?", since);
 		if (until !== undefined) add("created_at < ?", until);
 		if (before) {
@@ -189,7 +194,7 @@ export class Store {
 			add("created_at <= ? AND (created_at, rowid) < (?, ?)", last.at, last.at, last.row);
 		}
 		return this.rows(
-			`SELECT * FROM operations ${open ? OPEN : ""} ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+			`SELECT * FROM operations ${index ? `INDEXED BY ${index}` : ""} ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
 			 ORDER BY created_at DESC, rowid DESC LIMIT ?`,
 			...values,
 			Math.min(limit, 1000),
