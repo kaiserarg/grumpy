@@ -2,39 +2,122 @@ import { product } from "../shared/product";
 
 export { product };
 
-/**
- * Every word on the public pages. The product isn't chosen yet, so most of this is a placeholder:
- * replace it here and nowhere else. Keep it true: no invented customers, quotes or numbers.
- */
+/** Every word on the public pages. Keep it true: no invented customers, quotes or numbers. */
+export const preview = {
+	short: "Early preview: do not use on production until an outside security review.",
+	rest: "No such review has been done yet. Try it on a server you can afford to lose.",
+};
+
 export const landing = {
-	headline: "Say what the product does in one plain line.",
-	promise:
-		"Follow it with a sentence or two about who it is for, and what gets easier for them once they use it.",
-	/** A screenshot of the product. Leave it out until there is a real one. */
-	picture: undefined as { src: string; alt: string; width: number; height: number } | undefined,
-	/** These are true of the app as it stands. Put the product's own points above them. */
-	features: {
-		title: "Made to be shared with your team",
+	headline: "Let coding agents work on your servers. See each change first.",
+	promise: `${product.name} stands between an agent such as Claude Code, Codex or Cursor and your server. It can look around. When it wants to change something, you see exactly what, and approve it on your phone.`,
+	example: {
+		title: "You approve the change, not a description of it",
+		text: "Your server works out what would be different, line by line or row by row. If anything has changed by the time you approve, it doesn't run.",
+	},
+	steps: {
+		title: "How a change goes through",
 		items: [
 			{
-				title: "Bring people in with a link",
-				text: "Send an invite link. Whoever opens it makes an account and lands in your workspace.",
+				title: "The agent asks",
+				text: "It picks from a fixed list of operations. There is no way to run a command of its own.",
 			},
 			{
-				title: "Decide who can change things",
-				text: "Owners and admins manage people and settings. Members get on with the work.",
+				title: "Your server decides",
+				text: "A small program there checks rules in a file that only you can edit on the server. Our service can be stricter than that file, never looser.",
 			},
 			{
-				title: "See what changed",
-				text: "Every workspace keeps a record of who did what, and when.",
+				title: "You approve or deny",
+				text: "Unless your rules say otherwise, every change waits. Approving takes a key that stays in your phone's browser, and that you accepted on the server.",
 			},
 			{
-				title: "Leave when you like",
-				text: "Delete your account yourself, from your account page. You don't have to ask.",
+				title: "It saves, then changes",
+				text: "Where a change can be undone, what was there is saved on your server first. An undo shows you what it will do, just like the change did.",
 			},
 		],
 	},
-	closing: "Start with a workspace of your own.",
+	operations: {
+		title: "What an agent can ask for",
+		text: "Nothing outside this list, whatever the agent or a log file says.",
+		items: [
+			{
+				what: "Look at the server, files, containers and database",
+				how: "Runs by itself, unless a rule says no.",
+				undo: "",
+			},
+			{ what: "Write or delete a file", how: "Waits for you.", undo: "Can be undone." },
+			{ what: "Change or delete rows", how: "Waits for you.", undo: "Can be undone." },
+			{ what: "Add rows", how: "Waits for you.", undo: "Can be undone." },
+			{ what: "Start or stop a container", how: "Waits for you.", undo: "Can be undone." },
+			{ what: "Restart a container", how: "Waits for you.", undo: "Can't be undone." },
+		],
+	},
+	limits: {
+		title: "What it doesn't protect",
+		text: `${product.name} only controls what goes through it. An agent that also holds a key to your cloud provider, or can sign in to the server itself, can go around it. Undo brings back data, not emails already sent.`,
+		link: "Read all the limits before you set it up",
+	},
+	closing: "See it work first. No account needed.",
+};
+
+export const demo = {
+	title: "An agent fixes 37 orders, and you decide",
+	description: `Try ${product.name} in your browser, with a simulated server and agent.`,
+	intro:
+		"The server, the agent and the orders are made up, and it all runs in this page. The view of the change is the one you get in the app.",
+	end: {
+		title: "That was the whole path.",
+		text: "On a real server, the server itself checks your approval and does the work. Before you try that, read what it can't do.",
+	},
+};
+
+export const limits: {
+	title: string;
+	description: string;
+	intro: string;
+	sections: { title: string; text: string; list?: string[] }[];
+} = {
+	title: "What this does not protect",
+	description: `What ${product.name} can't stop, and what to do about it yourself.`,
+	intro: `${product.name} makes one path safer. It can't make an agent safe that has another path.`,
+	sections: [
+		{
+			title: "Anything that goes around it",
+			text: "If an agent has another way in, it can use it, and nothing here will notice. Before you connect a server, take these away from the agent and from the computer it runs on:",
+			list: [
+				"Keys and signed-in tools for your cloud provider, such as AWS, Google Cloud, Hetzner or Railway. They can delete a whole server, backups included.",
+				"SSH keys and passwords for the server.",
+				"Database addresses with a password, often in .env files.",
+				"Access to Docker, Coolify, Dokploy or another control panel.",
+				"Terraform state and the credentials beside it.",
+				"Deploy keys and pipelines that release code without anyone looking.",
+			],
+		},
+		{
+			title: "Changes you approve",
+			text: "You see exactly what will change, not what will follow from it. A correct-looking edit can still break your app. Rules that let changes run without asking make that your decision in advance.",
+		},
+		{
+			title: "What undo can't bring back",
+			text: "Undo puts back files and rows, and starts or stops a container again. It doesn't take back emails, payments or anything your app did in between. If somebody changed the same file or rows since, it does nothing. Restore points are on the same server, so they are lost with it. They are no backup: keep your own, somewhere else.",
+		},
+		{
+			title: "What an agent can read",
+			text: "Looking is allowed unless you make a rule against it, and what an agent reads goes to the company that runs its model. In a database, the limit is what you grant to the reading role. It can't write to your tables, but a slow query can take the database's time for up to ten seconds, and functions you or an extension added may do things outside the database.",
+		},
+		{
+			title: "Secrets in what it reads",
+			text: "Known forms of keys and passwords are hidden before anything leaves your server. That is best effort. It misses some, so keep files with secrets out of the folders you open.",
+		},
+		{
+			title: "A hacked website or phone",
+			text: "Your server checks your phone's signature itself, so somebody who steals our database can't approve anything. Somebody who changes this website could still show you one thing and have you sign another. Mark what matters most as critical: that can only be approved on the server.",
+		},
+		{
+			title: "Our own program on your server",
+			text: "Part of it runs as root, because files and Docker need that. A mistake in it could harm the server. The code is open to read, and nobody outside has reviewed it yet.",
+		},
+	],
 };
 
 /** The plans themselves are in src/shared/plans.ts. */
