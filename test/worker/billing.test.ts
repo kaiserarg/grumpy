@@ -2,7 +2,9 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityPage } from "../../src/shared/activity";
 import { type Billing, PLANS } from "../../src/shared/plans";
+import type { Me } from "../../src/shared/schemas";
 import app from "../../src/worker";
+import { refreshOverdue } from "../../src/worker/billing";
 import type { Settings } from "../../src/worker/http";
 import { encodeForm, refuseLiveKey } from "../../src/worker/stripe";
 import {
@@ -382,6 +384,64 @@ describe("webhook", () => {
 			subscribed: true,
 			paymentProblem: true,
 		});
+	});
+});
+
+describe("keeping up", () => {
+	const settings = { ...env, ...keys };
+	const pastDue = (id: string) =>
+		env.DB.prepare("UPDATE subscriptions SET renews_at = ? WHERE id = ?")
+			.bind(Date.now() - 2 * 60 * 60 * 1000, id)
+			.run();
+
+	it("finds out daily what a missed webhook should have said", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const [ended, deleted, renewed] = [await setUp(), await setUp(), await setUp()];
+		const first = await ended.subscribe();
+		const second = await deleted.subscribe();
+		const third = await renewed.subscribe();
+		first.status = "canceled";
+		stripe.objects.delete(second.id);
+		// Nothing is overdue yet, so nothing is asked.
+		const asked = stripe.requests.length;
+		await refreshOverdue(settings);
+		expect(stripe.requests).toHaveLength(asked);
+
+		for (const { id } of [first, second, third]) await pastDue(id);
+		stripe.down = true;
+		await refreshOverdue(settings);
+		expect((await ended.state()).plan).toBe("pro");
+		stripe.down = false;
+		await refreshOverdue(settings);
+		expect((await ended.state()).plan).toBe("free");
+		expect(await ended.log()).toContain("changed the plan to Free");
+		expect(await deleted.state()).toMatchObject({ plan: "free", subscribed: false });
+		const { plan, renewsAt } = await renewed.state();
+		expect(plan).toBe("pro");
+		expect(renewsAt).toBeGreaterThan(Date.now());
+	});
+
+	it("sends invoices to the owner's address when it or the owner changes", async () => {
+		const { owner, id, subscribe } = await setUp();
+		const customer = stripe.get((await subscribe()).customer);
+		const password = "correct horse battery";
+		const email = `new-${id}@example.com`;
+		await call(owner, "PUT", "/account/email", { email, password });
+		await vi.waitFor(() => expect(customer.email).toBe(email));
+
+		const heir = await memberOf(owner, id, "member");
+		const { user } = (await heir.call<Me>("GET", "/auth/me")).data;
+		await call(owner, "PUT", `/workspaces/${id}/owner`, { userId: user.id });
+		await vi.waitFor(() => expect(customer.email).toBe(user.email));
+
+		// An address chosen at Stripe stays.
+		customer.email = "books@example.com";
+		const asked = stripe.requests.length;
+		const other = `newer-${id}@example.com`;
+		await call(heir, "PUT", "/account/email", { email: other, password });
+		await vi.waitFor(() => expect(stripe.requests.length).toBeGreaterThan(asked));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(customer.email).toBe("books@example.com");
 	});
 });
 

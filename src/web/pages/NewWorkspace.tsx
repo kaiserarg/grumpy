@@ -1,5 +1,6 @@
-import { Link, Navigate, useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ErrorNote, TextField } from "@/components/app";
+import { SignInFirst } from "@/components/SignInFirst";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { fields, useAction } from "@/lib/hooks";
@@ -15,7 +16,7 @@ export function NewWorkspace() {
 		await reload();
 		navigate(`/w/${id}`);
 	});
-	if (!me) return <Navigate to="/login" replace />;
+	if (!me) return <SignInFirst />;
 	const back = lastWorkspace(me);
 	return (
 		<Narrow title="Create a workspace">
