@@ -47,8 +47,7 @@ Raised before the part was built, and checked in the finished code.
 - **The first connection is taken on trust.** When a server is enrolled, it believes the service about the workspace's key, over HTTPS. `airlock enroll` shows the key's short name. The server's own rules and the phones accepted there don't come from the service.
 - **Replacing a file loses its access lists and extended attributes.** Owner and mode are kept. Low. See [files.md](files.md).
 - **Two connectors started at the same moment after a crash could both run.** Low: systemd starts one, the service keeps one connection, and the helper keeps its own record of what it started.
-- **The installer fetches two packages, and what they need, from npm as root.** The two have exact versions, and what they need in turn doesn't. Install scripts are off. Low to medium: it takes a poisoned package.
-- **Some invisible characters** that aren't control or format characters, such as the Hangul filler, aren't spelled out by `airlock approve` in a terminal. The app does name them, and paths with them are refused. Low.
+- **The installer fetches 15 small packages from npm as root.** Their versions and hashes are in `connector/install/package-lock.json`, and their install scripts are off. Low: it takes a package that was already poisoned when we locked it.
 
 ## Open
 

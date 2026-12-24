@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Output } from "../../src/gate/messages.ts";
@@ -247,4 +248,19 @@ test("says what is wrong without naming the server's address", async () => {
 		readDatabase({ kind: "database.read", database: "toString", sql: "SELECT 1" }, context()),
 	).rejects.toThrow("no database called toString. It has: shop");
 	await expect(withClient(as("reader"), { seconds: 1 }, async () => "fine")).resolves.toBe("fine");
+});
+
+test("the roles that the README tells people to make can read, and only read", async () => {
+	const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+	const sql = readme.match(/```sql\n([\s\S]*?)```/)?.[1] as string;
+	const [reader, writer] = [`${name}_made_read`, `${name}_made_write`];
+	try {
+		await admin(name, sql.replaceAll("airlock_read", reader).replaceAll("airlock_write", writer));
+		expect(await checkReadingRole(url(reader, "choose-one"))).toEqual([]);
+		expect(await checkReadingRole(url(writer, "choose-another"))).toContain(
+			"can change public.customers",
+		);
+	} finally {
+		await admin(name, `DROP OWNED BY ${reader}, ${writer}`, `DROP ROLE ${reader}, ${writer}`);
+	}
 });
