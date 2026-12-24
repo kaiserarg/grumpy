@@ -25,6 +25,7 @@ import { startConnector, VERSION } from "./main.ts";
 import { executors } from "./registry.ts";
 import { restorePointsIn } from "./restore.ts";
 import { readPolicy, readSettings } from "./settings.ts";
+import { addDatabase, asker, dockerOff, dockerOn, removeDatabase } from "./setup.ts";
 import { grouped, plain, planLines } from "./show.ts";
 
 const HELP = `airlock ${VERSION}: lets AI agents ask for things on this server, and you decide.
@@ -38,6 +39,10 @@ Early preview: do not use on production until an outside security review.
   folders list                    folders agents may be let into
   folders add PATH                let agents into a folder, if it is safe to
   folders remove PATH             take that back
+  databases list                  databases agents may use
+  databases add NAME              let agents into a database. Asks for the address and passwords
+  databases remove NAME           take that back
+  docker on [SOCKET], docker off  let agents see containers, and ask to start and stop them
   devices list                    phones that may approve changes on this server
   devices accept KEY --name NAME  accept a phone, once its key's short name matches
   devices remove KEY              stop trusting a phone, by its key or its short name
@@ -97,8 +102,10 @@ async function enrollCommand([url, code]: string[], replace: boolean) {
 		`Connected as "${plain(serverName)}".`,
 		`The workspace's key is ${grouped(workspaceKeyId)}. From now on only messages signed with it count.`,
 		"",
-		`Next, in ${at.settingsFile}: list the databases agents may be let into. None are yet.`,
-		"For folders: airlock folders add /srv/shop",
+		"Agents can't get into anything yet. Let them into what they need:",
+		"  airlock folders add /srv/shop",
+		"  airlock databases add shop",
+		"  airlock docker on",
 		`This server's own rules are in ${at.policyFile}. Nothing from the network can change them.`,
 		"Then start it: systemctl enable --now airlock-helper airlock",
 	);
@@ -185,6 +192,7 @@ async function status() {
 			: `Rules:     ${policy.rules.length} of this server's own (${(await policyHash(policy)).slice(0, 12)})`,
 		`Folders:   ${settings.folders.map(plain).join(", ") || "none"}`,
 		`Databases: ${Object.keys(settings.databases).map(plain).join(", ") || "none"}`,
+		`Docker:    ${settings.dockerSocket ? plain(settings.dockerSocket) : "off"}`,
 		`Phones:    ${settings.devices.map(({ name }) => plain(name)).join(", ") || "none"}`,
 	);
 	const problems = await databaseProblems(settings.databases);
@@ -254,6 +262,34 @@ async function foldersCommand([action, given]: string[]) {
 		"Hiding passwords in files is best effort. To keep a file out altogether, add a rule to",
 		`${at.policyFile}: { "id": "no-env", "outcome": "never", "paths": [${JSON.stringify(plain(`${path}/.env`))}] }`,
 	);
+}
+
+async function databasesCommand([action, name]: string[]) {
+	const listing = action === "list";
+	if (!listing && ((action !== "add" && action !== "remove") || !name)) {
+		throw wrong("Use: databases list, databases add NAME, or databases remove NAME");
+	}
+	const settings = await readSettings(at.config);
+	if (listing || !name) {
+		const names = Object.keys(settings.databases);
+		return say(...(names.length ? names.map(plain) : ["None yet."]));
+	}
+	needOwner();
+	if (action === "remove") return removeDatabase(name, { at, settings, say });
+	const { ask, close } = asker();
+	try {
+		await addDatabase(name, { at, settings, say, ask });
+	} finally {
+		close();
+	}
+}
+
+async function dockerCommand([action, socket = "/var/run/docker.sock"]: string[]) {
+	if (action !== "on" && action !== "off") throw wrong("Use: docker on, or docker off");
+	needOwner();
+	const settings = await readSettings(at.config);
+	if (action === "on") return dockerOn(socket, { at, settings, say });
+	return dockerOff({ at, settings, say });
 }
 
 async function pause(on: boolean) {
@@ -377,6 +413,8 @@ async function main() {
 	if (command === "status") return status();
 	if (command === "pause" || command === "resume") return pause(command === "pause");
 	if (command === "folders") return foldersCommand(rest);
+	if (command === "databases") return databasesCommand(rest);
+	if (command === "docker") return dockerCommand(rest);
 	if (command === "devices") return devices(rest, values.name, values.yes ?? false);
 	if (command === "approve") return approve(rest, values.plan);
 	if (command === "policy" && rest[0] === "check") return policyCheck();

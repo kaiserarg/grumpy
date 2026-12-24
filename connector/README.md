@@ -26,19 +26,14 @@ The code comes from the app and works once, for ten minutes. Then say what agent
 sudo airlock folders add /srv/shop
 ```
 
-Databases and Docker go into `/etc/airlock/connector.json`:
+Databases and Docker are tried before they are saved. For a database, make [its two roles](#the-databases-two-roles) first. The command asks for their passwords, so they don't end up in the shell's history:
 
-```json
-"databases": {
-	"shop": {
-		"readUrl": "postgres://airlock_read:PASSWORD@127.0.0.1/shop",
-		"writeUrl": "postgres://airlock_write:PASSWORD@127.0.0.1/shop"
-	}
-},
-"dockerSocket": "/var/run/docker.sock"
+```sh
+sudo airlock databases add shop
+sudo airlock docker on
 ```
 
-Make the two database roles yourself, with the SQL [below](#the-databases-two-roles). Your app's own role won't do.
+`docker on` lets agents see every container and its logs. Starting, stopping and restarting wait for a person, unless your rules say otherwise. All of this is in `/etc/airlock/connector.json`, which you can also edit yourself.
 
 Folders have to belong to root, and so does every folder above them. [How files are changed](../docs/files.md) says why.
 
@@ -118,7 +113,7 @@ A `critical` change can't be approved by phone. `sudo airlock approve ID` shows 
 | `/var/lib/airlock/local`     | Approvals given with `airlock approve`                        | root               |
 | `/opt/airlock`               | The program                                                   | root               |
 
-Restore points hold what was there before, secrets included. They stay on this server for 30 days.
+Restore points hold what was there before, secrets included. They stay on this server for 30 days. A change is refused when saving one would leave less than 512 MB free on the disk, or a twentieth of a small one.
 
 Logs: `journalctl -u airlock -u airlock-helper`. Every refusal has a line.
 
