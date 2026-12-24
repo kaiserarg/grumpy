@@ -9,6 +9,12 @@ const HIDDEN = /\[hidden(?: \d+)?: looks like /;
 const holdsHidden = (texts: (string | null | undefined)[]) =>
 	texts.some((text) => text && HIDDEN.test(text));
 
+const markers = (text: string | null) =>
+	text?.match(/\[hidden(?: \d+)?: looks like [^\]]*\]/g) ?? [];
+/** Whether every hidden part of the new file was in the old one, in the same order. */
+const onlyKnown = ({ before, after }: { before: string | null; after: string | null }) =>
+	markers(before).join() === markers(after).join();
+
 /** Whether the server hid something that looked like a secret, anywhere in the preview. */
 export const hidesSecrets = ({ preview }: Plan) => HIDDEN.test(JSON.stringify(preview));
 
@@ -24,7 +30,9 @@ export function gapsIn({ operation, preview, before, after, rows }: Plan): strin
 			: preview.type === "rows"
 				? preview.changes.flatMap(({ after }) => after ?? [])
 				: [];
-	if (holdsHidden(written)) {
+	// Changing part of a file leaves its secrets as they are. What looks new is worth saying.
+	const known = operation.kind === "file.edit" && preview.type === "file" && onlyKnown(preview);
+	if (holdsHidden(written) && !known) {
 		gaps.push("Some of what will be written looks like a secret, so it is hidden here.");
 	}
 	if (preview.type === "file") {

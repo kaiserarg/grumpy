@@ -12,6 +12,14 @@
 - A plan's hash covers path, content, owner and mode. Undo needs all four to be what the change left.
 - Widens a read to whole lines, up to 8 KB each way. It looks for secrets in 32 KB on both sides too, so that starting in the middle of a key doesn't get half of it. Refuses new content that still has a `[hidden: ...]` marker in it.
 
+## Changing part of a file
+
+`file.edit` replaces the one place where an exact text is. An agent can't write back a whole file that has hidden secrets in it, so this is how it changes one.
+
+- The text is only looked for outside what was hidden. A right guess at a password gets the same answer as a wrong one.
+- What counts as a secret must be the same before and after. So an agent can't take the name off a password to see it, and can't have something harmful hidden from whoever approves.
+- Rules that name `file.write` hold for it too.
+
 ## What it can't close
 
 Node has no `openat2` and no rename that compares first.

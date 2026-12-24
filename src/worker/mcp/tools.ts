@@ -48,7 +48,8 @@ const ABOUT: Record<Exclude<Kind, "undo">, string> = {
 	"database.schema": "Shows a database's tables and columns.",
 	"database.read":
 		"Runs one SELECT with a role that can only read. At most 500 rows and 10 seconds.",
-	"file.write": `Writes a whole file: "content" replaces everything in it. ${WAITS}`,
+	"file.write": `Writes a whole file: "content" replaces everything in it. To change a part, use file_edit. ${WAITS}`,
+	"file.edit": `Changes part of a file: puts "replace" where the exact text "find" is. "find" must be there once, so give enough around it. Use this for files with hidden secrets, which stay as they are. ${WAITS}`,
 	"file.delete": `Deletes a file. ${WAITS}`,
 	"container.start": `Starts a stopped container. ${WAITS}`,
 	"container.stop": `Stops a container. ${WAITS}`,
