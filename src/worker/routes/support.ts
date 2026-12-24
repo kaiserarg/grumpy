@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { messageInput } from "../../shared/support";
 import { newId } from "../crypto";
+import { background, sendMessageAlert } from "../email";
 import { type AppEnv, body, fail } from "../http";
 import { address, countTry } from "../limit";
 import { maybeSignedIn } from "../session";
@@ -23,5 +24,6 @@ support.post("/", maybeSignedIn, async (c) => {
 	)
 		.bind(newId(), user?.id ?? null, email, input.text, Date.now())
 		.run();
+	background(sendMessageAlert(c));
 	return c.json({ answerTo: email }, 201);
 });

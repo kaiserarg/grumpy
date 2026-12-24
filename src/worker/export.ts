@@ -16,7 +16,7 @@ export const PERSON: Part[] = [
 		name: "profile",
 		table: "users",
 		owner: "id",
-		columns: ["id", "name", "email", "confirmed_email", "created_at"],
+		columns: ["id", "name", "email", "confirmed_email", "created_at", "last_seen_at"],
 	},
 	{
 		name: "workspaces",

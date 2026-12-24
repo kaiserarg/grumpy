@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { ErrorNote } from "@/components/app";
 import {
 	AlertDialog,
@@ -37,6 +37,8 @@ export function Confirm({
 	returnTo?: string;
 	children?: ReactNode;
 }) {
+	// Screen readers and the keyboard carry on from the button that asked.
+	const [opener] = useState(() => document.activeElement);
 	const { run, busy, error } = useAction(async (input: Record<string, string>) => {
 		await onConfirm(input);
 		onClose();
@@ -45,8 +47,8 @@ export function Confirm({
 		<AlertDialog open onOpenChange={(open) => !open && !busy && onClose()}>
 			<AlertDialogContent
 				onCloseAutoFocus={(event) => {
-					const element = returnTo && document.getElementById(returnTo);
-					if (!element) return;
+					const element = returnTo ? document.getElementById(returnTo) : opener;
+					if (!(element instanceof HTMLElement)) return;
 					event.preventDefault();
 					element.focus();
 				}}

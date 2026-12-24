@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { ErrorNote, Loading, TextField } from "@/components/app";
+import { Heading } from "@/components/Heading";
 import { Site } from "@/components/Site";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -20,7 +21,7 @@ export function Contact() {
 	return (
 		<Site title="Contact">
 			<div className="max-w-lg pt-12 md:pt-20">
-				<h1 className="text-3xl font-semibold tracking-tight">Contact</h1>
+				<Heading className="text-3xl font-semibold tracking-tight">Contact</Heading>
 				{loading && <Loading />}
 				{!loading && !answerTo && (
 					<>

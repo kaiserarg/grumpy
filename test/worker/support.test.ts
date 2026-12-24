@@ -1,5 +1,7 @@
 import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import type { AdminLogLine, List, SupportMessage } from "../../src/shared/admin";
+import app from "../../src/worker/index";
 import { Person } from "./client";
 
 const stored = async (email: string) =>
@@ -36,4 +38,59 @@ it("takes five messages an hour from one address", async () => {
 		statuses.push((await ann.call("POST", "/support", { text: "Hi", email: newEmail() })).status);
 	}
 	expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
+});
+
+it("shows admins the open messages first, and records what they do with them", async () => {
+	const boss = new Person();
+	await boss.signUp("Boss", { email: "boss@example.com" });
+	await env.DB.prepare("UPDATE users SET confirmed_email = email WHERE name = 'Boss'").run();
+	const [first, second] = [newEmail(), newEmail()];
+	const writer = new Person();
+	const long = "x".repeat(1000);
+	await writer.call("POST", "/support", { text: "First", email: first });
+	await writer.call("POST", "/support", { text: long, email: second });
+	const mine = async () => {
+		const { data } = await boss.call<List<SupportMessage>>("GET", "/admin/messages");
+		return data.items.filter((m) => [first, second].includes(m.email));
+	};
+	const before = await mine();
+	expect(before.map((m) => m.email)).toEqual([second, first]);
+	expect(before[0]?.text).toHaveLength(200);
+	const path = `/admin/messages/${before[0]?.id}`;
+	expect((await boss.call<SupportMessage>("GET", path)).data.text).toBe(long);
+	await boss.call("POST", `${path}/done`);
+	expect((await mine()).map((m) => [m.email, m.doneAt !== null])).toEqual([
+		[first, false],
+		[second, true],
+	]);
+	await boss.call("POST", `${path}/reopen`);
+	expect((await mine()).map((m) => m.email)).toEqual([second, first]);
+	const { data } = await boss.call<List<AdminLogLine>>("GET", "/admin/log");
+	expect(data.items.map((line) => [line.action, line.target])).toEqual([
+		["message.reopened", second],
+		["message.done", second],
+		["message.viewed", second],
+	]);
+});
+
+it("emails the admins about it, once an hour, when it can", async () => {
+	const send = vi.fn(async (_message: { to: string }) => ({}));
+	const ready = { ...env, EMAIL: { send }, EMAIL_FROM: "app@example.com" };
+	const write = () =>
+		app.request(
+			"/api/support",
+			{
+				method: "POST",
+				headers: { "content-type": "application/json", "cf-connecting-ip": "10.9.9.9" },
+				body: JSON.stringify({ text: "Hello", email: "ann@example.com" }),
+			},
+			ready,
+		);
+	expect((await write()).status).toBe(201);
+	await vi.waitFor(() => expect(send).toHaveBeenCalled());
+	await write();
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	const to = send.mock.calls.map(([message]) => message.to);
+	expect(new Set(to)).toContain("boss@example.com");
+	expect(to).toHaveLength(new Set(to).size);
 });
