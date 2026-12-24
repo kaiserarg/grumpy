@@ -110,6 +110,18 @@ function Connected({
 						</AlertDescription>
 					</Alert>
 				)}
+				{!server.inPlan && (
+					<Alert>
+						<AlertTitle>Over the plan's limit</AlertTitle>
+						<AlertDescription>
+							<p>
+								Agents can't ask for anything here until the workspace has a{" "}
+								<Link to={`/w/${workspace.id}/settings/billing`}>plan with more servers</Link>, or
+								another server is removed. You can still undo.
+							</p>
+						</AlertDescription>
+					</Alert>
+				)}
 				{about.paused && (
 					<Alert>
 						<AlertTitle>Paused on the server</AlertTitle>
