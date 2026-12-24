@@ -1,5 +1,5 @@
 import { execFile, type SpawnOptions, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +14,17 @@ import pg from "pg";
 const root = new URL("../..", import.meta.url).pathname;
 const run = promisify(execFile);
 const PASSWORD = "correct horse battery";
+
+/** What is in the folder that agents may look into. The bug in the log is why 37 orders are stuck. */
+const SITE = {
+	"shop.conf": "# The shop\nport = 8080\nworkers = 2\npayment_timeout = 1\n",
+	"shop.log": `${[
+		"2026-12-24 09:58:01 INFO  started on port 8080",
+		"2026-12-24 09:58:44 ERROR payment for order 1: no answer in 1 s, gave up",
+		"2026-12-24 09:58:44 ERROR order 1 was paid at the bank, but stays 'pending' here",
+		"2026-12-24 09:59:10 WARN  37 orders are 'pending' though the bank has the money",
+	].join("\n")}\n`,
+};
 
 type Cleanup = () => unknown;
 export type Stage = Awaited<ReturnType<typeof startStage>>;
@@ -125,6 +136,10 @@ export async function startStage({
 		await airlock("enroll", url, code);
 		const settingsFile = join(folders.AIRLOCK_CONFIG, "connector.json");
 		const settings = JSON.parse(readFileSync(settingsFile, "utf8"));
+		const site = join(folder, "site");
+		mkdirSync(site);
+		for (const [name, content] of Object.entries(SITE)) writeFileSync(join(site, name), content);
+		settings.folders = [site];
 		settings.databases = { shop: { readUrl: database.readUrl, writeUrl: database.writeUrl } };
 		writeFileSync(settingsFile, JSON.stringify(settings, null, "\t"));
 
@@ -151,6 +166,27 @@ export async function startStage({
 			serverIds: null,
 		});
 
+		/** Another server, with nothing on it yet: its own folders, and the commands an owner types. */
+		const bareServer = (name: string) => {
+			const env = {
+				...process.env,
+				AIRLOCK_CONFIG: join(folder, name, "config"),
+				AIRLOCK_STATE: join(folder, name, "state"),
+			};
+			const cli = join(root, "connector/src/cli.ts");
+			return {
+				airlock: async (...args: string[]) =>
+					(await run("node", [cli, ...args], { cwd: folder, env })).stdout,
+				start: () => start("node", [cli, "run", "--in-process"], { cwd: folder, env }),
+				/** The databases and folders its owner lists in the connector's settings. */
+				set(settings: object) {
+					const file = join(env.AIRLOCK_CONFIG, "connector.json");
+					const old = JSON.parse(readFileSync(file, "utf8"));
+					writeFileSync(file, JSON.stringify({ ...old, ...settings }, null, "\t"));
+				},
+			};
+		};
+
 		return {
 			url,
 			email,
@@ -159,6 +195,8 @@ export async function startStage({
 			serverId: server.id,
 			token,
 			folder,
+			site,
+			bareServer,
 			gate,
 			airlock,
 			isOnline,
@@ -209,7 +247,7 @@ async function startPostgres(atEnd: (cleanup: Cleanup) => Promise<void>) {
 }
 
 /** Calls the app's API as one signed-in person. */
-function apiAt(url: string) {
+export function apiAt(url: string) {
 	let cookie = "";
 	return async <T>(method: string, path: string, body?: object): Promise<T> => {
 		const response = await fetch(`${url}/api${path}`, {

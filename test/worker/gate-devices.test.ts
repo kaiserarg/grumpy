@@ -121,6 +121,8 @@ describe("the commands to paste on a server", () => {
 			["$(id) `id` \\\n && id", "id id   id"],
 			["--name", "name"],
 			["手机", "device"],
+			// The command refuses names over 60 characters, while the app takes 80.
+			[`${"n".repeat(59)} longer`, "n".repeat(59)],
 		] as const) {
 			expect(acceptCommand({ publicKey, name })).toBe(
 				`sudo airlock devices accept ${publicKey} --name '${shown}'`,

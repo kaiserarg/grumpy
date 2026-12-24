@@ -85,8 +85,10 @@ const operationTools = operationSchema.options.flatMap((option): Tool[] => {
 				const { gate, agent, db } = asking;
 				const target = await askable(db, agent.workspaceId, found.id);
 				if (!target) return refuses(NOT_READY);
+				const { inPlan, ...known } = target;
+				if (!inPlan) return refuses(OVER_PLAN);
 				const asked = await gate.ask({
-					...target,
+					...known,
 					operation: { kind, ...rest } as Operation,
 					asker: { id: agent.id, name: agent.name },
 				});
@@ -150,6 +152,8 @@ async function serversOf({ db, agent }: Asking) {
 	return results;
 }
 
+const OVER_PLAN =
+	"The workspace has more servers than its plan allows, and this one is over the limit. The owner can change the plan, or remove another server.";
 const NOT_READY = "That server isn't connected yet. A person has to finish setting it up.";
 
 async function findServer(asking: Asking, wanted: string) {
@@ -179,7 +183,13 @@ async function listServers(asking: Asking) {
 			return {
 				id,
 				name,
-				state: !ready ? "not set up yet" : online.has(id) ? "online" : "offline",
+				state: !ready
+					? "not set up yet"
+					: !rules?.inPlan
+						? "over the plan's limit"
+						: online.has(id)
+							? "online"
+							: "offline",
 				...(info?.paused ? { paused: true } : {}),
 				databases: info?.databases ?? [],
 				rules: {

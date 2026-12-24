@@ -172,7 +172,9 @@ export function Shell() {
 				</SidebarFooter>
 			</Sidebar>
 			<SidebarInset id="content" tabIndex={-1} className="min-w-0 outline-none">
-				<ConfirmEmailNote />
+				<div className="contents print:hidden">
+					<ConfirmEmailNote />
+				</div>
 				<PageBoundary
 					fallback={
 						<div className="px-4 md:px-6">

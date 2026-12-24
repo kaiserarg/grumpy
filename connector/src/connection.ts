@@ -19,6 +19,8 @@ export type Waits = {
 	/** For the handshake to finish. */
 	handshake: number;
 	ping: number;
+	/** How often to look whether something about this server changed, such as an accepted phone. */
+	about: number;
 	/** Without a word from the service, the connection counts as dead. */
 	silence: number;
 	/** An answer the service hasn't confirmed by then is sent again. */
@@ -30,6 +32,7 @@ const WAITS: Waits = {
 	refused: 5 * 60_000,
 	handshake: 15_000,
 	ping: 30_000,
+	about: 2000,
 	silence: 90_000,
 	resend: 60_000,
 };
@@ -71,6 +74,8 @@ export class Connection {
 	/** Numbers must arrive in order, so messages are sealed and sent one after the other. */
 	#sending: Promise<void> = Promise.resolve();
 	#lastAbout = "";
+	/** Said once, not every two seconds. */
+	#lastProblem = "";
 
 	constructor(options: ConnectionOptions) {
 		this.#options = options;
@@ -112,9 +117,19 @@ export class Connection {
 	}
 
 	async #sendAbout(socket: WebSocket) {
-		const about = await this.#options.about();
+		let about: ServerInfo;
+		try {
+			about = await this.#options.about();
+		} catch (error) {
+			const problem = `Can't tell the service about this server: ${(error as Error).message}`;
+			if (problem !== this.#lastProblem) this.#options.log(problem);
+			this.#lastProblem = problem;
+			return;
+		}
+		this.#lastProblem = "";
 		const text = JSON.stringify(about);
-		if (text === this.#lastAbout) return;
+		// The socket may have been replaced while the files were read.
+		if (socket !== this.#socket || text === this.#lastAbout) return;
 		this.#lastAbout = text;
 		this.#send(socket, { type: "about", about });
 	}
@@ -133,6 +148,7 @@ export class Connection {
 		let heard = performance.now();
 		let greeted = false;
 		let ticking: ReturnType<typeof setInterval> | undefined;
+		let watching: ReturnType<typeof setInterval> | undefined;
 
 		let over = false;
 		const lost = (code: number) => {
@@ -140,6 +156,7 @@ export class Connection {
 			over = true;
 			clearTimeout(handshake);
 			clearInterval(ticking);
+			clearInterval(watching);
 			if (this.#ready) this.#failures = 0;
 			this.#ready = false;
 			this.#socket = null;
@@ -185,13 +202,15 @@ export class Connection {
 					return drop("The service went silent");
 				}
 				socket.send("ping");
-				this.#sendAbout(socket).catch((error: Error) => log(error.message));
 				const old = this.#now() - this.#waits.resend;
 				for (const answer of this.#options.unanswered()) {
 					if ((this.#sentAt.get(answer.answerId) ?? 0) <= old) this.answer(answer);
 				}
 			}, this.#waits.ping);
 			await this.#sendAbout(socket);
+			if (over) return;
+			// A person is waiting to see the phone or the pause they just set with a command.
+			watching = setInterval(() => this.#sendAbout(socket), this.#waits.about);
 			for (const answer of this.#options.unanswered()) this.answer(answer);
 		};
 		const receive = async (text: string) => {

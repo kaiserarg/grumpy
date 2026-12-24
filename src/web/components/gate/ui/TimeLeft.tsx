@@ -44,9 +44,9 @@ export function TimeLeft({
 	);
 }
 
+/** Seconds only matter in the last hour. */
 function clock(seconds: number) {
-	const two = (value: number) => String(value).padStart(2, "0");
 	const minutes = Math.floor(seconds / 60);
-	if (minutes < 60) return `${minutes}:${two(seconds % 60)}`;
-	return `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(seconds % 60)}`;
+	if (minutes >= 60) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+	return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }

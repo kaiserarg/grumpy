@@ -26,6 +26,8 @@ export type Column = {
 	type: string;
 	/** Where the value comes from when none is given. `fixed` is always the same or nothing. */
 	fill: "fixed" | "automatic" | "unknown";
+	/** Whether the reading role may see it. If not, nothing may depend on what is in it. */
+	readable: boolean;
 };
 export type Table = {
 	/** For people: shop/public.orders. */
@@ -40,6 +42,8 @@ export type Table = {
 const plain = { getTypeParser: () => (value: string) => value } as unknown as pg.CustomTypesConfig;
 
 export type Database = {
+	/** The user that agents read with. It may see less than the one that makes changes. */
+	reader: string;
 	query: (sql: string, values?: Value[]) => Promise<Row[]>;
 };
 
@@ -114,7 +118,9 @@ export async function transaction<T>(
 			SET LOCAL statement_timeout = '10s';
 			SET LOCAL idle_in_transaction_session_timeout = '30s';
 			SET CONSTRAINTS ALL IMMEDIATE`);
+		const { readUrl } = context.settings.databases[database]!;
 		const result = await work({
+			reader: new pg.Client({ connectionString: readUrl }).user ?? "",
 			query: async (text, values) => {
 				const answer = await client.query<Row>({ text, values, rowMode: "array", types: plain });
 				return answer.rows;
@@ -260,21 +266,26 @@ export async function open(database: Database, where: string, table: TableName):
 			CASE WHEN t.typtype = 'd' AND t.typdefault IS NOT NULL AND d.adbin IS NULL THEN 'domain()'
 				ELSE pg_get_expr(d.adbin, d.adrelid) END,
 			(SELECT array_position(k.conkey, a.attnum) FROM pg_constraint k
-				WHERE k.conrelid = a.attrelid AND k.contype = 'p')
+				WHERE k.conrelid = a.attrelid AND k.contype = 'p'),
+			EXISTS (SELECT FROM pg_roles r JOIN pg_class c ON c.oid = a.attrelid
+				WHERE r.rolname = $2::text AND has_schema_privilege(r.oid, c.relnamespace, 'USAGE')
+				AND has_column_privilege(r.oid, c.oid, a.attnum, 'SELECT'))
 		FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid
 		LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
 		WHERE a.attrelid = $1::oid AND a.attnum > 0 AND NOT a.attisdropped
 		ORDER BY a.attnum`,
-		[oid!],
+		[oid!, database.reader],
 	);
 	const key: [place: number, index: number][] = [];
-	const columns = attributes.map(([name, type, identity, generated, expression, place], index) => {
-		if (generated === "t") throw refuse(`the database works out ${name} by itself`);
-		if (identity === "a") throw refuse(`the database always numbers ${name} by itself`);
-		if (place) key.push([Number(place), index]);
-		const fill = identity === "d" ? "automatic" : fillOf(expression ?? null);
-		return { name: name!, type: type!, fill } satisfies Column;
-	});
+	const columns = attributes.map(
+		([name, type, identity, generated, expression, place, readable], index) => {
+			if (generated === "t") throw refuse(`the database works out ${name} by itself`);
+			if (identity === "a") throw refuse(`the database always numbers ${name} by itself`);
+			if (place) key.push([Number(place), index]);
+			const fill = identity === "d" ? "automatic" : fillOf(expression ?? null);
+			return { name: name!, type: type!, fill, readable: readable === "t" } satisfies Column;
+		},
+	);
 	if (key.length === 0) throw refuse("it has no primary key, so its rows can't be told apart");
 	key.sort(([a], [b]) => a - b);
 	return { label, sql, columns, key: key.map(([, index]) => index) };

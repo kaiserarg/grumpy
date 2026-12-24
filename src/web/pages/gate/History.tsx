@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { ErrorNote, Loading, Page } from "@/components/app";
 import { OperationRow } from "@/components/gate/OperationRow";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,14 @@ export function History() {
 			{ replace: true },
 		);
 	return (
-		<Page title="History">
+		<Page
+			title="History"
+			actions={
+				<Button variant="outline" size="sm" asChild>
+					<Link to={`/w/${workspace.id}/report`}>Monthly report</Link>
+				</Button>
+			}
+		>
 			<div className="grid grid-cols-3 gap-2 sm:gap-3">
 				<Filter
 					label="Server"
