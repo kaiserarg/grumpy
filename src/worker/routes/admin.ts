@@ -12,6 +12,8 @@ import type {
 	Overview,
 	Person,
 	PersonDetails,
+	Problem,
+	ProblemDetails,
 	SupportMessage,
 } from "../../shared/admin";
 import { planById } from "../../shared/plans";
@@ -88,7 +90,8 @@ admin.get("/overview", async (c) => {
 				        (SELECT count(*) FROM workspace_plans WHERE status != 'trialing') AS paying,
 				        (SELECT count(*) FROM support_messages WHERE done_at IS NULL) AS openMessages,
 				        (SELECT count(*) FROM outbox WHERE status = 'failed') AS failedEmails,
-				        (SELECT count(*) FROM workspace_plans WHERE payment_problem) AS paymentProblems`,
+				        (SELECT count(*) FROM workspace_plans WHERE payment_problem) AS paymentProblems,
+				        (SELECT count(*) FROM problems WHERE fixed_at IS NULL) AS problems`,
 			)
 			.bind(now - 7 * DAY),
 		db
@@ -297,6 +300,37 @@ async function setDone(c: Context<AppEnv>, action: "message.done" | "message.reo
 admin.post("/messages/:id/done", (c) => setDone(c, "message.done"));
 admin.post("/messages/:id/reopen", (c) => setDone(c, "message.reopened"));
 
+const PROBLEM = "id, source, place, message, count, last_at AS lastAt";
+
+admin.get("/problems", async (c) =>
+	c.json(
+		await list<Problem>(
+			c,
+			`SELECT ${PROBLEM} FROM problems WHERE (fixed_at IS NOT NULL) = (?1 = 'fixed')
+			 ORDER BY last_at DESC, id`,
+			c.req.query("show") ?? "",
+		),
+	),
+);
+
+const findProblem = async (c: Context<AppEnv>) =>
+	(await c.env.DB.prepare(
+		`SELECT ${PROBLEM}, stack, first_at AS firstAt, fixed_at AS fixedAt FROM problems WHERE id = ?`,
+	)
+		.bind(c.req.param("id"))
+		.first<ProblemDetails>()) ?? fail(404, "That problem isn't here any more");
+
+admin.get("/problems/:id", async (c) => c.json<ProblemDetails>(await findProblem(c)));
+
+admin.post("/problems/:id/fixed", async (c) => {
+	const { id } = await findProblem(c);
+	await c.env.DB.batch([
+		c.env.DB.prepare("UPDATE problems SET fixed_at = ? WHERE id = ?").bind(Date.now(), id),
+		logging(c, "problem.fixed", id),
+	]);
+	return c.json({ ok: true });
+});
+
 admin.get("/log", async (c) =>
 	c.json(
 		await list<AdminLogLine>(
@@ -311,6 +345,8 @@ admin.get("/log", async (c) =>
 			            coalesce((SELECT name FROM workspaces WHERE id = target), 'a deleted workspace')
 			          WHEN action LIKE 'message.%' THEN
 			            coalesce((SELECT email FROM support_messages WHERE id = target), 'a deleted account')
+			          WHEN action LIKE 'problem.%' THEN
+			            coalesce((SELECT '“' || message || '”' FROM problems WHERE id = target), 'an old problem')
 			          ELSE
 			            coalesce((SELECT '“' || subject || '” to ' || to_email FROM outbox WHERE id = target), 'a deleted email')
 			        END AS target

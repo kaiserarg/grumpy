@@ -13,6 +13,8 @@ export type Overview = {
 	openMessages: number;
 	failedEmails: number;
 	paymentProblems: number;
+	/** Errors in the app itself, not marked as fixed. */
+	problems: number;
 	/** One entry for each of the last 30 days (UTC), oldest first. `day` is like "2026-01-31". */
 	signups: { day: string; count: number }[];
 };
@@ -64,6 +66,18 @@ export type SupportMessage = {
 	doneAt: number | null;
 };
 
+/** An error in the app, however often it happened. */
+export type Problem = {
+	id: string;
+	source: "browser" | "server";
+	/** The page's path, or the route or job on the server. */
+	place: string;
+	message: string;
+	count: number;
+	lastAt: number;
+};
+export type ProblemDetails = Problem & { stack: string; firstAt: number; fixedAt: number | null };
+
 export const ADMIN_ACTIONS = {
 	"people.searched": "searched people for",
 	"workspaces.searched": "searched workspaces for",
@@ -73,6 +87,7 @@ export const ADMIN_ACTIONS = {
 	"message.viewed": "read the message from",
 	"message.done": "marked as done the message from",
 	"message.reopened": "reopened the message from",
+	"problem.fixed": "marked as fixed the problem",
 	"person.suspended": "suspended",
 	"person.restored": "restored",
 };
