@@ -1,19 +1,40 @@
+import { readFileSync } from "node:fs";
 import { expect, inspect, invite, type Person, test } from "./people";
 
 /** Pages that anyone can open signed out, besides those in public.spec.ts, with their heading. */
-const PUBLIC = {
+const PUBLIC: Record<string, string> = {
 	"/login": "Sign in",
 	"/signup": "Create an account",
+	"/forgot": "Forgot your password?",
 	"/deleted": "Your account is deleted",
+	"/no/such/page": "Page not found",
 };
+/** Pages that a test of their own opens. */
+const ELSEWHERE = [
+	"/new",
+	"/billing",
+	"/account",
+	"/join/",
+	"/reset/",
+	"/confirm/",
+	"/w/",
+	"/admin",
+];
 
-test("signed-out pages", async ({ meet }) => {
-	const { page } = await meet("Ann");
-	for (const [path, heading] of Object.entries(PUBLIC)) {
+test("every page is in one of the lists above", () => {
+	const routes = readFileSync("src/web/App.tsx", "utf8").matchAll(/path="(\/[^":*]*)/g);
+	const paths = [...routes].map(([, path]) => path as string);
+	expect(paths).toContain("/login");
+	expect(paths.filter((path) => !(path in PUBLIC) && !ELSEWHERE.includes(path))).toEqual([]);
+});
+
+for (const [path, heading] of Object.entries(PUBLIC)) {
+	test(`signed-out page ${path}`, async ({ meet }) => {
+		const { page } = await meet("Ann");
 		await page.goto(path);
 		await inspect(page, heading);
-	}
-});
+	});
+}
 
 test("every settings page, as an owner", async ({ meet }) => {
 	const ann = await meet("Ann", { workspace: "Ann Co" });

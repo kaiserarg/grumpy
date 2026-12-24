@@ -51,7 +51,7 @@ test("questions open from the keyboard, are readable, and give focus back", asyn
 		await page.keyboard.press("Enter");
 		const question = page.getByRole(role);
 		await expect(question).toBeVisible();
-		for (const scheme of ["light", "dark"] as const) await accessible(page, scheme);
+		await accessible(page);
 		expect(await question.evaluate((box) => box.contains(document.activeElement))).toBe(true);
 		await page.keyboard.press("Escape");
 		await expect(question).toBeHidden();

@@ -243,6 +243,30 @@ describe("portal", () => {
 	});
 });
 
+describe("a customer who was deleted at Stripe", () => {
+	it("can start again, and doesn't keep the plan", async () => {
+		const { owner, path, state, checkout, subscribe } = await setUp();
+		const subscription = await subscribe();
+		stripe.objects.delete(subscription.id);
+		stripe.objects.delete(subscription.customer);
+		const portal = await call(owner, "POST", `${path}/portal`);
+		expect(portal).toMatchObject({
+			status: 409,
+			data: { error: expect.stringContaining("again") },
+		});
+		expect(await state()).toMatchObject({ plan: "free", subscribed: false, hasCustomer: false });
+		expect((await checkout()).status).toBe(201);
+	});
+
+	it("can start again when nothing was paid yet", async () => {
+		const { checkout } = await setUp();
+		const session = stripe.get((await checkout()).data.url.split("/").at(-1));
+		stripe.objects.delete(session.customer);
+		expect((await checkout()).status).toBe(409);
+		expect((await checkout()).status).toBe(201);
+	});
+});
+
 describe("webhook", () => {
 	it("refuses wrong, missing, old and changed signatures", async () => {
 		const { state, subscribe } = await setUp();

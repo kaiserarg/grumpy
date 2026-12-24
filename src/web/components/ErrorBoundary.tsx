@@ -2,12 +2,16 @@ import { Component, type ReactNode, Suspense } from "react";
 import { useLocation } from "react-router";
 import { Button } from "@/components/ui/button";
 import { PageLoadError } from "@/lib/page";
+import { reportProblem } from "@/lib/problems";
 import { Message } from "./Message";
 
 class Boundary extends Component<{ place: string; children: ReactNode }, { error?: Error }> {
 	override state: { error?: Error } = {};
 	static getDerivedStateFromError(error: Error) {
 		return { error };
+	}
+	override componentDidCatch(error: Error) {
+		reportProblem(error);
 	}
 	override componentDidUpdate(before: { place: string }) {
 		// Going to another page is a way out of a broken one.
