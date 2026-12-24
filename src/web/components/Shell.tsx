@@ -26,6 +26,7 @@ import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { Loading } from "./app";
 import { PageBoundary } from "./ErrorBoundary";
+import { SignInFirst } from "./SignInFirst";
 
 /** Add a page to the menu here, and its route in main.tsx. */
 const MENU = [
@@ -71,7 +72,7 @@ export function Shell() {
 	useEffect(() => {
 		if (workspaceId) localStorage.setItem(LAST_WORKSPACE, workspaceId);
 	}, [workspaceId]);
-	if (!me) return <Navigate to="/login" replace />;
+	if (!me) return <SignInFirst />;
 	const shown = workspaceId ?? localStorage.getItem(LAST_WORKSPACE);
 	const workspace =
 		me.workspaces.find((w) => w.id === shown) ?? (workspaceId ? undefined : me.workspaces[0]);
@@ -79,6 +80,8 @@ export function Shell() {
 	const signOut = async () => {
 		await api("POST", "/auth/logout");
 		await reload();
+		// Whoever signs in next starts afresh, not on this page.
+		navigate("/login", { replace: true });
 	};
 	return (
 		<SidebarProvider>

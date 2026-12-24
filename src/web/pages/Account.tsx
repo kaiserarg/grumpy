@@ -113,8 +113,8 @@ function DeleteCard() {
 	const navigate = useNavigate();
 	const { run, busy, error, clear } = useAction(async (input: object) => {
 		await api("DELETE", "/account", input);
-		navigate("/");
 		await reload();
+		navigate("/", { replace: true });
 		toast.success("Your account is deleted");
 	});
 	return (

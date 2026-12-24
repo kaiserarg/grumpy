@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { ErrorNote, Loading, TextField } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { fields, useAction, useApi } from "@/lib/hooks";
 import { useMe } from "@/lib/me";
 import { useTitle } from "@/lib/page";
+import { returnPath } from "../../shared/paths";
 
 /** A small card in the middle of an otherwise empty page, for signed-out screens. */
 export function Narrow({ title, children }: { title: string; children: ReactNode }) {
@@ -25,14 +26,23 @@ export function Narrow({ title, children }: { title: string; children: ReactNode
 	);
 }
 
+/** Where to go once signed in, and the address of another page that keeps it in mind. */
+function useReturn() {
+	const to = returnPath(useSearchParams()[0].get("to"), location.origin);
+	return {
+		to,
+		via: (path: string) => (to === "/" ? path : `${path}?${new URLSearchParams({ to })}`),
+	};
+}
+
 export function LogIn() {
-	const { reload } = useMe();
-	const navigate = useNavigate();
+	const { me, reload } = useMe();
+	const { to, via } = useReturn();
 	const { run, busy, error } = useAction(async (input: object) => {
 		await api("POST", "/auth/login", input);
 		await reload();
-		navigate("/");
 	});
+	if (me) return <Navigate to={to} replace />;
 	return (
 		<Narrow title="Sign in">
 			<form onSubmit={(e) => run(fields(e))} className="space-y-4">
@@ -51,7 +61,7 @@ export function LogIn() {
 			</form>
 			<p className="mt-4 text-sm text-muted-foreground">
 				New here?{" "}
-				<Link to="/signup" className="underline">
+				<Link to={to.startsWith("/join/") ? to : via("/signup")} className="underline">
 					Create an account
 				</Link>
 			</p>
@@ -60,7 +70,8 @@ export function LogIn() {
 }
 
 export function SignUp({ invite, workspace }: { invite?: string; workspace?: string }) {
-	const { reload } = useMe();
+	const { me, reload } = useMe();
+	const { to, via } = useReturn();
 	const navigate = useNavigate();
 	const { run, busy, error } = useAction(async (input: object) => {
 		const { workspaceId } = await api<{ workspaceId: string }>("POST", "/auth/signup", {
@@ -68,8 +79,9 @@ export function SignUp({ invite, workspace }: { invite?: string; workspace?: str
 			invite,
 		});
 		await reload();
-		navigate(`/w/${workspaceId}`);
+		if (invite) navigate(`/w/${workspaceId}`);
 	});
+	if (me && !invite) return <Navigate to={to} replace />;
 	return (
 		<Narrow title={workspace ? `Join ${workspace}` : "Create an account"}>
 			<form onSubmit={(e) => run(fields(e))} className="space-y-4">
@@ -92,10 +104,12 @@ export function SignUp({ invite, workspace }: { invite?: string; workspace?: str
 			</form>
 			<p className="mt-4 text-sm text-muted-foreground">
 				Have an account?{" "}
-				<Link to="/login" className="underline">
+				<Link
+					to={invite ? `/login?${new URLSearchParams({ to: `/join/${invite}` })}` : via("/login")}
+					className="underline"
+				>
 					Sign in
 				</Link>
-				{invite && " and open the invite link again"}
 			</p>
 		</Narrow>
 	);
