@@ -1,0 +1,92 @@
+# The connector
+
+The program on your own server that decides what an AI agent may do there. It opens one connection out to the service, checks everything that comes in, and does only the typed operations in [`src/gate/operations.ts`](../src/gate/operations.ts). It has no command that runs a command.
+
+**Early preview: do not use on production until an outside security review.** It controls only what goes through it. An agent that also has a cloud key, an SSH key or a database password can still go around it, so take those away first.
+
+## Two programs
+
+- `airlock run` is the connector. It has its own user, talks to the service, and reads and changes databases.
+- `airlock helper` runs as root, because files and Docker need it. It has no network. It listens on `/run/airlock/helper.sock`, which only the connector's group can open, and checks the service's signature, your rules, the plan and the approval again by itself. It keeps its own record of what it planned and started. If somebody takes over the connector's user, the helper still does only what your rules or a person allow.
+
+That user can read what the connector can: the settings with the database passwords. Give those database roles as few rights as you can.
+
+## Install
+
+You need Linux with systemd and Node.js 22.18 or newer. From a copy of this repository:
+
+```sh
+sudo connector/install/install.sh
+sudo airlock enroll https://THE-ADDRESS-IN-THE-APP CODE
+```
+
+The code comes from the app and works once, for ten minutes. Then say what agents may be let into, in `/etc/airlock/connector.json`:
+
+```json
+"folders": ["/srv/shop"],
+"databases": {
+	"shop": {
+		"readUrl": "postgres://airlock_read:PASSWORD@127.0.0.1/shop",
+		"writeUrl": "postgres://airlock_write:PASSWORD@127.0.0.1/shop"
+	}
+},
+"dockerSocket": "/var/run/docker.sock"
+```
+
+Folders have to belong to root, and so does every folder above them. [How files are changed](../docs/files.md) says why.
+
+```sh
+sudo systemctl enable --now airlock-helper airlock
+sudo airlock status
+sudo airlock devices accept KEY --name "My phone"
+```
+
+The app shows the whole command. It prints the key's short name and asks whether the phone shows the same: look at the phone itself, not at the app on another screen.
+
+## Your rules
+
+`/etc/airlock/policy.json` is yours alone. Nothing from the network can change it, and the rules in the app can only be stricter. It is read again for every operation. If it is missing or broken, nothing is allowed. Without rules, looking is allowed and every change waits for a person.
+
+```json
+{
+	"version": 1,
+	"rules": [
+		{ "id": "no-secrets", "outcome": "never", "paths": ["/srv/shop/.env"] },
+		{ "id": "config", "outcome": "approve", "critical": true, "paths": ["/srv/shop/config/**"] }
+	]
+}
+```
+
+`sudo airlock policy check` finds mistakes. The fields are in [`src/gate/policy.ts`](../src/gate/policy.ts).
+
+A `critical` change can't be approved by phone. `sudo airlock approve ID` shows it whole, and asks. The approval holds for five minutes, for that exact plan, once.
+
+## Stop everything
+
+`sudo airlock pause` works at once, also without a connection. Nothing new starts until `sudo airlock resume`. A change that is already running is finished.
+
+## Where things are
+
+| Place                        | What                                                          | Whose              |
+| ---------------------------- | ------------------------------------------------------------- | ------------------ |
+| `/etc/airlock`               | Settings, rules, the pause                                    | root               |
+| `/var/lib/airlock/connector` | The server's key, its journal, restore points for databases   | the `airlock` user |
+| `/var/lib/airlock/helper`    | What the helper planned and started, restore points for files | root               |
+| `/var/lib/airlock/local`     | Approvals given with `airlock approve`                        | root               |
+| `/opt/airlock`               | The program                                                   | root               |
+
+Restore points hold what was there before, secrets included. They stay on this server for 30 days.
+
+Logs: `journalctl -u airlock -u airlock-helper`. Every refusal has a line.
+
+`sudo /opt/airlock/connector/install/uninstall.sh` removes the program and keeps settings and restore points. With `--purge` it removes those too.
+
+## Trying it without installing
+
+```sh
+export AIRLOCK_CONFIG=/tmp/try/etc AIRLOCK_STATE=/tmp/try/state
+node connector/src/cli.ts enroll http://localhost:5173 CODE
+node connector/src/cli.ts run --in-process
+```
+
+`--in-process` runs both programs as one, as whoever starts it. Nothing separates them then, and the folders above the first one in `folders` aren't checked. It is for tests only.

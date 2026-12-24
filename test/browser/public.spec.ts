@@ -1,7 +1,9 @@
 import { expect, inspect, openMenu, test } from "./people";
 
 const PAGES = {
-	"/": /product/,
+	"/": /coding agents/,
+	"/demo": "An agent fixes 37 orders, and you decide",
+	"/limits": "What this does not protect",
 	"/pricing": "Pricing",
 	"/terms": "Terms of service",
 	"/privacy": "Privacy",

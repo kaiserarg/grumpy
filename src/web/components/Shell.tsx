@@ -40,6 +40,7 @@ import { useMe } from "@/lib/me";
 import { lastWorkspace, rememberWorkspace } from "@/lib/workspace";
 import { Loading } from "./app";
 import { PageBoundary } from "./ErrorBoundary";
+import { WaitingCount } from "./gate/WaitingCount";
 import { NoAccess } from "./NoAccess";
 import { SignInFirst } from "./SignInFirst";
 import { SkipLink } from "./SkipLink";
@@ -123,6 +124,7 @@ export function Shell() {
 												<span>{label}</span>
 											</Link>
 										</SidebarMenuButton>
+										{to === "/approvals" && workspaceId && <WaitingCount />}
 									</SidebarMenuItem>
 								))}
 						</SidebarMenu>
