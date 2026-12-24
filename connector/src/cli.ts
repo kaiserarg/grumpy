@@ -11,6 +11,7 @@ import { planSchema } from "../../src/gate/envelope.ts";
 import { policyHash, policyProblems } from "../../src/gate/evaluate.ts";
 import { hashOf, importPublic, keyId } from "../../src/gate/sign.ts";
 import { product } from "../../src/shared/product.ts";
+import { checkReadingRole } from "./db/read.ts";
 import { enroll, writeSettings } from "./enroll.ts";
 import { fileExecutors } from "./files.ts";
 import { type HelperOptions, serveHelper } from "./helper.ts";
@@ -160,6 +161,17 @@ const answers = (path: string) =>
 		);
 	});
 
+/** Whether a database can be read, or what to do about its reading role. */
+async function readingRole(readUrl: string) {
+	try {
+		const problems = await checkReadingRole(readUrl);
+		if (!problems.length) return "ready to read";
+		return `NOT read, because its reading role can do more than read. It ${problems.join("; it ")}`;
+	} catch (error) {
+		return error instanceof Error ? error.message : "Couldn't connect to the database";
+	}
+}
+
 async function status() {
 	const settings = await readSettings(at.config);
 	const { policy, problem } = await readPolicy(at.config);
@@ -178,6 +190,9 @@ async function status() {
 		`Databases: ${Object.keys(settings.databases).map(plain).join(", ") || "none"}`,
 		`Phones:    ${settings.devices.map(({ name }) => plain(name)).join(", ") || "none"}`,
 	);
+	for (const [name, { readUrl }] of Object.entries(settings.databases)) {
+		say(`  ${plain(name)}: ${plain(await readingRole(readUrl))}`);
+	}
 	const waiting: string[] = [];
 	for (const file of await readdir(join(settings.stateFolder, "journal")).catch(() => [])) {
 		if (!file.endsWith(".json")) continue;
