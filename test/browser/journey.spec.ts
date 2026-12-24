@@ -44,7 +44,7 @@ test("someone with an account joins with an invite link", async ({ meet }) => {
 	await expect(bo.page.getByRole("heading", { name: "Home" })).toBeVisible();
 	await openMenu(bo.page);
 	await bo.page.getByRole("button", { name: "Switch workspace" }).click();
-	await bo.page.getByRole("menuitem", { name: "Bo Co" }).click();
+	await bo.page.getByRole("menuitemradio", { name: "Bo Co" }).click();
 	await expect(bo.page).toHaveURL(new RegExp(bo.workspaceId));
 });
 
