@@ -76,7 +76,7 @@ export async function testDispatch(given: Partial<DispatchOptions> = {}) {
 			policy: async () => ({ policy: state.policy, problem: state.problem }),
 			paused: async () => state.paused,
 			localApproval: async (_id, planHash) => state.local.has(planHash),
-			journal: await Journal.open(`${settings.stateFolder}/journal`, time.now),
+			journal: await Journal.open(`${settings.stateFolder}/journal`),
 			restorePoints: context.restorePoints,
 			local: runner,
 			helper: runner,

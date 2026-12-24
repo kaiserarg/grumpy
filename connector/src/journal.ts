@@ -61,7 +61,7 @@ export class Journal {
 		this.#folder = folder;
 	}
 
-	static async open(folder: string, now: number) {
+	static async open(folder: string) {
 		await mkdir(folder, { recursive: true, mode: 0o700 });
 		const journal = new Journal(folder);
 		for (const name of await readdir(folder)) {
@@ -72,7 +72,6 @@ export class Journal {
 			const entry = parse(await readFile(join(folder, name), "utf8"));
 			journal.#entries.set(entry.operationId, entry);
 		}
-		await journal.prune(now);
 		return journal;
 	}
 
