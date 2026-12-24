@@ -29,6 +29,9 @@ export function Narrow({ title, children }: { title: string; children: ReactNode
 				{children}
 			</main>
 			<footer className="flex justify-center gap-6 py-6 text-sm text-muted-foreground">
+				<Link to="/contact" className={quietLink}>
+					Contact
+				</Link>
 				<Link to="/terms" className={quietLink}>
 					Terms
 				</Link>
