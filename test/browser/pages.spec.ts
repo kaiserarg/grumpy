@@ -1,16 +1,11 @@
 import { readFileSync } from "node:fs";
 import { expect, inspect, invite, type Person, test } from "./people";
 
-/** Pages that anyone can open signed out, with their heading. */
-const PUBLIC: Record<string, string | RegExp> = {
-	"/": /./,
-	"/pricing": "Pricing",
-	"/terms": "Terms of service",
-	"/privacy": "Privacy",
+/** Pages that anyone can open signed out, besides those in public.spec.ts, with their heading. */
+const PUBLIC: Record<string, string> = {
 	"/login": "Sign in",
 	"/signup": "Create an account",
 	"/forgot": "Forgot your password?",
-	"/contact": "Contact",
 	"/deleted": "Your account is deleted",
 	"/no/such/page": "Page not found",
 };
@@ -27,7 +22,7 @@ const ELSEWHERE = [
 ];
 
 test("every page is in one of the lists above", () => {
-	const routes = readFileSync("src/web/main.tsx", "utf8").matchAll(/path="(\/[^":*]*)/g);
+	const routes = readFileSync("src/web/App.tsx", "utf8").matchAll(/path="(\/[^":*]*)/g);
 	const paths = [...routes].map(([, path]) => path as string);
 	expect(paths).toContain("/login");
 	expect(paths.filter((path) => !(path in PUBLIC) && !ELSEWHERE.includes(path))).toEqual([]);

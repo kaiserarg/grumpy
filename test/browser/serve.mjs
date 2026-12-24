@@ -10,7 +10,7 @@ const { E2E_PORT, E2E_STRIPE_PORT, E2E_STATE } = process.env;
 execFileSync("pnpm", ["db:local", "--persist-to", `${E2E_STATE}/db`], { stdio: "pipe" });
 writeFileSync(
 	`${E2E_STATE}/.dev.vars`,
-	`ADMIN_EMAILS=boss@example.com
+	`ADMIN_EMAILS=boss-desktop@example.com,boss-phone@example.com
 STRIPE_SECRET_KEY=sk_test_fake
 STRIPE_WEBHOOK_SECRET=whsec_fake
 STRIPE_ALLOW_LIVE=no

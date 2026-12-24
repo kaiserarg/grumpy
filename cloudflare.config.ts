@@ -22,7 +22,8 @@ export default defineConfig(({ mode }) => ({
 		observability: { enabled: true, traces: { enabled: true } },
 		assets: {
 			notFoundHandling: "single-page-application",
-			runWorkerFirst: ["/api/*"],
+			// "/" is the landing page or the app, depending on the session: src/worker/front.ts.
+			runWorkerFirst: ["/api/*", "/"],
 		},
 		triggers: [
 			triggers.scheduled({ schedule: "*/10 * * * *" }),
@@ -30,6 +31,7 @@ export default defineConfig(({ mode }) => ({
 			triggers.scheduled({ schedule: "17 4 * * *" }),
 		],
 		env: {
+			ASSETS: bindings.assets(),
 			// A made-up id, for local use only. Replace it here and in package.json's db:local
 			// when the real database is created.
 			DB: bindings.d1({ id: "00000000-0000-4000-8000-000000000001", name: "app" }),
