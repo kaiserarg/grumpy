@@ -8,6 +8,7 @@ const OLD = [
 	{ table: "email_tokens", column: "expires_at", keep: 0 },
 	// Stripe can deliver an event again for 30 days.
 	{ table: "stripe_events", column: "handled_at", keep: 35 * DAY },
+	{ table: "support_messages", column: "done_at", keep: 180 * DAY },
 	{ table: "outbox", column: "created_at", keep: 30 * DAY },
 ];
 

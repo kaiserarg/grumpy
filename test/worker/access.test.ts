@@ -29,6 +29,7 @@ const ROUTES: Record<string, Access> = {
 	"GET /api/account/sessions": "person",
 	"DELETE /api/account/sessions": "person",
 	"DELETE /api/account/sessions/:id": "person",
+	"POST /api/support": "anyone",
 	"POST /api/stripe/webhook": "anyone",
 	"GET /api/join/:token": "anyone",
 	"POST /api/join/:token": "person",

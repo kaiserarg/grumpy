@@ -1,7 +1,7 @@
 import { expect, inspect, invite, type Person, test } from "./people";
 
 /** Pages that anyone can open signed out, with their heading. */
-const PUBLIC = { "/login": "Sign in", "/signup": "Create an account" };
+const PUBLIC = { "/login": "Sign in", "/signup": "Create an account", "/contact": "Contact" };
 
 test("signed-out pages", async ({ meet }) => {
 	const { page } = await meet("Ann");

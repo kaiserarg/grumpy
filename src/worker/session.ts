@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
+import { HTTPException } from "hono/http-exception";
 import type { Role, User } from "../shared/schemas";
 import { hashToken, newToken } from "./crypto";
 import { type AppEnv, fail } from "./http";
@@ -83,6 +84,14 @@ export const signedIn = createMiddleware<AppEnv>(async (c, next) => {
 	}
 	c.set("user", user);
 	c.set("sessionId", sessionId);
+	await next();
+});
+
+/** Lets everyone through, and sets `user` when someone is signed in. */
+export const maybeSignedIn = createMiddleware<AppEnv>(async (c, next) => {
+	await signedIn(c, async () => {}).catch((error) => {
+		if (!(error instanceof HTTPException && error.status === 401)) throw error;
+	});
 	await next();
 });
 

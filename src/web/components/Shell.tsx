@@ -1,4 +1,4 @@
-import { House, LogOut, Settings, SunMoon, UserRound } from "lucide-react";
+import { CircleQuestionMark, House, LogOut, Settings, SunMoon, UserRound } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect } from "react";
 import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
@@ -121,6 +121,14 @@ export function Shell() {
 										<span className="truncate font-medium">{me.user.name}</span>
 										<span className="truncate text-xs text-muted-foreground">{me.user.email}</span>
 									</span>
+								</Link>
+							</SidebarMenuButton>
+						</SidebarMenuItem>
+						<SidebarMenuItem>
+							<SidebarMenuButton asChild>
+								<Link to="/contact">
+									<CircleQuestionMark />
+									<span>Help</span>
 								</Link>
 							</SidebarMenuButton>
 						</SidebarMenuItem>
