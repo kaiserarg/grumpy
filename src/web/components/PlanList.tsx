@@ -3,15 +3,12 @@ import {
 	FREE,
 	formatPrice,
 	type Interval,
-	LIMIT_LABELS,
-	type LimitName,
+	includes,
 	PLANS,
 	type Plan,
 	priceOf,
 } from "../../shared/plans";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
-
-const LIMITS = Object.keys(LIMIT_LABELS) as LimitName[];
 
 /** Every plan side by side, or below each other where it's narrow. `action` makes a plan's button. */
 export function PlanList({
@@ -63,8 +60,8 @@ export function PlanList({
 							{priceNote(plan, interval)}
 						</p>
 						<ul className="mt-6 mb-8 flex-1 space-y-2">
-							{LIMITS.map((name) => (
-								<li key={name}>{LIMIT_LABELS[name](plan.limits[name])}</li>
+							{includes(plan).map((line) => (
+								<li key={line}>{line}</li>
 							))}
 						</ul>
 						{action(plan)}
@@ -77,7 +74,10 @@ export function PlanList({
 
 function priceNote(plan: Plan, interval: Interval) {
 	if (plan.id === FREE.id) return "No card needed";
-	if (interval === "month") return `Or ${formatPrice(plan.yearly)} a year`;
+	if (interval === "month") {
+		return `Or ${formatPrice(plan.yearly)} ${plan.foundingYear ? "for the founding year" : "a year"}`;
+	}
 	const saved = 12 * plan.monthly - plan.yearly;
-	return saved > 0 && `${formatPrice(saved)} less than paying monthly`;
+	if (saved <= 0) return null;
+	return `${plan.foundingYear ? "Founding year: " : ""}${formatPrice(saved)} less than paying monthly`;
 }

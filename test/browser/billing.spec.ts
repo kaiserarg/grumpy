@@ -3,12 +3,12 @@ import { expect, inspect, test } from "./people";
 test("pay for a plan, fail a payment, and cancel", async ({ meet }) => {
 	const { page } = await meet("Ann", { workspace: "Ann Co" });
 	await page.goto("/pricing");
-	await page.getByRole("link", { name: "Choose Pro" }).click();
+	await page.getByRole("link", { name: "Choose Solo" }).click();
 	await inspect(page, "Settings");
-	await page.getByRole("button", { name: "Switch to Pro" }).click();
+	await page.getByRole("button", { name: "Switch to Solo" }).click();
 	await page.getByRole("button", { name: "Pay" }).click();
-	await expect(page.getByText("You're on the Pro plan")).toBeVisible();
-	await expect(page.getByRole("heading", { name: "Pro plan" })).toBeVisible();
+	await expect(page.getByText("You're on the Solo plan")).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Solo plan" })).toBeVisible();
 
 	await page.getByRole("button", { name: "Manage billing" }).click();
 	await page.getByRole("button", { name: "Make a payment fail" }).click();
@@ -26,13 +26,13 @@ test("pay for a plan, fail a payment, and cancel", async ({ meet }) => {
 test("a stranger picks a plan before having an account", async ({ meet }) => {
 	const { page, email } = await meet("Ann");
 	await page.goto("/pricing");
-	await page.getByRole("link", { name: "Choose Team" }).click();
+	await page.getByRole("link", { name: "Choose Agency" }).click();
 	await page.getByLabel("Your name").fill("Ann");
 	await page.getByLabel("Workspace name").fill("Ann Co");
 	await page.getByLabel("Email").fill(email);
 	await page.getByLabel(/Password/).fill("correct horse battery");
 	await page.getByRole("button", { name: "Create account" }).click();
-	await expect(page.getByRole("button", { name: "Switch to Team" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Switch to Agency" })).toBeVisible();
 });
 
 test("without Stripe's keys, the billing page says so and sells nothing", async ({ meet }) => {

@@ -16,14 +16,14 @@ import {
 	FREE,
 	formatPrice,
 	type Interval,
-	LIMIT_LABELS,
+	LIMITS,
 	type LimitName,
 	type Plan,
 	planById,
 	priceOf,
 } from "../../shared/plans";
 
-const LIMITS = Object.keys(LIMIT_LABELS) as LimitName[];
+const LIMIT_NAMES = Object.keys(LIMITS) as LimitName[];
 const day = (time: number) => new Date(time).toLocaleDateString(undefined, { dateStyle: "long" });
 
 export function Billing() {
@@ -170,7 +170,7 @@ function CurrentPlan({
 				)
 			}
 		>
-			{LIMITS.map((name) => (
+			{LIMIT_NAMES.map((name) => (
 				<Usage key={name} name={name} used={billing.usage[name]} allowed={plan.limits[name]} />
 			))}
 		</SettingsSection>
@@ -178,7 +178,7 @@ function CurrentPlan({
 }
 
 function Usage({ name, used, allowed }: { name: LimitName; used: number; allowed: number }) {
-	const label = name[0]?.toUpperCase() + name.slice(1);
+	const { label, over } = LIMITS[name];
 	return (
 		<div className="space-y-2">
 			<div className="flex justify-between gap-2">
@@ -193,9 +193,7 @@ function Usage({ name, used, allowed }: { name: LimitName; used: number; allowed
 				aria-valuetext={`${used} of ${allowed}`}
 			/>
 			{used > allowed && (
-				<p className="text-muted-foreground">
-					That's more than the plan allows. Everyone stays, but nobody new can join.
-				</p>
+				<p className="text-muted-foreground">That's more than the plan allows. {over}</p>
 			)}
 		</div>
 	);
