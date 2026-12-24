@@ -38,6 +38,7 @@ class Live {
 	state: { live: boolean; online: string[] | undefined } = { live: false, online: undefined };
 	private socket: WebSocket | undefined;
 	private users = 0;
+	private leaving: ReturnType<typeof setTimeout> | undefined;
 	private failures = 0;
 	private retry: ReturnType<typeof setTimeout> | undefined;
 	private pong: ReturnType<typeof setTimeout> | undefined;
@@ -47,12 +48,16 @@ class Live {
 
 	/** Returns how to stop. */
 	use() {
-		if (++this.users === 1) this.start();
+		clearTimeout(this.leaving);
+		if (++this.users === 1) {
+			if (!this.timers.length) this.start();
+			// Lost while nobody was using it.
+			else if (!this.socket) this.connect();
+		}
 		return () => {
+			if (--this.users) return;
 			// Another page of the same workspace usually follows at once, and can use the same connection.
-			setTimeout(() => {
-				if (--this.users === 0) this.stop();
-			}, 1000);
+			this.leaving = setTimeout(() => this.stop(), 1000);
 		};
 	}
 
@@ -80,6 +85,7 @@ class Live {
 
 	private stop() {
 		for (const timer of this.timers) clearInterval(timer);
+		this.timers = [];
 		document.removeEventListener("visibilitychange", this.wake);
 		window.removeEventListener("online", this.wake);
 		clearTimeout(this.retry);
@@ -145,8 +151,11 @@ class Live {
 		this.drop();
 		// Which servers are online isn't known now, and an old answer would look like a current one.
 		this.set({ live: false, online: undefined });
-		const wait = Math.min(MAX_WAIT, 1000 * 2 ** this.failures++);
 		clearTimeout(this.retry);
+		if (!this.users) return;
+		// If the person lost access, the answer says so, and the page goes before the next try.
+		this.reload();
+		const wait = Math.min(MAX_WAIT, 1000 * 2 ** this.failures++);
 		// Not all at the same moment, after the service restarts.
 		this.retry = setTimeout(() => this.connect(), wait * (0.5 + Math.random() / 2));
 	}

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Mono, StateBadge, showHidden } from "@/components/gate/ui";
+import { isToday } from "@/lib/dates";
 import { useWorkspace } from "@/lib/me";
 import { operationPath } from "@/lib/operations";
 import type { OperationRecord } from "../../../gate/records";
@@ -9,6 +10,8 @@ import { UndoButton } from "./UndoButton";
 const time = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" });
 
 const link = "text-muted-foreground underline underline-offset-4 hover:text-foreground";
+
+const day = new Intl.DateTimeFormat("en", { day: "numeric", month: "short" });
 
 /** Why it didn't happen, or who decided. For an undo this is where the rows that changed since are listed. */
 export function outcome({ state, answer, decidedBy }: OperationRecord) {
@@ -24,10 +27,13 @@ export function outcome({ state, answer, decidedBy }: OperationRecord) {
 export function OperationRow({
 	operation,
 	showUndo = false,
+	showDay = true,
 	children,
 }: {
 	operation: OperationRecord;
 	showUndo?: boolean;
+	/** Turn off under a heading that says the day. */
+	showDay?: boolean;
 	/** More for the right side, such as the time left. */
 	children?: ReactNode;
 }) {
@@ -49,6 +55,7 @@ export function OperationRow({
 					<bdi>{showHidden(askedBy)}</bdi>
 					{" · "}
 					<time dateTime={new Date(createdAt).toISOString()} className="tabular-nums">
+						{showDay && !isToday(createdAt) && `${day.format(createdAt)}, `}
 						{time.format(createdAt)}
 					</time>
 				</p>

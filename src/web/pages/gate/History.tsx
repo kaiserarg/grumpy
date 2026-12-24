@@ -151,7 +151,7 @@ function Operations({ filter, clear }: { filter: OperationFilter; clear?: () => 
 					<h2 className="border-b pb-2 text-sm font-medium text-muted-foreground">{name}</h2>
 					<ul className="divide-y">
 						{group.map((operation) => (
-							<OperationRow key={operation.id} operation={operation} showUndo />
+							<OperationRow key={operation.id} operation={operation} showUndo showDay={false} />
 						))}
 					</ul>
 				</section>
