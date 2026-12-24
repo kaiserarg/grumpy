@@ -1,6 +1,14 @@
-import { House, LogOut, Settings, UserRound } from "lucide-react";
+import { House, LogOut, Settings, SunMoon, UserRound } from "lucide-react";
+import { useTheme } from "next-themes";
 import { useEffect } from "react";
 import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
 	Sidebar,
 	SidebarContent,
@@ -17,6 +25,8 @@ import {
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { lastWorkspace, rememberWorkspace } from "@/lib/workspace";
+import { Loading } from "./app";
+import { PageBoundary } from "./ErrorBoundary";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 /** Add a page to the menu here, and its route in main.tsx. */
@@ -24,6 +34,29 @@ const MENU = [
 	{ to: "", label: "Home", icon: House },
 	{ to: "/settings", label: "Settings", icon: Settings },
 ];
+
+function ThemeMenu() {
+	const { theme, setTheme } = useTheme();
+	return (
+		<SidebarMenuItem>
+			<DropdownMenu>
+				<DropdownMenuTrigger asChild>
+					<SidebarMenuButton>
+						<SunMoon />
+						<span>Theme</span>
+					</SidebarMenuButton>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="start" side="top" className="w-40">
+					<DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+						<DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
+						<DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+						<DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+					</DropdownMenuRadioGroup>
+				</DropdownMenuContent>
+			</DropdownMenu>
+		</SidebarMenuItem>
+	);
+}
 
 const isWithin = (pathname: string, page: string) =>
 	pathname === page || pathname.startsWith(`${page}/`);
@@ -90,6 +123,7 @@ export function Shell() {
 								</Link>
 							</SidebarMenuButton>
 						</SidebarMenuItem>
+						<ThemeMenu />
 						<SidebarMenuItem>
 							<SidebarMenuButton onClick={signOut}>
 								<LogOut />
@@ -100,7 +134,9 @@ export function Shell() {
 				</SidebarFooter>
 			</Sidebar>
 			<SidebarInset>
-				<Outlet />
+				<PageBoundary fallback={<Loading />}>
+					<Outlet />
+				</PageBoundary>
 			</SidebarInset>
 		</SidebarProvider>
 	);

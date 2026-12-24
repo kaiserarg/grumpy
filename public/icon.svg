@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+	<title>Icon</title>
+	<style>
+		.back { fill: #171717 }
+		.front { fill: #fafafa }
+		@media (prefers-color-scheme: dark) {
+			.back { fill: #fafafa }
+			.front { fill: #171717 }
+		}
+	</style>
+	<rect class="back" width="32" height="32" rx="8" />
+	<rect class="front" x="10" y="10" width="12" height="12" rx="2" />
+</svg>
