@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useAction } from "@/lib/hooks";
 import { useWorkspace } from "@/lib/me";
 import type { Server } from "../../../gate/records";
+import { preview } from "../../content";
 import { CommandBlock, Mono, TimeLeft } from "./ui";
 
 /** Connects a server. It works once, for ten minutes. */
@@ -30,6 +31,7 @@ export function SetUpServer({ server, first }: { server: Server; first: Code | n
 	const usable = code && !over;
 	return (
 		<div className="max-w-2xl space-y-6 text-sm">
+			{!enrolled && <p className="font-medium">{preview.short}</p>}
 			<ol className="space-y-6">
 				<Step number={1} title="Install the connector" done={enrolled}>
 					<p className="text-muted-foreground">

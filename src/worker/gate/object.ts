@@ -631,6 +631,8 @@ export class Gate extends DurableObject<Env> {
 		const message = opened.body;
 		if (message.type === "about") {
 			await this.saveServer(server.id, JSON.stringify(message.about));
+			// Screens asked for the servers when it connected, which was before this was known.
+			await this.tellOnline();
 			return;
 		}
 		await this.answered(server.id, message);
