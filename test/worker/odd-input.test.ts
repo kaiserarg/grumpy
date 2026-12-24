@@ -21,6 +21,7 @@ const FINE: Record<string, unknown> = {
 	code: "123456",
 	plan: "pro",
 	interval: "month",
+	policy: { version: 1, rules: [] },
 };
 const bodies = [
 	...RAW,
