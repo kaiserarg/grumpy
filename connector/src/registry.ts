@@ -3,6 +3,7 @@ import type { Kind, Operation } from "../../src/gate/operations.ts";
 import { databaseDelete, databaseUpdate } from "./db/change.ts";
 import { databaseInsert } from "./db/insert.ts";
 import { type Change, type Context, type Draft, type Look, Refusal } from "./executor.ts";
+import { fileExecutors } from "./files.ts";
 
 type LookKind = Extract<
 	Kind,
@@ -22,6 +23,7 @@ export const executors: Executors = {
 	"database.update": databaseUpdate,
 	"database.delete": databaseDelete,
 	"database.insert": databaseInsert,
+	...fileExecutors(),
 };
 
 /**
