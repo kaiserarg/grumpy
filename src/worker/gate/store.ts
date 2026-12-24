@@ -110,6 +110,10 @@ export type Filter = {
 	states?: OperationState[];
 	/** Only older than this operation. */
 	before?: string;
+	/** Asked for from this time on, and before that one. */
+	since?: number;
+	until?: number;
+	/** 50 unless it says more, up to 1000. */
 	limit?: number;
 };
 
@@ -151,7 +155,7 @@ export class Store {
 	get = (id: string): Row | null =>
 		this.rows("SELECT * FROM operations WHERE id = ?", id)[0] ?? null;
 
-	list({ askerId, serverId, states, before, limit = 50 }: Filter) {
+	list({ askerId, serverId, states, before, since, until, limit = 50 }: Filter) {
 		const where: string[] = [];
 		const values: SqlStorageValue[] = [];
 		const add = (sql: string, ...more: SqlStorageValue[]) => {
@@ -161,6 +165,8 @@ export class Store {
 		if (askerId) add("asker_id = ?", askerId);
 		if (serverId) add("server_id = ?", serverId);
 		if (states) add("state IN (SELECT value FROM json_each(?))", JSON.stringify(states));
+		if (since !== undefined) add("created_at >= ?", since);
+		if (until !== undefined) add("created_at < ?", until);
 		if (before) {
 			const last = this.sql
 				.exec<{ at: number; row: number }>(
@@ -175,7 +181,7 @@ export class Store {
 			`SELECT * FROM operations ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
 			 ORDER BY created_at DESC, rowid DESC LIMIT ?`,
 			...values,
-			Math.min(limit, 100),
+			Math.min(limit, 1000),
 		);
 	}
 
