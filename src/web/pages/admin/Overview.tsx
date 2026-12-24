@@ -96,7 +96,7 @@ function Trouble({ numbers }: { numbers: Numbers }) {
 						<RowLink
 							to="/admin/problems"
 							title={count(problems, "error in the app", "errors in the app")}
-							detail="People ran into it, and it isn't marked as fixed"
+							detail="Not marked as fixed yet"
 						/>
 					</li>
 				)}

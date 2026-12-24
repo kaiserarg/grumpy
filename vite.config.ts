@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { publicPages } from "./prerender.ts";
-import { product } from "./src/web/content.ts";
+import { product } from "./src/shared/product.ts";
 
 /** Puts the product's name from content.ts into index.html. */
 const productInHtml: Plugin = {
