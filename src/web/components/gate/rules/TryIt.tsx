@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/native-select";
 import { evaluate, join } from "../../../../gate/evaluate";
 import { KINDS, type Kind } from "../../../../gate/operations";
-import type { Decision, Policy } from "../../../../gate/policy";
+import { type Decision, type Facts, MAX_ROWS, type Policy } from "../../../../gate/policy";
 import type { Server } from "../../../../gate/records";
 import { kindsOf, ruleSentence, SUBJECTS } from "../../../../gate/sentences";
 import {
@@ -59,9 +59,14 @@ export function TryIt({ policy, servers }: { policy: Policy; servers: Server[] }
 	const operation = exampleOperation(example);
 	const facts = exampleFacts(example);
 	const rules = server?.policy ?? policy;
-	const decision = server?.about
-		? join(server.about.policy, rules, operation, facts)
-		: evaluate(rules, operation, facts);
+	const decide = (given: Facts) =>
+		server?.about
+			? join(server.about.policy, rules, operation, given)
+			: evaluate(rules, operation, given);
+	const decision = decide(facts);
+	/** Whether a limit on rows would be used up by what ran just before. */
+	const isLimited =
+		decision.outcome === "run" && decide({ ...facts, rowsLately: MAX_ROWS }).outcome !== "run";
 	return (
 		<div className="space-y-5">
 			<div className="grid gap-4 sm:grid-cols-2">
@@ -179,9 +184,14 @@ export function TryIt({ policy, servers }: { policy: Policy; servers: Server[] }
 						<p className="wrap-anywhere text-muted-foreground">
 							{showHidden(why(decision, rules, server))}
 						</p>
-						{touchesRows(kind) && decision.outcome === "run" && (
+						{isLimited && (
 							<p className="text-muted-foreground">
 								If nothing else ran without asking on this table in the last hour.
+							</p>
+						)}
+						{touchesRows(kind) && decision.outcome === "run" && (
+							<p className="text-muted-foreground">
+								If agents changed few enough rows there in the last hour. Otherwise it waits.
 							</p>
 						)}
 						{!server && decision.outcome !== "never" && (
