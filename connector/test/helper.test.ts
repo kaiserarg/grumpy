@@ -8,7 +8,7 @@ import { policyHash } from "../../src/gate/evaluate.ts";
 import type { Approval, Plan } from "../../src/gate/messages.ts";
 import { type Operation, operationSchema } from "../../src/gate/operations.ts";
 import type { Policy } from "../../src/gate/policy.ts";
-import { hashOf, keyId, type Signed } from "../../src/gate/sign.ts";
+import { hashOf, keyId, type Signed, sign } from "../../src/gate/sign.ts";
 import type { Work } from "../src/dispatch.ts";
 import { Refusal, type Settings } from "../src/executor.ts";
 import { serveHelper } from "../src/helper.ts";
@@ -68,13 +68,13 @@ async function start() {
 		operationId: string,
 		operation: Operation,
 		{ keys = workspace, serverId = "server1", policy = state.service as Policy } = {},
-	) =>
-		JSON.parse(
+	) => {
+		const { body } = JSON.parse(
 			await seal(
 				"to-server",
 				{
 					type: "ask",
-					operationId,
+					operationId: "op",
 					operation: operationSchema.parse(operation),
 					policy,
 					askedBy: "Agent",
@@ -82,6 +82,9 @@ async function start() {
 				{ serverId, seq: ++seq, now: state.now, keys },
 			),
 		) as Signed<Ask>;
+		// Signed again, because `seal` refuses an id that a hostile service would send.
+		return sign("to-server", { ...body, operationId }, keys);
+	};
 	const work = (ask: Signed<Ask>, plan: Plan | null, approval: Signed<Approval> | null): Work => ({
 		...context,
 		operationId: ask.body.operationId,
