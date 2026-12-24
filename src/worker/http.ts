@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
+import { weakness } from "../shared/passwords";
 import type { Role, User } from "../shared/schemas";
 
 /** Settings and secrets that may be missing: `optional` in cloudflare.config.ts. */
@@ -22,6 +23,12 @@ export type AppEnv = {
 export const fail = (status: 400 | 401 | 403 | 404 | 409 | 429, message: string): never => {
 	throw new HTTPException(status, { message });
 };
+
+/** `body` refuses other easy passwords, but it can't know whose the password is. */
+export function refuseOwnEmail(password: string, email: string) {
+	const problem = weakness(password, email);
+	if (problem) fail(400, problem);
+}
 
 /** The request's JSON body, checked. Answers 400 with the first problem. */
 export async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {

@@ -1,10 +1,19 @@
 import { type Context, Hono } from "hono";
 import { confirmInput, forgotInput, resetInput } from "../../shared/email";
 import { hashPassword } from "../crypto";
-import { background, canSend, sendConfirmation, sendNotice, sendReset, useLink } from "../email";
-import { type AppEnv, body, fail } from "../http";
+import {
+	background,
+	canSend,
+	linkEmail,
+	sendConfirmation,
+	sendNotice,
+	sendReset,
+	useLink,
+} from "../email";
+import { type AppEnv, body, fail, refuseOwnEmail } from "../http";
 import { address } from "../limit";
 import { signedIn } from "../session";
+import { endHalfSignIns } from "../two-step";
 
 /** Password reset and email confirmation, under /auth. */
 export const recovery = new Hono<AppEnv>();
@@ -26,8 +35,10 @@ recovery.post("/forgot", async (c) => {
 
 recovery.post("/reset", async (c) => {
 	const { token, password } = await body(c, resetInput);
-	const hash = await hashPassword(password);
 	const db = c.env.DB;
+	const email = await linkEmail(db, "reset", token);
+	if (email) refuseOwnEmail(password, email);
+	const hash = await hashPassword(password);
 	const person = await useLink(db, "reset", token);
 	if (!person) return fail(400, "That link has expired or was already used");
 	await db.batch([
@@ -37,6 +48,7 @@ recovery.post("/reset", async (c) => {
 			.bind(hash, person.email, person.id),
 		db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(person.id),
 		db.prepare("DELETE FROM email_tokens WHERE user_id = ?").bind(person.id),
+		endHalfSignIns(db, person.id),
 	]);
 	background(sendNotice(c, person.email, "password"));
 	return c.json({ ok: true });
