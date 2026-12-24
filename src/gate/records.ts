@@ -2,6 +2,10 @@ import type { Answer, Plan, ServerInfo } from "./messages.ts";
 import type { Operation } from "./operations.ts";
 import type { Policy } from "./policy.ts";
 
+/** How long an operation waits for its server, and for a person. Both count from `createdAt`. */
+export const SENT_TIME = 10 * 60 * 1000;
+export const WAITING_TIME = 24 * 60 * 60 * 1000;
+
 /** What the app's API returns. Times are milliseconds since 1970. */
 
 export type OperationState =
@@ -46,6 +50,8 @@ export type Device = {
 	id: string;
 	/** `keyId` of its public key. */
 	key: string;
+	/** For the command that accepts it on a server. */
+	publicKey: string;
 	name: string;
 	person: string;
 	mine: boolean;
