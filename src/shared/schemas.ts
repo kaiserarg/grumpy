@@ -17,7 +17,6 @@ export const loginInput = z.object({
 export const workspaceInput = z.object({
 	name: z.string().trim().min(1, "Enter a name").max(80),
 });
-export const inviteInput = z.object({ role: z.enum(["admin", "member"]) });
 
 export type Role = "owner" | "admin" | "member";
 export type User = { id: string; email: string; name: string };

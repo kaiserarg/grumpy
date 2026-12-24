@@ -23,7 +23,13 @@ const ROUTES: Record<string, Access> = {
 	"PATCH /api/workspaces/:workspaceId/settings": "admin",
 	"GET /api/workspaces/:workspaceId/members": "member",
 	"DELETE /api/workspaces/:workspaceId/members/:userId": "admin",
+	"PATCH /api/workspaces/:workspaceId/members/:userId": "owner",
+	"PUT /api/workspaces/:workspaceId/owner": "owner",
+	"DELETE /api/workspaces/:workspaceId": "owner",
+	"GET /api/workspaces/:workspaceId/invites": "admin",
 	"POST /api/workspaces/:workspaceId/invites": "admin",
+	"DELETE /api/workspaces/:workspaceId/invites/:inviteId": "admin",
+	"GET /api/workspaces/:workspaceId/activity": "admin",
 };
 
 const ROLES = ["member", "admin", "owner"] as const;
@@ -38,7 +44,7 @@ const request = (person: Person, { method, path }: { method: string; path: strin
 	person.call(
 		method,
 		path.replace(":workspaceId", id).replace(/:\w+/g, "nothing"),
-		method === "GET" || method === "DELETE" ? undefined : {},
+		method === "GET" ? undefined : {},
 	);
 
 async function team() {
