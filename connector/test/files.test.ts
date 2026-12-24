@@ -287,6 +287,13 @@ describe("changing part of a file", () => {
 		expect(await answer("z")).toBe("[object Object]");
 	});
 
+	it("stays quick in a file full of secrets", async () => {
+		fs.writeFileSync(join(site, ".env"), "PASSWORD=a1b2c3aaaaaaaaaaaaa\n".repeat(7000));
+		const started = performance.now();
+		await expect(plan("a", "x")).rejects.toThrow("isn't in");
+		expect(performance.now() - started).toBeLessThan(5000);
+	});
+
 	it("can't uncover a secret, add one, or write a marker", async () => {
 		await expect(plan("DB_PASSWORD=", "NOTE=")).rejects.toThrow("how one is recognized");
 		await expect(plan("DB_PASSWORD", "NOTE")).rejects.toThrow("how one is recognized");

@@ -490,8 +490,11 @@ function edit(content: string, find: string, replace: string, path: string) {
 	}
 	const secrets = secretParts(content);
 	const places: number[] = [];
+	let next = 0;
 	for (let at = content.indexOf(find); at >= 0; at = content.indexOf(find, at + 1)) {
-		if (secrets.some(({ start, end }) => start < at + find.length && end > at)) continue;
+		// They are in order, so the ones that are passed never matter again.
+		while ((secrets[next]?.end ?? Number.POSITIVE_INFINITY) <= at) next++;
+		if ((secrets[next]?.start ?? Number.POSITIVE_INFINITY) < at + find.length) continue;
 		places.push(at);
 		if (places.length > 1) {
 			throw new Refusal(`That text is in ${path} more than once. Give more of what is around it`);
