@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => ({
 			...(mode === "development" ? optional : ({} as Partial<typeof optional>)),
 			// Emails one signed-in person can make the app send.
 			MAIL_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 5, period: 60 } }),
+			// Downloads of everything a person or workspace has.
+			EXPORT_LIMIT: bindings.rateLimit({ namespace: "1019", simple: { limit: 3, period: 60 } }),
 		},
 	},
 }));
