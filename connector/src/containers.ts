@@ -119,7 +119,14 @@ async function checkPlan(plan: Plan, name: string, now: Draft) {
 		throw new Refusal(`${name} changed since this was planned. Ask again`);
 }
 
-function change(action: Action): Change<`container.${Action}`> {
+/** Fits `Change` of all three kinds, which differ only in their name. */
+type Named = { container: string };
+type ContainerChange = Pick<Change<"container.stop">, "planUndo" | "runUndo"> & {
+	plan: (operation: Named, context: Context) => Promise<Draft>;
+	run: (operation: Named, plan: Plan, context: Context) => Promise<void>;
+};
+
+function change(action: Action): ContainerChange {
 	return {
 		plan: async ({ container: name }, context) => draft(action, name, await find(name, context)),
 		run: async ({ container: name }, plan, context) => {
