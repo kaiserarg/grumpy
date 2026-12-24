@@ -9,10 +9,13 @@ import {
 import { type Member, type Role, workspaceInput } from "../../shared/schemas";
 import { record, recording } from "../activity";
 import { newId } from "../crypto";
+import { download, WORKSPACE } from "../export";
 import { type AppEnv, body, fail } from "../http";
 import { createInvite, dropInvitesBy } from "../invites";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
 import { activity } from "./activity";
+
+const MAX_OWNED = 20;
 
 export const workspaces = new Hono<AppEnv>();
 workspaces.use(signedIn);
@@ -21,6 +24,12 @@ workspaces.route("/:workspaceId/activity", activity);
 
 workspaces.post("/", async (c) => {
 	const { name } = await body(c, workspaceInput);
+	const owned = await c.env.DB.prepare(
+		"SELECT COUNT(*) AS count FROM members WHERE user_id = ? AND role = 'owner'",
+	)
+		.bind(c.var.user.id)
+		.first<number>("count");
+	if ((owned ?? 0) >= MAX_OWNED) return fail(409, `You can own at most ${MAX_OWNED} workspaces`);
 	const id = newId();
 	const now = Date.now();
 	await c.env.DB.batch([
@@ -175,3 +184,5 @@ workspaces.delete("/:workspaceId/invites/:inviteId", adminOnly, async (c) => {
 	await record(c, "invite.revoked", invite);
 	return c.json({ ok: true });
 });
+
+workspaces.get("/:workspaceId/export", ownerOnly, (c) => download(c, WORKSPACE, c.var.workspaceId));

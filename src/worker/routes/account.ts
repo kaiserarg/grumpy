@@ -8,6 +8,8 @@ import {
 	type Session,
 } from "../../shared/account";
 import { checkPassword, hashPassword } from "../crypto";
+import { background, sendConfirmation, sendNotice } from "../email";
+import { download, PERSON } from "../export";
 import { type AppEnv, body, fail } from "../http";
 import { clearSessionCookie, signedIn } from "../session";
 
@@ -25,6 +27,8 @@ async function confirmPassword(c: Context<AppEnv>, password: string) {
 	if (!row || !(await checkPassword(password, row.password_hash))) fail(403, "Wrong password");
 }
 
+account.get("/export", (c) => download(c, PERSON, c.var.user.id));
+
 account.patch("/", async (c) => {
 	const { name } = await body(c, profileInput);
 	await c.env.DB.prepare("UPDATE users SET name = ? WHERE id = ?").bind(name, c.var.user.id).run();
@@ -38,6 +42,11 @@ account.put("/email", async (c) => {
 		.bind(email, c.var.user.id)
 		.run();
 	if (!meta.changes) return fail(409, "That email already has an account");
+	const { id, email: old } = c.var.user;
+	if (email !== old) {
+		background(sendNotice(c, old, "email"));
+		background(sendConfirmation(c, { id, email }));
+	}
 	return c.json({ ok: true });
 });
 
@@ -50,7 +59,11 @@ account.put("/password", async (c) => {
 			c.var.user.id,
 		),
 		endOtherSessions(c),
+		c.env.DB.prepare("DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'reset'").bind(
+			c.var.user.id,
+		),
 	]);
+	background(sendNotice(c, c.var.user.email, "password"));
 	return c.json({ ok: true });
 });
 
