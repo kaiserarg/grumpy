@@ -10,6 +10,7 @@ export type Overview = {
 	/** Workspaces on a paid plan, without the ones on a free trial. */
 	paying: number;
 	/** What needs a person to look at it. Emails count for 30 days, as long as the outbox keeps them. */
+	openMessages: number;
 	failedEmails: number;
 	paymentProblems: number;
 	/** One entry for each of the last 30 days (UTC), oldest first. `day` is like "2026-01-31". */

@@ -167,6 +167,17 @@ describe("reading", () => {
 		}
 	});
 
+	it("points out messages that nobody has dealt with", async () => {
+		const { person } = await someone("Mia");
+		const open = async () =>
+			(await boss.call<Overview>("GET", "/admin/overview")).data.openMessages;
+		const before = await open();
+		await person.call("POST", "/support", { text: "Please help" });
+		expect(await open()).toBe(before + 1);
+		await env.DB.prepare("UPDATE support_messages SET done_at = 1").run();
+		expect(await open()).toBe(0);
+	});
+
 	it("points out failed emails, and lists only those", async () => {
 		await sendEmail(env, { to: "lost@example.com", subject: "Lost", text: "T" });
 		await env.DB.prepare(

@@ -86,6 +86,7 @@ admin.get("/overview", async (c) => {
 				        (SELECT count(*) FROM workspaces) AS workspaces,
 				        (SELECT count(*) FROM users WHERE last_seen_at > ?) AS active,
 				        (SELECT count(*) FROM workspace_plans WHERE status != 'trialing') AS paying,
+				        (SELECT count(*) FROM support_messages WHERE done_at IS NULL) AS openMessages,
 				        (SELECT count(*) FROM outbox WHERE status = 'failed') AS failedEmails,
 				        (SELECT count(*) FROM workspace_plans WHERE payment_problem) AS paymentProblems`,
 			)

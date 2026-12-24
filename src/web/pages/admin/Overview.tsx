@@ -56,14 +56,23 @@ function Figure({ name, value }: { name: string; value: number }) {
 
 /** Only there when something is wrong, so it stays worth reading. */
 function Trouble({ numbers }: { numbers: Numbers }) {
-	const { failedEmails, paymentProblems } = numbers;
-	if (!failedEmails && !paymentProblems) return null;
+	const { openMessages, failedEmails, paymentProblems } = numbers;
+	if (!openMessages && !failedEmails && !paymentProblems) return null;
 	return (
 		<section aria-labelledby="trouble" className="space-y-1">
 			<h3 id="trouble" className="font-medium">
 				Needs attention
 			</h3>
 			<ul className="divide-y">
+				{openMessages > 0 && (
+					<li>
+						<RowLink
+							to="/admin/messages"
+							title={count(openMessages, "message", "messages")}
+							detail="From the contact page, not done yet"
+						/>
+					</li>
+				)}
 				{failedEmails > 0 && (
 					<li>
 						<RowLink
