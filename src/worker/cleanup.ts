@@ -5,6 +5,7 @@ export const OLD = [
 	{ table: "sessions", column: "expires_at", keep: 0 },
 	{ table: "invites", column: "expires_at", keep: 0 },
 	{ table: "tries", column: "expires_at", keep: 0 },
+	{ table: "half_sign_ins", column: "expires_at", keep: 0 },
 	{ table: "email_tokens", column: "expires_at", keep: 0 },
 	// Stripe can deliver an event again for 30 days.
 	{ table: "stripe_events", column: "handled_at", keep: 35 * DAY },

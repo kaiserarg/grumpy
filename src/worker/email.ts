@@ -1,5 +1,6 @@
 import { waitUntil } from "cloudflare:workers";
 import type { Context } from "hono";
+import { product } from "../shared/product";
 import { adminEmails } from "./admins";
 import { hashToken, newId, newToken } from "./crypto";
 import { type AppEnv, fail } from "./http";
@@ -17,7 +18,8 @@ export type Mailer = (message: Message) => Promise<unknown>;
 /** The email provider, once it is set up: Cloudflare's, with an `EMAIL` binding and `EMAIL_FROM`. */
 function mailer(env: Env): Mailer | undefined {
 	const { EMAIL, EMAIL_FROM } = env as Env & { EMAIL?: SendEmail; EMAIL_FROM?: string };
-	if (EMAIL && EMAIL_FROM) return (message) => EMAIL.send({ from: EMAIL_FROM, ...message });
+	const from = { name: product.name, email: EMAIL_FROM ?? "" };
+	if (EMAIL && EMAIL_FROM) return (message) => EMAIL.send({ from, ...message });
 }
 
 export const canSend = (env: Env) => mailer(env) !== undefined;
@@ -72,7 +74,8 @@ export async function deliver(env: Env, send = mailer(env)) {
 		.bind(now, 5 * MINUTE, now, BATCH)
 		.all<{ id: string; to_email: string; subject: string; text: string; attempts: number }>();
 	const outcomes = results.map(async ({ id, to_email, subject, text, attempts }) => {
-		const error = await send({ to: to_email, subject, text }).then(
+		const signed = `${text}\n\n${product.name}`;
+		const error = await send({ to: to_email, subject, text: signed }).then(
 			() => null,
 			(e: Error) => e.message || "Unknown error",
 		);
@@ -172,25 +175,59 @@ export async function sendInvite(c: Context<AppEnv>, to: string, token: string) 
 	});
 }
 
+const IF_YOU = "If you did this, there is nothing to do. If you didn't,";
+const NOTICES = {
+	email: {
+		subject: "Your email address was changed",
+		text: (origin: string) =>
+			`Your account at ${origin} now uses another email address, so you can't sign in with this one any more.\n\n${IF_YOU} someone else has your password: contact us right away.`,
+	},
+	password: {
+		subject: "Your password was changed",
+		text: (origin: string) =>
+			`The password of your account at ${origin} was changed, and your other devices were signed out.\n\n${IF_YOU} choose a new password now: ${origin}/forgot`,
+	},
+	"two-step on": {
+		subject: "Two-step sign-in is on",
+		text: (origin: string) =>
+			`Signing in to your account at ${origin} now needs a code from an authenticator app too. Keep your recovery codes somewhere safe.\n\n${IF_YOU} someone else has your password: contact us right away.`,
+	},
+	"two-step off": {
+		subject: "Two-step sign-in is off",
+		text: (origin: string) =>
+			`Signing in to your account at ${origin} only needs your password again.\n\n${IF_YOU} choose a new password now: ${origin}/forgot`,
+	},
+	"recovery codes": {
+		subject: "You have new recovery codes",
+		text: (origin: string) =>
+			`New recovery codes were made for your account at ${origin}. The old ones don't work any more.\n\n${IF_YOU} choose a new password now: ${origin}/forgot`,
+	},
+	"recovery used": {
+		subject: "A recovery code was used",
+		text: (origin: string) =>
+			`Someone signed in to your account at ${origin} with your password and one of your recovery codes. That code is used up.\n\n${IF_YOU} choose a new password now: ${origin}/forgot`,
+	},
+};
+export type Notice = keyof typeof NOTICES;
+
 /** Tells people that their account changed, in case it wasn't them. Send it with `background`. At most three an hour. */
-export async function sendNotice(c: Context<AppEnv>, to: string, changed: "email" | "password") {
-	const { origin } = new URL(c.req.url);
-	const subject = `Your ${changed === "email" ? "email address" : "password"} was changed`;
+export async function sendNotice(c: Context<AppEnv>, to: string, what: Notice) {
+	const { subject, text } = NOTICES[what];
 	const recent = await c.env.DB.prepare(
 		"SELECT count(*) AS count FROM outbox WHERE created_at > ? AND to_email = ? AND subject = ?",
 	)
 		.bind(Date.now() - HOUR, to, subject)
 		.first<{ count: number }>();
 	if (recent && recent.count >= 3) return;
-	await sendEmail(c.env, {
-		to,
-		subject,
-		text:
-			changed === "email"
-				? `Your account at ${origin} now uses another email address, so you can't sign in with this one any more.\n\nIf you did this, there is nothing to do. If you didn't, someone else has your password: contact us right away.`
-				: `The password of your account at ${origin} was changed, and your other devices were signed out.\n\nIf you did this, there is nothing to do. If you didn't, choose a new password now: ${origin}/forgot`,
-	});
+	await sendEmail(c.env, { to, subject, text: text(new URL(c.req.url).origin) });
 }
+
+/** The address a link that still works was sent to. Doesn't use it up. */
+export const linkEmail = async (db: D1Database, purpose: Purpose, token: string) =>
+	db
+		.prepare("SELECT email FROM email_tokens WHERE id = ? AND purpose = ? AND expires_at > ?")
+		.bind(await hashToken(token), purpose, Date.now())
+		.first<string>("email");
 
 /** Tells the business's admins that someone wrote on /contact, once an hour at most. */
 export async function sendMessageAlert(c: Context<AppEnv>) {
