@@ -37,6 +37,12 @@ export const PERSON: Part[] = [
 		columns: ["workspace_id", workspaceName, "role", "single_use", "email", "expires_at"],
 	},
 	{
+		name: "messages_to_us",
+		table: "support_messages",
+		owner: "user_id",
+		columns: ["email", "text", "created_at"],
+	},
+	{
 		name: "emails_sent",
 		table: "outbox",
 		owner: "sent_by",

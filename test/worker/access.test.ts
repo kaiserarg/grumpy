@@ -36,6 +36,7 @@ const ROUTES: Record<string, Access> = {
 	"GET /api/account/sessions": "person",
 	"DELETE /api/account/sessions": "person",
 	"DELETE /api/account/sessions/:id": "person",
+	"POST /api/support": "anyone",
 	"GET /api/admin/overview": "business",
 	"GET /api/admin/people": "business",
 	"GET /api/admin/people/:id": "business",
@@ -47,6 +48,10 @@ const ROUTES: Record<string, Access> = {
 	"GET /api/admin/workspaces/:id/activity": "business",
 	"GET /api/admin/emails": "business",
 	"GET /api/admin/emails/:id": "business",
+	"GET /api/admin/messages": "business",
+	"GET /api/admin/messages/:id": "business",
+	"POST /api/admin/messages/:id/done": "business",
+	"POST /api/admin/messages/:id/reopen": "business",
 	"GET /api/admin/log": "business",
 	"POST /api/stripe/webhook": "anyone",
 	"GET /api/join/:token": "anyone",
@@ -171,7 +176,7 @@ describe("access", () => {
 		const workspace = await attacker.signUp("Attacker");
 		await victim.call("POST", `/workspaces/${victimsWorkspace}/invites`, { role: "member" });
 		const everything = async () => {
-			const tables = ["users", "members", "invites", "sessions", "workspaces"];
+			const tables = ["users", "members", "invites", "sessions", "workspaces", "support_messages"];
 			const all = await env.DB.batch(
 				tables.map((table) => env.DB.prepare(`SELECT * FROM ${table} ORDER BY rowid`)),
 			);
@@ -179,6 +184,9 @@ describe("access", () => {
 		};
 		await env.DB.prepare(
 			"INSERT INTO outbox (id, to_email, subject, text, created_at, next_try_at, send_before) VALUES ('victims-email', 'v@example.com', 'S', 'T', 0, 0, 0)",
+		).run();
+		await env.DB.prepare(
+			"INSERT INTO support_messages (id, email, text, created_at) VALUES ('victims-message', 'v@example.com', 'T', 0)",
 		).run();
 		const { data } = await victim.call<{ user: { id: string } }>("GET", "/auth/me");
 		const one = (sql: string, id: string) => env.DB.prepare(sql).bind(id).first<string>("id");
@@ -191,6 +199,7 @@ describe("access", () => {
 			"/admin/people/:id": data.user.id,
 			"/admin/workspaces/:id": victimsWorkspace,
 			"/admin/emails/:id": "victims-email",
+			"/admin/messages/:id": "victims-message",
 		};
 		const before = await everything();
 		const targets = list.filter(
