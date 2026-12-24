@@ -236,6 +236,12 @@ export class Store {
 				askerId,
 			)
 			.one();
+	countWaiting = () =>
+		this.sql
+			.exec<{ count: number }>(
+				`SELECT count(*) AS count FROM operations ${OPEN} WHERE open = 1 AND state = 'waiting'`,
+			)
+			.one().count;
 	openUndoOf = (id: string) =>
 		this.rows(
 			`SELECT * FROM operations ${OPEN}

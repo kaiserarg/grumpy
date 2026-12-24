@@ -23,6 +23,8 @@ import type { Operation } from "../../gate/operations";
 import { type Policy, stricter } from "../../gate/policy";
 import { type OperationRecord, SENT_TIME, WAITING_TIME } from "../../gate/records";
 import { exportPublic, hashOf, newKeyPair, type Signed, sign, toBase64 } from "../../gate/sign";
+import { sendAlert } from "../alerts";
+import { background } from "../email";
 import { askable, describe } from "./ask";
 import {
 	approvalOf,
@@ -58,6 +60,7 @@ export type Reading = {
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
+const ALERT_EVERY = MINUTE;
 /**
  * How long history is kept, whatever the plan. A plan only decides how much of it shows, so that a payment
  * that fails doesn't destroy any.
@@ -132,6 +135,7 @@ export class Gate extends DurableObject<Env> {
 	clock = () => Date.now();
 
 	private store: Store;
+	private alertedAt = 0;
 	private keys: Promise<Keys> | null = null;
 	/** Work that must happen in order, by name: what comes from one server, and what goes to it. */
 	private turns = new Map<string, Promise<unknown>>();
@@ -632,6 +636,21 @@ export class Gate extends DurableObject<Env> {
 	}
 
 	/** Stores an answer, unless it was stored before or makes no sense. */
+	/** To people's phones, at most one a minute while other changes wait too: they see those on the way. */
+	private alert(row: Row, summary: string) {
+		const now = this.clock();
+		if (now < this.alertedAt + ALERT_EVERY && this.store.countWaiting() > 1) return;
+		this.alertedAt = now;
+		const workspaceId = this.ctx.id.name ?? "";
+		background(
+			sendAlert(this.env.DB, workspaceId, {
+				title: `${row.server_name}: a change waits for you`.slice(0, 120),
+				text: `${row.asked_by} asks: ${summary}`.slice(0, 200),
+				path: `/w/${workspaceId}/approvals/${row.id}`,
+			}),
+		);
+	}
+
 	private async answered(
 		serverId: string,
 		{ operationId, answerId, answer }: Extract<ToService, { type: "answer" }>,
@@ -678,6 +697,7 @@ export class Gate extends DurableObject<Env> {
 				updated_at: now,
 			});
 			await this.wakeBy(row.created_at + WAITING_TIME);
+			this.alert(row, answer.plan.summary);
 		} else if (answer.state === "refused") {
 			// What a person or the clock ended stays that way. The server only says that it knows.
 			this.store.update(
