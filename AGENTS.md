@@ -3,6 +3,9 @@
 - Run `pnpm fix` and `pnpm check` before you call anything done.
 - Every query for workspace data filters by `c.var.workspaceId`, which `inWorkspace` has checked. Never trust an id from the request without it. Every new route has a test that a stranger gets 404.
 - Changes that need admin rights use `adminOnly`, and have a test that a member gets 403.
+- A new route gets a line in `test/worker/access.test.ts`, which says who may use it and tries everyone else.
+- Anything guessable (a password, a code) goes through `countTry` in `src/worker/limit.ts`. A table with an expiry gets a line in `src/worker/cleanup.ts`.
+- The page may only load our own scripts, images and fonts: `public/_headers`. No inline scripts.
 - Check request bodies with `body(c, schema)`, with the schema in `src/shared/`.
 - A new subject gets its own files: `src/shared/SUBJECT.ts`, `src/worker/routes/SUBJECT.ts`, `src/web/pages/Subject.tsx`, `test/worker/SUBJECT.test.ts`. Shared files (`index.ts`, `main.tsx`, `Shell.tsx`) only get the line that connects them.
 - Never edit a migration that is on `main`. Add the next number.

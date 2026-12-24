@@ -1,21 +1,25 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 
 export default defineConfig({
 	worker: {
 		name: "grumpy",
 		compatibilityDate: "2026-12-01",
 		compatibilityFlags: ["nodejs_compat"],
-		entrypoint: "src/worker/index.ts",
+		entrypoint: "src/worker/main.ts",
 		observability: { enabled: true, traces: { enabled: true } },
 		assets: {
 			notFoundHandling: "single-page-application",
 			runWorkerFirst: ["/api/*"],
 		},
+		triggers: [triggers.scheduled({ schedule: "17 4 * * *" })],
 		env: {
 			// A made-up id, for local use only. Replace it here and in package.json's db:local
 			// when the real database is created.
 			DB: bindings.d1({ id: "00000000-0000-4000-8000-000000000001", name: "app" }),
-			AUTH_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
+			// Floods from one address. Wrong passwords have their own limits, in src/worker/limit.ts.
+			AUTH_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 30, period: 60 } }),
+			// Changes by one signed-in person.
+			WRITE_LIMIT: bindings.rateLimit({ namespace: "1003", simple: { limit: 120, period: 60 } }),
 		},
 	},
 });

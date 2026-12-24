@@ -5,36 +5,49 @@ import type { Role, User } from "../shared/schemas";
 import { hashToken, newToken } from "./crypto";
 import { type AppEnv, fail } from "./http";
 
-const COOKIE = "session";
-const LIFETIME = 30 * 24 * 60 * 60;
+const DAY = 24 * 60 * 60;
+/** A session ends when it isn't used for this long, in seconds. */
+const LIFETIME = 30 * DAY;
+
+/**
+ * On https the cookie is `__Host-session`, which browsers only take from this exact host.
+ * That prefix needs https, so on http://localhost it is `session`.
+ */
+const isHttps = (c: Context) => new URL(c.req.url).protocol === "https:";
+const readCookie = (c: Context) => getCookie(c, "session", isHttps(c) ? "host" : undefined);
+const writeCookie = (c: Context, token: string) =>
+	setCookie(c, "session", token, {
+		...(isHttps(c) ? { prefix: "host", secure: true } : {}),
+		httpOnly: true,
+		sameSite: "Lax",
+		path: "/",
+		maxAge: LIFETIME,
+	});
 
 export async function startSession(c: Context<AppEnv>, userId: string) {
 	const token = newToken();
 	await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
 		.bind(await hashToken(token), userId, Date.now() + LIFETIME * 1000)
 		.run();
-	setCookie(c, COOKIE, token, {
-		httpOnly: true,
-		secure: new URL(c.req.url).protocol === "https:",
-		sameSite: "Lax",
-		path: "/",
-		maxAge: LIFETIME,
-	});
+	writeCookie(c, token);
 }
 
 export async function endSession(c: Context<AppEnv>) {
-	const token = getCookie(c, COOKIE);
+	const token = readCookie(c);
 	if (token) {
 		await c.env.DB.prepare("DELETE FROM sessions WHERE id = ?")
 			.bind(await hashToken(token))
 			.run();
 	}
-	deleteCookie(c, COOKIE, { path: "/" });
+	deleteCookie(c, "session", {
+		...(isHttps(c) ? { prefix: "host", secure: true } : {}),
+		path: "/",
+	});
 }
 
 /** Lets only signed-in people through, and sets `user`. */
 export const signedIn = createMiddleware<AppEnv>(async (c, next) => {
-	const token = getCookie(c, COOKIE);
+	const token = readCookie(c);
 	const user =
 		token &&
 		(await c.env.DB.prepare(
@@ -45,6 +58,10 @@ export const signedIn = createMiddleware<AppEnv>(async (c, next) => {
 			.bind(await hashToken(token), Date.now())
 			.first<User>());
 	if (!user) return fail(401, "Sign in first");
+	if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+		const { success } = await c.env.WRITE_LIMIT.limit({ key: user.id });
+		if (!success) return fail(429, "Too many changes at once. Wait a minute and try again.");
+	}
 	c.set("user", user);
 	await next();
 });

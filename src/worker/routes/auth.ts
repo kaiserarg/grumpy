@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { loginInput, type Me, signupInput, type Workspace } from "../../shared/schemas";
 import { checkPassword, hashPassword, hashToken, newId } from "../crypto";
 import { type AppEnv, body, fail } from "../http";
+import { address, passwordTry } from "../limit";
 import { endSession, signedIn, startSession } from "../session";
 
 export const auth = new Hono<AppEnv>();
@@ -9,8 +10,7 @@ export const auth = new Hono<AppEnv>();
 auth.use("/signup", limit).use("/login", limit);
 
 async function limit(c: import("hono").Context<AppEnv>, next: () => Promise<void>) {
-	const key = c.req.header("cf-connecting-ip") ?? "local";
-	const { success } = await c.env.AUTH_LIMIT.limit({ key });
+	const { success } = await c.env.AUTH_LIMIT.limit({ key: address(c) });
 	if (!success) return fail(429, "Too many tries. Wait a minute and try again.");
 	await next();
 }
@@ -58,6 +58,7 @@ auth.post("/signup", async (c) => {
 
 auth.post("/login", async (c) => {
 	const input = await body(c, loginInput);
+	const attempt = await passwordTry(c, input.email);
 	const user = await c.env.DB.prepare("SELECT id, password_hash FROM users WHERE email = ?")
 		.bind(input.email)
 		.first<{ id: string; password_hash: string }>();
@@ -66,6 +67,7 @@ auth.post("/login", async (c) => {
 		? await checkPassword(input.password, user.password_hash)
 		: !(await hashPassword(input.password));
 	if (!user || !valid) return fail(401, "Wrong email or password");
+	await attempt.right();
 	await startSession(c, user.id);
 	return c.json({ ok: true });
 });
