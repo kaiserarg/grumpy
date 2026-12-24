@@ -40,7 +40,7 @@ import { useMe } from "@/lib/me";
 import { lastWorkspace, rememberWorkspace } from "@/lib/workspace";
 import { Loading } from "./app";
 import { PageBoundary } from "./ErrorBoundary";
-import { WaitingCount } from "./gate/WaitingCount";
+import { WaitingCount, WaitingInTab } from "./gate/WaitingCount";
 import { NoAccess } from "./NoAccess";
 import { SignInFirst } from "./SignInFirst";
 import { SkipLink } from "./SkipLink";
@@ -101,6 +101,7 @@ export function Shell() {
 		<SidebarProvider>
 			<SkipLink />
 			<CloseOnArrival pathname={pathname} />
+			{workspaceId && <WaitingInTab />}
 			<Sidebar role="navigation" aria-label="Main">
 				<SidebarHeader>
 					<WorkspaceSwitcher current={workspace} />
