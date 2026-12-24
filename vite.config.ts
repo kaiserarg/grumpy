@@ -13,7 +13,15 @@ const productInHtml: Plugin = {
 			.replace("%PRODUCT_DESCRIPTION%", product.description),
 };
 
+/** `pnpm e2e` keeps its database apart from the one `pnpm dev` uses. */
+const state = process.env.E2E_STATE;
+
 export default defineConfig({
-	plugins: [react(), tailwindcss(), cloudflare(), productInHtml],
+	plugins: [
+		react(),
+		tailwindcss(),
+		cloudflare(state ? { persistState: { path: `${state}/db` }, inspectorPort: false } : {}),
+		productInHtml,
+	],
 	resolve: { alias: { "@": new URL("./src/web", import.meta.url).pathname } },
 });
