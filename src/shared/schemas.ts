@@ -25,7 +25,7 @@ const HIDDEN =
  * The name of a person or a workspace. Names are put in emails to people who don't know the app, so
  * they are one line of text that can be seen, without a link.
  */
-const nameField = (empty: string) =>
+export const nameField = (empty: string) =>
 	z
 		.string()
 		.max(1000)
