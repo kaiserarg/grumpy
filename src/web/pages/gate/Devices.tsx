@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { encode } from "uqr";
 import { ErrorNote, Loading, TextField } from "@/components/app";
@@ -9,9 +10,10 @@ import { SettingsPage, SettingsSection } from "@/components/SettingsLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { forgetDevice, pairDevice, type ThisDevice, thisDevice } from "@/lib/device";
+import { forgetDevice, forgetful, pairDevice, type ThisDevice, thisDevice } from "@/lib/device";
 import { fields, useAction, useApi } from "@/lib/hooks";
 import { useMe, useWorkspace } from "@/lib/me";
+import { operationPath } from "@/lib/operations";
 import type { Device, Server } from "../../../gate/records";
 import { acceptCommand, removeCommand } from "../../../shared/devices";
 
@@ -39,6 +41,8 @@ export function Devices() {
 	const servers = useApi<{ servers: Server[] }>(`/workspaces/${workspace.id}/gate/servers`);
 	const browser = useThisDevice(workspace.id, userId);
 	const [removing, setRemoving] = useState<Device>();
+	/** What someone was about to approve when they were sent here to pair. */
+	const waiting = useSearchParams()[0].get("approval");
 
 	const devices = list.data?.devices;
 	const enrolled = servers.data?.servers.filter((server) => server.about);
@@ -80,9 +84,17 @@ export function Devices() {
 				{devices &&
 					browser.here !== undefined &&
 					(paired ? (
-						<p>
-							Paired as <span className="font-medium wrap-anywhere">{paired.name}</span>.
-						</p>
+						<>
+							<p>
+								Paired as <span className="font-medium wrap-anywhere">{paired.name}</span>.
+							</p>
+							<KeepNote />
+							{waiting && (
+								<Button asChild variant="outline">
+									<Link to={operationPath(workspace.id, waiting)}>Back to the approval</Link>
+								</Button>
+							)}
+						</>
 					) : (
 						<PairForm
 							onPair={async (name) => {
@@ -148,12 +160,29 @@ function PairForm({ onPair }: { onPair: (name: string) => Promise<void> }) {
 	return (
 		<form onSubmit={(e) => run(fields(e).name ?? "")} className="max-w-sm space-y-4">
 			<p>Not paired yet.</p>
+			<KeepNote />
 			<TextField label="Name" name="name" defaultValue={guessName()} maxLength={80} required />
 			<ErrorNote>{error}</ErrorNote>
 			<Button type="submit" disabled={busy}>
 				Pair this browser
 			</Button>
 		</form>
+	);
+}
+
+const KEEP = {
+	iphone: "tap Share, then Add to Home Screen. Open it from there, and pair it there",
+	mac: "choose Add to Dock in Safari's File menu. Open it from there, and pair it there",
+};
+
+/** Better known now than when something urgent waits and the key is gone. */
+function KeepNote() {
+	const [kind] = useState(forgetful);
+	if (!kind) return null;
+	return (
+		<p className="text-muted-foreground">
+			Safari deletes the key when you don't use this site for seven days. To keep it, {KEEP[kind]}.
+		</p>
 	);
 }
 

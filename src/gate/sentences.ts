@@ -1,5 +1,5 @@
 import { KINDS, type Kind } from "./operations.ts";
-import { isKnownKind, type Rule } from "./policy.ts";
+import { isKnownKind, type Outcome, type Rule } from "./policy.ts";
 
 /** What a rule can be about. One rule is about one of these, or about everything. */
 export const SUBJECTS = ["file", "database", "container", "host"] as const;
@@ -55,10 +55,13 @@ const list = (words: string[], last = "or") =>
 const ROW_CHANGES: Kind[] = ["database.update", "database.delete", "database.insert"];
 const hasAll = (kinds: Kind[], wanted: Kind[]) => wanted.every((kind) => kinds.includes(kind));
 
-/** "writing or deleting files". A limit on rows is "at a time": an agent can ask again and again. */
-function actions(kinds: Kind[], maxRows: number | undefined) {
-	const rows =
-		maxRows === undefined ? "rows" : `up to ${maxRows} ${maxRows === 1 ? "row" : "rows"} at a time`;
+/** "up to 50 rows an hour" for a rule that lets them run, which counts for each table. */
+const upTo = ({ maxRows, outcome }: Pick<Rule, "maxRows"> & { outcome?: Outcome }) =>
+	`up to ${maxRows} ${maxRows === 1 ? "row" : "rows"}${outcome === "run" ? " an hour" : " at a time"}`;
+
+/** "writing or deleting files". */
+function actions(kinds: Kind[], maxRows: string | undefined) {
+	const rows = maxRows ?? "rows";
 	const said: string[] = [];
 	let left = kinds.includes("file.write") ? kinds.filter((kind) => kind !== "file.edit") : kinds;
 	const say = (words: string, about: Kind[]) => {
@@ -84,17 +87,20 @@ function actions(kinds: Kind[], maxRows: number | undefined) {
 const hour = (value: number) => `${String(value).padStart(2, "0")}:00`;
 
 /** What a rule covers, without what happens: "Writing files in /srv/app/**". */
-export function ruleSubject(rule: Omit<Rule, "id" | "outcome" | "critical">): string {
+export function ruleSubject(
+	rule: Omit<Rule, "id" | "outcome" | "critical"> & { outcome?: Outcome },
+): string {
+	const limit = rule.maxRows === undefined ? undefined : upTo(rule);
 	const kinds = kindsIn(rule);
 	const known = kinds.length > 0;
 	const unknown = rule.kinds.filter(
 		(kind) => kind !== "*" && !isKnownKind(kind) && !SUBJECTS.some((s) => kind === `${s}.*`),
 	);
 	const everything = kinds.length === ALL_KINDS.length;
-	let what = everything ? "everything" : known ? actions(kinds, rule.maxRows) : "";
+	let what = everything ? "everything" : known ? actions(kinds, limit) : "";
 	if (unknown.length > 0) what = list([what, `“${unknown.join("”, “")}”`].filter(Boolean));
 	// With every kind, the limit on rows has no rows to stand beside.
-	if (everything && rule.maxRows !== undefined) what += ` that changes up to ${rule.maxRows} rows`;
+	if (everything && limit) what += ` that changes ${limit}`;
 	const { paths, tables, containers, hours } = rule;
 	const places = [
 		...(paths ?? []),
@@ -123,7 +129,7 @@ export const outcomeWords = ({ outcome, critical }: Pick<Rule, "outcome" | "crit
 				? "waits for approval on the server itself"
 				: "waits for approval";
 
-/** A rule as one plain sentence: "Any change to up to 50 rows at a time in shop/public.orders runs without asking". */
+/** A rule as one plain sentence: "Any change to up to 50 rows an hour in shop/public.orders runs without asking". */
 export const ruleSentence = (rule: Omit<Rule, "id">) =>
 	`${ruleSubject(rule)} ${outcomeWords(rule)}`;
 

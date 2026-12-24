@@ -19,7 +19,10 @@ export const ruleSchema = z.strictObject({
 	/** Only these tables, as "database/schema.table", where each part can be `*`. */
 	tables: z.array(z.string().max(200)).max(100).optional(),
 	containers: z.array(z.string().max(128)).max(100).optional(),
-	/** Matches changes of up to this many rows. */
+	/**
+	 * Matches changes of up to this many rows. In a rule that lets them run, this is for an hour and each
+	 * table: what ran there without asking counts, or an agent could empty a table a few rows at a time.
+	 */
 	maxRows: z.number().int().min(0).max(1000).optional(),
 	/** Matches from one hour of the day to another, in UTC. 22 to 6 goes past midnight. */
 	hours: z
@@ -49,7 +52,13 @@ export type Decision = {
 };
 
 /** What is known when deciding. `rows` only after counting, so a change is decided again then. */
-export type Facts = { now: number; rows: number | null };
+export type Facts = {
+	now: number;
+	rows: number | null;
+	/** Rows of the same table that rules let change without asking, in the last UNASKED_TIME. */
+	rowsLately?: number;
+};
+export const UNASKED_TIME = 60 * 60 * 1000;
 
 /** Where the policy file is, and other places nobody can touch whatever the rules say. */
 export const PROTECTED_PATHS = [

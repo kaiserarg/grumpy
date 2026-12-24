@@ -10,6 +10,7 @@ import { useAction, useApi } from "@/lib/hooks";
 import { useWorkspace } from "@/lib/me";
 import { type OperationFilter, useOperations } from "@/lib/operations";
 import type { AgentToken, OperationState, Server } from "../../../gate/records";
+import { PLANS, type PlanId, planById } from "../../../shared/plans";
 
 const STATES: Record<string, { label: string; states: OperationState[] }> = {
 	waiting: { label: "Waiting for approval", states: ["waiting"] },
@@ -26,10 +27,11 @@ export function History() {
 	const servers = useApi<{ servers: Server[] }>(`/workspaces/${workspace.id}/gate/servers`);
 	const agents = useApi<{ agents: AgentToken[] }>(`/workspaces/${workspace.id}/gate/agents`);
 	const state = search.get("state") ?? "";
+	const show = search.get("show") ?? "";
 	const server = search.get("server") ?? "";
 	const agentId = search.get("agent") ?? "";
 	const agent = agents.data?.agents.find(({ id }) => id === agentId);
-	const isFiltered = Boolean(state || server || agentId);
+	const isFiltered = Boolean(state || server || agentId || show);
 	const choose = (name: string) => (value: string) =>
 		setSearch(
 			(old) => {
@@ -49,7 +51,14 @@ export function History() {
 				</Button>
 			}
 		>
-			<div className="grid grid-cols-3 gap-2 sm:gap-3">
+			<div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+				<Filter
+					label="Show"
+					all="Everything"
+					value={show}
+					onChange={choose("show")}
+					options={[["changes", "Only changes"]]}
+				/>
 				<Filter
 					label="Server"
 					all="All servers"
@@ -79,6 +88,7 @@ export function History() {
 				<Operations
 					filter={{
 						states: STATES[state]?.states,
+						changes: show === "changes",
 						serverId: server || undefined,
 						agent: agentId ? { id: agentId, name: agent?.name ?? "" } : undefined,
 					}}
@@ -169,6 +179,32 @@ function Operations({ filter, clear }: { filter: OperationFilter; clear?: () => 
 					Show older
 				</Button>
 			)}
+			{!more && <HowFarBack />}
 		</div>
+	);
+}
+
+/** At the end of the list, because an old change that is missing would otherwise be a riddle. */
+function HowFarBack() {
+	const { id, role } = useWorkspace();
+	const { data } = useApi<{ plan: PlanId }>(`/workspaces/${id}/billing`);
+	if (!data) return null;
+	const { name, historyDays } = planById(data.plan);
+	const isLongest = PLANS.every((plan) => plan.historyDays <= historyDays);
+	return (
+		<p className="text-sm text-muted-foreground">
+			The {name} plan shows the last {historyDays} days.
+			{!isLongest && role === "owner" && (
+				<>
+					{" "}
+					<Link
+						to={`/w/${id}/settings/billing`}
+						className="underline underline-offset-4 hover:text-foreground"
+					>
+						See the plans
+					</Link>
+				</>
+			)}
+		</p>
 	);
 }

@@ -78,6 +78,46 @@ describe("asking", () => {
 		expect(run).toHaveBeenCalledTimes(1);
 	});
 
+	test("rows that a rule lets change add up for an hour, also at once and after a restart", async () => {
+		const plan: Omit<Draft, "rows"> = {
+			summary: "Change rows",
+			preview: { type: "rows", table: "t", columns: [], key: [], changes: [], more: 0 },
+			before: null,
+			after: null,
+			undoable: true,
+		};
+		let problem: Error | null = null;
+		const run = vi.fn(async () => {
+			if (problem) throw problem;
+		});
+		const local: Runner = { look: vi.fn(), plan: async () => ({ ...plan, rows: 20 }), run };
+		const t = await testDispatch({ local });
+		t.state.policy = rules({ outcome: "run", kinds: ["database.*"], maxRows: 50 });
+		t.state.service = t.state.policy;
+		const remove = (name: string): Operation => ({
+			kind: "database.delete",
+			database: "shop",
+			table: { schema: "public", name },
+			where: [{ column: "id", is: ">", value: 1 }],
+		});
+		// A refusal changed nothing, so it doesn't count.
+		problem = new Refusal("The rows changed");
+		expect((await t.ask("op0", remove("orders")))?.state).toBe("refused");
+		problem = null;
+
+		const ids = ["op1", "op2", "op3"];
+		await Promise.all(ids.map((id) => t.ask(id, remove("orders"))));
+		const states = () =>
+			ids.map((id) => t.sent.find(({ operationId }) => operationId === id)?.answer.state).sort();
+		expect(states()).toEqual(["done", "done", "waiting"]);
+		expect((await t.ask("op4", remove("customers")))?.state).toBe("done");
+
+		await t.restart();
+		expect((await t.ask("op5", remove("orders")))?.state).toBe("waiting");
+		t.time.now += 60 * 60 * 1000;
+		expect((await t.ask("op6", remove("orders")))?.state).toBe("done");
+	});
+
 	test("nothing is allowed while paused, or when the rules can't be read", async () => {
 		const t = await testDispatch();
 		t.state.paused = true;
@@ -112,6 +152,33 @@ describe("asking", () => {
 		expect(reason(await t.ask("op2", write))).toMatch(/too large/);
 		t.files.set("/srv/a", "\ud800");
 		expect(await t.ask("op3", read)).toMatchObject({ state: "failed" });
+	});
+
+	test("a flood of questions runs a few at a time, and doesn't hold up an approval", async () => {
+		let now = 0;
+		let most = 0;
+		const gate = Promise.withResolvers<void>();
+		const local: Runner = {
+			look: async () => {
+				most = Math.max(most, ++now);
+				await gate.promise;
+				now--;
+				return { type: "nothing" };
+			},
+			plan: vi.fn(),
+			run: vi.fn(),
+		};
+		const t = await testDispatch({ local });
+		await t.ask("change", write);
+		const plan = t.plan();
+		const schema: Operation = { kind: "database.schema", database: "shop" };
+		const asked = Array.from({ length: 20 }, (_, index) => t.ask(`look${index}`, schema));
+		await vi.waitFor(() => expect(now).toBe(4));
+		expect((await t.approve(plan))?.state).toBe("done");
+		gate.resolve();
+		await Promise.all(asked);
+		expect(most).toBe(4);
+		expect(t.sent.filter(({ answer }) => answer.state === "done")).toHaveLength(21);
 	});
 
 	test("a look that hangs is given up on", async () => {

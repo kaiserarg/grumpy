@@ -27,12 +27,18 @@ export function Approval() {
 }
 
 function Operation({ id }: { id: string }) {
+	const workspace = useWorkspace();
 	const { data, error } = useOperation(id);
 	const summary = data?.plan?.summary ?? data?.summary;
 	return (
 		<Page
 			title={data?.state === "waiting" ? "Approval" : "Operation"}
 			tabTitle={summary ?? "Approval"}
+			actions={
+				<Button asChild variant="outline" size="sm">
+					<Link to={`/w/${workspace.id}/approvals`}>All approvals</Link>
+				</Button>
+			}
 		>
 			<ErrorNote>{error?.message}</ErrorNote>
 			{!data && !error && <Loading />}
@@ -131,10 +137,18 @@ function Presence({ serverId }: { serverId: string }) {
 	return online ? <ServerDot online={online.includes(serverId)} /> : null;
 }
 
+/** The service deletes what a change contains after this long. */
+const PREVIEW_TIME = 24 * 60 * 60 * 1000;
+
 function WhatHappens({ record, replaced }: { record: OperationRecord; replaced: boolean }) {
 	const { plan, state, operation } = record;
 	const [folded, setFolded] = useState(true);
 	const title = useId();
+	// Refused before it was planned, there never was more to show.
+	const isErased =
+		KINDS[operation.kind].changes &&
+		state !== "sent" &&
+		Date.now() - record.createdAt > PREVIEW_TIME;
 	if (!plan) {
 		return (
 			<section aria-labelledby={title} className="space-y-3">
@@ -142,7 +156,7 @@ function WhatHappens({ record, replaced }: { record: OperationRecord; replaced: 
 					What was asked
 				</h3>
 				<Asked operation={operation} />
-				{KINDS[operation.kind].changes && !["sent", "waiting"].includes(state) && (
+				{isErased && (
 					<p className="text-sm text-muted-foreground">
 						The content isn't here. It is deleted after 24 hours, and stays on the server only.
 					</p>
@@ -272,7 +286,7 @@ function useWayToApprove({ id, serverId, serverName, plan }: OperationRecord): {
 	const online = useOnline();
 	const [own, setOwn] = useState<ThisDevice | null>();
 	const [trouble, setTrouble] = useState<string>();
-	const pairing = `/w/${workspace.id}/settings/devices`;
+	const pairing = `/w/${workspace.id}/settings/devices?approval=${encodeURIComponent(id)}`;
 
 	const server = servers.data?.servers.find((one) => one.id === serverId);
 	const isOnline = online ? online.includes(serverId) : server?.online;
