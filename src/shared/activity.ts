@@ -23,6 +23,11 @@ export type Actions = {
 	"server.renamed": { from: string; to: string };
 	"server.rules": { server: string; own: boolean };
 	"server.removed": { server: string };
+	/** Not its name, which often has a person's name in it. */
+	"device.added": Record<string, never>;
+	"device.removed": { userId: string };
+	/** An agent's token tried what only people may do. */
+	"agent.refused": { agent: string; tried: "approve" | "deny" | "undo" | "other" };
 	"rules.changed": { rules: number };
 };
 export type Action = keyof Actions;
@@ -58,8 +63,19 @@ const SENTENCES: { [A in Action]: (details: Actions[A], whom: string) => string 
 	"server.rules": ({ server, own }) =>
 		own ? `changed the rules for “${server}”` : `made “${server}” follow the workspace's rules`,
 	"server.removed": ({ server }) => `removed the server “${server}”`,
+	"device.added": () => "paired a device for approvals",
+	"device.removed": (_, whom) => `removed an approval device of ${whom}`,
+	"agent.refused": ({ agent, tried }) =>
+		`refused the agent “${agent}”, which tried to ${TRIED[tried]} with its token`,
 	"rules.changed": ({ rules }) =>
 		`changed what agents may do, now with ${rules} ${rules === 1 ? "rule" : "rules"}`,
+};
+
+const TRIED = {
+	approve: "approve an operation",
+	deny: "deny an operation",
+	undo: "undo an operation",
+	other: "use the app",
 };
 
 const a = (role: Role) => (role === "member" ? "a member" : `an ${role}`);
