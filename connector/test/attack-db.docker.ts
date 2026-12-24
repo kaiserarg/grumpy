@@ -41,17 +41,16 @@ async function planned(input: OperationInput) {
 	};
 	return runner.plan(operationSchema.parse(input), context);
 }
-const where = (column: string, value: string | number) =>
-	({
-		kind: "database.update",
-		database: "shop",
-		table: { name: "people" },
-		where: [
-			{ column: "id", is: "=", value: 1 },
-			{ column, is: ">", value },
-		],
-		set: { name: "x" },
-	}) as const;
+const where = (column: string, value: string | number): OperationInput => ({
+	kind: "database.update",
+	database: "shop",
+	table: { name: "people" },
+	where: [
+		{ column: "id", is: "=", value: 1 },
+		{ column, is: ">", value },
+	],
+	set: { name: "x" },
+});
 
 test("a condition can't ask about a column the reading role may not see", async () => {
 	expect((await planned(where("name", "A"))).rows).toBe(1);

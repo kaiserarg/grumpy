@@ -173,6 +173,7 @@ export async function startStage({
 			workspaceId,
 			serverId: server.id,
 			token,
+			folder,
 			site,
 			gate,
 			airlock,
