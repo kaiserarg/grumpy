@@ -17,7 +17,7 @@ it("returns only to paths inside the app", () => {
 		"/.//evil.test",
 		"/x/..//evil.test",
 		"javascript:alert(1)",
-		"/login?to=/login",
+		"/login?next=/login",
 		"/signup",
 	]) {
 		expect(go(bad)).toBe("/");

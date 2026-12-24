@@ -4,6 +4,6 @@ import { Navigate, useLocation } from "react-router";
 export function SignInFirst() {
 	const { pathname, search, hash } = useLocation();
 	return (
-		<Navigate to={`/login?${new URLSearchParams({ to: pathname + search + hash })}`} replace />
+		<Navigate to={`/login?${new URLSearchParams({ next: pathname + search + hash })}`} replace />
 	);
 }

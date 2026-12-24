@@ -20,9 +20,10 @@ async function request(method: string, path: string, body?: unknown) {
 		body: body === undefined ? undefined : JSON.stringify(body),
 	}).catch(offline);
 	if (response.ok) return response;
-	// The session ended: MeProvider finds out who is signed in again. Under /auth, 401 is a normal answer.
-	if (response.status === 401 && !path.startsWith("/auth/"))
+	// The session ended, so MeProvider asks again who is signed in. These two answer 401 normally.
+	if (response.status === 401 && path !== "/auth/me" && path !== "/auth/login") {
 		window.dispatchEvent(new Event(SIGNED_OUT));
+	}
 	const data = await response.json().catch(() => ({}));
 	throw new ApiError(response.status, data.error ?? "Something went wrong");
 }
