@@ -50,6 +50,9 @@ install -d -o airlock -g airlock -m 700 /var/lib/airlock/connector
 if [ -d /run/systemd/system ]; then
 	install -m 644 connector/install/airlock.service connector/install/airlock-helper.service /etc/systemd/system/
 	systemctl daemon-reload
+	if systemctl is-active --quiet airlock airlock-helper; then
+		echo "The version from before is still running. To change over: systemctl restart airlock-helper airlock"
+	fi
 else
 	echo "This server doesn't use systemd, so start 'airlock helper' as root and 'airlock run' as airlock yourself."
 fi
