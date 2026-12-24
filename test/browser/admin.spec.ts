@@ -20,7 +20,10 @@ test("the business owner gets in, and suspends and restores someone", async ({ m
 	await page.keyboard.press("Enter");
 	await page.goto(await linkFor(email, "Reset your password"));
 	const password = "a much newer password";
-	await page.getByLabel(/password/i).first().fill(password);
+	await page
+		.getByLabel(/password/i)
+		.first()
+		.fill(password);
 	await page.keyboard.press("Enter");
 	await page.waitForURL(/login/);
 	await page.getByLabel("Email").fill(email);
