@@ -1,6 +1,6 @@
-import { Settings as General, History, UserRound, Users } from "lucide-react";
+import { Settings as General, History, Shield, UserRound, Users } from "lucide-react";
 import type { SettingsItem } from "@/components/SettingsLayout";
-import { Profile } from "./pages/Account";
+import { Profile, Security } from "./pages/Account";
 import { Activity } from "./pages/Activity";
 import { Members } from "./pages/Members";
 import { Settings } from "./pages/Settings";
@@ -15,4 +15,5 @@ export const WORKSPACE_SETTINGS: SettingsItem[] = [
 /** Pages under /account, which are about the person and not a workspace. */
 export const ACCOUNT_SETTINGS: SettingsItem[] = [
 	{ path: "", label: "Profile", icon: UserRound, element: <Profile /> },
+	{ path: "security", label: "Security", icon: Shield, element: <Security /> },
 ];
