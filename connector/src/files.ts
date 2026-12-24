@@ -22,7 +22,7 @@ import type { Output, Plan } from "../../src/gate/messages.ts";
 import { normalizePath } from "../../src/gate/paths.ts";
 import { hashOf } from "../../src/gate/sign.ts";
 import { type Change, type Context, type Draft, type Look, Refusal } from "./executor.ts";
-import { hasMarker, hideInPart } from "./secrets.ts";
+import { hasMarker, hideInPart, secretParts } from "./secrets.ts";
 
 /**
  * Files, without ever following a link. Every folder is opened from the one above it, starting at `/`,
@@ -299,6 +299,7 @@ export function fileExecutors(trust: Trust = ROOT_ONLY): {
 	"file.list": Look<"file.list">;
 	"file.read": Look<"file.read">;
 	"file.write": Change<"file.write">;
+	"file.edit": Change<"file.edit">;
 	"file.delete": Change<"file.delete">;
 } {
 	const readNow = (path: string, context: Context) => {
@@ -334,7 +335,7 @@ export function fileExecutors(trust: Trust = ROOT_ONLY): {
 
 	/** Checks that the plan still holds, saves what is there, and only then changes it. */
 	async function run(
-		kind: "file.write" | "file.delete",
+		kind: "file.write" | "file.edit" | "file.delete",
 		path: string,
 		next: (current: State | null, parent: Stats) => State | null,
 		plan: Plan,
@@ -374,6 +375,11 @@ export function fileExecutors(trust: Trust = ROOT_ONLY): {
 			? { ...current, content }
 			: { content, mode: NEW_FILE_MODE, uid: parent.uid, gid: parent.gid };
 	};
+	const edited =
+		(find: string, replace: string, path: string) => (current: State | null, parent: Stats) => {
+			if (!current) throw new Refusal(`There is no file ${path}`);
+			return written(edit(current.content, find, replace, path), path)(current, parent);
+		};
 	const removed = (path: string) => (current: State | null) => {
 		if (!current) throw new Refusal(`There is no file ${path}`);
 		return null;
@@ -443,6 +449,19 @@ export function fileExecutors(trust: Trust = ROOT_ONLY): {
 			},
 			...undo,
 		},
+		"file.edit": {
+			async plan({ find, replace, ...operation }, context) {
+				const path = plainPath(operation.path);
+				const { current, parent } = readNow(path, context);
+				const after = edited(find, replace, path)(current, parent);
+				return draft(path, `Change part of ${path}`, current, after, true);
+			},
+			run: async ({ find, replace, ...operation }, plan, context) => {
+				const path = plainPath(operation.path);
+				await run("file.edit", path, edited(find, replace, path), plan, context);
+			},
+			...undo,
+		},
 		"file.delete": {
 			async plan(operation, context) {
 				const path = plainPath(operation.path);
@@ -456,6 +475,43 @@ export function fileExecutors(trust: Trust = ROOT_ONLY): {
 			...undo,
 		},
 	};
+}
+
+/**
+ * Replaces the one place where `find` is. Secrets are left out of the search, and nothing may change what
+ * counts as one: otherwise an agent could find out a password by guessing at it, or get it shown by taking
+ * away the name in front of it.
+ */
+function edit(content: string, find: string, replace: string, path: string) {
+	if (hasMarker(find) || hasMarker(replace)) {
+		throw new Refusal(
+			"Leave out the “[hidden: ...]” parts. Give only text around them, and they stay",
+		);
+	}
+	const secrets = secretParts(content);
+	const places: number[] = [];
+	for (let at = content.indexOf(find); at >= 0; at = content.indexOf(find, at + 1)) {
+		if (secrets.some(({ start, end }) => start < at + find.length && end > at)) continue;
+		places.push(at);
+		if (places.length > 1) {
+			throw new Refusal(`That text is in ${path} more than once. Give more of what is around it`);
+		}
+	}
+	const [at] = places;
+	if (at === undefined) {
+		throw new Refusal(`That text isn't in ${path}, exactly as given, outside its hidden parts`);
+	}
+	const result = content.slice(0, at) + replace + content.slice(at + find.length);
+	const moved = replace.length - find.length;
+	const expected = secrets.map(({ start, end }) =>
+		start < at ? [start, end] : [start + moved, end + moved],
+	);
+	if (String(secretParts(result).map(({ start, end }) => [start, end])) !== String(expected)) {
+		throw new Refusal(
+			"This would add something that looks like a secret, or change how one is recognized. A person has to do that on the server",
+		);
+	}
+	return result;
 }
 
 /** A name can hold line breaks and codes that move the cursor. Shown as text, so it can't pose as output. */

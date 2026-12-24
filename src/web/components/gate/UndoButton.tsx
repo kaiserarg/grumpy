@@ -17,6 +17,7 @@ export function undoEffect({ operation, plan, serverName }: OperationRecord) {
 	const rows = count(plan?.rows);
 	switch (operation.kind) {
 		case "file.write":
+		case "file.edit":
 			if (!plan) {
 				return {
 					restores: `Puts back what was at ${operation.path} on ${serverName} before.`,

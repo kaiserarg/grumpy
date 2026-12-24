@@ -11,6 +11,7 @@ import { Refusal } from "../src/executor.ts";
 import { fileExecutors, MAX_FILE } from "../src/files.ts";
 import { runnerFor } from "../src/registry.ts";
 import { restorePointsIn } from "../src/restore.ts";
+import { hideInPlan } from "../src/secrets.ts";
 
 const me = process.getuid?.() ?? 0;
 const isRoot = me === 0;
@@ -234,6 +235,72 @@ describe("changing and undoing a file", () => {
 		context.restorePoints.save = async () => fs.writeFileSync(join(site, "b"), "theirs");
 		await expect(doWrite(join(site, "b"), "two")).rejects.toThrow(Refusal);
 		expect(fs.readFileSync(join(site, "b"), "utf8")).toBe("theirs");
+	});
+});
+
+describe("changing part of a file", () => {
+	const env = "PORT=1\nDB_PASSWORD=correct-horse-9\nHOST=a.example\n";
+	const edit = (find: string, replace: string) =>
+		({
+			kind: "file.edit",
+			path: join(site, ".env"),
+			find,
+			replace,
+		}) satisfies OperationOf<"file.edit">;
+	const plan = (find: string, replace: string) =>
+		files["file.edit"].plan(edit(find, replace), context);
+	const now = () => fs.readFileSync(join(site, ".env"), "utf8");
+	beforeEach(() => fs.writeFileSync(join(site, ".env"), env));
+
+	it("keeps the rest, hidden secrets included, and can be undone", async () => {
+		const operation = edit("PORT=1\n", "PORT=$& 2\n");
+		const planned = planOf(await files["file.edit"].plan(operation, context));
+		const shown = hideInPlan({ ...planned, operation }).preview;
+		expect(JSON.stringify(shown)).not.toContain("horse");
+		expect(shown).toMatchObject({
+			after: expect.stringContaining("PORT=$& 2\nDB_PASSWORD=[hidden 1"),
+		});
+		await files["file.edit"].run(operation, planned, context);
+		expect(now()).toBe(env.replace("1", () => "$& 2"));
+		await undo();
+		expect(now()).toBe(env);
+	});
+
+	it("needs the text to be there exactly once", async () => {
+		await expect(plan("PORT=2", "x")).rejects.toThrow("isn't in");
+		await expect(plan("=", "x")).rejects.toThrow("more than once");
+		fs.writeFileSync(join(site, ".env"), "aaa");
+		await expect(plan("aa", "x")).rejects.toThrow("more than once");
+		fs.rmSync(join(site, ".env"));
+		await expect(plan("a", "x")).rejects.toThrow("There is no file");
+	});
+
+	it("doesn't tell a right guess at a secret from a wrong one", async () => {
+		const answer = (find: string) => plan(find, "x").then(String, (error: Error) => error.message);
+		const wrong = await answer("DB_PASSWORD=wrong");
+		expect(wrong).toContain("isn't in");
+		for (const guess of ["DB_PASSWORD=c", "correct-horse-9", "horse", "9\nHOST"]) {
+			expect(await answer(guess)).toBe(wrong);
+		}
+		// "a" is in the password's name and the host. What is in the password doesn't count.
+		fs.writeFileSync(join(site, ".env"), "PASSWORD=zebra-1z\nz=1\n");
+		expect(await answer("z")).toBe("[object Object]");
+	});
+
+	it("can't uncover a secret, add one, or write a marker", async () => {
+		await expect(plan("DB_PASSWORD=", "NOTE=")).rejects.toThrow("how one is recognized");
+		await expect(plan("DB_PASSWORD", "NOTE")).rejects.toThrow("how one is recognized");
+		await expect(plan("PORT=1", "API_TOKEN=abcdef123456")).rejects.toThrow("looks like a secret");
+		await expect(plan("PORT=1", "[hidden: looks like a password]")).rejects.toThrow("Leave out");
+		await expect(plan("[hidden: looks like a password]", "x")).rejects.toThrow("Leave out");
+	});
+
+	it("doesn't run once anything else in the file changed", async () => {
+		const operation = edit("PORT=1", "PORT=2");
+		const planned = planOf(await files["file.edit"].plan(operation, context));
+		fs.appendFileSync(join(site, ".env"), "# more\n");
+		await expect(files["file.edit"].run(operation, planned, context)).rejects.toThrow(Refusal);
+		expect(now()).toBe(`${env}# more\n`);
 	});
 });
 

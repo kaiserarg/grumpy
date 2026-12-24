@@ -25,6 +25,16 @@ const update = (name = "orders", schema = "public", database = "shop") =>
 const query = (sql: string, database = "shop") => op({ kind: "database.read", database, sql });
 const outcome = (...args: Parameters<typeof evaluate>) => evaluate(...args).outcome;
 
+it("a rule about writing a file holds for changing a part of it, but not the other way round", () => {
+	const edit = op({ kind: "file.edit", path: "/srv/app/a", find: "a", replace: "b" });
+	for (const wanted of ["never", "run"] as const) {
+		expect(outcome(policy({ outcome: wanted, kinds: ["file.write"] }), edit, facts())).toBe(wanted);
+		const only = policy({ outcome: wanted, kinds: ["file.edit"] });
+		expect(outcome(only, edit, facts())).toBe(wanted);
+		expect(outcome(only, write("/srv/app/a"), facts())).toBe("approve");
+	}
+});
+
 describe("acceptance", () => {
 	it("1: the service says run and the server's file says never, so it never runs", () => {
 		const server = policy({ outcome: "never", kinds: ["file.*"], paths: ["/srv/app/**"] });

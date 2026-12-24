@@ -34,6 +34,8 @@ export function exampleOperation({ kind, path, container, table }: Example): Ope
 			return { kind, ...at, offset: 0, length: 1 };
 		case "file.write":
 			return { kind, ...at, content: "" };
+		case "file.edit":
+			return { kind, ...at, find: "a", replace: "b" };
 		case "container.logs":
 			return { kind, ...one, lines: 1 };
 		case "container.inspect":
