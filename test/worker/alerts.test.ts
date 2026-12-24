@@ -128,6 +128,7 @@ describe("alerts", () => {
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		const request = sent[0] as Sent;
 		expect(request.url).toBe(phone.input.endpoint);
+		expect(request.headers.get("ttl")).toBe("86400");
 		const { title, text, path: opens } = await phone.read(request);
 		expect(title).toContain("a change waits for you");
 		expect(text).toContain(change.plan.summary);

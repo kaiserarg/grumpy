@@ -1,8 +1,9 @@
+import { WAITING_TIME } from "../gate/records";
 import { isPushService } from "../shared/alerts";
 import { newSenderKey, push, type SenderKey } from "./push";
 
-/** How long an alert may take to reach a phone that is off. Changes don't wait much longer. */
-const SECONDS = 30 * 60;
+/** How long an alert may take to reach a phone that is off: as long as the change can wait. */
+const SECONDS = WAITING_TIME / 1000;
 
 /** The app's key for push services. Of two first uses at the same time, one key stays. */
 export async function senderKey(db: D1Database): Promise<SenderKey> {

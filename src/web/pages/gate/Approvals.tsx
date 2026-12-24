@@ -27,7 +27,9 @@ export function Approvals() {
 						<EmptyTitle>Nothing waits for you</EmptyTitle>
 						<EmptyDescription>
 							When an agent asks for a change that needs approval, it shows up here by itself. What
-							happened before is in the <Link to={`/w/${id}/history`}>history</Link>.
+							happened before is in the <Link to={`/w/${id}/history`}>history</Link>. To hear about
+							it when this page is closed,{" "}
+							<Link to={`/w/${id}/settings/devices`}>turn on alerts</Link>.
 						</EmptyDescription>
 					</EmptyHeader>
 				</Empty>
