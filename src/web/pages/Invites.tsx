@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { ErrorNote, Loading } from "@/components/app";
+import { ErrorNote, Loading, TextField } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,7 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
 import { fields, useAction, useApi } from "@/lib/hooks";
 import { useWorkspace } from "@/lib/me";
-import type { Invite } from "../../shared/members";
+import type { Invite, NewInvite } from "../../shared/members";
 
 /** The open invites, and the dialog that makes one. Only for admins. */
 export function Invites({ creating, onClose }: { creating: boolean; onClose: () => void }) {
@@ -90,11 +90,21 @@ function InviteForm({
 	canInviteAdmins: boolean;
 	onCreated: () => Promise<void>;
 }) {
-	const [made, setMade] = useState<{ link: string; singleUse: boolean }>();
-	const { run, busy, error } = useAction(async ({ role, singleUse }: Record<string, string>) => {
-		const input = { role: role ?? "member", singleUse: singleUse === "on" };
-		const { token } = await api<{ token: string }>("POST", path, input);
-		setMade({ link: `${location.origin}/join/${token}`, singleUse: input.singleUse });
+	const [made, setMade] = useState<{ link: string; singleUse: boolean; sent?: string }>();
+	const { run, busy, error } = useAction(async (form: Record<string, string>) => {
+		const singleUse = form.singleUse === "on";
+		const email = form.email?.trim() || undefined;
+		const input = { role: form.role ?? "member", singleUse, email };
+		const { token, emailed } = await api<NewInvite>("POST", path, input);
+		setMade({
+			link: `${location.origin}/join/${token}`,
+			singleUse,
+			sent:
+				email &&
+				(emailed
+					? `We're sending it to ${email}.`
+					: `This app can't send email yet, so send it to ${email} yourself.`),
+		});
 		await onCreated();
 	});
 	const copy = useAction(async (link: string) => {
@@ -108,7 +118,8 @@ function InviteForm({
 			<>
 				<DialogHeader>
 					<DialogTitle>Invite link</DialogTitle>
-					<DialogDescription>
+					<DialogDescription className="wrap-anywhere">
+						{made.sent && `${made.sent} `}
 						{made.singleUse
 							? "One person can join with this link in the next 7 days."
 							: "Anyone with this link can join in the next 7 days."}{" "}
@@ -133,9 +144,18 @@ function InviteForm({
 		<>
 			<DialogHeader>
 				<DialogTitle>Invite people</DialogTitle>
-				<DialogDescription>Make a link and send it to whoever should join.</DialogDescription>
+				<DialogDescription>
+					Make a link for whoever should join. You can copy it, and have it emailed.
+				</DialogDescription>
 			</DialogHeader>
 			<form onSubmit={(e) => run(fields(e))} className="space-y-4">
+				<TextField
+					label="Send it to (optional)"
+					placeholder="name@example.com"
+					name="email"
+					type="email"
+					autoComplete="off"
+				/>
 				{canInviteAdmins && (
 					<Field>
 						<FieldLabel htmlFor="role">Role</FieldLabel>

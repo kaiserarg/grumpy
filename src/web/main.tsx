@@ -13,12 +13,17 @@ import "./styles.css";
 // Each page is its own download. Import nothing else from a page here, or it lands in all of them.
 const AppFrame = page(() => import("./components/AppFrame"), "AppFrame");
 const Shell = page(() => import("./components/Shell"), "Shell");
+const Terms = page(() => import("./pages/Legal"), "Terms");
+const Privacy = page(() => import("./pages/Legal"), "Privacy");
 const Home = page(() => import("./pages/Home"), "Home");
 const SettingsLayout = page(() => import("./components/SettingsLayout"), "SettingsLayout");
 const NewWorkspace = page(() => import("./pages/NewWorkspace"), "NewWorkspace");
 const LogIn = page(() => import("./pages/SignIn"), "LogIn");
 const SignUp = page(() => import("./pages/SignIn"), "SignUp");
 const Join = page(() => import("./pages/SignIn"), "Join");
+const Forgot = page(() => import("./pages/Recovery"), "Forgot");
+const Reset = page(() => import("./pages/Recovery"), "Reset");
+const Confirm = page(() => import("./pages/Recovery"), "Confirm");
 const Toaster = lazy(() =>
 	import("./components/ui/sonner").then((file) => ({ default: file.Toaster })),
 );
@@ -37,10 +42,15 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 						<Routes>
 							{/* Public pages */}
 							<Route path="/" element={<Start />} />
+							<Route path="/terms" element={<Terms />} />
+							<Route path="/privacy" element={<Privacy />} />
 							{/* Pages that need to know who is signed in */}
 							<Route element={<AppFrame />}>
 								<Route path="/login" element={<LogIn />} />
 								<Route path="/signup" element={<SignUp />} />
+								<Route path="/forgot" element={<Forgot />} />
+								<Route path="/reset/:token" element={<Reset />} />
+								<Route path="/confirm/:token" element={<Confirm />} />
 								<Route path="/join/:token" element={<Join />} />
 								<Route path="/new" element={<NewWorkspace />} />
 								<Route path="/w/:workspaceId" element={<Shell />}>
