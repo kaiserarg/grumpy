@@ -177,14 +177,11 @@ test("a member reads servers and rules, and changes nothing", async ({ meet }) =
 	await expect(page.getByRole("button", { name: "Add server" })).toHaveCount(0);
 	await inspect(page, "Servers");
 	// As after a change to a smaller plan. The answer is changed here, not the plan.
-	await page.route("**/gate/servers", async (route) => {
-		const response = await route.fetch();
-		const { servers } = await response.json();
-		await route.fulfill({
-			response,
-			json: { servers: servers.map((each: object) => ({ ...each, inPlan: false })) },
-		});
-	});
+	// It is fetched once, before: a page that is left takes its own requests with it.
+	const answer = await page.request.get(`/api/workspaces/${ann.workspaceId}/gate/servers`);
+	const { servers } = await answer.json();
+	const over = servers.map((each: object) => ({ ...each, inPlan: false }));
+	await page.route("**/gate/servers", (route) => route.fulfill({ json: { servers: over } }));
 	await page.reload();
 	await expect(item(page, "web-1")).toContainText("Over the plan's limit");
 	await inspect(page, "Servers");

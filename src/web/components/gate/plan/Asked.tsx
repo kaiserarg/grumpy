@@ -43,6 +43,7 @@ export function Asked({ operation }: { operation: Operation }) {
 function factsOf(operation: Operation): [string, ReactNode][] {
 	switch (operation.kind) {
 		case "file.write":
+		case "file.edit":
 		case "file.delete":
 			return [["File", <Text key="path">{operation.path}</Text>]];
 		case "container.start":
