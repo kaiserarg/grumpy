@@ -35,6 +35,8 @@ sudo airlock docker on
 
 `docker on` lets agents see every container and its logs. Starting, stopping and restarting wait for a person, unless your rules say otherwise. All of this is in `/etc/airlock/connector.json`, which you can also edit yourself.
 
+One thing is open from the start: agents can see the server's name, memory and disks, and which programs run, with their arguments. To close that, add `{ "id": "no-host", "outcome": "never", "kinds": ["host.*"] }` to your rules.
+
 Folders have to belong to root, and so does every folder above them. [How files are changed](../docs/files.md) says why.
 
 ```sh
