@@ -11,6 +11,7 @@ import { planSchema } from "../../src/gate/envelope.ts";
 import { policyHash, policyProblems } from "../../src/gate/evaluate.ts";
 import { hashOf, importPublic, keyId } from "../../src/gate/sign.ts";
 import { product } from "../../src/shared/product.ts";
+import { databaseProblems } from "./db/check.ts";
 import { enroll, writeSettings } from "./enroll.ts";
 import { fileExecutors } from "./files.ts";
 import { type HelperOptions, serveHelper } from "./helper.ts";
@@ -178,6 +179,9 @@ async function status() {
 		`Databases: ${Object.keys(settings.databases).map(plain).join(", ") || "none"}`,
 		`Phones:    ${settings.devices.map(({ name }) => plain(name)).join(", ") || "none"}`,
 	);
+	const problems = await databaseProblems(settings.databases);
+	if (problems.length)
+		say("To mend in the databases:", ...problems.map((line) => `  ${plain(line)}`));
 	const waiting: string[] = [];
 	for (const file of await readdir(join(settings.stateFolder, "journal")).catch(() => [])) {
 		if (!file.endsWith(".json")) continue;

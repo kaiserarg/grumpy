@@ -1,4 +1,4 @@
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { hashOf } from "../../src/gate/sign";
 import { Person } from "./client";
@@ -78,4 +78,28 @@ it("ends what a revoked agent still has open", async () => {
 	expect((await connector.next("denied"))?.operationId).toBe(id);
 	expect((await writing).text).toContain("said no");
 	expect((await call("list_servers", {})).status).toBe(401);
+});
+
+it("can't ask a server that is over the plan's limit, not even to look", async () => {
+	const { workspace, connector, agent } = await setUp();
+	await env.DB.prepare("UPDATE servers SET created_at = 0 WHERE id = ?")
+		.bind(connector.server.id)
+		.run();
+	const second = await FakeConnector.enroll(workspace, "second");
+	await connector.connect();
+	await second.connect();
+	const { call } = await agent("Claude");
+	const looking = { server: "second", path: "/var/log/app.log" };
+	expect((await call("file_read", looking)).text).toContain("more servers than its plan allows");
+	expect((await call("list_servers", {})).text).toContain("over the plan's limit");
+	expect(await second.next("ask", 200)).toBeNull();
+	// The first one goes on as before, and with a bigger plan so does the second.
+	await env.DB.prepare(
+		"INSERT INTO subscriptions VALUES (?1, ?1, 'solo', 'month', 'active', 0, 0, 0, 0)",
+	)
+		.bind(workspace)
+		.run();
+	const reading = call("file_read", looking);
+	await second.answer((await second.next("ask"))?.operationId ?? "", text("a line"));
+	expect((await reading).text).toContain("a line");
 });
