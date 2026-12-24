@@ -1,15 +1,9 @@
 import { expect, inspect, invite, type Person, test } from "./people";
 
-/** Pages that anyone can open signed out, with their heading. */
+/** Pages that anyone can open signed out, besides those in public.spec.ts, with their heading. */
 const PUBLIC = {
-	"/": /./,
-	"/pricing": "Pricing",
-	"/terms": "Terms of service",
-	"/privacy": "Privacy",
-	"/no-such-page": "Page not found",
 	"/login": "Sign in",
 	"/signup": "Create an account",
-	"/contact": "Contact",
 	"/deleted": "Your account is deleted",
 };
 

@@ -24,13 +24,22 @@ async function limit(c: Context<AppEnv>, next: () => Promise<void>) {
 	if (!success) return fail(429, "Too many tries. Wait a minute and try again.");
 	await next();
 }
-recovery.use("/forgot", limit).use("/reset", limit).use("/confirm", limit);
+recovery.use("/forgot", limit).use("/reset/*", limit).use("/confirm", limit);
 
 /** The answer and its timing are the same whether or not the email has an account. */
 recovery.post("/forgot", async (c) => {
 	const { email } = await body(c, forgotInput);
 	background(sendReset(c, email));
 	return c.json({ canSend: canSend(c.env) });
+});
+
+const DEAD = "That link has expired or was already used";
+
+/** Whose link it is, so that the page can say that it is dead before anyone types a password. */
+recovery.post("/reset/check", async (c) => {
+	const { token } = await body(c, confirmInput);
+	const email = await linkEmail(c.env.DB, "reset", token);
+	return c.json({ email: email ?? fail(400, DEAD) });
 });
 
 recovery.post("/reset", async (c) => {
@@ -40,7 +49,7 @@ recovery.post("/reset", async (c) => {
 	if (email) refuseOwnEmail(password, email);
 	const hash = await hashPassword(password);
 	const person = await useLink(db, "reset", token);
-	if (!person) return fail(400, "That link has expired or was already used");
+	if (!person) return fail(400, DEAD);
 	await db.batch([
 		// Whoever has the link reads that mailbox, so the address is confirmed too.
 		db
@@ -58,7 +67,17 @@ recovery.post("/reset", async (c) => {
 recovery.post("/confirm", signedIn, async (c) => {
 	const { token } = await body(c, confirmInput);
 	const person = await useLink(c.env.DB, "confirm", token, c.var.user.id);
-	if (!person) return fail(400, "That link has expired, or is for another account");
+	if (!person) {
+		// Opened a second time. What they wanted is done.
+		const done = await c.env.DB.prepare(
+			"SELECT 1 FROM users WHERE id = ? AND confirmed_email = email",
+		)
+			.bind(c.var.user.id)
+			.first();
+		return done
+			? c.json({ ok: true })
+			: fail(400, "That link has expired, or is for another account");
+	}
 	await c.env.DB.prepare("UPDATE users SET confirmed_email = ? WHERE id = ?")
 		.bind(person.email, person.id)
 		.run();

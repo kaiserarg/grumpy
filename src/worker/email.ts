@@ -1,6 +1,7 @@
 import { waitUntil } from "cloudflare:workers";
 import type { Context } from "hono";
 import { product } from "../shared/product";
+import type { Role } from "../shared/schemas";
 import { adminEmails } from "./admins";
 import { hashToken, newId, newToken } from "./crypto";
 import { type AppEnv, fail } from "./http";
@@ -175,6 +176,16 @@ export async function sendInvite(c: Context<AppEnv>, to: string, token: string) 
 	});
 }
 
+/** Sends a message that repeating an action would send again. At most three an hour to one address. */
+async function notify(env: Env, message: Message) {
+	const recent = await env.DB.prepare(
+		"SELECT count(*) AS count FROM outbox WHERE created_at > ? AND to_email = ? AND subject = ?",
+	)
+		.bind(Date.now() - HOUR, message.to, message.subject.replace(/\s+/g, " "))
+		.first<{ count: number }>();
+	if (!recent || recent.count < 3) await sendEmail(env, message);
+}
+
 const IF_YOU = "If you did this, there is nothing to do. If you didn't,";
 const NOTICES = {
 	email: {
@@ -197,6 +208,11 @@ const NOTICES = {
 		text: (origin: string) =>
 			`Signing in to your account at ${origin} only needs your password again.\n\n${IF_YOU} choose a new password now: ${origin}/forgot`,
 	},
+	"two-step reset": {
+		subject: "We turned off your two-step sign-in",
+		text: (origin: string) =>
+			`Someone told us that you lost your phone, so signing in to your account at ${origin} only needs your password for now. You can turn two-step sign-in on again under Account > Security.\n\nIf that wasn't you, choose a new password now: ${origin}/forgot`,
+	},
 	"recovery codes": {
 		subject: "You have new recovery codes",
 		text: (origin: string) =>
@@ -210,22 +226,47 @@ const NOTICES = {
 };
 export type Notice = keyof typeof NOTICES;
 
-/** Tells people that their account changed, in case it wasn't them. Send it with `background`. At most three an hour. */
-export async function sendNotice(c: Context<AppEnv>, to: string, what: Notice) {
+/** Tells people that their account changed, in case it wasn't them. Send it with `background`. */
+export function sendNotice(c: Context<AppEnv>, to: string, what: Notice) {
 	const { subject, text } = NOTICES[what];
-	const recent = await c.env.DB.prepare(
-		"SELECT count(*) AS count FROM outbox WHERE created_at > ? AND to_email = ? AND subject = ?",
-	)
-		.bind(Date.now() - HOUR, to, subject)
-		.first<{ count: number }>();
-	if (recent && recent.count >= 3) return;
-	await sendEmail(c.env, { to, subject, text: text(new URL(c.req.url).origin) });
+	return notify(c.env, { to, subject, text: text(new URL(c.req.url).origin) });
+}
+
+/** Tells someone what another person did to their place in the workspace. Send it with `background`. */
+export async function sendMembership(c: Context<AppEnv>, to: string, now: Role | "removed") {
+	const { user, workspaceId } = c.var;
+	const name = await c.env.DB.prepare("SELECT name FROM workspaces WHERE id = ?")
+		.bind(workspaceId)
+		.first<string>("name");
+	const link = `${new URL(c.req.url).origin}/w/${workspaceId}/settings`;
+	const messages = {
+		owner: {
+			subject: `You now own ${name}`,
+			text: `${user.name} (${user.email}) made you the owner of ${name}. You decide who is an admin, what plan it is on, and whether it is kept:\n\n${link}`,
+		},
+		admin: {
+			subject: `You are now an admin of ${name}`,
+			text: `${user.name} (${user.email}) made you an admin of ${name}. You can invite and remove members, and change its settings:\n\n${link}/members`,
+		},
+		member: {
+			subject: `You are no longer an admin of ${name}`,
+			text: `${user.name} (${user.email}) made you a member of ${name}. You can still open it, but not manage it. Invite links that you made have stopped working.`,
+		},
+		removed: {
+			subject: `You were removed from ${name}`,
+			text: `${user.name} (${user.email}) removed you from ${name}, so you can't open it any more. Your account and your other workspaces are not affected.`,
+		},
+	};
+	await notify(c.env, { to, ...messages[now] });
 }
 
 /** The address a link that still works was sent to. Doesn't use it up. */
 export const linkEmail = async (db: D1Database, purpose: Purpose, token: string) =>
 	db
-		.prepare("SELECT email FROM email_tokens WHERE id = ? AND purpose = ? AND expires_at > ?")
+		.prepare(
+			`SELECT email FROM email_tokens JOIN users USING (email)
+			 WHERE email_tokens.id = ? AND purpose = ? AND expires_at > ? AND users.id = user_id`,
+		)
 		.bind(await hashToken(token), purpose, Date.now())
 		.first<string>("email");
 

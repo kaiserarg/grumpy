@@ -89,6 +89,21 @@ export const findHalfSignIn = async (db: D1Database, token: string) =>
 		.bind(await hashToken(token), Date.now())
 		.first<string>("user_id");
 
+export const isTwoStepOn = async (db: D1Database, userId: string) =>
+	Boolean(
+		await db
+			.prepare("SELECT 1 FROM two_step WHERE user_id = ? AND enabled_at IS NOT NULL")
+			.bind(userId)
+			.first(),
+	);
+
+/** The statements that turn it off, for one `batch`. */
+export const turnOffTwoStep = (db: D1Database, userId: string) => [
+	db.prepare("DELETE FROM two_step WHERE user_id = ?").bind(userId),
+	db.prepare("DELETE FROM recovery_codes WHERE user_id = ?").bind(userId),
+	endHalfSignIns(db, userId),
+];
+
 /** Run it whenever the password changes, so that the old one is of no use any more. */
 export const endHalfSignIns = (db: D1Database, userId: string) =>
 	db.prepare("DELETE FROM half_sign_ins WHERE user_id = ?").bind(userId);

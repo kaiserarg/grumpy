@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { cleanUp, OLD } from "../../src/worker/cleanup";
+import { hashToken } from "../../src/worker/crypto";
 import { Person } from "./client";
 
 const password = "correct horse battery";
@@ -52,6 +53,24 @@ describe("requests", () => {
 		expect((await person.call("GET", "/auth/me")).status).toBe(200);
 		const { person: other } = await account();
 		expect((await other.call("POST", "/workspaces", {})).status).toBe(400);
+	});
+});
+
+describe("sign-ups", () => {
+	it("are limited from one address, but not for invited people", async () => {
+		const bot = new Person();
+		const workspace = await bot.signUp("Bot");
+		const { data } = await bot.call<{ token: string }>("POST", `/workspaces/${workspace}/invites`, {
+			role: "member",
+		});
+		await env.DB.prepare("UPDATE tries SET count = 20 WHERE key = ?")
+			.bind(await hashToken(`signup:${bot.ip}`))
+			.run();
+		const input = () => ({ name: "Bot", email: `${crypto.randomUUID()}@example.com`, password });
+		expect((await bot.call("POST", "/auth/signup", input())).status).toBe(429);
+		const invited = { ...input(), invite: data.token };
+		expect((await bot.call("POST", "/auth/signup", invited)).status).toBe(201);
+		expect((await new Person().call("POST", "/auth/signup", input())).status).toBe(201);
 	});
 });
 
@@ -120,9 +139,9 @@ describe("sign-in limits", () => {
 	});
 
 	it("let a shared office sign in, however many they are", async () => {
-		await env.DB.exec("DELETE FROM tries");
 		const office = new Person();
 		const { email } = await account();
+		await env.DB.exec("DELETE FROM tries");
 		for (let i = 0; i < 12; i++) expect(await signIn(office, email)).toBe(200);
 		const key = await env.DB.prepare("SELECT max(count) AS most FROM tries").first();
 		expect(key).toEqual({ most: 0 });

@@ -9,18 +9,10 @@ import { confirmPassword } from "../confirm-password";
 import { background, sendNotice } from "../email";
 import { type AppEnv, body, fail } from "../http";
 import { randomText } from "../totp";
-import { endHalfSignIns, newRecoveryCodes, takeCode } from "../two-step";
+import { isTwoStepOn, newRecoveryCodes, takeCode, turnOffTwoStep } from "../two-step";
 
 /** Joined in account.ts, after its check that the person is signed in. */
 export const twoStep = new Hono<AppEnv>();
-
-const isOn = async (db: D1Database, userId: string) =>
-	Boolean(
-		await db
-			.prepare("SELECT 1 FROM two_step WHERE user_id = ? AND enabled_at IS NOT NULL")
-			.bind(userId)
-			.first(),
-	);
 
 twoStep.get("/", async (c) => {
 	const db = c.env.DB;
@@ -29,7 +21,7 @@ twoStep.get("/", async (c) => {
 		.prepare("SELECT count(*) AS count FROM recovery_codes WHERE user_id = ?")
 		.bind(id)
 		.first<number>("count");
-	return c.json<TwoStep>({ enabled: await isOn(db, id), codesLeft: codesLeft ?? 0 });
+	return c.json<TwoStep>({ enabled: await isTwoStepOn(db, id), codesLeft: codesLeft ?? 0 });
 });
 
 /** Begins setting it up. Nothing changes at sign-in until a code from the app was right. */
@@ -55,7 +47,7 @@ twoStep.post("/confirm", async (c) => {
 	const { code } = await body(c, codeInput);
 	const db = c.env.DB;
 	const { id, email } = c.var.user;
-	if (await isOn(db, id)) return fail(409, "Two-step sign-in is already on");
+	if (await isTwoStepOn(db, id)) return fail(409, "Two-step sign-in is already on");
 	if (!(await takeCode(c, id, code))) {
 		return fail(400, "That code isn't right. Check that your phone's clock is set automatically.");
 	}
@@ -72,7 +64,7 @@ twoStep.post("/codes", async (c) => {
 	const { password } = await body(c, twoStepPasswordInput);
 	await confirmPassword(c, password);
 	const { id, email } = c.var.user;
-	if (!(await isOn(c.env.DB, id))) return fail(409, "Two-step sign-in is off");
+	if (!(await isTwoStepOn(c.env.DB, id))) return fail(409, "Two-step sign-in is off");
 	const { statements, codes } = await newRecoveryCodes(c.env.DB, id);
 	await c.env.DB.batch(statements);
 	background(sendNotice(c, email, "recovery codes"));
@@ -84,12 +76,8 @@ twoStep.delete("/", async (c) => {
 	await confirmPassword(c, password);
 	const db = c.env.DB;
 	const { id, email } = c.var.user;
-	const wasOn = await isOn(db, id);
-	await db.batch([
-		db.prepare("DELETE FROM two_step WHERE user_id = ?").bind(id),
-		db.prepare("DELETE FROM recovery_codes WHERE user_id = ?").bind(id),
-		endHalfSignIns(db, id),
-	]);
+	const wasOn = await isTwoStepOn(db, id);
+	await db.batch(turnOffTwoStep(db, id));
 	if (wasOn) background(sendNotice(c, email, "two-step off"));
 	return c.json({ ok: true });
 });
