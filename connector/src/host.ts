@@ -19,7 +19,9 @@ export function disksIn(mounts: string) {
 	const seen = new Set<string>();
 	const folders: string[] = [];
 	for (const line of mounts.split("\n")) {
-		const [device = "", folder = ""] = line.split(" ");
+		const [device = "", folder = "", type = ""] = line.split(" ");
+		// Read-only images, which are always full.
+		if (/^(?:squashfs|erofs|iso9660)$/.test(type)) continue;
 		// One disk can be attached many times. The first is enough.
 		if (!device.startsWith("/dev/") || device.startsWith("/dev/loop") || seen.has(device)) continue;
 		seen.add(device);
