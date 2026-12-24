@@ -6,7 +6,7 @@ import type { Plan } from "../../src/gate/messages";
 import type { OperationRecord } from "../../src/gate/records";
 import { exportPublic, hashOf, newKeyPair, sign } from "../../src/gate/sign";
 import { connectAgent } from "./agent";
-import { type Stage, startStage, until } from "./stage";
+import { apiAt, type Stage, startStage, until } from "./stage";
 
 /**
  * The connector as people install it: `install.sh` in a container of its own, the helper as root and the
@@ -18,16 +18,28 @@ const FILE = "/srv/app/settings.txt";
 
 let stage: Stage;
 let box: Awaited<ReturnType<typeof startBox>>;
+/** A workspace apart from the stage's own, which may not have room for another server. */
+let gate: Stage["gate"];
+let token: string;
 let serverId: string;
 let phone: Keys;
 
 test.beforeAll(async () => {
 	test.setTimeout(6 * 60_000);
 	stage = await startStage({ say: console.log });
+	const api = apiAt(stage.url);
+	const { workspaceId } = await api<{ workspaceId: string }>("POST", "/auth/signup", {
+		name: "Owner",
+		email: "owner@example.com",
+		password: stage.password,
+	});
+	gate = (method, path, body) => api(method, `/workspaces/${workspaceId}/gate${path}`, body);
+	const agent = { name: "Agent", serverIds: null };
+	token = (await gate<{ token: string }>("POST", "/agents", agent)).token;
 	box = await startBox();
 	const install = await box.as("root", "sh /src/connector/install/install.sh");
 	expect(install, install.text).toMatchObject({ code: 0 });
-	const added = await stage.gate<{ server: { id: string }; code: string }>("POST", "/servers", {
+	const added = await gate<{ server: { id: string }; code: string }>("POST", "/servers", {
 		name: "installed",
 	});
 	serverId = added.server.id;
@@ -41,8 +53,8 @@ test.beforeAll(async () => {
 
 	const pair = await newKeyPair(false);
 	phone = { privateKey: pair.privateKey, publicKey: await exportPublic(pair.publicKey) };
-	await stage.gate("POST", "/devices", { name: "Phone", publicKey: phone.publicKey });
-	await box.must(`airlock devices accept ${phone.publicKey} --name Phone`);
+	await gate("POST", "/devices", { name: "Phone", publicKey: phone.publicKey });
+	await box.must(`airlock devices accept ${phone.publicKey} --name Phone --yes`);
 
 	// What the two units for systemd do.
 	await box.must("install -d -g airlock -m 750 /run/airlock");
@@ -52,7 +64,7 @@ test.beforeAll(async () => {
 	);
 	await box.start("airlock", "airlock run");
 	await until("the installed connector", 60, async () => {
-		const { servers } = await stage.gate<{ servers: { id: string; online: boolean }[] }>(
+		const { servers } = await gate<{ servers: { id: string; online: boolean }[] }>(
 			"GET",
 			"/servers",
 		);
@@ -72,7 +84,7 @@ test("a file is changed and put back through the root helper", async () => {
 	expect((await approve(id)).state).toBe("done");
 	expect(await box.must(`cat ${FILE}; stat -c '%u:%g %a' ${FILE}`)).toBe("NEW\n1000:1001 640\n");
 
-	const { operation } = await stage.gate<{ operation: OperationRecord }>(
+	const { operation } = await gate<{ operation: OperationRecord }>(
 		"POST",
 		`/operations/${id}/undo`,
 	);
@@ -151,12 +163,12 @@ test("whoever takes over the connector's user gets no further", async () => {
 		message: "The helper didn't make this plan",
 	});
 	expect(await box.must(`cat ${FILE}`)).toBe("OLD\n");
-	await stage.gate("POST", `/operations/${id}/deny`);
+	await gate("POST", `/operations/${id}/deny`);
 });
 
 /** Asks as an agent, and gives the operation's id. */
 async function ask(tool: string, input: object) {
-	const agent = await connectAgent(stage.url, stage.token);
+	const agent = await connectAgent(stage.url, token);
 	try {
 		const { text } = await agent.call(tool, { server: "installed", ...input });
 		const id = text.match(/Operation: (\S+)/)?.[1];
@@ -168,7 +180,7 @@ async function ask(tool: string, input: object) {
 }
 
 const operation = async (id: string) =>
-	(await stage.gate<{ operation: OperationRecord }>("GET", `/operations/${id}`)).operation;
+	(await gate<{ operation: OperationRecord }>("GET", `/operations/${id}`)).operation;
 
 async function waiting(id: string) {
 	await expect.poll(async () => (await operation(id)).state).toBe("waiting");
@@ -193,7 +205,7 @@ const approvalFor = (operationId: string, planHash: string) => ({
 async function approve(id: string) {
 	const { plan } = await waiting(id);
 	const approval = await sign("approval", approvalFor(id, await hashOf(plan as never)), phone);
-	await stage.gate("POST", `/operations/${id}/approve`, { approval });
+	await gate("POST", `/operations/${id}/approve`, { approval });
 	return settled(id);
 }
 
