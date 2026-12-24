@@ -1,12 +1,12 @@
 import { Download } from "lucide-react";
 import { ErrorNote } from "@/components/app";
+import { SettingsSection } from "@/components/SettingsLayout";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFile } from "@/lib/api";
 import { useAction } from "@/lib/hooks";
 
 /** Saves the JSON file at `path` as `file`. */
-export function DownloadCard({
+export function DownloadSection({
 	title,
 	description,
 	path,
@@ -27,18 +27,12 @@ export function DownloadCard({
 		setTimeout(() => URL.revokeObjectURL(url), 60_000);
 	});
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>{title}</CardTitle>
-				<CardDescription>{description}</CardDescription>
-			</CardHeader>
-			<CardContent className="space-y-4">
-				<ErrorNote>{error}</ErrorNote>
-				<Button variant="outline" disabled={busy} onClick={() => run()}>
-					<Download aria-hidden />
-					{busy ? "Preparing…" : "Download"}
-				</Button>
-			</CardContent>
-		</Card>
+		<SettingsSection title={title} description={description}>
+			<ErrorNote>{error}</ErrorNote>
+			<Button variant="outline" disabled={busy} onClick={() => run()}>
+				<Download aria-hidden />
+				{busy ? "Preparing…" : "Download"}
+			</Button>
+		</SettingsSection>
 	);
 }

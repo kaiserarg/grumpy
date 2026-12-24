@@ -54,7 +54,13 @@ export function Members() {
 		<SettingsPage
 			title="Members"
 			description={`People who can open ${workspace.name}.`}
-			actions={isAdmin && <Button onClick={() => setInviting(true)}>Invite people</Button>}
+			actions={
+				isAdmin && (
+					<Button id="invite-people" onClick={() => setInviting(true)}>
+						Invite people
+					</Button>
+				)
+			}
 		>
 			<ErrorNote>{error?.message ?? setRole.error}</ErrorNote>
 			{!data && !error && <Loading />}
