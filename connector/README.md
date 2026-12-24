@@ -38,19 +38,7 @@ Databases and Docker go into `/etc/airlock/connector.json`:
 "dockerSocket": "/var/run/docker.sock"
 ```
 
-Make the two database roles yourself, as an administrator of that database. Choose your own passwords, and leave out tables that agents have no business with:
-
-```sql
-CREATE ROLE airlock_read LOGIN PASSWORD 'choose-one';
-GRANT USAGE ON SCHEMA public TO airlock_read;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO airlock_read;
-
-CREATE ROLE airlock_write LOGIN PASSWORD 'choose-another';
-GRANT USAGE ON SCHEMA public TO airlock_write;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO airlock_write;
-```
-
-`ON ALL TABLES` means the tables that exist now. Grant new ones when you add them. The reading role is refused if it can do more than read, such as owning a table, changing one, or using `dblink`. `airlock status` says so, and it is checked again before every read. Your app's own role won't do.
+Make the two database roles yourself, with the SQL [below](#the-databases-two-roles). Your app's own role won't do.
 
 Folders have to belong to root, and so does every folder above them. [How files are changed](../docs/files.md) says why.
 
