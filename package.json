@@ -7,7 +7,7 @@
 		"dev": "pnpm db:local && vite --port ${PORT:-5173} --strictPort",
 		"build": "vite build",
 		"types": "cf workers types",
-		"typecheck": "cf workers types && tsc && tsc -p tsconfig.web.json && tsc -p test/browser && tsc -p tsconfig.connector.json",
+		"typecheck": "cf workers types && tsc && tsc -p tsconfig.web.json && tsc -p test/browser && tsc -p test/path && tsc -p tsconfig.connector.json",
 		"lint": "biome check .",
 		"fix": "biome check --write .",
 		"test": "vitest run",
@@ -16,6 +16,8 @@
 		"check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
 		"deploy": "cf deploy",
 		"db:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local",
+		"try": "sh scripts/demo.sh",
+		"test:path": "NODE_OPTIONS=--disable-warning=ExperimentalWarning playwright test --config test/path/playwright.config.ts",
 		"e2e": "NODE_OPTIONS=--disable-warning=ExperimentalWarning playwright test --config test/browser/playwright.config.ts"
 	},
 	"dependencies": {
@@ -46,6 +48,7 @@
 		"@biomejs/biome": "^2.6.12",
 		"@cloudflare/vite-plugin": "^2.2.3",
 		"@cloudflare/vitest-plugin": "^1.13.2",
+		"@modelcontextprotocol/client": "^2.6.0",
 		"@tailwindcss/vite": "^4.3.5",
 		"@types/node": "^26.6.12",
 		"@types/pg": "^8.23.1",
