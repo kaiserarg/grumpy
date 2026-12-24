@@ -3,7 +3,7 @@ import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { PageBoundary } from "./components/ErrorBoundary";
-import { NotFound } from "./components/Message";
+import { Deleted, NotFound } from "./components/Message";
 import { MeProvider } from "./lib/me";
 import { page } from "./lib/page";
 import { Start } from "./pages/Start";
@@ -47,6 +47,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 							<Route path="/pricing" element={<Pricing />} />
 							<Route path="/terms" element={<Terms />} />
 							<Route path="/privacy" element={<Privacy />} />
+							<Route path="/deleted" element={<Deleted />} />
 							{/* Pages that need to know who is signed in */}
 							<Route element={<AppFrame />}>
 								<Route path="/login" element={<LogIn />} />

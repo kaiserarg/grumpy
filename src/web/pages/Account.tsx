@@ -110,7 +110,7 @@ function DeleteCard() {
 	const remove = async (input: object) => {
 		await api("DELETE", "/account", input);
 		// A full load, so nothing of the account is left in the page.
-		location.assign("/");
+		location.assign("/deleted");
 	};
 	return (
 		<Card>
