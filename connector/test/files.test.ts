@@ -223,12 +223,12 @@ describe("what is refused", () => {
 			`${site}/../outside/secret`,
 			`${site}/./secret`,
 			`${site}//secret`,
-			`${site}/x/`,
 			`${site}-other/file`,
 			join(outside, "secret"),
 			"/etc/hostname",
 			"/",
 			`${site}/a\0b`,
+			`${site}/a\nb`,
 		]) {
 			await expectAllRefused(path);
 		}
@@ -445,12 +445,40 @@ describe("looking", () => {
 		await expect(read(path)).rejects.toThrow("not text");
 	});
 
-	it("never starts in the middle of a private key", async () => {
+	it("takes a slash at the end as the same path, as the rules do", async () => {
+		fs.writeFileSync(join(site, "a"), "x");
+		const output = await files["file.list"]({ kind: "file.list", path: `${site}/` }, context);
+		expect(output.type === "rows" && output.rows.length).toBe(1);
+		const draft = await files["file.write"].plan(write(`${site}/b/`, "x"), context);
+		expect(draft.preview).toMatchObject({ path: join(site, "b") });
+	});
+
+	it("hides a secret however a read is cut", async () => {
+		// Put together here, so that scanners don't take them for real ones.
+		const body = "FAKEfake".repeat(8);
+		const block = `-----${"BEGIN"} PRIVATE KEY-----\n${`${body}\n`.repeat(20)}-----${"END"} PRIVATE KEY-----\n`;
+		const token = `gh${"p"}_${"FAKE1234".repeat(5)}`;
 		const path = join(site, "key");
-		// Put together here, so that scanners don't take it for a real one.
-		const begin = `-----${"BEGIN"} FAKE KEY-----`;
-		fs.writeFileSync(path, `x\n${begin}\n${"FAKEFAKE\n".repeat(300)}-----END FAKE KEY-----\ny\n`);
-		expect(textOf(await read(path, 1500, 100)).startsWith(begin)).toBe(true);
+		fs.writeFileSync(path, `x\n${block}y\n`);
+		for (let offset = 0; offset < block.length; offset += 37) {
+			expect(textOf(await read(path, offset, 100))).not.toContain("FAKE");
+		}
+		// One line that is too long to be shown whole.
+		fs.writeFileSync(path, `${"a ".repeat(20_000)}${token}${" b".repeat(20_000)}`);
+		for (let offset = 39_990; offset < 40_050; offset++) {
+			for (const length of [5, 20, 100]) {
+				expect(textOf(await read(path, offset, length))).not.toMatch(/FAKE|1234/);
+			}
+		}
+		expect(await read(path, 40_010, 5)).toMatchObject({ hidden: 1 });
+	});
+
+	it("doesn't let a hidden part be written back over the secret", async () => {
+		const path = join(site, ".env");
+		fs.writeFileSync(path, "PORT=1\nPASSWORD=correct-horse-9\n");
+		const text = textOf(await read(path));
+		expect(text).toContain("[hidden: looks like a password]");
+		await expect(doWrite(path, text.replace("1", "2"))).rejects.toThrow("replace the secret");
 	});
 
 	it("doesn't cut a character in half in a file without lines", async () => {
