@@ -46,6 +46,19 @@ export function Devices() {
 	const error = browser.error ?? list.error?.message;
 	const reload = () => Promise.all([list.reload(), browser.reload()]);
 
+	const isMissing = devices?.some((device) =>
+		enrolled?.some((server) => !server.about?.devices.includes(device.key)),
+	);
+	const { reload: reloadServers, error: serversError } = servers;
+	// Whoever runs the command on the server sees here that it worked.
+	useEffect(() => {
+		if (!isMissing && !serversError) return;
+		const timer = setInterval(() => {
+			if (document.visibilityState === "visible") reloadServers();
+		}, 5000);
+		return () => clearInterval(timer);
+	}, [isMissing, serversError, reloadServers]);
+
 	const remove = async (device: Device) => {
 		await api("DELETE", `${path}/${device.id}`);
 		if (device.id === paired?.id) await forgetDevice(workspace.id, userId);

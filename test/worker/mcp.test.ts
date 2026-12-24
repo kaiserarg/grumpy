@@ -139,6 +139,12 @@ async function setUp(all = false) {
 			.run();
 		return id;
 	};
+	// Room for more than one server.
+	await env.DB.prepare(
+		"INSERT INTO subscriptions VALUES (?1, ?1, 'agency', 'month', 'active', 0, 0, 0, 0)",
+	)
+		.bind(workspace)
+		.run();
 	const [web, other] = [await add("web"), await add("other")];
 	const { data } = await owner.call<{ token: string; agent: { id: string } }>(
 		"POST",
@@ -434,6 +440,8 @@ describe("tools", () => {
 		for (const [name, args] of wrong) {
 			expect([args, (await call(token, name, args)).isError]).toEqual([args, true]);
 		}
+		const decimal = await call(token, "database_update", { ...update, set: { total: 12.5 } });
+		expect(decimal.text).toContain("set.total: Use text, a whole number, true, false or null");
 		for (const name of ["undo", "approve", "run_command", "constructor"]) {
 			const { body } = await modern(token, "tools/call", { name, arguments: {} });
 			expect(body.error?.code).toBe(-32602);

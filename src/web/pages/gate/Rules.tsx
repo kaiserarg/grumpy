@@ -45,9 +45,10 @@ export function Rules() {
 					Without a rule
 				</h2>
 				<p className="text-muted-foreground">
-					Agents can look at files, logs and tables. Every change waits for approval. Some things
-					never run, whatever the rules say: more than 1,000 rows at once, and the system's own
-					files, such as passwords, SSH keys and scheduled jobs.
+					Agents can look at the folders, containers and databases that a server is set up with.
+					Every change waits for approval. Some things never run, whatever the rules say: more than
+					1,000 rows at once, and the system's own files, such as passwords, SSH keys and scheduled
+					jobs.
 				</p>
 			</section>
 			<section aria-labelledby="your-rules" className="space-y-3">

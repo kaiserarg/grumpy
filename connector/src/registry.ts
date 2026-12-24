@@ -4,6 +4,7 @@ import { containerExecutors } from "./containers.ts";
 import { databaseDelete, databaseUpdate } from "./db/change.ts";
 import { databaseInsert } from "./db/insert.ts";
 import { readDatabase } from "./db/read.ts";
+import { OutcomeUnknown } from "./db/safety.ts";
 import { readSchema } from "./db/schema.ts";
 import { type Change, type Context, type Draft, type Look, Refusal } from "./executor.ts";
 import { fileExecutors } from "./files.ts";
@@ -50,6 +51,8 @@ async function withoutSecrets<T>(work: () => Promise<T>): Promise<T> {
 	try {
 		return await work();
 	} catch (error) {
+		// Its words are always the same, and whoever gets it must be able to tell it from a failure.
+		if (error instanceof OutcomeUnknown) throw error;
 		const text = hideSecrets(error instanceof Error ? error.message : "It failed").text;
 		throw error instanceof Refusal ? new Refusal(text) : new Error(text);
 	}

@@ -31,6 +31,8 @@ const WAITS =
 	"Usually waits for a person: then nothing changes until they approve, and you get an operation id for check_operation.";
 const WHERE =
 	'"where" is a list of conditions that must all hold, such as {"column":"status","is":"=","value":"late"}; "value" is a list for "in", and left out for "null" and "not null".';
+const TABLE =
+	'"table" is an object such as {"name":"orders"}, with "schema" when that isn\'t public.';
 const VALUES = 'Write numbers that aren\'t whole as text, such as "12.50".';
 
 /** One tool for each kind. Undo is left out: only a person can ask for it. */
@@ -51,9 +53,9 @@ const ABOUT: Record<Exclude<Kind, "undo">, string> = {
 	"container.start": `Starts a stopped container. ${WAITS}`,
 	"container.stop": `Stops a container. ${WAITS}`,
 	"container.restart": `Restarts a container. This can't be undone. ${WAITS}`,
-	"database.update": `Changes rows of one table: "set" gives the new values. ${WHERE} ${VALUES} At most 1,000 rows. ${WAITS}`,
-	"database.delete": `Deletes rows of one table. ${WHERE} At most 1,000 rows. ${WAITS}`,
-	"database.insert": `Adds rows to one table. ${VALUES} At most 100 rows. ${WAITS}`,
+	"database.update": `Changes rows of one table: "set" gives the new values. ${TABLE} ${WHERE} ${VALUES} At most 1,000 rows. ${WAITS}`,
+	"database.delete": `Deletes rows of one table. ${TABLE} ${WHERE} At most 1,000 rows. ${WAITS}`,
+	"database.insert": `Adds rows to one table. ${TABLE} ${VALUES} At most 100 rows. ${WAITS}`,
 };
 const ADDS: Kind[] = ["container.start", "database.insert"];
 
@@ -83,8 +85,10 @@ const operationTools = operationSchema.options.flatMap((option): Tool[] => {
 				const { gate, agent, db } = asking;
 				const target = await askable(db, agent.workspaceId, found.id);
 				if (!target) return refuses(NOT_READY);
+				const { inPlan, ...known } = target;
+				if (!inPlan) return refuses(OVER_PLAN);
 				const asked = await gate.ask({
-					...target,
+					...known,
 					operation: { kind, ...rest } as Operation,
 					asker: { id: agent.id, name: agent.name },
 				});
@@ -148,6 +152,8 @@ async function serversOf({ db, agent }: Asking) {
 	return results;
 }
 
+const OVER_PLAN =
+	"The workspace has more servers than its plan allows, and this one is over the limit. The owner can change the plan, or remove another server.";
 const NOT_READY = "That server isn't connected yet. A person has to finish setting it up.";
 
 async function findServer(asking: Asking, wanted: string) {
@@ -177,7 +183,13 @@ async function listServers(asking: Asking) {
 			return {
 				id,
 				name,
-				state: !ready ? "not set up yet" : online.has(id) ? "online" : "offline",
+				state: !ready
+					? "not set up yet"
+					: !rules?.inPlan
+						? "over the plan's limit"
+						: online.has(id)
+							? "online"
+							: "offline",
 				...(info?.paused ? { paused: true } : {}),
 				databases: info?.databases ?? [],
 				rules: {
@@ -220,12 +232,17 @@ export const TOOL_LIST = TOOLS.map(({ name, title, description, input, annotatio
 
 export const findTool = (name: unknown) => TOOLS.find((tool) => tool.name === name);
 
+const CELL =
+	'Use text, a whole number, true, false or null. Write other numbers as text, such as "12.50"';
+
 export async function callTool(tool: Tool, input: unknown, asking: Asking): Promise<ToolResult> {
 	const checked = tool.input.safeParse(input ?? {});
 	if (!checked.success) {
-		const problems = checked.error.issues
-			.slice(0, 5)
-			.map(({ path, message }) => `- ${path.length ? `${path.join(".")}: ` : ""}${message}`);
+		const problems = checked.error.issues.slice(0, 5).map(({ path, message, code }) => {
+			// Only a value for a column can be one of several types.
+			const what = code === "invalid_union" ? CELL : message;
+			return `- ${path.length ? `${path.join(".")}: ` : ""}${what}`;
+		});
 		return refuses(`Nothing was asked, because the input isn't right:\n${problems.join("\n")}`);
 	}
 	return tool.run(checked.data, asking);

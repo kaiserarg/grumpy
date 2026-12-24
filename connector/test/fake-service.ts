@@ -21,6 +21,8 @@ class ServerSocket {
 		);
 		let buffer: Buffer = Buffer.alloc(0);
 		stream.on("error", () => {});
+		// A killed process only says that it is done sending.
+		stream.on("end", () => stream.end());
 		stream.on("close", () => {
 			this.closed = true;
 		});

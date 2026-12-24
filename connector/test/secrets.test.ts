@@ -172,6 +172,26 @@ describe("named values", () => {
 	])("%s", (text, secret) => {
 		expectHidden(text, secret);
 	});
+	it("leaves program code, so that it can be read and written back", () => {
+		for (const text of [
+			"const password = readPassword(file);",
+			"function check(password: string, token: string) {",
+			"	const token = await db.newToken(",
+			"export const newToken = () => random(32);",
+			"db.query('UPDATE users SET password_hash = ? WHERE id = ?')",
+			"login({ password: input.password, name })",
+			// biome-ignore lint/suspicious/noTemplateCurlyInString: the text of a program
+			"headers: { Authorization: `Bearer ${token}` }",
+		])
+			expect(hideSecrets(text)).toEqual({ text, hidden: 0 });
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a shell's, not ours
+		expectHidden("DB_PASSWORD=${DB_PASSWORD:-hunter2}", "hunter2");
+		expectHidden("password: string, token: hunter2", "hunter2");
+		expectHidden("password = string1hunter2", "hunter2");
+		expectHidden("DB_PASSWORD=config.hunter2", "hunter2");
+		expectHidden("DB_PASSWORD=hunter2(x)", "hunter2");
+		expectHidden("password: a(b)hunter2", "hunter2");
+	});
 	it("keeps the lines after a YAML block", () => {
 		expect(hideSecrets("a:\n  secret: |\n    x1\n\n    y1\n  next: 1\n").text).toBe(
 			"a:\n  secret: |\n[hidden: looks like a secret]\n  next: 1\n",
@@ -383,6 +403,9 @@ describe("256 KB made to be slow", () => {
 		"password x",
 		"('password','",
 		"password ",
+		"password= a(",
+		"password= a.",
+		"password=${a ",
 		"mysql -x ",
 		"curl -u ",
 		"password=",
