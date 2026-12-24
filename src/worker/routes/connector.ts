@@ -3,6 +3,7 @@ import { enrollRequestSchema } from "../../gate/envelope";
 import type { EnrollResponse } from "../../gate/messages";
 import { exportPublic, importPublic } from "../../gate/sign";
 import { record } from "../activity";
+import { serverSocket } from "../gate/object";
 import { gateOf } from "../gate/stub";
 import { type AppEnv, body, fail } from "../http";
 import { address, countTry, forgiveTry } from "../limit";
@@ -49,4 +50,19 @@ connector.post("/enroll", async (c) => {
 		serverName: found.name,
 	};
 	return c.json(answer, 201);
+});
+
+/** Who it is gets checked in the Gate, by a signature with the key from its enrollment. */
+connector.get("/connect", async (c) => {
+	if (c.req.header("upgrade")?.toLowerCase() !== "websocket") {
+		return fail(400, "Open this as a WebSocket");
+	}
+	const server = await c.env.DB.prepare(
+		`SELECT id, workspace_id AS workspaceId, public_key AS publicKey FROM servers
+		 WHERE id = ? AND public_key IS NOT NULL`,
+	)
+		.bind(c.req.query("server") ?? "")
+		.first<{ id: string; workspaceId: string; publicKey: string }>();
+	if (!server) return fail(404, "That server isn't known");
+	return gateOf(server.workspaceId).fetch(serverSocket(server));
 });

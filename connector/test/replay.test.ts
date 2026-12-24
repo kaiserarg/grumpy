@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, chown, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -77,6 +77,12 @@ describe("replay", () => {
 });
 
 describe("the server's key", () => {
+	it.runIf(process.getuid?.() === 0)("belongs to the connector when root made it", async () => {
+		await chown(folder, 12345, 12346);
+		await writeOwn(folder, "key.json", "{}");
+		expect(await stat(keyFile(folder))).toMatchObject({ uid: 12345, gid: 12346 });
+	});
+
 	it("is readable by its owner only, and refused otherwise", async () => {
 		await expect(loadKeys(folder)).rejects.toThrow("isn't enrolled");
 		const key = await newServerKey();

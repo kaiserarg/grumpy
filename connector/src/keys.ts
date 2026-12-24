@@ -1,4 +1,4 @@
-import { chown, lstat, readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Keys } from "../../src/gate/envelope.ts";
 import { exportPublic, fromBase64, newKeyPair, toBase64 } from "../../src/gate/sign.ts";
@@ -25,11 +25,8 @@ export async function newServerKey() {
  * connector, which has to read it afterwards, doesn't.
  */
 export async function writeOwn(folder: string, name: string, text: string) {
-	const file = join(folder, name);
-	await writeWhole(file, text, 0o600);
-	if (process.getuid?.() !== 0) return;
-	const { uid, gid } = await lstat(folder);
-	await chown(file, uid, gid);
+	const owner = process.getuid?.() === 0 ? await lstat(folder) : undefined;
+	await writeWhole(join(folder, name), text, 0o600, owner);
 }
 
 /** Refuses a key that other users on this server could have read. */

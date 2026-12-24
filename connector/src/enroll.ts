@@ -1,4 +1,4 @@
-import { chown, lstat, readFile, unlink } from "node:fs/promises";
+import { lstat, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { enrollResponseSchema } from "../../src/gate/envelope.ts";
 import { importPublic, keyId } from "../../src/gate/sign.ts";
@@ -101,8 +101,7 @@ export async function enroll({
 
 /** Root's file, which the connector's group may read. It can hold database passwords. */
 export async function writeSettings(at: Folders, settings: Settings) {
-	await writeWhole(at.settingsFile, `${JSON.stringify(settings, null, "\t")}\n`, 0o640);
-	if (process.getuid?.() === 0) {
-		await chown(at.settingsFile, 0, (await lstat(at.connector)).gid);
-	}
+	const owner =
+		process.getuid?.() === 0 ? { uid: 0, gid: (await lstat(at.connector)).gid } : undefined;
+	await writeWhole(at.settingsFile, `${JSON.stringify(settings, null, "\t")}\n`, 0o640, owner);
 }

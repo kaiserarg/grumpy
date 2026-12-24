@@ -110,9 +110,9 @@ describe("servers", () => {
 		const policy = { version: 1, rules: [{ id: "a", outcome: "never", kinds: ["file.*"] }] };
 		expect((await change({ name: "Shop 2", policy })).status).toBe(200);
 		expect((await list())[0]).toMatchObject({ name: "Shop 2", policy });
-		expect((await change({ policy: { version: 1, rules: [{ outcome: "maybe" }] } })).status).toBe(
-			400,
-		);
+		expect(
+			(await change({ policy: { version: 1, rules: [{ id: "a", outcome: "maybe" }] } })).status,
+		).toBe(400);
 		await change({ name: "Shop 3" });
 		expect((await list())[0]).toMatchObject({ name: "Shop 3", policy });
 		await change({ policy: null });
