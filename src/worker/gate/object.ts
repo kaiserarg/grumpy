@@ -16,7 +16,6 @@ import { type Policy, stricter } from "../../gate/policy";
 import { type OperationRecord, SENT_TIME, WAITING_TIME } from "../../gate/records";
 import { exportPublic, hashOf, newKeyPair, type Signed, sign, toBase64 } from "../../gate/sign";
 import { askable, describe } from "./ask";
-import { historyDaysOf } from "./history";
 import {
 	approvalOf,
 	type Filter,
@@ -51,6 +50,11 @@ export type Reading = {
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
+/**
+ * How long history is kept, whatever the plan. A plan only decides how much of it shows, so that a payment
+ * that fails doesn't destroy any.
+ */
+const HISTORY_TIME = 365 * DAY;
 /** Operations a workspace may have open at once, and one agent alone, so that it can't lock out the others. */
 const MAX_OPEN = 100;
 const MAX_OPEN_EACH = 25;
@@ -732,16 +736,9 @@ export class Gate extends DurableObject<Env> {
 		await this.expire();
 		const now = this.clock();
 		this.store.clearContents(now);
+		this.store.deleteBefore(now - HISTORY_TIME);
 		const oldest = this.store.oldest(false);
-		if (oldest === null) return;
-		const next = [this.nextDue(), oldest + 7 * DAY];
-		if (oldest <= now - 7 * DAY) {
-			// Set first, so that a failure below can't stop the clock.
-			next[1] = now + DAY;
-			await this.wakeBy(Math.min(...next));
-			const days = await historyDaysOf(this.env.DB, this.ctx.id.name ?? "");
-			this.store.deleteBefore(now - days * DAY);
-		} else await this.wakeBy(Math.min(...next));
+		if (oldest !== null) await this.wakeBy(Math.min(this.nextDue(), oldest + HISTORY_TIME + DAY));
 	}
 
 	/** Ends what took too long. Also before anything is sent again, so nothing old goes out. */
