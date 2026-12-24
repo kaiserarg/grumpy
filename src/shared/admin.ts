@@ -29,6 +29,7 @@ export type Person = {
 };
 export type PersonDetails = Person & {
 	admin: boolean;
+	twoStep: boolean;
 	workspaces: { id: string; name: string; role: Role }[];
 };
 
@@ -75,6 +76,7 @@ export const ADMIN_ACTIONS = {
 	"message.reopened": "reopened the message from",
 	"person.suspended": "suspended",
 	"person.restored": "restored",
+	"person.two_step_off": "turned off two-step sign-in for",
 };
 export type AdminAction = keyof typeof ADMIN_ACTIONS;
 export type AdminLogLine = {
