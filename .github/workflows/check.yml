@@ -19,3 +19,18 @@ jobs:
       - run: pnpm check
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
+  # The connector against a real Postgres and real containers, and the whole path from agent to undo.
+  real:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:docker
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:path
