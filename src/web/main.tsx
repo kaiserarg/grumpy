@@ -19,6 +19,7 @@ const Privacy = page(() => import("./pages/Legal"), "Privacy");
 const Home = page(() => import("./pages/Home"), "Home");
 const SettingsLayout = page(() => import("./components/SettingsLayout"), "SettingsLayout");
 const NewWorkspace = page(() => import("./pages/NewWorkspace"), "NewWorkspace");
+const ToBilling = page(() => import("./pages/ToBilling"), "ToBilling");
 const LogIn = page(() => import("./pages/SignIn"), "LogIn");
 const SignUp = page(() => import("./pages/SignIn"), "SignUp");
 const Join = page(() => import("./pages/SignIn"), "Join");
@@ -48,6 +49,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 								<Route path="/login" element={<LogIn />} />
 								<Route path="/signup" element={<SignUp />} />
 								<Route path="/join/:token" element={<Join />} />
+								<Route path="/billing" element={<ToBilling />} />
 								<Route path="/new" element={<NewWorkspace />} />
 								<Route path="/w/:workspaceId" element={<Shell />}>
 									<Route index element={<Home />} />

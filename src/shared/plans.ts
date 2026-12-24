@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /**
  * Every plan the app sells. All other code, and Stripe's own products and prices, follow from this list.
  *
@@ -69,11 +67,6 @@ export const formatPrice = (cents: number) =>
 export const LIMIT_LABELS: Record<LimitName, (count: number) => string> = {
 	members: (count) => `Up to ${count} members`,
 };
-
-export const checkoutInput = z.object({
-	plan: z.enum(PLANS.map((plan) => plan.id)).refine((id) => id !== FREE.id, "Pick a paid plan"),
-	interval: z.enum(["month", "year"]),
-});
 
 export type Billing = {
 	/** False until the Stripe keys are set. */

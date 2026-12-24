@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { pricing } from "@/content";
 import { useMe } from "@/lib/me";
-import { lastWorkspace } from "@/lib/workspace";
 import {
 	FREE,
 	formatPrice,
@@ -55,10 +54,8 @@ export function Pricing() {
 
 function PlanColumn({ plan, interval }: { plan: Plan; interval: Interval }) {
 	const { me } = useMe();
-	const workspace = me && lastWorkspace(me);
 	const isFree = plan.id === FREE.id;
 	const saved = 12 * plan.monthly - plan.yearly;
-	const billing = `settings/billing?interval=${interval}`;
 	return (
 		<section
 			aria-labelledby={plan.id}
@@ -76,7 +73,7 @@ function PlanColumn({ plan, interval }: { plan: Plan; interval: Interval }) {
 			</p>
 			<p className="mt-1 min-h-5 text-sm text-muted-foreground">
 				{isFree
-					? "For as long as you like"
+					? "No card needed"
 					: interval === "year"
 						? saved > 0 && `${formatPrice(saved)} less than paying monthly`
 						: `Or ${formatPrice(plan.yearly)} a year`}
@@ -87,14 +84,10 @@ function PlanColumn({ plan, interval }: { plan: Plan; interval: Interval }) {
 				))}
 			</ul>
 			<Button size="lg" variant={isFree ? "outline" : "default"} className="self-start" asChild>
-				{workspace ? (
-					<Link to={`/w/${workspace.id}/${isFree ? "" : billing}`}>
-						{isFree ? "Open the app" : `Choose ${plan.name}`}
-					</Link>
+				{isFree ? (
+					<Link to={me ? "/" : "/signup"}>{me ? "Open the app" : "Start free"}</Link>
 				) : (
-					<Link to={isFree ? "/signup" : `/signup?plan=${plan.id}&interval=${interval}`}>
-						{isFree ? "Start free" : `Choose ${plan.name}`}
-					</Link>
+					<Link to={`/billing?interval=${interval}`}>Choose {plan.name}</Link>
 				)}
 			</Button>
 		</section>
