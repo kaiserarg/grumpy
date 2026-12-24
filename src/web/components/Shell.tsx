@@ -1,12 +1,6 @@
-import { ChevronsUpDown, House, LogOut, Settings, UserRound } from "lucide-react";
+import { House, LogOut, Settings, UserRound } from "lucide-react";
 import { useEffect } from "react";
-import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
 import {
 	Sidebar,
 	SidebarContent,
@@ -18,18 +12,18 @@ import {
 	SidebarMenuButton,
 	SidebarMenuItem,
 	SidebarProvider,
+	useSidebar,
 } from "@/components/ui/sidebar";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
+import { lastWorkspace, rememberWorkspace } from "@/lib/workspace";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 /** Add a page to the menu here, and its route in main.tsx. */
 const MENU = [
 	{ to: "", label: "Home", icon: House },
 	{ to: "/settings", label: "Settings", icon: Settings },
 ];
-
-/** Pages outside a workspace, such as /account, keep showing the one the person came from. */
-const LAST_WORKSPACE = "last-workspace";
 
 const isWithin = (pathname: string, page: string) =>
 	pathname === page || pathname.startsWith(`${page}/`);
@@ -39,14 +33,14 @@ export function Shell() {
 	const { workspaceId } = useParams();
 	const { pathname } = useLocation();
 	const { me, reload } = useMe();
-	const navigate = useNavigate();
 	useEffect(() => {
-		if (workspaceId) localStorage.setItem(LAST_WORKSPACE, workspaceId);
+		if (workspaceId) rememberWorkspace(workspaceId);
 	}, [workspaceId]);
 	if (!me) return <Navigate to="/login" replace />;
-	const shown = workspaceId ?? localStorage.getItem(LAST_WORKSPACE);
-	const workspace =
-		me.workspaces.find((w) => w.id === shown) ?? (workspaceId ? undefined : me.workspaces[0]);
+	// Pages outside a workspace, such as /account, keep showing the one the person came from.
+	const workspace = workspaceId
+		? me.workspaces.find((w) => w.id === workspaceId)
+		: lastWorkspace(me);
 	if (workspaceId && !workspace) return <Navigate to="/" replace />;
 	const signOut = async () => {
 		await api("POST", "/auth/logout");
@@ -54,29 +48,10 @@ export function Shell() {
 	};
 	return (
 		<SidebarProvider>
+			<CloseOnArrival pathname={pathname} />
 			<Sidebar>
 				<SidebarHeader>
-					{workspace ? (
-						<DropdownMenu>
-							<DropdownMenuTrigger asChild>
-								<SidebarMenuButton aria-label="Switch workspace">
-									<span className="flex-1 truncate font-semibold">{workspace.name}</span>
-									<ChevronsUpDown />
-								</SidebarMenuButton>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent align="start" className="w-56">
-								{me.workspaces.map((w) => (
-									<DropdownMenuItem key={w.id} onSelect={() => navigate(`/w/${w.id}`)}>
-										{w.name}
-									</DropdownMenuItem>
-								))}
-							</DropdownMenuContent>
-						</DropdownMenu>
-					) : (
-						<SidebarMenuButton asChild>
-							<Link to="/">Create a workspace</Link>
-						</SidebarMenuButton>
-					)}
+					<WorkspaceSwitcher current={workspace} />
 				</SidebarHeader>
 				<SidebarContent>
 					<SidebarGroup>
@@ -129,4 +104,11 @@ export function Shell() {
 			</SidebarInset>
 		</SidebarProvider>
 	);
+}
+
+/** On a phone the menu covers the page, so it closes whenever another page opens. */
+function CloseOnArrival({ pathname }: { pathname: string }) {
+	const { setOpenMobile } = useSidebar();
+	useEffect(() => setOpenMobile(false), [pathname]);
+	return null;
 }

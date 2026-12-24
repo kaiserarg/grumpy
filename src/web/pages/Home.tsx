@@ -5,6 +5,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { api } from "@/lib/api";
 import { fields, useAction } from "@/lib/hooks";
 import { useMe } from "@/lib/me";
+import { lastWorkspace } from "@/lib/workspace";
 import { Narrow } from "./SignIn";
 
 export function Home() {
@@ -20,7 +21,7 @@ export function Home() {
 	);
 }
 
-/** "/": goes to the person's first workspace, or offers to make one. */
+/** "/": goes to the workspace the person had open last, or offers to make one. */
 export function Start() {
 	const { me, reload } = useMe();
 	const { run, busy, error } = useAction(async (input: object) => {
@@ -28,7 +29,8 @@ export function Start() {
 		await reload();
 	});
 	if (!me) return <Navigate to="/login" replace />;
-	if (me.workspaces[0]) return <Navigate to={`/w/${me.workspaces[0].id}`} replace />;
+	const workspace = lastWorkspace(me);
+	if (workspace) return <Navigate to={`/w/${workspace.id}`} replace />;
 	return (
 		<Narrow title="Create a workspace">
 			<form onSubmit={(e) => run(fields(e))} className="space-y-4">
