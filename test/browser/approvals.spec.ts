@@ -225,7 +225,7 @@ test("someone finds a change, reads all of it, and approves exactly that", async
 	expect(gate.sent).toEqual([]);
 
 	await approve(page).click();
-	await expect(page.getByText("Approved by Ann.")).toBeVisible();
+	await expect(page.getByText("Approved by Ann.")).toBeInViewport();
 	expect(gate.sent.map(({ path }) => path)).toEqual(["/operations/op_1/approve"]);
 	const approval = gate.sent[0]?.body?.approval as Signed<Approval>;
 	expect(approval.body.planHash).toBe(record.planHash);
