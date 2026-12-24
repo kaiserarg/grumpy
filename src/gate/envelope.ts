@@ -173,6 +173,7 @@ export const helloSchema = z.strictObject({
 	challenge: z.string().min(16).max(128),
 	ownChallenge: z.string().min(16).max(128),
 	lastSeq: count,
+	now: time,
 }) satisfies z.ZodType<Hello>;
 export const welcomeSchema = z.strictObject({
 	v: z.literal(1),

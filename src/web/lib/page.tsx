@@ -32,9 +32,27 @@ export function page<Name extends string, File extends Record<Name, AnyComponent
 	return Object.assign(Page, { load });
 }
 
+const tab = { title: product.name as string, waiting: 0 };
+function showTab() {
+	document.title = tab.waiting ? `(${tab.waiting}) ${tab.title}` : tab.title;
+}
+
 /** Names the browser tab. */
 export function useTitle(title?: string) {
 	useEffect(() => {
-		document.title = title ? `${title} · ${product.name}` : product.name;
+		tab.title = title ? `${title} · ${product.name}` : product.name;
+		showTab();
 	}, [title]);
+}
+
+/** Puts how much waits for a person in front of the tab's name, to be seen from another tab. */
+export function useTabCount(waiting: number) {
+	useEffect(() => {
+		tab.waiting = waiting;
+		showTab();
+		return () => {
+			tab.waiting = 0;
+			showTab();
+		};
+	}, [waiting]);
 }

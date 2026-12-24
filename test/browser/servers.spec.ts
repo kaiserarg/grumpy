@@ -37,6 +37,7 @@ test("adding a server, until it is connected", async ({ meet }) => {
 	const command = page.getByRole("figure").filter({ hasText: "airlock enroll" }).locator("code");
 	const text = (await command.textContent()) ?? "";
 	expect(text).toMatch(/^sudo airlock enroll http:\/\/localhost:\d+ [A-Z0-9-]+$/);
+	await expect(page.getByText("sudo airlock folders add /srv/shop")).toBeVisible();
 	await expect(page.locator("code", { hasText: "reboot" })).toHaveCount(0);
 	await expect(page.locator("time")).toHaveText(/^(10|9):\d\d$/);
 	await inspect(page, name);

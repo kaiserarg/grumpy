@@ -20,10 +20,15 @@ sudo connector/install/install.sh
 sudo airlock enroll https://THE-ADDRESS-IN-THE-APP CODE
 ```
 
-The code comes from the app and works once, for ten minutes. Then say what agents may be let into, in `/etc/airlock/connector.json`:
+The code comes from the app and works once, for ten minutes. Then say what agents may be let into. A folder is checked before it is added, and refused with the reason if somebody other than root could swap what is in it:
+
+```sh
+sudo airlock folders add /srv/shop
+```
+
+Databases and Docker go into `/etc/airlock/connector.json`:
 
 ```json
-"folders": ["/srv/shop"],
 "databases": {
 	"shop": {
 		"readUrl": "postgres://airlock_read:PASSWORD@127.0.0.1/shop",
