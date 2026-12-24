@@ -37,18 +37,16 @@ export function Invites({ creating, onClose }: { creating: boolean; onClose: () 
 			<ErrorNote>{error?.message ?? revoke.error}</ErrorNote>
 			{!data && !error && <Loading />}
 			{data?.invites.length === 0 && (
-				<p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-					No open invites.
-				</p>
+				<p className="border-t pt-4 text-sm text-muted-foreground">No open invites.</p>
 			)}
 			{data && data.invites.length > 0 && (
-				<ul className="divide-y rounded-lg border">
+				<ul className="divide-y border-y">
 					{data.invites.map((invite) => {
 						const expires = new Date(invite.expiresAt).toLocaleDateString(undefined, {
 							dateStyle: "medium",
 						});
 						return (
-							<li key={invite.id} className="flex items-center gap-3 p-3">
+							<li key={invite.id} className="flex items-center gap-3 py-3">
 								<div className="min-w-0 flex-1 text-sm">
 									<p className="flex flex-wrap items-center gap-2 font-medium">
 										<span className="min-w-0 break-all">{invite.email ?? "Invite link"}</span>
