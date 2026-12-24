@@ -119,7 +119,10 @@ export class FakeStripe {
 		};
 		switch (`${method} ${kind}`) {
 			case "POST customers":
+				if (a) return Object.assign(this.get(a, "cus_"), form);
 				return this.make("cus", form);
+			case "GET customers":
+				return this.get(a, "cus_");
 			case "GET products":
 				return this.get(a, "plan_");
 			case "POST products":

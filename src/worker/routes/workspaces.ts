@@ -8,8 +8,9 @@ import {
 } from "../../shared/members";
 import { type Member, type Role, workspaceInput } from "../../shared/schemas";
 import { record, recording } from "../activity";
-import { cancelBilling } from "../billing";
+import { cancelBilling, moveInvoices, planOf } from "../billing";
 import { newId } from "../crypto";
+import { background } from "../email";
 import { download, WORKSPACE } from "../export";
 import { type AppEnv, body, fail } from "../http";
 import { createInvite, dropInvitesBy } from "../invites";
@@ -69,7 +70,8 @@ workspaces.get("/:workspaceId/members", async (c) => {
 	)
 		.bind(c.var.workspaceId)
 		.all<Member>();
-	return c.json({ members: results });
+	const plan = await planOf(c.env.DB, c.var.workspaceId);
+	return c.json({ members: results, plan: plan.id });
 });
 
 /** The other member in the path. */
@@ -136,6 +138,10 @@ workspaces.put("/:workspaceId/owner", ownerOnly, async (c) => {
 		.run();
 	if (!meta.changes) return fail(404, "That person isn't in this workspace");
 	await record(c, "workspace.owner", { userId });
+	const owner = await c.env.DB.prepare("SELECT email FROM users WHERE id = ?")
+		.bind(userId)
+		.first<string>("email");
+	if (owner) background(moveInvoices(c.env, userId, c.var.user.email, owner));
 	return c.json({ ok: true });
 });
 

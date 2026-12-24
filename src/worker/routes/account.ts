@@ -7,7 +7,7 @@ import {
 	profileInput,
 	type Session,
 } from "../../shared/account";
-import { cancelBilling } from "../billing";
+import { cancelBilling, moveInvoices } from "../billing";
 import { checkPassword, hashPassword } from "../crypto";
 import { background, sendConfirmation, sendNotice } from "../email";
 import { download, PERSON } from "../export";
@@ -47,6 +47,7 @@ account.put("/email", async (c) => {
 	if (email !== old) {
 		background(sendNotice(c, old, "email"));
 		background(sendConfirmation(c, { id, email }));
+		background(moveInvoices(c.env, id, old, email));
 	}
 	return c.json({ ok: true });
 });
