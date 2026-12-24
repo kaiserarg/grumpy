@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { ActivityPage } from "../../src/shared/activity";
 import type { Me } from "../../src/shared/schemas";
-import { PAGE_QUERY } from "../../src/worker/routes/activity";
+import { readActivity } from "../../src/worker/activity";
 import { Person } from "./client";
 
 const add = (workspace: string, user: string | null, action: string, details: object = {}) =>
@@ -88,19 +88,35 @@ describe("activity", () => {
 		expect((await read(owner, workspace, "?before=x")).status).toBe(400);
 	});
 
-	it("reads only one page's rows of 100,000", async () => {
+	it("reads only one page's rows of 100,000, for a workspace and for a person", async () => {
 		const owner = new Person();
 		const workspace = await owner.signUp("Hal");
+		const userId = await idOf(owner);
 		await env.DB.prepare(
 			`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100000)
-			 INSERT INTO activity (workspace_id, action, details, created_at)
-			 SELECT ?, 'member.left', '{}', i FROM n`,
+			 INSERT INTO activity (workspace_id, user_id, action, details, created_at)
+			 SELECT ?, ?, 'member.left', '{}', i FROM n`,
 		)
-			.bind(workspace)
+			.bind(workspace, userId)
 			.run();
-		const { meta } = await env.DB.prepare(PAGE_QUERY).bind(workspace, 50000, 51).run();
-		expect(meta.rows_read).toBeLessThan(200);
-		const { data } = await read(owner, workspace, "?before=50000");
-		expect(data.activity).toHaveLength(50);
+		let rowsRead = 0;
+		const db = {
+			prepare: (sql: string) => ({
+				bind: (...values: unknown[]) => ({
+					all: async () => {
+						const result = await env.DB.prepare(sql)
+							.bind(...values)
+							.all();
+						rowsRead = result.meta.rows_read;
+						return result;
+					},
+				}),
+			}),
+		} as unknown as D1Database;
+		for (const of of [{ workspaceId: workspace }, { userId }]) {
+			expect((await readActivity(db, of, "50000")).activity).toHaveLength(50);
+			expect(rowsRead).toBeGreaterThan(50);
+			expect(rowsRead).toBeLessThan(400);
+		}
 	});
 });

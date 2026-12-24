@@ -1,11 +1,18 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { NavLink, Outlet, Route, useResolvedPath } from "react-router";
+import { NavLink, Outlet, Route, useParams, useResolvedPath } from "react-router";
 import { Page } from "@/components/app";
+import { useMe } from "@/lib/me";
 import { cn } from "@/lib/utils";
 
-/** A page in a settings layout. `path` is "" for the first one. */
-export type SettingsItem = { path: string; label: string; icon: LucideIcon; element: ReactNode };
+/** A page in a settings layout. `path` is "" for the first one. `admin` hides it from plain members. */
+export type SettingsItem = {
+	path: string;
+	label: string;
+	icon: LucideIcon;
+	element: ReactNode;
+	admin?: boolean;
+};
 
 /** The routes for a list of settings pages. Use inside the layout's route. */
 export const settingsRoutes = (items: SettingsItem[]) =>
@@ -20,6 +27,9 @@ export const settingsRoutes = (items: SettingsItem[]) =>
 /** Pages with a side menu, which is a row of tabs on a phone. */
 export function SettingsLayout({ title, items }: { title: string; items: SettingsItem[] }) {
 	const base = useResolvedPath("").pathname;
+	const { workspaceId } = useParams();
+	const role = useMe().me?.workspaces.find((w) => w.id === workspaceId)?.role;
+	const shown = items.filter((item) => !item.admin || role !== "member");
 	return (
 		<Page title={title}>
 			<div className="flex flex-col gap-6 md:flex-row md:gap-8">
@@ -27,7 +37,7 @@ export function SettingsLayout({ title, items }: { title: string; items: Setting
 					aria-label={title}
 					className="-mx-4 flex shrink-0 gap-1 overflow-x-auto border-b px-4 pb-2 md:mx-0 md:w-44 md:flex-col md:overflow-visible md:border-0 md:p-0"
 				>
-					{items.map(({ path, label, icon: Icon }) => (
+					{shown.map(({ path, label, icon: Icon }) => (
 						<NavLink
 							key={path}
 							to={path ? `${base}/${path}` : base}
