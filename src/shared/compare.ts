@@ -72,17 +72,34 @@ const something = (pattern: string) =>
 
 const unique = <T>(values: T[]) => [...new Set(values)];
 
-/** Examples of what a rule decides, also at the places that the rules of `other` draw a line at. */
-function examplesOf(rule: Rule, other: Policy): Example[] {
+/** At most `most` of them, from all over the list. The first is always one. */
+const spread = <T>(values: T[], most: number) =>
+	values.length <= most
+		? values
+		: Array.from({ length: most }, (_, at) => values[Math.floor((at * values.length) / most)] as T);
+/** The file comes from the server and can be long. The page has to stay quick whatever is in it. */
+const most = (rules: number) => Math.min(3000, Math.ceil(60_000 / (rules + 1)));
+
+/**
+ * Examples of what a rule decides, also at the places that the rules of `other` draw a line at. `all` is
+ * false when some were left out.
+ */
+function examplesOf(rule: Rule, other: Policy): { examples: Example[]; all: boolean } {
 	const from = [rule, ...other.rules];
-	const some = (list: "paths" | "tables" | "containers", otherwise: string) =>
-		unique([...from.flatMap((each) => each[list] ?? []).map(something), otherwise]).slice(0, 60);
-	const paths = some("paths", "/srv/example");
-	const tables = some("tables", "shop/public.orders");
-	const containers = some("containers", "example");
-	const rows = unique(
+	let all = true;
+	const some = <T>(values: T[], most: number) => {
+		if (values.length > most) all = false;
+		return spread(values, most);
+	};
+	const places = (list: "paths" | "tables" | "containers", otherwise: string) =>
+		some(unique([...from.flatMap((each) => each[list] ?? []).map(something), otherwise]), 60);
+	const paths = places("paths", "/srv/example");
+	const tables = places("tables", "shop/public.orders");
+	const containers = places("containers", "example");
+	const allRows = unique(
 		from.flatMap(({ maxRows }) => (maxRows === undefined ? [] : [maxRows, maxRows + 1])).concat(1),
 	).filter((count) => count > 0);
+	const rows = some(allRows, 20);
 	const hours = unique(
 		from.flatMap((each) => (each.hours ? [each.hours.from, each.hours.to] : [])),
 	);
@@ -95,7 +112,11 @@ function examplesOf(rule: Rule, other: Policy): Example[] {
 		if (kind.startsWith("database.")) return tables.map((table) => ({ kind, table }));
 		return [{ kind }];
 	});
-	return examples.flatMap((example) => times.map((hour) => ({ ...example, hour })));
+	const chosen = some(
+		examples.flatMap((example) => times.map((hour) => ({ ...example, hour }))),
+		most(other.rules.length),
+	);
+	return { examples: chosen, all };
 }
 
 /**
@@ -103,14 +124,26 @@ function examplesOf(rule: Rule, other: Policy): Example[] {
  * Tried on examples, so it can miss a line that is drawn in an unusual place. It only informs: the server
  * decides for itself.
  */
-export function stricterOnServer(
-	rule: Rule,
-	serverPolicy: Policy,
-): { outcome: Outcome; everywhere: boolean } | null {
+export function stricterOnServer(rule: Rule, serverPolicy: Policy): Stricter | null {
+	const key = JSON.stringify([rule, serverPolicy]);
+	let known = compared.get(key);
+	if (known === undefined) {
+		known = compare(rule, serverPolicy);
+		if (compared.size >= 500) compared.clear();
+		compared.set(key, known);
+	}
+	return known;
+}
+type Stricter = { outcome: Outcome; everywhere: boolean };
+/** A page asks the same again whenever anything on it changes. */
+const compared = new Map<string, Stricter | null>();
+
+function compare(rule: Rule, serverPolicy: Policy): Stricter | null {
 	const alone: Policy = { version: 1, rules: [rule] };
 	let decided = 0;
 	const stricter: Outcome[] = [];
-	for (const example of examplesOf(rule, serverPolicy)) {
+	const { examples, all } = examplesOf(rule, serverPolicy);
+	for (const example of examples) {
 		const operation = exampleOperation(example);
 		const facts = exampleFacts(example, 0);
 		const app = evaluate(alone, operation, facts);
@@ -123,6 +156,6 @@ export function stricterOnServer(
 	return {
 		// The mildest it always is: "it waits there" is still true when some of it never runs.
 		outcome: stricter.includes("approve") ? "approve" : "never",
-		everywhere: stricter.length === decided,
+		everywhere: all && stricter.length === decided,
 	};
 }
