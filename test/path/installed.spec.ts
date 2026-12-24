@@ -48,9 +48,7 @@ test.beforeAll(async () => {
 	await box.must(
 		`sed -i 's|"folders": \\[\\]|"folders": ["/srv/app"]|' /etc/airlock/connector.json`,
 	);
-	await box.must(
-		`sed -i 's|"dockerSocket": null|"dockerSocket": "/var/run/docker.sock"|' /etc/airlock/connector.json`,
-	);
+	await box.must("airlock docker on");
 	await box.must(`install -d -m 755 /srv/app && echo OLD > ${FILE}`);
 	await box.must(`chown 1000:1001 ${FILE} && chmod 640 ${FILE}`);
 

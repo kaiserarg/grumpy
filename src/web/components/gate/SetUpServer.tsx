@@ -10,15 +10,6 @@ import { CommandBlock, Mono, TimeLeft } from "./ui";
 /** Connects a server. It works once, for ten minutes. */
 export type Code = { code: string; expiresAt: number };
 
-/** Parts of the server's settings, as in connector/README.md. */
-const SETTINGS = `"databases": {
-  "shop": {
-    "readUrl": "postgres://airlock_read:PASSWORD@127.0.0.1/shop",
-    "writeUrl": "postgres://airlock_write:PASSWORD@127.0.0.1/shop"
-  }
-},
-"dockerSocket": "/var/run/docker.sock"`;
-
 /**
  * The steps from a bare server to a connected one. Nothing that somebody typed, such as the server's
  * name, goes into a command.
@@ -87,11 +78,15 @@ export function SetUpServer({ server, first }: { server: Server; first: Code | n
 					</p>
 					<CommandBlock label="On the server" command="sudo airlock folders add /srv/shop" />
 					<p className="text-muted-foreground">
-						Databases and Docker go into <Mono>/etc/airlock/connector.json</Mono>. Addresses and
-						passwords stay on the server. Leave out what you don't need. How to make the two
-						database users is in <Mono>connector/README.md</Mono>: one can only read.
+						A database needs two users, and one can only read. <Mono>connector/README.md</Mono> has
+						the SQL for them. This asks for their passwords, which stay on the server:
 					</p>
-					<CommandBlock label="An example for connector.json" command={SETTINGS} />
+					<CommandBlock label="On the server" command="sudo airlock databases add shop" />
+					<p className="text-muted-foreground">
+						This shows agents every container and its logs. Starting or stopping one waits for a
+						person:
+					</p>
+					<CommandBlock label="On the server" command="sudo airlock docker on" />
 				</Step>
 				<Step number={4} title="Start it" done={false}>
 					<CommandBlock

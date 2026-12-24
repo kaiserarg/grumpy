@@ -535,12 +535,12 @@ describe("answers", () => {
 		const { token } = await setUp();
 		const rows = [["1", null]];
 		const output = {
-			type: "rows",
+			type: "rows" as const,
 			columns: ["id", "note"],
 			rows,
 			truncated: false,
 			hidden: 0,
-		} as const;
+		};
 		gate.next = { state: "done", answer: { state: "done", output, undoable: false, plan: null } };
 		const { text } = await call(token, "database_read", {
 			server: "web",
