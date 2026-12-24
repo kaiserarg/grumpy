@@ -227,7 +227,7 @@ test("someone finds a change, reads all of it, and approves exactly that", async
 	expect(gate.sent).toEqual([]);
 
 	await approve(page).click();
-	await expect(page.getByText("Approved by Ann.")).toBeVisible();
+	await expect(page.getByText("Approved by Ann.")).toBeInViewport();
 	expect(gate.sent.map(({ path }) => path)).toEqual(["/operations/op_1/approve"]);
 	const approval = gate.sent[0]?.body?.approval as Signed<Approval>;
 	expect(approval.body.planHash).toBe(record.planHash);
@@ -347,6 +347,29 @@ test("what the server hid is pointed out, and accepted when it would be written"
 	await gate.open("op_2");
 	await expect(ann.page.getByText("Contains hidden parts.")).toBeVisible();
 	await expect(approve(ann.page)).toBeDisabled();
+	await inspect(ann.page, "Approval");
+});
+
+test("a query that waits shows itself, and says that nothing changes", async ({ meet }) => {
+	const ann = await meet("Ann", { workspace: "Ann Co" });
+	const sql = "SELECT email FROM customers\nWHERE id < 10";
+	const gate = await fakeGate(ann, [
+		await waiting("op_1", {
+			operation: { kind: "database.read", database: "shop", sql },
+			summary: "Read rows. Nothing changes",
+			preview: { type: "look" },
+			before: null,
+			after: null,
+			rows: null,
+			undoable: false,
+		}),
+	]);
+	await gate.pair();
+	await gate.open("op_1");
+	await expect(ann.page.getByText("SELECT email FROM customers")).toBeVisible();
+	await expect(ann.page.getByText("The agent gets to read the answer.")).toBeVisible();
+	await expect(ann.page.getByText("Can't be undone.")).toHaveCount(0);
+	await expect(approve(ann.page)).toBeEnabled();
 	await inspect(ann.page, "Approval");
 });
 
