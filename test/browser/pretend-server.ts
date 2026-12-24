@@ -45,7 +45,7 @@ export async function pretendServer(app: string, code: string) {
 				});
 			const { challenge } = JSON.parse(await next()) as Challenge;
 			const ownChallenge = crypto.randomUUID();
-			const hello: Hello = { v: 1, serverId, challenge, ownChallenge, lastSeq: 0 };
+			const hello: Hello = { v: 1, serverId, challenge, ownChallenge, lastSeq: 0, now: Date.now() };
 			socket.send(JSON.stringify(await sign("hello", hello, keys)));
 			const welcome = await openSigned("to-server", welcomeSchema, await next(), workspaceKey);
 			if (!welcome.ok) throw new Error(welcome.reason);

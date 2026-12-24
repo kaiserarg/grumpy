@@ -125,6 +125,9 @@ export type Filter = {
 	limit?: number;
 };
 
+/** Without this SQLite may walk through the whole history instead, to save itself the sorting. */
+const OPEN = "INDEXED BY operations_open";
+
 /** What the Gate keeps. Everything here is synchronous, so nothing else can happen halfway. */
 export class Store {
 	constructor(private sql: SqlStorage) {}
@@ -172,10 +175,9 @@ export class Store {
 		};
 		if (askerId) add("asker_id = ?", askerId);
 		if (serverId) add("server_id = ?", serverId);
-		// SQLite would go through the whole history by itself, and screens ask for what waits all the time.
-		const isOpen = states?.every((state) => UNSETTLED.includes(state));
-		const index = isOpen ? "operations_open" : changes ? "operations_changes" : null;
-		if (isOpen) add("open = 1");
+		// Every page asks what waits. This way that reads a few rows, however long the history is.
+		const open = states?.every((state) => UNSETTLED.includes(state));
+		if (open) add("open = 1");
 		if (states) add("state IN (SELECT value FROM json_each(?))", JSON.stringify(states));
 		if (changes) add(IS_CHANGE);
 		if (since !== undefined) add("created_at >= ?", since);
@@ -191,7 +193,8 @@ export class Store {
 			add("created_at <= ? AND (created_at, rowid) < (?, ?)", last.at, last.at, last.row);
 		}
 		return this.rows(
-			`SELECT * FROM operations ${index ? `INDEXED BY ${index}` : ""} ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+			`SELECT * FROM operations ${open ? OPEN : changes ? "INDEXED BY operations_changes" : ""}
+			 ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
 			 ORDER BY created_at DESC, rowid DESC LIMIT ?`,
 			...values,
 			Math.min(limit, 1000),
@@ -217,31 +220,33 @@ export class Store {
 		return next;
 	}
 
-	open = () => this.rows("SELECT * FROM operations WHERE open = 1 ORDER BY rowid");
+	open = () => this.rows(`SELECT * FROM operations ${OPEN} WHERE open = 1 ORDER BY rowid`);
 	pendingFor = (serverId: string) =>
 		this.rows(
-			"SELECT * FROM operations WHERE open = 1 AND server_id = ? AND pending IS NOT NULL ORDER BY rowid",
+			`SELECT * FROM operations ${OPEN}
+			 WHERE open = 1 AND server_id = ? AND pending IS NOT NULL ORDER BY rowid`,
 			serverId,
 		);
 	/** How many are open, not counting undos, and how many of them one asker has. */
 	countUnsettled = (askerId: string) =>
 		this.sql
 			.exec<{ all: number; own: number }>(
-				`SELECT count(*) AS "all", count(CASE WHEN asker_id = ? THEN 1 END) AS own FROM operations
+				`SELECT count(*) AS "all", count(CASE WHEN asker_id = ? THEN 1 END) AS own FROM operations ${OPEN}
 				 WHERE open = 1 AND state IN ('sent', 'waiting', 'approved') AND undoes IS NULL`,
 				askerId,
 			)
 			.one();
 	openUndoOf = (id: string) =>
 		this.rows(
-			"SELECT * FROM operations WHERE open = 1 AND undoes = ? AND state IN ('sent', 'waiting', 'approved')",
+			`SELECT * FROM operations ${OPEN}
+			 WHERE open = 1 AND undoes = ? AND state IN ('sent', 'waiting', 'approved')`,
 			id,
 		)[0];
 
 	/** Removes plans and contents of what is settled and older than a day. */
 	clearContents(now: number) {
 		const old = this.rows(
-			`SELECT * FROM operations WHERE cleared = 0 AND created_at <= ?
+			`SELECT * FROM operations INDEXED BY operations_full WHERE cleared = 0 AND created_at <= ?
 			 AND state NOT IN ('sent', 'waiting', 'approved')`,
 			now - WAITING_TIME,
 		);
@@ -261,7 +266,7 @@ export class Store {
 	oldest = (onlyFull: boolean) =>
 		this.sql
 			.exec<{ at: number | null }>(
-				`SELECT min(created_at) AS at FROM operations ${onlyFull ? "WHERE cleared = 0" : ""}`,
+				`SELECT min(created_at) AS at FROM operations ${onlyFull ? "INDEXED BY operations_full WHERE cleared = 0" : ""}`,
 			)
 			.one().at;
 	deleteBefore(time: number) {
