@@ -51,6 +51,16 @@ describe("workspaces", () => {
 		expect((await new Person().call("GET", `/workspaces/${workspace}/members`)).status).toBe(401);
 	});
 
+	it("lets a person own 20 workspaces, and no more", async () => {
+		const owner = new Person();
+		await owner.signUp("Hugo");
+		for (let i = 2; i <= 20; i++) {
+			expect((await owner.call("POST", "/workspaces", { name: `No ${i}` })).status).toBe(201);
+		}
+		expect((await owner.call("POST", "/workspaces", { name: "No 21" })).status).toBe(409);
+		expect((await owner.call<Me>("GET", "/auth/me")).data.workspaces).toHaveLength(20);
+	});
+
 	it("invites new and existing people, with the role's limits", async () => {
 		const owner = new Person();
 		const workspace = await owner.signUp("Eve");
