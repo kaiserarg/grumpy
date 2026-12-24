@@ -9,11 +9,13 @@ pnpm install
 pnpm dev                 # http://localhost:5173, with a database on your machine
 ```
 
-| Command      | What it does                                                      |
-| ------------ | ----------------------------------------------------------------- |
-| `pnpm check` | Lint, types, API tests and a build. Everything must pass to merge |
-| `pnpm fix`   | Formats, and fixes what lint can fix                              |
-| `pnpm smoke` | Clicks through the running app in Chromium                        |
+| Command      | What it does                                                                          |
+| ------------ | ------------------------------------------------------------------------------------- |
+| `pnpm check` | Lint, types, API tests and a build. Everything must pass to merge                     |
+| `pnpm fix`   | Formats, and fixes what lint can fix                                                  |
+| `pnpm e2e`   | Uses the built app in Chromium, at desktop and phone size, with a database of its own |
+
+`pnpm e2e` needs a browser once: `pnpm exec playwright install chromium`, or set `CHROMIUM_PATH` to one you have. Add the name of a test to run only that one: `pnpm e2e -g "sign up"`.
 
 ## Where things are
 

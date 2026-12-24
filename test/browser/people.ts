@@ -28,15 +28,11 @@ export const test = base.extend<{ meet: Meet }>({
 				extraHTTPHeaders: { "cf-connecting-ip": address() },
 			});
 			watch(page, name, problems);
-			const email = `${name.toLowerCase()}-${crypto.randomUUID()}@example.com`;
+			const email = `${name.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}@example.com`;
 			const person = { page, name, email, workspaceId: "" };
 			if (account) {
-				const response = await page.request.post("/api/auth/signup", {
-					headers: { origin: baseURL as string },
-					data: { name, email, password: PASSWORD, ...account },
-				});
-				expect(response.ok(), await response.text()).toBe(true);
-				person.workspaceId = (await response.json()).workspaceId;
+				const input = { name, email, password: PASSWORD, ...account };
+				person.workspaceId = (await post(page, "/auth/signup", input)).workspaceId;
 			}
 			people.push(person);
 			return person;
@@ -50,6 +46,23 @@ export const test = base.extend<{ meet: Meet }>({
 		expect(problems).toEqual([]);
 	},
 });
+
+/** Makes an invite to someone's workspace without clicking, and returns its token. */
+export async function invite({ page, workspaceId }: Person, role: "admin" | "member" = "member") {
+	const response = await post(page, `/workspaces/${workspaceId}/invites`, { role });
+	return response.token as string;
+}
+
+/** Calls the API as the person whose page it is. */
+export async function post(page: Page, path: string, data: object = {}) {
+	const { baseURL } = test.info().project.use;
+	const response = await page.request.post(`/api${path}`, {
+		headers: { origin: baseURL as string },
+		data,
+	});
+	expect(response.ok(), await response.text()).toBe(true);
+	return response.json();
+}
 
 const address = () => `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 254) + 1).join(".")}`;
 
@@ -70,13 +83,14 @@ function watch(page: Page, name: string, problems: string[]) {
 	});
 }
 
-/** Follows a link in the app's side menu, which a phone hides behind a button. */
+/** Follows a link in the app's side menu. */
 export async function menu(page: Page, item: string) {
-	const link = page.getByRole("link", { name: item, exact: true });
+	const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: item });
 	await openMenu(page);
 	await link.click();
 }
 
+/** Opens the side menu, which a phone hides behind a button. */
 export async function openMenu(page: Page) {
 	const isPhone = (page.viewportSize()?.width ?? 0) < 768;
 	if (isPhone) await page.getByRole("button", { name: "Toggle Sidebar" }).click();

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { ErrorNote, Loading, Page } from "@/components/app";
+import { ErrorNote, Loading } from "@/components/app";
+import { SettingsPage } from "@/components/SettingsLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,7 +45,7 @@ export function Members() {
 	};
 	const isAdmin = workspace.role !== "member";
 	return (
-		<Page
+		<SettingsPage
 			title="Members"
 			actions={
 				isAdmin && (
@@ -61,16 +62,19 @@ export function Members() {
 					<TableHeader>
 						<TableRow>
 							<TableHead>Name</TableHead>
-							<TableHead>Email</TableHead>
 							<TableHead>Role</TableHead>
-							<TableHead />
+							<TableHead>
+								<span className="sr-only">Actions</span>
+							</TableHead>
 						</TableRow>
 					</TableHeader>
 					<TableBody>
 						{data.members.map((member) => (
 							<TableRow key={member.id}>
-								<TableCell className="font-medium">{member.name}</TableCell>
-								<TableCell>{member.email}</TableCell>
+								<TableCell className="whitespace-normal">
+									<div className="font-medium">{member.name}</div>
+									<div className="break-all text-muted-foreground">{member.email}</div>
+								</TableCell>
 								<TableCell>
 									<Badge variant="secondary">{member.role}</Badge>
 								</TableCell>
@@ -103,6 +107,6 @@ export function Members() {
 					</div>
 				</DialogContent>
 			</Dialog>
-		</Page>
+		</SettingsPage>
 	);
 }

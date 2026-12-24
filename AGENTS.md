@@ -5,6 +5,8 @@
 - Changes that need admin rights use `adminOnly`, and have a test that a member gets 403.
 - Check request bodies with `body(c, schema)`, with the schema in `src/shared/`.
 - A new subject gets its own files: `src/shared/SUBJECT.ts`, `src/worker/routes/SUBJECT.ts`, `src/web/pages/Subject.tsx`, `test/worker/SUBJECT.test.ts`. Shared files (`index.ts`, `main.tsx`, `Shell.tsx`) only get the line that connects them.
+- Changed a screen? Run `pnpm e2e`. It also fails on accessibility problems, on pages wider than a phone, and on console errors. Settings pages are found through the menu; other new pages need a line in `test/browser/pages.spec.ts`.
 - Never edit a migration that is on `main`. Add the next number.
+- A settings page is one line in `src/web/settings.tsx`, and its content goes in `SettingsPage`.
 - Screens use shadcn components from `src/web/components/ui` and the pieces in `src/web/components/app.tsx`, with theme colors (`text-muted-foreground`), not fixed ones. Don't edit `components/ui`. Every list has a loading, an empty and an error state, and works at phone width.
 - This repository is public. No secrets, keys or personal data.

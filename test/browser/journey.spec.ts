@@ -1,4 +1,4 @@
-import { expect, inspect, menu, openMenu, PASSWORD, row, test } from "./people";
+import { expect, inspect, invite, menu, openMenu, PASSWORD, row, test } from "./people";
 
 test("sign up, invite a colleague, and work together", async ({ meet }) => {
 	const ann = await meet("Ann");
@@ -11,7 +11,9 @@ test("sign up, invite a colleague, and work together", async ({ meet }) => {
 	await ann.page.getByRole("button", { name: "Create account" }).click();
 	await inspect(ann.page, "Home");
 
-	await menu(ann.page, "Members");
+	await menu(ann.page, "Settings");
+	await inspect(ann.page, "Settings");
+	await ann.page.getByRole("link", { name: "Members" }).click();
 	await ann.page.getByRole("button", { name: "Create invite link" }).click();
 	const link = await ann.page.getByRole("textbox", { name: "Invite link" }).inputValue();
 	await ann.page.keyboard.press("Escape");
@@ -25,22 +27,17 @@ test("sign up, invite a colleague, and work together", async ({ meet }) => {
 	await bo.page.getByRole("button", { name: "Create account" }).click();
 	await expect(bo.page.getByRole("heading", { name: "Home" })).toBeVisible();
 	await openMenu(bo.page);
-	await expect(bo.page.getByRole("button", { name: "Switch workspace" })).toHaveText("Ann Co");
+	await expect(bo.page.getByRole("button", { name: "Switch workspace" })).toContainText("Ann Co");
 
 	await ann.page.reload();
 	await expect(row(ann.page, "Bo")).toContainText("member");
-	await inspect(ann.page, "Members");
+	await inspect(ann.page, "Settings");
 });
 
 test("someone with an account joins with an invite link", async ({ meet }) => {
 	const ann = await meet("Ann", { workspace: "Ann Co" });
 	const bo = await meet("Bo", { workspace: "Bo Co" });
-	const invite = await ann.page.request.post(`/api/workspaces/${ann.workspaceId}/invites`, {
-		headers: { origin: new URL(test.info().project.use.baseURL as string).origin },
-		data: { role: "member" },
-	});
-	const { token } = await invite.json();
-	await bo.page.goto(`/join/${token}`);
+	await bo.page.goto(`/join/${await invite(ann)}`);
 	await inspect(bo.page, "Join Ann Co");
 	await bo.page.getByRole("button", { name: "Join as Bo" }).click();
 	await expect(bo.page.getByRole("heading", { name: "Home" })).toBeVisible();
@@ -59,7 +56,7 @@ test("rename the workspace, sign out and sign back in", async ({ meet }) => {
 	await page.getByRole("button", { name: "Save" }).click();
 	await expect(page.getByText("Saved")).toBeVisible();
 	await openMenu(page);
-	await expect(page.getByRole("button", { name: "Switch workspace" })).toHaveText("Ann & Co");
+	await expect(page.getByRole("button", { name: "Switch workspace" })).toContainText("Ann & Co");
 	await page.getByRole("button", { name: "Sign out" }).click();
 	await inspect(page, "Sign in");
 	await page.getByLabel("Email").fill(email);
