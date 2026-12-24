@@ -15,6 +15,7 @@ import { download, PERSON } from "../export";
 import { forgetGates, forgetPerson, STRANDED } from "../forget";
 import { closeScreens } from "../gate/screens";
 import { type AppEnv, body, fail, refuseOwnEmail } from "../http";
+import { endAgents } from "../mcp/tokens";
 import { clearSessionCookie, signedIn } from "../session";
 import { endHalfSignIns } from "../two-step";
 import { twoStep } from "./two-step";
@@ -132,6 +133,10 @@ account.delete("/", async (c) => {
 		)
 		.bind(userId)
 		.all<{ id: string }>();
+	const { results: agents } = await db
+		.prepare("SELECT id, workspace_id FROM agent_tokens WHERE created_by = ?")
+		.bind(userId)
+		.all<{ id: string; workspace_id: string }>();
 	for (const { id } of alone) await cancelBilling(c, id);
 	// One transaction, and each step checks again, so someone joining meanwhile can't be stranded.
 	const results = await db.batch<{ name: string }>([
@@ -163,6 +168,9 @@ account.delete("/", async (c) => {
 	}
 	const deleted = alone.map(({ id }) => id);
 	const left = all.map(({ id }) => id).filter((id) => !deleted.includes(id));
+	for (const { id, workspace_id } of agents) {
+		if (left.includes(workspace_id)) await endAgents(db, workspace_id, [id]);
+	}
 	await forgetGates(c.env, userId, { deleted, left });
 	clearSessionCookie(c);
 	return c.json({ ok: true });

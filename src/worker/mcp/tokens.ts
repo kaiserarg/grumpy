@@ -1,5 +1,7 @@
 import { hashToken, newToken } from "../crypto";
 import { background } from "../email";
+import { gateOf } from "../gate/stub";
+import { reportError } from "../problems";
 
 /** The start of every agent's token, so that people and secret scanners recognize one. */
 const PREFIX = "alk_";
@@ -52,12 +54,25 @@ export async function agentWith(db: D1Database, id: string): Promise<Agent | nul
 	};
 }
 
-/** Someone who can no longer make tokens leaves no working ones behind. Use it like `dropInvitesBy`. */
+/**
+ * Someone who can no longer make tokens leaves no working ones behind. Use it like `dropInvitesBy`, and give
+ * the ids it returns to `endAgents`.
+ */
 export const dropAgentsBy = (db: D1Database, workspaceId: string, userId: string) =>
 	db
 		.prepare(
 			`DELETE FROM agent_tokens WHERE workspace_id = ? AND created_by = ? AND NOT EXISTS (
 				SELECT 1 FROM members WHERE workspace_id = agent_tokens.workspace_id
-				AND user_id = agent_tokens.created_by AND role != 'member')`,
+				AND user_id = agent_tokens.created_by AND role != 'member')
+			 RETURNING id`,
 		)
 		.bind(workspaceId, userId);
+
+/** Ends what deleted tokens still have open. They are dead already, so a Gate that can't be reached stops nothing. */
+export async function endAgents(db: D1Database, workspaceId: string, ids: string[]) {
+	for (const id of ids) {
+		await gateOf(workspaceId)
+			.dropAsker(id)
+			.catch((error) => reportError(db, "ending a revoked agent's operations", error));
+	}
+}
