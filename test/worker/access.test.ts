@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import app from "../../src/worker/index";
 import { Person } from "./client";
+import { FakeConnector } from "./fake-connector";
 
 /**
  * Who may use each route. A new route needs a line here, or the first test fails.
@@ -78,6 +79,16 @@ const ROUTES: Record<string, Access> = {
 	"POST /api/workspaces/:workspaceId/billing/portal": "owner",
 	"POST /api/workspaces/:workspaceId/billing/refresh": "owner",
 	"GET /api/workspaces/:workspaceId/activity": "admin",
+	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/approve": "member",
+	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/deny": "member",
+	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/undo": "member",
+	"GET /api/workspaces/:workspaceId/gate/devices": "member",
+	"POST /api/workspaces/:workspaceId/gate/devices": "member",
+	"DELETE /api/workspaces/:workspaceId/gate/devices/:id": "member",
+	"GET /api/workspaces/:workspaceId/gate/operations": "member",
+	"GET /api/workspaces/:workspaceId/gate/operations/live": "member",
+	"GET /api/workspaces/:workspaceId/gate/operations/:operationId": "member",
+	"GET /api/connector/connect": "anyone",
 	"GET /api/workspaces/:workspaceId/gate/policy": "member",
 	"PUT /api/workspaces/:workspaceId/gate/policy": "admin",
 };
@@ -192,6 +203,7 @@ describe("access", () => {
 				"workspaces",
 				"support_messages",
 				"problems",
+				"devices",
 			];
 			const all = await env.DB.batch(
 				tables.map((table) => env.DB.prepare(`SELECT * FROM ${table} ORDER BY rowid`)),
@@ -208,11 +220,18 @@ describe("access", () => {
 			"INSERT INTO problems (id, source, place, message, stack, first_at, last_at) VALUES ('a-problem', 'server', 'GET /', 'M', '', 0, 0)",
 		).run();
 		const { data } = await victim.call<{ user: { id: string } }>("GET", "/auth/me");
+		await env.DB.prepare(
+			"INSERT INTO devices (id, workspace_id, user_id, name, public_key, key_id, created_at) VALUES ('victims-device', ?, ?, 'Phone', 'x', 'x', 0)",
+		)
+			.bind(victimsWorkspace, data.user.id)
+			.run();
+		const connector = await FakeConnector.enroll(victimsWorkspace);
 		const one = (sql: string, id: string) => env.DB.prepare(sql).bind(id).first<string>("id");
 		/** Every parameter of a route that names something stored. A new one needs a line. */
 		const ids: Record<string, string | null> = {
 			":workspaceId": workspace,
 			":userId": data.user.id,
+			":operationId": (await connector.ask({ kind: "host.info" })).id,
 			":inviteId": await one("SELECT id FROM invites WHERE workspace_id = ?", victimsWorkspace),
 			"/account/sessions/:id": await one("SELECT id FROM sessions WHERE user_id = ?", data.user.id),
 			"/admin/people/:id": data.user.id,
@@ -220,6 +239,7 @@ describe("access", () => {
 			"/admin/emails/:id": "victims-email",
 			"/admin/messages/:id": "victims-message",
 			"/admin/problems/:id": "a-problem",
+			"/workspaces/:workspaceId/gate/devices/:id": "victims-device",
 		};
 		const before = await everything();
 		const targets = list.filter(
