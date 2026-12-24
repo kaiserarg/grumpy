@@ -97,8 +97,7 @@ test("rules are sentences, and say where the server is stricter", async ({ meet 
 	await form.getByLabel("Only in these tables (optional)").fill("shop/public.orders");
 	await form.getByRole("button", { name: "Add rule" }).click();
 
-	const sentence =
-		"Any change to up to 50 rows at a time in shop/public.orders runs without asking";
+	const sentence = "Any change to up to 50 rows an hour in shop/public.orders runs without asking";
 	const line = item(page, sentence);
 	await expect(line).toContainText("web-1 has a stricter file of its own");
 	await line.getByText("Allow it there too").click();

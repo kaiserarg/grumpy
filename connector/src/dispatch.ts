@@ -3,7 +3,13 @@ import { openApproval } from "../../src/gate/envelope.ts";
 import { join, policyHash } from "../../src/gate/evaluate.ts";
 import type { Answer, Approval, Plan, ToServer } from "../../src/gate/messages.ts";
 import { KINDS, type Operation } from "../../src/gate/operations.ts";
-import { type Decision, type Policy, stricter } from "../../src/gate/policy.ts";
+import {
+	type Decision,
+	type Facts,
+	type Policy,
+	stricter,
+	UNASKED_TIME,
+} from "../../src/gate/policy.ts";
 import { hashOf, type Signed } from "../../src/gate/sign.ts";
 import {
 	type Context,
@@ -12,7 +18,7 @@ import {
 	type RestorePoints,
 	type Settings,
 } from "./executor.ts";
-import type { Ask, Entry, Journal } from "./journal.ts";
+import type { Ask, Entry, Journal, Unasked } from "./journal.ts";
 import type { Runner } from "./registry.ts";
 
 /** What a runner gets, with the signed proof that the root helper checks for itself. */
@@ -64,7 +70,7 @@ export function judge(
 	servicePolicy: Policy,
 	operation: Operation,
 	original: Operation | null,
-	facts: { now: number; rows: number | null },
+	facts: Facts,
 ): Decision {
 	const decision = join(serverPolicy, servicePolicy, operation, facts);
 	return original
@@ -112,6 +118,11 @@ function within<T>(work: Promise<T>, ms: number): Promise<T> {
 }
 
 const textOf = (error: unknown) => (error instanceof Error ? error.message : "It failed");
+/** Names the table whose rows an operation changes, or null. */
+const tableOf = (operation: Operation) =>
+	"table" in operation
+		? canonical([operation.database, operation.table.schema, operation.table.name])
+		: null;
 const isLook = (operation: Operation) => !KINDS[operation.kind].changes;
 
 /** Decides on what the service asks and does it. Messages must be opened and checked before they get here. */
@@ -124,8 +135,14 @@ export class Dispatch {
 	/** The last thing going on for each operation, so that no two messages act on one at the same time. */
 	#busy = new Map<string, Promise<void>>();
 
+	/** Rows that rules let change without asking, by operation. */
+	#unasked = new Map<string, Unasked>();
+
 	private constructor(options: DispatchOptions) {
 		this.#options = options;
+		for (const { operationId, unasked } of options.journal.all()) {
+			if (unasked) this.#unasked.set(operationId, unasked);
+		}
 	}
 
 	/** Anything that was started before a crash is reported, and never started again. */
@@ -229,6 +246,7 @@ export class Dispatch {
 			updatedAt: now(),
 		};
 		let plan: Plan;
+		let unasked: Unasked | undefined;
 		try {
 			const { decision, hash, original, settings } = await this.#judge(entry, null);
 			if (decision.outcome === "never") return this.#refuse(entry, decision);
@@ -242,7 +260,8 @@ export class Dispatch {
 				? lookDraft(operation)
 				: await within(runner.plan(operation, work), this.#limits.look);
 			// Now that the rows are counted, a rule may say something else.
-			const again = await this.#judge(entry, draft.rows);
+			const again = await this.#judge(entry, draft.rows, true);
+			unasked = again.unasked;
 			plan = {
 				v: 1,
 				operationId,
@@ -264,9 +283,10 @@ export class Dispatch {
 		} catch (error) {
 			return this.#stopped(entry, error);
 		}
-		const planned = { ...entry, plan, planHash: await hashOf(plan as unknown as Json) };
+		const planHash = await hashOf(plan as unknown as Json);
+		const planned: Entry = { ...entry, plan, planHash, unasked };
 		if (plan.decision.outcome === "run") return this.#run(planned, null, null);
-		await this.#answer(planned, "waiting", { state: "waiting", plan, planHash: planned.planHash });
+		await this.#answer(planned, "waiting", { state: "waiting", plan, planHash });
 	}
 
 	async #approved(operationId: string, approval: Signed<Approval>) {
@@ -385,7 +405,18 @@ export class Dispatch {
 		return entry.operation;
 	}
 
-	async #judge(entry: Entry, rows: number | null) {
+	/** Rows of this table that changed in the last hour with nobody asked. */
+	#rowsLately(table: string, now: number) {
+		let rows = 0;
+		for (const [id, unasked] of this.#unasked) {
+			if (unasked.at <= now - UNASKED_TIME) this.#unasked.delete(id);
+			else if (unasked.table === table) rows += unasked.rows;
+		}
+		return rows;
+	}
+
+	/** `claim`: if a rule lets it run, its rows count from now on for the next one. */
+	async #judge(entry: Entry, rows: number | null, claim = false) {
 		const { operation, ask } = entry;
 		if (!ask) throw new Refusal("This operation is over");
 		if (await this.#options.paused()) throw new Refusal("The server's owner has paused it");
@@ -395,13 +426,19 @@ export class Dispatch {
 		]);
 		if (problem) throw new Refusal("The server's own rules can't be read, so nothing is allowed");
 		const original = this.#original(operation);
-		const facts = { now: this.#options.now(), rows };
-		return {
-			settings,
-			original,
-			decision: judge(policy, ask.body.policy, operation, original, facts),
-			hash: await policyHash(policy, ask.body.policy),
-		};
+		const hash = await policyHash(policy, ask.body.policy);
+		// No `await` from here to the end, or two changes at once could both take the last rows.
+		const now = this.#options.now();
+		const table = tableOf(operation);
+		const rowsLately = table === null ? 0 : this.#rowsLately(table, now);
+		const facts = { now, rows, rowsLately };
+		const decision = judge(policy, ask.body.policy, operation, original, facts);
+		let unasked: Unasked | undefined;
+		if (claim && decision.outcome === "run" && table !== null && rows) {
+			unasked = { table, rows, at: now };
+			this.#unasked.set(entry.operationId, unasked);
+		}
+		return { settings, original, decision, hash, unasked };
 	}
 
 	/** A refusal means that nothing happened. Anything else may have gone wrong halfway. */
@@ -435,6 +472,10 @@ export class Dispatch {
 		const { journal, now, onAnswer, log } = this.#options;
 		const answerId = crypto.randomUUID();
 		const next: Entry = { ...entry, state, answer, answerId, received: false, updatedAt: now() };
+		if (answer.state === "refused") {
+			this.#unasked.delete(entry.operationId);
+			delete next.unasked;
+		}
 		const simple = { operationId: entry.operationId, answerId, answer };
 		// Nothing changed and nobody was asked, so there is nothing to remember.
 		if (isLook(entry.operation) && !entry.plan) {

@@ -110,10 +110,10 @@ it("refuses rules that could be misread, and says why", async () => {
 it("says each rule as a sentence", () => {
 	const says = (more: Partial<Rule>) => ruleSentence(rule(more));
 	expect(ruleSentence(SMALL)).toBe(
-		"Any change to up to 50 rows at a time in shop/public.orders runs without asking",
+		"Any change to up to 50 rows an hour in shop/public.orders runs without asking",
 	);
 	expect(says({ kinds: ["database.update"], maxRows: 1 })).toBe(
-		"Changing up to 1 row at a time runs without asking",
+		"Changing up to 1 row an hour runs without asking",
 	);
 	expect(
 		says({

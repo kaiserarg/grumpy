@@ -78,6 +78,20 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO airlock_write;
 }
 ```
 
+A change runs without asking only when a rule here and a rule in the app both let it:
+
+```json
+{
+	"id": "small-order-changes",
+	"outcome": "run",
+	"kinds": ["database.update"],
+	"tables": ["shop/public.orders"],
+	"maxRows": 50
+}
+```
+
+`maxRows` then holds for an hour and for each table, so an agent can't change a whole table 50 rows at a time. After that, changes wait for a person.
+
 `sudo airlock policy check` finds mistakes. The fields are in [`src/gate/policy.ts`](../src/gate/policy.ts).
 
 A `critical` change can't be approved by phone. `sudo airlock approve ID` shows it whole, and asks. The approval holds for five minutes, for that exact plan, once.

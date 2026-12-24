@@ -19,6 +19,7 @@ We attack our own unreleased product, on test machines only. This is not a secur
 | 7   | When enrolling again, root gave a file away by its path, inside a folder that the connector's own user can write to                                                                | Medium: only for someone who already took over that user                         | Read in the code, and the owner is now set on the open file. No test of its own           |
 | 8   | The connector handed on a message as it came, not as it had been checked. A field that the check would have added or dropped could have meant something else to the next part      | Low: we found no way to use it                                                   | `envelope.test.ts`, "can't give themselves more time, another version or an unknown type" |
 | 9   | A misspelled limit in a rule was dropped in silence, so the rule allowed more than its owner meant                                                                                 | Medium                                                                           | Found by the policy's owner: `policy.test.ts`                                             |
+| 10  | A limit on rows held for one operation, so an agent could empty a table 50 rows at a time without anybody being asked (#162)                                                       | Medium: only with a rule that lets changes run                                   | `policy.test.ts`, `dispatch.test.ts`                                                      |
 
 ## Prevented
 
@@ -35,7 +36,7 @@ Raised before the part was built, and checked in the finished code.
 
 ## Accepted
 
-- **A limit on rows holds for one operation.** A rule "up to 50 rows runs without asking" can be used many times in a row. Low to medium, depending on the rule. Such a rule trusts the agent with the whole table, slowly.
+- **A limit on rows is for an hour and one table.** A rule "up to 50 rows runs without asking" still lets an agent change 1,200 rows of a table in a day, and each time it can be undone. Low.
 - **Whoever takes over the connector's own user has the database passwords** in its settings, and can use them without asking. High if it happens. Files and containers stay behind the root helper. Give the database roles few rights.
 - **A hacked website can mislead a person.** It could change the page that shows the plan and signs. The server's own rules and limits still hold, and operations marked critical need the command on the server.
 - **A removed phone stays trusted by the server until it is removed there too.** The service refuses it at once, so this matters only together with a hacked service.

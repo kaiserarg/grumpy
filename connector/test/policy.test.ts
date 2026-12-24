@@ -48,6 +48,21 @@ describe("acceptance", () => {
 		// The service alone can't loosen what the server's file says.
 		expect(join(NONE, rules, update(), facts(50)).outcome).toBe("approve");
 	});
+	it("4: 50 rows is for an hour, and the reason says when they are used up", () => {
+		const rules = policy({ outcome: "run", kinds: ["database.update"], maxRows: 50 });
+		const after = (rows: number, rowsLately: number) =>
+			join(rules, rules, update(), { ...facts(rows), rowsLately });
+		expect(after(20, 30).outcome).toBe("run");
+		expect(after(21, 30)).toMatchObject({
+			outcome: "approve",
+			reason: expect.stringContaining("30 did"),
+		});
+		// A change that is too large by itself has the usual reason.
+		expect(after(51, 30).reason).toBe("Changes wait for a person");
+		// It never makes a rule that restricts apply less.
+		const strict = policy({ outcome: "approve", critical: true, maxRows: 50 });
+		expect(evaluate(strict, update(), { ...facts(20), rowsLately: 40 }).critical).toBe(true);
+	});
 	it("5: 1,204 rows is refused whatever the rules say, with the limit in the reason", () => {
 		for (const rules of [NONE, policy({ outcome: "run" })]) {
 			const decision = evaluate(rules, update(), facts(1204));
