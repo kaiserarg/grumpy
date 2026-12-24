@@ -140,6 +140,19 @@ export async function sendReset(c: Context<AppEnv>, email: string) {
 	});
 }
 
+/** Tells people that their account changed, in case it wasn't them. Send it with `background`. */
+export function sendNotice(c: Context<AppEnv>, to: string, changed: "email" | "password") {
+	const { origin } = new URL(c.req.url);
+	return sendEmail(c.env, {
+		to,
+		subject: `Your ${changed === "email" ? "email address" : "password"} was changed`,
+		text:
+			changed === "email"
+				? `Your account at ${origin} now uses another email address, so you can't sign in with this one any more.\n\nIf you did this, there is nothing to do. If you didn't, someone else has your password: contact us right away.`
+				: `The password of your account at ${origin} was changed, and your other devices were signed out.\n\nIf you did this, there is nothing to do. If you didn't, choose a new password now: ${origin}/forgot`,
+	});
+}
+
 /** Uses up a link, and returns whose it was, with the address it went to. Null when it was used, has expired, or is made up. */
 export async function useLink(db: D1Database, purpose: Purpose, token: string, userId?: string) {
 	return db
