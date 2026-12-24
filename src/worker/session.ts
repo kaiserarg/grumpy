@@ -14,12 +14,13 @@ export async function startSession(c: Context<AppEnv>, userId: string) {
 	const token = newToken();
 	const now = Date.now();
 	const userAgent = (c.req.header("user-agent") ?? "").slice(0, 300);
-	await c.env.DB.prepare(
-		`INSERT INTO sessions (id, user_id, expires_at, user_agent, created_at, last_seen_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
-	)
-		.bind(await hashToken(token), userId, now + LIFETIME * 1000, userAgent, now, now)
-		.run();
+	await c.env.DB.batch([
+		c.env.DB.prepare(
+			`INSERT INTO sessions (id, user_id, expires_at, user_agent, created_at, last_seen_at)
+			 VALUES (?, ?, ?, ?, ?, ?)`,
+		).bind(await hashToken(token), userId, now + LIFETIME * 1000, userAgent, now, now),
+		personSeen(c, userId, now),
+	]);
 	setCookie(c, COOKIE, token, {
 		httpOnly: true,
 		secure: new URL(c.req.url).protocol === "https:",
@@ -28,6 +29,9 @@ export async function startSession(c: Context<AppEnv>, userId: string) {
 		maxAge: LIFETIME,
 	});
 }
+
+const personSeen = (c: Context<AppEnv>, userId: string, now: number) =>
+	c.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(now, userId);
 
 export async function endSession(c: Context<AppEnv>) {
 	const token = getCookie(c, COOKIE);
@@ -51,16 +55,17 @@ export const signedIn = createMiddleware<AppEnv>(async (c, next) => {
 		(await c.env.DB.prepare(
 			`SELECT users.id, users.email, users.name, sessions.last_seen_at FROM sessions
 			 JOIN users ON users.id = sessions.user_id
-			 WHERE sessions.id = ? AND sessions.expires_at > ?`,
+			 WHERE sessions.id = ? AND sessions.expires_at > ? AND users.suspended_at IS NULL`,
 		)
 			.bind(sessionId, now)
 			.first<User & { last_seen_at: number }>());
 	if (!row) return fail(401, "Sign in first");
 	const { last_seen_at, ...user } = row;
 	if (last_seen_at < now - SEEN_EVERY) {
-		await c.env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?")
-			.bind(now, sessionId)
-			.run();
+		await c.env.DB.batch([
+			c.env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").bind(now, sessionId),
+			personSeen(c, user.id, now),
+		]);
 	}
 	c.set("user", user);
 	c.set("sessionId", sessionId);

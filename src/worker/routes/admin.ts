@@ -219,7 +219,7 @@ admin.get("/workspaces/:id/activity", async (c) => {
 	return c.json(await readActivity(c.env.DB, { workspaceId }, c.req.query("before")));
 });
 
-const EMAIL = "id, to_email AS \"to\", subject, status, created_at AS createdAt";
+const EMAIL = 'id, to_email AS "to", subject, status, created_at AS createdAt';
 
 admin.get("/emails", async (c) =>
 	c.json(await list<Email>(c, `SELECT ${EMAIL} FROM outbox ORDER BY created_at DESC, id`)),
