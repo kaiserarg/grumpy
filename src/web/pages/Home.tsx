@@ -7,7 +7,8 @@ import { Mono, ServerDot } from "@/components/gate/ui";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/lib/hooks";
 import { useWorkspace } from "@/lib/me";
-import { useOnline, useOperations } from "@/lib/operations";
+import { useOperations } from "@/lib/operations";
+import { useServers } from "@/lib/servers";
 import { cn, quietLink } from "@/lib/utils";
 import type { AgentToken, Device, OperationState, Server } from "../../gate/records";
 
@@ -25,28 +26,27 @@ const SETTLED: OperationState[] = [
 /** What waits for you, whether the servers are there, and what happened last. */
 export function Home() {
 	const { id } = useWorkspace();
-	const servers = useApi<{ servers: Server[] }>(`/workspaces/${id}/gate/servers`);
 	const agents = useApi<{ agents: AgentToken[] }>(`/workspaces/${id}/gate/agents`);
 	const devices = useApi<{ devices: Device[] }>(`/workspaces/${id}/gate/devices`);
-	const online = useOnline();
+	const { servers, error: serversError, reload: reloadServers } = useServers();
 	const waiting = useOperations({ states: ["waiting"] });
 	const recent = useOperations({ states: SETTLED });
 
-	// A server that connects, or an agent's first question, can finish a step of the setup.
-	const changed = `${online?.join()} ${recent.data?.[0]?.id} ${waiting.data?.[0]?.id}`;
+	// An agent's first question finishes a step of the setup.
+	const newest = `${recent.data?.[0]?.id} ${waiting.data?.[0]?.id}`;
 	useEffect(() => {
-		if (!changed) return;
-		servers.reload();
+		if (!newest) return;
+		reloadServers();
 		agents.reload();
 		devices.reload();
-	}, [changed, servers.reload, agents.reload, devices.reload]);
+	}, [newest, reloadServers, agents.reload, devices.reload]);
 
 	const setup =
-		servers.data && agents.data && devices.data
-			? steps(servers.data.servers, agents.data.agents, devices.data.devices)
+		servers && agents.data && devices.data
+			? steps(servers, agents.data.agents, devices.data.devices)
 			: undefined;
 	const isNew = setup?.some(({ done }) => !done);
-	const failed = servers.error ?? agents.error ?? devices.error;
+	const failed = serversError ?? agents.error ?? devices.error;
 	return (
 		<Page title="Home">
 			<Waiting {...waiting} />
@@ -69,16 +69,12 @@ export function Home() {
 				</Section>
 				<Section title="Servers" link={{ to: "servers", label: "All servers" }}>
 					{failed && <ErrorNote>{failed.message}</ErrorNote>}
-					{!servers.data ? (
+					{!servers ? (
 						!failed && <Loading />
-					) : servers.data.servers.length ? (
+					) : servers.length ? (
 						<ul className="divide-y">
-							{servers.data.servers.map((server) => (
-								<ServerLine
-									key={server.id}
-									server={server}
-									online={online?.includes(server.id) ?? server.online}
-								/>
+							{servers.map((server) => (
+								<ServerLine key={server.id} server={server} />
 							))}
 						</ul>
 					) : (
@@ -142,9 +138,9 @@ const Quiet = ({ children }: { children: ReactNode }) => (
 
 const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
-function ServerLine({ server, online }: { server: Server; online: boolean }) {
+function ServerLine({ server }: { server: Server }) {
 	const workspace = useWorkspace();
-	const { id, name, enrolledAt, lastSeenAt, about } = server;
+	const { id, name, online, enrolledAt, lastSeenAt, about } = server;
 	return (
 		<li className="flex items-start justify-between gap-4 py-3 text-sm">
 			<div className="min-w-0">
