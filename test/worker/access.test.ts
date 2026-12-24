@@ -56,6 +56,10 @@ const ROUTES: Record<string, Access> = {
 	"POST /api/admin/messages/:id/reopen": "business",
 	"GET /api/admin/log": "business",
 	"POST /api/stripe/webhook": "anyone",
+	"POST /api/problems": "anyone",
+	"GET /api/admin/problems": "business",
+	"GET /api/admin/problems/:id": "business",
+	"POST /api/admin/problems/:id/fixed": "business",
 	"GET /api/join/:token": "anyone",
 	"POST /api/join/:token": "person",
 	"POST /api/workspaces": "person",
@@ -178,7 +182,15 @@ describe("access", () => {
 		const workspace = await attacker.signUp("Attacker");
 		await victim.call("POST", `/workspaces/${victimsWorkspace}/invites`, { role: "member" });
 		const everything = async () => {
-			const tables = ["users", "members", "invites", "sessions", "workspaces", "support_messages"];
+			const tables = [
+				"users",
+				"members",
+				"invites",
+				"sessions",
+				"workspaces",
+				"support_messages",
+				"problems",
+			];
 			const all = await env.DB.batch(
 				tables.map((table) => env.DB.prepare(`SELECT * FROM ${table} ORDER BY rowid`)),
 			);
@@ -189,6 +201,9 @@ describe("access", () => {
 		).run();
 		await env.DB.prepare(
 			"INSERT INTO support_messages (id, email, text, created_at) VALUES ('victims-message', 'v@example.com', 'T', 0)",
+		).run();
+		await env.DB.prepare(
+			"INSERT INTO problems (id, source, place, message, stack, first_at, last_at) VALUES ('a-problem', 'server', 'GET /', 'M', '', 0, 0)",
 		).run();
 		const { data } = await victim.call<{ user: { id: string } }>("GET", "/auth/me");
 		const one = (sql: string, id: string) => env.DB.prepare(sql).bind(id).first<string>("id");
@@ -202,6 +217,7 @@ describe("access", () => {
 			"/admin/workspaces/:id": victimsWorkspace,
 			"/admin/emails/:id": "victims-email",
 			"/admin/messages/:id": "victims-message",
+			"/admin/problems/:id": "a-problem",
 		};
 		const before = await everything();
 		const targets = list.filter(

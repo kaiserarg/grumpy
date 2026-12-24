@@ -56,8 +56,8 @@ function Figure({ name, value }: { name: string; value: number }) {
 
 /** Only there when something is wrong, so it stays worth reading. */
 function Trouble({ numbers }: { numbers: Numbers }) {
-	const { openMessages, failedEmails, paymentProblems } = numbers;
-	if (!openMessages && !failedEmails && !paymentProblems) return null;
+	const { openMessages, failedEmails, paymentProblems, problems } = numbers;
+	if (!openMessages && !failedEmails && !paymentProblems && !problems) return null;
 	return (
 		<section aria-labelledby="trouble" className="space-y-1">
 			<h3 id="trouble" className="font-medium">
@@ -88,6 +88,15 @@ function Trouble({ numbers }: { numbers: Numbers }) {
 							to="/admin/workspaces?show=problem"
 							title={count(paymentProblems, "workspace", "workspaces")}
 							detail="A payment failed or needs the customer to act"
+						/>
+					</li>
+				)}
+				{problems > 0 && (
+					<li>
+						<RowLink
+							to="/admin/problems"
+							title={count(problems, "error in the app", "errors in the app")}
+							detail="Not marked as fixed yet"
 						/>
 					</li>
 				)}
