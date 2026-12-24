@@ -102,6 +102,28 @@ export async function checkApproval(
 		: { ok: false, reason: `The approval can't be used. ${opened.reason}` };
 }
 
+/** Lets a few things go on at once. The others wait their turn, first come first served. */
+class Lane {
+	#free: number;
+	#waiting: (() => void)[] = [];
+	constructor(places: number) {
+		this.#free = places;
+	}
+	async run(work: () => Promise<void>) {
+		if (this.#free > 0) this.#free--;
+		else await new Promise<void>((resolve) => this.#waiting.push(resolve));
+		try {
+			await work();
+		} finally {
+			const next = this.#waiting.shift();
+			if (next) next();
+			else this.#free++;
+		}
+	}
+}
+/** An agent that asks for a hundred things at once must not open a hundred connections to a database. */
+const AT_ONCE = 4;
+
 class TooSlow extends Error {}
 
 /** Gives up waiting after `ms`. What was started may still go on. */
@@ -123,6 +145,9 @@ export class Dispatch {
 	#loose = new Map<string, Answered>();
 	/** The last thing going on for each operation, so that no two messages act on one at the same time. */
 	#busy = new Map<string, Promise<void>>();
+	/** Apart, so that what agents ask for never holds up what a person approved. */
+	#asked = new Lane(AT_ONCE);
+	#approvals = new Lane(AT_ONCE);
 
 	private constructor(options: DispatchOptions) {
 		this.#options = options;
@@ -153,9 +178,12 @@ export class Dispatch {
 		const { body } = message;
 		if (body.type === "received") return this.#received(body.answerTo);
 		return this.#alone(body.operationId, async () => {
-			if (body.type === "ask") await this.#ask(message as Signed<Ask>, body);
-			else if (body.type === "approved") await this.#approved(body.operationId, body.approval);
-			else await this.#denied(body.operationId);
+			// The rules, the pause and the time are looked at when it is its turn, not before.
+			if (body.type === "ask") {
+				await this.#asked.run(() => this.#ask(message as Signed<Ask>, body));
+			} else if (body.type === "approved") {
+				await this.#approvals.run(() => this.#approved(body.operationId, body.approval));
+			} else await this.#denied(body.operationId);
 		});
 	}
 
