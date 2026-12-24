@@ -3,8 +3,11 @@
  * as `*a*a*a*b` would let whoever writes it hang the server.
  */
 
-/** Characters that don't show, or change how the rest shows: a person would approve another path than they read. */
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+/**
+ * Characters nobody sees, or that turn text around: control and format characters, line separators and
+ * the Hangul fillers. In a path they mean nothing good, and could make one look like another on a screen.
+ */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u;
 
 /**
  * The one way to write a path, or null when it has more than one reading: `..`, `.`, `//`, hidden
