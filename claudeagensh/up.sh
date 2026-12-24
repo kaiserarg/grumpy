@@ -41,7 +41,7 @@ AGENTS="$members" GITEA_HOST=http://localhost:3300 GITEA_ADMIN_USER=chairman GIT
 if ! curl -fs localhost:3302/healthz > /dev/null; then
 	MYSQL_DSN="mysql://agensh:$MYSQL_PASSWORD@127.0.0.1:3306/agensh" BOARD_LISTEN_PORT=3302 \
 		BOARD_LIFECYCLE_DIR="$TEAM_HOME/board/lifecycle" BOARD_ACP_ROOT="$TEAM_HOME/board/acp" \
-		SYSTEM_AGENTS="$members" MCP_BOARD=board_ \
+		SYSTEM_AGENTS="$members" MCP_BOARD= \
 		BOARD_MEMBERS_JSON="{\"team\":[\"${members//,/\",\"}\"]}" \
 		setsid nohup venv/bin/python agensh/core/board-service/main.py > board.log 2>&1 < /dev/null &
 	echo $! > board.pid
@@ -51,5 +51,10 @@ fi
 admin="$(cat ids/tokens/admin.token)"
 git -C "$source_repo" -c "http.extraHeader=Authorization: token $admin" \
 	push -q http://localhost:3300/saas/app.git HEAD:refs/heads/main
-python3 "$here/team.py" 1 setup
-echo "Ready for $agents agents. Give each one a number and brief.md."
+cat > team <<END
+#!/bin/sh
+TEAM_HOME="$TEAM_HOME" exec python3 "$here/team.py" "\$@"
+END
+chmod +x team
+./team 1 setup
+echo "Ready for $agents agents. Give each one a number and brief.md. The team command is $TEAM_HOME/team"

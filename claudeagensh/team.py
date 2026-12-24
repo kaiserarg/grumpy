@@ -194,7 +194,11 @@ def land(issue, title):
         open_pulls = [p for p in gitea("GET", "/pulls?state=open&limit=50") if p["head"]["ref"] == branch]
         pull = open_pulls[0] if open_pulls else gitea("POST", "/pulls", {
             "base": "main", "head": branch, "title": title, "body": f"Closes #{issue}"})
-        time.sleep(1)  # Gitea works out whether a new PR can merge in the background.
+        # Gitea works out in the background whether a new PR can merge, and refuses until it has.
+        for _ in range(30):
+            if gitea("GET", f"/pulls/{pull['number']}")["mergeable"]:
+                break
+            time.sleep(1)
         gitea("POST", f"/pulls/{pull['number']}/merge", {"Do": "merge", "merge_title_field": f"{title} (#{issue})"})
         git("fetch", "-q", "origin", "main")
     print(f"LANDED as PR {pull['number']}. Now post a PATCH_SUMMARY, then: git switch -c NEXT origin/main")

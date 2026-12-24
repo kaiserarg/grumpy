@@ -10,11 +10,11 @@ You need Docker, Python 3.11 or later, git, curl, jq and openssl.
 
 ```sh
 ./up.sh PATH_TO_REPOSITORY 16     # starts the services and seeds them with the repository
-python3 team.py 1 new "Title" "What done means"
+~/swarm/team 1 new "Title" "What done means"
 ./down.sh                         # stops them; the data stays in ~/swarm
 ```
 
-Then start the agents from a Claude Code session, one subagent each: "You are worker N. Read `brief.md`." The work ends up on `main` in the team's Gitea. Pull it from there and push it where you want it:
+Then start the agents from a Claude Code session, one subagent each: "You are worker N. Your team command is `~/swarm/team N`. Read `brief.md`." The work ends up on `main` in the team's Gitea. Pull it from there and push it where you want it:
 
 ```sh
 git -C ~/swarm/agents/1 fetch origin main
