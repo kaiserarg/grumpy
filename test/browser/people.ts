@@ -85,7 +85,7 @@ function watch(page: Page, name: string, problems: string[]) {
 
 /** Follows a link in the app's side menu. */
 export async function menu(page: Page, item: string) {
-	const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: item });
+	const link = page.locator('[data-sidebar="sidebar"]').getByRole("link", { name: item });
 	await openMenu(page);
 	await link.click();
 }
@@ -129,5 +129,5 @@ export async function accessible(page: Page, scheme: "light" | "dark") {
 	expect.soft(found, `Accessibility of ${page.url()}`).toEqual([]);
 }
 
-export const row = (page: Page, name: string): Locator =>
-	page.getByRole("row").filter({ has: page.getByText(name, { exact: true }) });
+export const item = (page: Page, name: string): Locator =>
+	page.getByRole("listitem").filter({ hasText: name });

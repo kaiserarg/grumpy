@@ -25,6 +25,7 @@ pnpm dev                 # http://localhost:5173, with a database on your machin
 | `src/worker/session.ts`  | Sign-in, and the checks for workspace membership and admin rights    |
 | `src/shared/schemas.ts`  | What requests look like, used by the API and the forms               |
 | `src/web/pages/`         | One file per page. Routes are in `main.tsx`, the menu in `Shell.tsx` |
+| `src/web/content.ts`     | The product's name and the public pages' words, all placeholders     |
 | `src/web/components/ui/` | shadcn components. Add more with `npx shadcn add NAME`               |
 | `migrations/`            | The database, one numbered file per change                           |
 | `claudeagensh/`          | The team setup for parallel agents. Doesn't depend on the app        |

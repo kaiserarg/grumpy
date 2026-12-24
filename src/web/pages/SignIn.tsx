@@ -6,9 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { fields, useAction, useApi } from "@/lib/hooks";
 import { useMe } from "@/lib/me";
+import { useTitle } from "@/lib/page";
 
 /** A small card in the middle of an otherwise empty page, for signed-out screens. */
 export function Narrow({ title, children }: { title: string; children: ReactNode }) {
+	useTitle(title);
 	return (
 		<main className="flex min-h-svh items-center justify-center bg-muted p-4">
 			<Card className="w-full max-w-sm">

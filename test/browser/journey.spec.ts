@@ -1,4 +1,4 @@
-import { expect, inspect, invite, menu, openMenu, PASSWORD, row, test } from "./people";
+import { expect, inspect, invite, item, menu, openMenu, PASSWORD, test } from "./people";
 
 test("sign up, invite a colleague, and work together", async ({ meet }) => {
 	const ann = await meet("Ann");
@@ -14,7 +14,8 @@ test("sign up, invite a colleague, and work together", async ({ meet }) => {
 	await menu(ann.page, "Settings");
 	await inspect(ann.page, "Settings");
 	await ann.page.getByRole("link", { name: "Members" }).click();
-	await ann.page.getByRole("button", { name: "Create invite link" }).click();
+	await ann.page.getByRole("button", { name: "Invite people" }).click();
+	await ann.page.getByRole("button", { name: "Create link" }).click();
 	const link = await ann.page.getByRole("textbox", { name: "Invite link" }).inputValue();
 	await ann.page.keyboard.press("Escape");
 
@@ -30,7 +31,7 @@ test("sign up, invite a colleague, and work together", async ({ meet }) => {
 	await expect(bo.page.getByRole("button", { name: "Switch workspace" })).toContainText("Ann Co");
 
 	await ann.page.reload();
-	await expect(row(ann.page, "Bo")).toContainText("member");
+	await expect(item(ann.page, "Bo")).toContainText("member");
 	await inspect(ann.page, "Settings");
 });
 
