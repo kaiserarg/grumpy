@@ -62,8 +62,8 @@ class ServerSocket {
 	send(text: string) {
 		this.#frame(1, Buffer.from(text));
 	}
-	close(code: number) {
-		this.#frame(8, Buffer.from([code >> 8, code & 0xff]));
+	close(code: number, reason = "") {
+		this.#frame(8, Buffer.concat([Buffer.from([code >> 8, code & 0xff]), Buffer.from(reason)]));
 		this.#stream.end();
 	}
 	/** As when a cable is pulled. */

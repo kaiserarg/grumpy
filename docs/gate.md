@@ -44,7 +44,7 @@ Undo is a new operation of kind `undo`. It goes the same way, with a plan and an
 3. The connector sends `about`, and answers that weren't `received` yet. The service sends everything the server still has to know: `ask`, `approved` and `denied`, with new ids and numbers. Both sides know an operation by its id, so nothing runs twice.
 4. The connector sends the text `ping` every 30 seconds and gets `pong`. After 90 seconds of silence it counts as offline.
 
-Closing codes: 4000 connect again, 4001 replaced by a newer connection, 4002 the server or workspace was removed, 4003 wrong key, 1009 too long.
+Closing codes: 4000 connect again, 4001 replaced by a newer connection, 4002 the server or workspace was removed, 4003 wrong key, 4004 the server's clock is more than 30 seconds off, 1009 too long.
 
 An operation that a server didn't answer in 10 minutes expires, as does one that no person decided on in 24 hours. What looks find is deleted once fetched, or after 10 minutes. Plans and contents go after 24 hours, and the history after a year. The plan only decides how much of it shows.
 

@@ -336,6 +336,22 @@ describe("connections", () => {
 		expect(await connector.connect()).not.toBeNull();
 	});
 
+	it("tells a server that its clock is wrong, instead of refusing all it says", async () => {
+		const { connector, gate } = await start();
+		for (const [off, how] of [
+			[MINUTE, "60 s ahead"],
+			[-10 * MINUTE, "600 s behind"],
+		] as const) {
+			connector.clockOff = off;
+			expect(await connector.connect()).toBeNull();
+			const end = await connector.line.end();
+			expect(end).toEqual({ code: 4004, reason: expect.stringContaining(how) });
+		}
+		expect(await gate.online()).toEqual([]);
+		connector.clockOff = 20_000;
+		expect(await connector.connect()).not.toBeNull();
+	});
+
 	it("continues above the highest number the server has seen", async () => {
 		const { connector } = await start();
 		connector.seen = 500;

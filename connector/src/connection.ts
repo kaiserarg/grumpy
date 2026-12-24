@@ -184,6 +184,7 @@ export class Connection {
 				challenge,
 				ownChallenge,
 				lastSeq: this.#options.replay.lastSeq(),
+				now: this.#now(),
 			};
 			socket.send(JSON.stringify(await sign("hello", hello, this.#options.keys)));
 		};
@@ -243,7 +244,11 @@ export class Connection {
 					else drop(`The handshake failed: ${error.message}`);
 				});
 		});
-		socket.addEventListener("close", ({ code }) => lost(code));
+		socket.addEventListener("close", ({ code, reason }) => {
+			// Anyone could be answering at that address until it has proved who it is, so not at any length.
+			if (reason && !over) log(`The service says: ${JSON.stringify(reason.slice(0, 123))}`);
+			lost(code);
+		});
 		socket.addEventListener("error", () => lost(1006));
 	}
 
