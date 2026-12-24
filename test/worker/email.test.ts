@@ -72,14 +72,18 @@ describe("password reset", () => {
 			await env.DB.prepare("SELECT 1 FROM email_tokens WHERE id = ?").bind(link).first(),
 		).toBeNull();
 		expect(await reset(await token(email, "Confirm"))).toBe(400);
+		const check = () => visitor.call("POST", "/auth/reset/check", { token: link });
+		expect(await check()).toEqual({ status: 200, data: { email } });
 
 		const setExpiry = env.DB.prepare("UPDATE email_tokens SET expires_at = ? WHERE email = ?");
 		await setExpiry.bind(Date.now() - 1, email).run();
+		expect((await check()).status).toBe(400);
 		expect(await reset(link)).toBe(400);
 		await setExpiry.bind(Date.now() + 1000_000, email).run();
 		await env.DB.prepare("UPDATE users SET email = ? WHERE email = ?")
 			.bind(newEmail(), email)
 			.run();
+		expect((await check()).status).toBe(400);
 		expect(await reset(link)).toBe(400);
 	});
 
@@ -122,6 +126,7 @@ describe("confirming an email address", () => {
 		expect(await confirmed(email)).toBe(false);
 		expect((await person.call("POST", "/auth/confirm", link)).status).toBe(200);
 		expect(await confirmed(email)).toBe(true);
+		expect((await person.call("POST", "/auth/confirm", link)).status).toBe(200);
 		const changed = newEmail();
 		await env.DB.prepare("UPDATE users SET email = ? WHERE email = ?").bind(changed, email).run();
 		expect(await confirmed(changed)).toBe(false);
