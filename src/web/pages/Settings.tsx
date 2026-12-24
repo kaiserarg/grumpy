@@ -2,10 +2,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote, TextField } from "@/components/app";
 import { Confirm } from "@/components/Confirm";
-import { DownloadCard } from "@/components/DownloadCard";
-import { SettingsPage } from "@/components/SettingsLayout";
+import { DownloadSection } from "@/components/DownloadSection";
+import { SettingsPage, SettingsSection } from "@/components/SettingsLayout";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { fields, useAction } from "@/lib/hooks";
 import { useMe, useWorkspace } from "@/lib/me";
@@ -21,30 +20,25 @@ export function Settings() {
 	const isAdmin = workspace.role !== "member";
 	return (
 		<SettingsPage title="General">
-			<Card>
-				<CardHeader>
-					<CardTitle>Workspace</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<form key={workspace.id} onSubmit={(e) => run(fields(e))} className="max-w-sm space-y-4">
-						<TextField
-							label="Workspace name"
-							name="name"
-							defaultValue={workspace.name}
-							disabled={!isAdmin}
-							required
-						/>
-						<ErrorNote>{error}</ErrorNote>
-						{isAdmin && (
-							<Button type="submit" disabled={busy}>
-								Save
-							</Button>
-						)}
-					</form>
-				</CardContent>
-			</Card>
+			<SettingsSection title="Name" description="Everyone in the workspace sees it.">
+				<form key={workspace.id} onSubmit={(e) => run(fields(e))} className="max-w-sm space-y-4">
+					<TextField
+						label="Workspace name"
+						name="name"
+						defaultValue={workspace.name}
+						disabled={!isAdmin}
+						required
+					/>
+					<ErrorNote>{error}</ErrorNote>
+					{isAdmin && (
+						<Button type="submit" disabled={busy}>
+							Save
+						</Button>
+					)}
+				</form>
+			</SettingsSection>
 			{workspace.role === "owner" && (
-				<DownloadCard
+				<DownloadSection
 					title="Workspace data"
 					description="A JSON file with the settings, members, invites and activity."
 					path={`/workspaces/${workspace.id}/export`}
@@ -72,20 +66,17 @@ function Leaving() {
 	};
 	const title = isOwner ? "Delete workspace" : "Leave workspace";
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>{title}</CardTitle>
-				<CardDescription>
-					{isOwner
-						? "Deletes the workspace and everything in it, for everyone. To leave without deleting it, make someone else the owner first."
-						: "You lose access until someone invites you again."}
-				</CardDescription>
-			</CardHeader>
-			<CardContent>
-				<Button variant="destructive" onClick={() => setAsking(true)}>
-					{title}…
-				</Button>
-			</CardContent>
+		<SettingsSection
+			title={title}
+			description={
+				isOwner
+					? "Deletes the workspace and everything in it, for everyone. To leave without deleting it, make someone else the owner first."
+					: "You lose access until someone invites you again."
+			}
+		>
+			<Button variant="destructive" onClick={() => setAsking(true)}>
+				{title}…
+			</Button>
 			{asking && (
 				<Confirm
 					title={isOwner ? `Delete ${workspace.name}?` : `Leave ${workspace.name}?`}
@@ -108,6 +99,6 @@ function Leaving() {
 					)}
 				</Confirm>
 			)}
-		</Card>
+		</SettingsSection>
 	);
 }
