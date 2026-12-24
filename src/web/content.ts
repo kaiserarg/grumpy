@@ -1,4 +1,6 @@
-export { product } from "../shared/product";
+import { product } from "../shared/product.ts";
+
+export { product };
 
 /**
  * Every word on the public pages. The product isn't chosen yet, so most of this is a placeholder:
