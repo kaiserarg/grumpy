@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
 import { confirmInput, forgotInput, resetInput } from "../../shared/email";
 import { hashPassword } from "../crypto";
-import { background, canSend, sendConfirmation, sendReset, useLink } from "../email";
+import { background, canSend, sendConfirmation, sendNotice, sendReset, useLink } from "../email";
 import { type AppEnv, body, fail } from "../http";
 import { address } from "../limit";
 import { signedIn } from "../session";
@@ -38,6 +38,7 @@ recovery.post("/reset", async (c) => {
 		db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(person.id),
 		db.prepare("DELETE FROM email_tokens WHERE user_id = ?").bind(person.id),
 	]);
+	background(sendNotice(c, person.email, "password"));
 	return c.json({ ok: true });
 });
 

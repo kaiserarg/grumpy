@@ -6,6 +6,11 @@ import { bindings, defineConfig, triggers } from "cf/config";
 const optional = {
 	/** Who may open /admin: email addresses with commas between them. */
 	ADMIN_EMAILS: bindings.secret(),
+	/** Billing. The README says how to get these, and `Settings` in http.ts what they do. */
+	STRIPE_SECRET_KEY: bindings.secret(),
+	STRIPE_WEBHOOK_SECRET: bindings.secret(),
+	STRIPE_ALLOW_LIVE: bindings.secret(),
+	STRIPE_API_URL: bindings.secret(),
 };
 
 export default defineConfig(({ mode }) => ({

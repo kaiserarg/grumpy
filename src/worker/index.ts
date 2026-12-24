@@ -1,14 +1,19 @@
+import { env } from "cloudflare:workers";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
-import type { AppEnv } from "./http";
+import type { AppEnv, Settings } from "./http";
 import { account } from "./routes/account";
 import { auth } from "./routes/auth";
 import { join } from "./routes/join";
 import { recovery } from "./routes/recovery";
+import { webhook } from "./routes/stripe";
 import { workspaces } from "./routes/workspaces";
+import { refuseLiveKey, StripeError } from "./stripe";
+
+refuseLiveKey(env as Env & Settings);
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -27,6 +32,8 @@ app.use(
 		onError: (c) => c.json({ error: "That is too much to send at once" }, 413),
 	}),
 );
+// Before csrf, because Stripe calls it from outside. Its signature takes the place of that check.
+app.route("/stripe", webhook);
 app.use(csrf());
 app.route("/account", account);
 app.route("/auth", auth);
@@ -38,6 +45,13 @@ app.notFound((c) => c.json({ error: "Not found" }, 404));
 app.onError((error, c) => {
 	if (error instanceof HTTPException) {
 		return c.json({ error: error.message || "That request isn't allowed" }, error.status);
+	}
+	if (error instanceof StripeError) {
+		console.error(JSON.stringify({ message: error.message, code: error.code, path: c.req.path }));
+		return c.json(
+			{ error: "Stripe couldn't do that. Nothing changed. Try again in a minute." },
+			502,
+		);
 	}
 	console.error(JSON.stringify({ message: error.message, path: c.req.path, stack: error.stack }));
 	return c.json({ error: "Something went wrong" }, 500);

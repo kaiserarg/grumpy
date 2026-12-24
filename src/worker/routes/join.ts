@@ -3,7 +3,7 @@ import type { Role } from "../../shared/schemas";
 import { record } from "../activity";
 import { hashToken } from "../crypto";
 import { type AppEnv, fail } from "../http";
-import { redeemInvite } from "../invites";
+import { FULL, redeemInvite } from "../invites";
 import { signedIn } from "../session";
 
 const EXPIRED = "That invite has expired or was already used";
@@ -38,11 +38,14 @@ join.post("/:token", signedIn, async (c) => {
 		await record(c, "member.joined", { role }, { workspaceId });
 		return c.json({ workspaceId });
 	}
-	// Already a member, or someone else used the invite up since it was found.
+	// Already a member, someone else used the invite up since it was found, or there is no room.
 	const member = await db
 		.prepare("SELECT 1 FROM members WHERE workspace_id = ? AND user_id = ?")
 		.bind(workspaceId, c.var.user.id)
 		.first();
-	if (!member) return fail(404, EXPIRED);
+	if (!member) {
+		await find(db, token);
+		return fail(409, FULL);
+	}
 	return c.json({ workspaceId });
 });

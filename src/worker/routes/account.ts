@@ -7,7 +7,9 @@ import {
 	profileInput,
 	type Session,
 } from "../../shared/account";
+import { cancelBilling } from "../billing";
 import { checkPassword, hashPassword } from "../crypto";
+import { background, sendConfirmation, sendNotice } from "../email";
 import { download, PERSON } from "../export";
 import { type AppEnv, body, fail } from "../http";
 import { passwordTry } from "../limit";
@@ -42,6 +44,11 @@ account.put("/email", async (c) => {
 		.bind(email, c.var.user.id)
 		.run();
 	if (!meta.changes) return fail(409, "That email already has an account");
+	const { id, email: old } = c.var.user;
+	if (email !== old) {
+		background(sendNotice(c, old, "email"));
+		background(sendConfirmation(c, { id, email }));
+	}
 	return c.json({ ok: true });
 });
 
@@ -54,7 +61,11 @@ account.put("/password", async (c) => {
 			c.var.user.id,
 		),
 		endOtherSessions(c),
+		c.env.DB.prepare("DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'reset'").bind(
+			c.var.user.id,
+		),
 	]);
+	background(sendNotice(c, c.var.user.email, "password"));
 	return c.json({ ok: true });
 });
 
@@ -110,6 +121,15 @@ account.delete("/", async (c) => {
 	await confirmPassword(c, password);
 	const db = c.env.DB;
 	const userId = c.var.user.id;
+	const { results: alone } = await db
+		.prepare(
+			`SELECT workspace_id AS id FROM members me WHERE user_id = ?1 AND NOT EXISTS (${STRANDED})
+			 AND NOT EXISTS (SELECT 1 FROM members m
+				WHERE m.workspace_id = me.workspace_id AND m.user_id != ?1)`,
+		)
+		.bind(userId)
+		.all<{ id: string }>();
+	for (const { id } of alone) await cancelBilling(c, id);
 	// One transaction, and each step checks again, so someone joining meanwhile can't be stranded.
 	const [stranded, , , deleted] = await db.batch<{ name: string }>([
 		db.prepare(`${STRANDED} ORDER BY workspaces.name`).bind(userId),

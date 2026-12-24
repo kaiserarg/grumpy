@@ -29,6 +29,7 @@ const ROUTES: Record<string, Access> = {
 	"GET /api/account/sessions": "person",
 	"DELETE /api/account/sessions": "person",
 	"DELETE /api/account/sessions/:id": "person",
+	"POST /api/stripe/webhook": "anyone",
 	"GET /api/join/:token": "anyone",
 	"POST /api/join/:token": "person",
 	"POST /api/workspaces": "person",
@@ -42,6 +43,10 @@ const ROUTES: Record<string, Access> = {
 	"POST /api/workspaces/:workspaceId/invites": "admin",
 	"DELETE /api/workspaces/:workspaceId/invites/:inviteId": "admin",
 	"GET /api/workspaces/:workspaceId/export": "owner",
+	"GET /api/workspaces/:workspaceId/billing": "member",
+	"POST /api/workspaces/:workspaceId/billing/checkout": "owner",
+	"POST /api/workspaces/:workspaceId/billing/portal": "owner",
+	"POST /api/workspaces/:workspaceId/billing/refresh": "owner",
 	"GET /api/workspaces/:workspaceId/activity": "admin",
 };
 

@@ -1,4 +1,5 @@
 import {
+	CreditCard,
 	Settings as General,
 	History,
 	type LucideIcon,
@@ -13,6 +14,7 @@ import { page } from "./lib/page";
 // Each page is its own download, like the ones in main.tsx.
 const Settings = page(() => import("./pages/Settings"), "Settings");
 const Activity = page(() => import("./pages/Activity"), "Activity");
+const Billing = page(() => import("./pages/Billing"), "Billing");
 const Members = page(() => import("./pages/Members"), "Members");
 const Profile = page(() => import("./pages/Account"), "Profile");
 const Security = page(() => import("./pages/Account"), "Security");
@@ -30,6 +32,7 @@ export type SettingsItem = {
 export const WORKSPACE_SETTINGS: SettingsItem[] = [
 	{ path: "", label: "General", icon: General, element: <Settings /> },
 	{ path: "members", label: "Members", icon: Users, element: <Members /> },
+	{ path: "billing", label: "Billing", icon: CreditCard, element: <Billing /> },
 	{ path: "activity", label: "Activity", icon: History, element: <Activity />, admin: true },
 ];
 
