@@ -48,6 +48,9 @@ test.beforeAll(async () => {
 	await box.must(
 		`sed -i 's|"folders": \\[\\]|"folders": ["/srv/app"]|' /etc/airlock/connector.json`,
 	);
+	await box.must(
+		`sed -i 's|"dockerSocket": null|"dockerSocket": "/var/run/docker.sock"|' /etc/airlock/connector.json`,
+	);
 	await box.must(`install -d -m 755 /srv/app && echo OLD > ${FILE}`);
 	await box.must(`chown 1000:1001 ${FILE} && chmod 640 ${FILE}`);
 
@@ -92,6 +95,31 @@ test("a file is changed and put back through the root helper", async () => {
 	expect(await box.must(`cat ${FILE}; stat -c '%u:%g %a' ${FILE}`)).toBe(before);
 });
 
+test("a container is stopped and started again through the root helper", async () => {
+	const { stdout } = await run("docker", [
+		...["run", "--detach", "--init", "--label", "airlock.testbed=true"],
+		...["alpine:3.20", "sleep", "600"],
+	]);
+	const container = stdout.trim();
+	const inspect = async (what: string) =>
+		(await run("docker", ["inspect", "--format", what, container])).stdout.trim();
+	try {
+		const name = (await inspect("{{.Name}}")).slice(1);
+		const id = await ask("container_stop", { container: name });
+		expect(await inspect("{{.State.Running}}")).toBe("true");
+		expect((await approve(id)).state).toBe("done");
+		expect(await inspect("{{.State.Running}}")).toBe("false");
+		const { operation } = await gate<{ operation: OperationRecord }>(
+			"POST",
+			`/operations/${id}/undo`,
+		);
+		expect((await approve(operation.id)).state).toBe("done");
+		expect(await inspect("{{.State.Running}}")).toBe("true");
+	} finally {
+		await run("docker", ["rm", "--force", container]);
+	}
+});
+
 test("the owner approves on the server itself, for exactly the plan that was read", async () => {
 	const id = await ask("file_delete", { path: FILE });
 	await waiting(id);
@@ -112,6 +140,7 @@ test("whoever takes over the connector's user gets no further", async () => {
 	for (const command of [
 		`cat ${FILE}`,
 		"ls /var/lib/airlock/helper",
+		`node -e 'require("node:net").connect("/var/run/docker.sock").on("error", (e) => { console.log(e.code === "EACCES" ? "denied" : e.code); process.exit(1) }).on("connect", () => process.exit(0))'`,
 		"touch /var/lib/airlock/local/x.json",
 		"touch /etc/airlock/paused",
 		"sh -c 'echo {} > /etc/airlock/policy.json'",
@@ -229,6 +258,7 @@ async function startBox() {
 	const { stdout } = await run("docker", [
 		...["run", "--detach", "--rm", "--init", "--label", "airlock.testbed=true"],
 		...["--network", "host", "--volume", `${root}:/copy:ro`],
+		...["--volume", "/var/run/docker.sock:/var/run/docker.sock"],
 		// Only for npm, where the machine has a proxy.
 		...["--env", `HTTPS_PROXY=${proxy}`],
 		...(authorities
