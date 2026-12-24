@@ -9,8 +9,11 @@ const PASSWORD = "correct horse battery";
 type Row = { subject: string; text: string; status: string; attempts: number; error: string };
 
 const outbox = async (to: string) =>
-	(await env.DB.prepare("SELECT * FROM outbox WHERE to_email = ? ORDER BY created_at").bind(to).all<Row>())
-		.results;
+	(
+		await env.DB.prepare("SELECT * FROM outbox WHERE to_email = ? ORDER BY created_at")
+			.bind(to)
+			.all<Row>()
+	).results;
 /** The token in the newest message about `subject`. Waits, as some are sent after the response. */
 const token = (to: string, subject: string) =>
 	vi.waitFor(async () => {
@@ -36,7 +39,9 @@ describe("password reset", () => {
 		expect((await visitor.call("POST", "/auth/forgot", { email })).status).toBe(200);
 		const input = { token: await token(email, "Reset"), password: "a brand new password" };
 		expect(await confirmed(email)).toBe(false);
-		expect((await visitor.call("POST", "/auth/reset", { ...input, password: "short" })).status).toBe(400);
+		expect(
+			(await visitor.call("POST", "/auth/reset", { ...input, password: "short" })).status,
+		).toBe(400);
 		expect((await visitor.call("POST", "/auth/reset", input)).status).toBe(200);
 		expect((await visitor.call("POST", "/auth/reset", input)).status).toBe(400);
 		expect((await person.call("GET", "/auth/me")).status).toBe(401);
@@ -62,14 +67,18 @@ describe("password reset", () => {
 		const link = await token(email, "Reset");
 		const reset = async (value: string) =>
 			(await visitor.call("POST", "/auth/reset", { token: value, password: PASSWORD })).status;
-		expect(await env.DB.prepare("SELECT 1 FROM email_tokens WHERE id = ?").bind(link).first()).toBeNull();
+		expect(
+			await env.DB.prepare("SELECT 1 FROM email_tokens WHERE id = ?").bind(link).first(),
+		).toBeNull();
 		expect(await reset(await token(email, "Confirm"))).toBe(400);
 
 		const setExpiry = env.DB.prepare("UPDATE email_tokens SET expires_at = ? WHERE email = ?");
 		await setExpiry.bind(Date.now() - 1, email).run();
 		expect(await reset(link)).toBe(400);
 		await setExpiry.bind(Date.now() + 1000_000, email).run();
-		await env.DB.prepare("UPDATE users SET email = ? WHERE email = ?").bind(newEmail(), email).run();
+		await env.DB.prepare("UPDATE users SET email = ? WHERE email = ?")
+			.bind(newEmail(), email)
+			.run();
 		expect(await reset(link)).toBe(400);
 	});
 
@@ -141,7 +150,9 @@ describe("the outbox", () => {
 		const to = newEmail();
 		await sendEmail(env, { to, subject: "Hi\nBcc: x", text: link });
 		await deliver(env);
-		expect(await outbox(to)).toMatchObject([{ status: "waiting", subject: "Hi Bcc: x", text: link }]);
+		expect(await outbox(to)).toMatchObject([
+			{ status: "waiting", subject: "Hi Bcc: x", text: link },
+		]);
 
 		const sent: Message[] = [];
 		const send = async (message: Message) => sent.push(message);
@@ -160,7 +171,9 @@ describe("the outbox", () => {
 		};
 		await deliver(env, send);
 		await deliver(env, send);
-		expect(await outbox(to)).toMatchObject([{ status: "waiting", attempts: 1, error: "Mailbox full" }]);
+		expect(await outbox(to)).toMatchObject([
+			{ status: "waiting", attempts: 1, error: "Mailbox full" },
+		]);
 		for (let i = 0; i < 5; i++) {
 			await again(to);
 			await deliver(env, send);
@@ -183,7 +196,12 @@ describe("the outbox", () => {
 		const ready = { ...env, EMAIL: { send }, EMAIL_FROM: "app@example.com" } as unknown as Env;
 		await sendEmail(ready, { to, subject: "Hi", text: "Hello" });
 		await vi.waitFor(() =>
-			expect(send).toHaveBeenCalledWith({ from: "app@example.com", to, subject: "Hi", text: "Hello" }),
+			expect(send).toHaveBeenCalledWith({
+				from: "app@example.com",
+				to,
+				subject: "Hi",
+				text: "Hello",
+			}),
 		);
 	});
 });
