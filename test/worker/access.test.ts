@@ -25,6 +25,7 @@ const ROUTES: Record<string, Access> = {
 	"DELETE /api/account": "person",
 	"PUT /api/account/email": "person",
 	"PUT /api/account/password": "person",
+	"GET /api/account/export": "person",
 	"GET /api/account/sessions": "person",
 	"DELETE /api/account/sessions": "person",
 	"DELETE /api/account/sessions/:id": "person",
@@ -40,6 +41,7 @@ const ROUTES: Record<string, Access> = {
 	"GET /api/workspaces/:workspaceId/invites": "admin",
 	"POST /api/workspaces/:workspaceId/invites": "admin",
 	"DELETE /api/workspaces/:workspaceId/invites/:inviteId": "admin",
+	"GET /api/workspaces/:workspaceId/export": "admin",
 	"GET /api/workspaces/:workspaceId/activity": "admin",
 };
 
