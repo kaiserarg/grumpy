@@ -9,7 +9,18 @@ import { useApi } from "@/lib/hooks";
 import { useWorkspace } from "@/lib/me";
 import { useOnline, useOperations } from "@/lib/operations";
 import { cn, quietLink } from "@/lib/utils";
-import type { AgentToken, Device, Server } from "../../gate/records";
+import type { AgentToken, Device, OperationState, Server } from "../../gate/records";
+
+/** Everything but what waits, which has its own place at the top. */
+const SETTLED: OperationState[] = [
+	"sent",
+	"approved",
+	"done",
+	"refused",
+	"denied",
+	"expired",
+	"failed",
+];
 
 /** What waits for you, whether the servers are there, and what happened last. */
 export function Home() {
@@ -18,10 +29,11 @@ export function Home() {
 	const agents = useApi<{ agents: AgentToken[] }>(`/workspaces/${id}/gate/agents`);
 	const devices = useApi<{ devices: Device[] }>(`/workspaces/${id}/gate/devices`);
 	const online = useOnline();
-	const recent = useOperations();
+	const waiting = useOperations({ states: ["waiting"] });
+	const recent = useOperations({ states: SETTLED });
 
 	// A server that connects, or an agent's first question, can finish a step of the setup.
-	const changed = `${online?.join()} ${recent.data?.[0]?.id}`;
+	const changed = `${online?.join()} ${recent.data?.[0]?.id} ${waiting.data?.[0]?.id}`;
 	useEffect(() => {
 		if (!changed) return;
 		servers.reload();
@@ -37,8 +49,8 @@ export function Home() {
 	const failed = servers.error ?? agents.error ?? devices.error;
 	return (
 		<Page title="Home">
+			<Waiting {...waiting} />
 			{isNew && setup && <Setup steps={setup} />}
-			<Waiting />
 			<div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 				<Section title="Last operations" link={{ to: "history", label: "All history" }}>
 					{recent.error ? (
@@ -52,7 +64,7 @@ export function Home() {
 							))}
 						</ul>
 					) : (
-						<Quiet>Nothing yet. Everything an agent asks for shows up here.</Quiet>
+						<Quiet>Nothing has run yet. Everything an agent asks for shows up here.</Quiet>
 					)}
 				</Section>
 				<Section title="Servers" link={{ to: "servers", label: "All servers" }}>
@@ -79,8 +91,7 @@ export function Home() {
 }
 
 /** Only there when something waits, so that it stands out. */
-function Waiting() {
-	const { data, error, more } = useOperations({ states: ["waiting"] });
+function Waiting({ data, error, more }: ReturnType<typeof useOperations>) {
 	if (error) return <ErrorNote>{error.message}</ErrorNote>;
 	if (!data?.length) return null;
 	const count = `${data.length}${more ? "+" : ""}`;
@@ -214,7 +225,7 @@ function Setup({ steps }: { steps: Step[] }) {
 			</div>
 			<ol className="divide-y">
 				{steps.map(({ title, done, text, action, admin }, at) => (
-					<li key={title} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
+					<li key={title} className="flex items-start gap-4 px-4 py-3 sm:items-center">
 						<span
 							aria-hidden
 							className={cn(
@@ -224,21 +235,23 @@ function Setup({ steps }: { steps: Step[] }) {
 						>
 							{done ? <Check className="size-3.5" /> : at + 1}
 						</span>
-						<div className="min-w-0 flex-1 basis-48 text-sm">
-							<h3 className="font-medium">
-								{title}
-								{done && <span className="sr-only"> (done)</span>}
-							</h3>
-							{!done && <p className="text-muted-foreground">{text}</p>}
+						<div className="flex min-w-0 flex-1 flex-col items-start gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+							<div className="min-w-0">
+								<h3 className="font-medium">
+									{title}
+									{done && <span className="sr-only"> (done)</span>}
+								</h3>
+								{!done && <p className="text-muted-foreground">{text}</p>}
+							</div>
+							{!done &&
+								(admin && role === "member" ? (
+									<p className="text-sm text-muted-foreground">An admin does this</p>
+								) : (
+									<Button size="sm" variant={at === next ? "default" : "outline"} asChild>
+										<Link to={`/w/${id}/${action.to}`}>{action.label}</Link>
+									</Button>
+								))}
 						</div>
-						{!done &&
-							(admin && role === "member" ? (
-								<p className="text-sm text-muted-foreground">An admin does this</p>
-							) : (
-								<Button size="sm" variant={at === next ? "default" : "outline"} asChild>
-									<Link to={`/w/${id}/${action.to}`}>{action.label}</Link>
-								</Button>
-							))}
 					</li>
 				))}
 			</ol>
