@@ -1,5 +1,14 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	mkdir,
+	mkdtemp,
+	readFile,
+	realpath,
+	stat,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -121,6 +130,35 @@ describe("the command", () => {
 		expect((await airlock("devices", "list")).out).toBe(`${grouped(short)}  Ada's phone\n`);
 		expect((await airlock("devices", "remove", grouped(short))).code).toBe(0);
 		expect((await settings()).devices).toEqual([]);
+	});
+
+	it("lets agents into a folder only if it is safe to", async () => {
+		const { settings } = await enrolled();
+		const open = join(base, "srv");
+		await mkdir(open, { mode: 0o755 });
+		const loose = join(base, "loose");
+		await mkdir(loose);
+		await chmod(loose, 0o777);
+		await symlink(open, join(base, "link"));
+		for (const bad of [
+			"/",
+			"srv",
+			"/etc/ssh",
+			`${open}/../srv`,
+			loose,
+			join(base, "link"),
+			join(base, "gone"),
+		]) {
+			const { code, err } = await airlock("folders", "add", bad);
+			expect([bad, code, err.length > 0]).toEqual([bad, 1, true]);
+		}
+		expect((await settings()).folders).toEqual([]);
+		expect(await airlock("folders", "add", `${open}/`)).toMatchObject({ code: 0, err: "" });
+		expect((await airlock("folders", "add", open)).code).toBe(1);
+		expect((await settings()).folders).toEqual([open]);
+		expect((await airlock("folders", "list")).out).toBe(`${open}\n`);
+		expect((await airlock("folders", "remove", open)).code).toBe(0);
+		expect((await settings()).folders).toEqual([]);
 	});
 
 	it("finds mistakes in the rules", async () => {
