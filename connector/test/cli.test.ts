@@ -316,3 +316,15 @@ describe("what is shown before approving", () => {
 		expect(lines).toContain("  and 36 more rows that aren't shown");
 	});
 });
+
+it("installs the same versions as the ones tested here", async () => {
+	const json = async (file: string) =>
+		JSON.parse(await readFile(join(import.meta.dirname, file), "utf8"));
+	const wanted = (await json("../install/package.json")).dependencies as Record<string, string>;
+	const { packages } = await json("../install/package-lock.json");
+	expect(Object.keys(wanted).sort()).toEqual(["pg", "zod"]);
+	for (const [name, version] of Object.entries(wanted)) {
+		expect((await json(`../../node_modules/${name}/package.json`)).version).toBe(version);
+		expect(packages[`node_modules/${name}`].version).toBe(version);
+	}
+});
