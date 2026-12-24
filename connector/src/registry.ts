@@ -1,14 +1,14 @@
 import type { Output, Plan } from "../../src/gate/messages.ts";
 import type { Kind, Operation } from "../../src/gate/operations.ts";
-import { readDatabase } from "./db/read.ts";
-import { readSchema } from "./db/schema.ts";
 import { containerExecutors } from "./containers.ts";
 import { databaseDelete, databaseUpdate } from "./db/change.ts";
 import { databaseInsert } from "./db/insert.ts";
+import { readDatabase } from "./db/read.ts";
+import { readSchema } from "./db/schema.ts";
 import { type Change, type Context, type Draft, type Look, Refusal } from "./executor.ts";
 import { fileExecutors } from "./files.ts";
-import { hideInOutput, hideInPreview, hideSecrets } from "./secrets.ts";
 import { hostExecutors } from "./host.ts";
+import { hideInOutput, hideInPreview, hideSecrets } from "./secrets.ts";
 
 type LookKind = Extract<
 	Kind,
