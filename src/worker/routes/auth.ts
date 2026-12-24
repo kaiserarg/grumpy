@@ -6,7 +6,7 @@ import { checkPassword, hashPassword, hashToken, newId } from "../crypto";
 import { background, canSend, sendConfirmation } from "../email";
 import { type AppEnv, body, fail } from "../http";
 import { FULL, INVITE_HAS_ROOM, redeemInvite } from "../invites";
-import { address, passwordTry } from "../limit";
+import { address, countTry, passwordTry } from "../limit";
 import { endSession, signedIn, startSession } from "../session";
 
 export const auth = new Hono<AppEnv>();
@@ -33,6 +33,11 @@ auth.post("/signup", async (c) => {
 	const now = Date.now();
 	const taken = await db.prepare("SELECT 1 FROM users WHERE email = ?").bind(input.email).first();
 	if (taken) return fail(409, TAKEN);
+	// Each new account sends an email to an address of the visitor's choice. Invited people are
+	// not counted, so a whole team can join from one office.
+	if (!input.invite) {
+		await countTry(c, { key: `signup:${address(c)}`, max: 20, minutes: 60 });
+	}
 
 	const userId = newId();
 	const passwordHash = await hashPassword(input.password);
