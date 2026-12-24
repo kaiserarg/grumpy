@@ -111,6 +111,7 @@ export function server(fields: Partial<Server> = {}): Server {
 		id: "s1",
 		name: "web-1",
 		online: true,
+		inPlan: true,
 		enrolledAt: now,
 		lastSeenAt: now,
 		about: null,
