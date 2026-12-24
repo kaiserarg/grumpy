@@ -257,6 +257,8 @@ describe("what is shown before approving", () => {
 		const text = planLines(plan).join("\n");
 		expect(text).toContain("  - safe\n  + \\u{1b}[2J\\u{202e}gone\n    (1 line stays the same)");
 		expect(text.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+		// A filler letter: it takes no part in the classes for control or format characters.
+		expect(plain("a\u3164b")).toBe("a\\u{3164}b");
 		expect(plain("a\r\u200bb")).toBe("a\\u{d}\\u{200b}b");
 	});
 	it("says when a table's rows aren't all shown", () => {

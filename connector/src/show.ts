@@ -6,7 +6,7 @@ import type { Plan } from "../../src/gate/messages.ts";
  */
 export const plain = (text: string) =>
 	text.replace(
-		/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}]/gu,
+		/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Default_Ignorable_Code_Point}]/gu,
 		(c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`,
 	);
 
