@@ -125,6 +125,7 @@ Waiting messages hold working links, so an admin can get into any account while 
 
 ## When something goes wrong
 
+- **Someone lost their phone and their recovery codes.** Make sure that it is them: write or call them in a way you already know, and don't trust the message that asks. Then open the person on the business owner's page and turn off their two-step sign-in. They still need their password, and we tell them by email. If it is you: `npx cf d1 raw DATABASE_ID --sql "DELETE FROM two_step WHERE user_id = (SELECT id FROM users WHERE email = 'you@example.com')"`.
 - **See errors.** Every error in the API is written to the Worker's log. In the Cloudflare dashboard, open the Worker and its Observability tab, or watch live with `npx cf observability tail --worker grumpy`. Failed emails and their reasons are under Emails on the business owner's page.
 - **Undo a deploy.** In the dashboard, open the Worker, then Deployments, and choose Rollback on the last version that worked. Revert the change in git as well, or the next push brings it back. A rollback doesn't undo migrations, so write them so that the version before still works: add columns first, and remove old ones in a later deploy. The first version after the party game can't be rolled back to the game.
 - **Restore the database.** D1 keeps every moment of the last 30 days, or 7 on the free plan. This replaces everything written since that time, so note the time you do it, in case you want to go back:

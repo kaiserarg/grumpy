@@ -17,8 +17,10 @@ import type {
 import { planById } from "../../shared/plans";
 import { readActivity } from "../activity";
 import { isAdmin, isAdminEmail } from "../admins";
+import { background, sendNotice } from "../email";
 import { type AppEnv, fail } from "../http";
 import { signedIn } from "../session";
+import { isTwoStepOn, turnOffTwoStep } from "../two-step";
 
 const DAY = 24 * 60 * 60 * 1000;
 const PAGE = 50;
@@ -143,6 +145,7 @@ admin.get("/people/:id", async (c) => {
 	return c.json<PersonDetails>({
 		...person,
 		admin: person.confirmed && isAdminEmail(c.env, person.email),
+		twoStep: await isTwoStepOn(c.env.DB, person.id),
 		workspaces: results,
 	});
 });
@@ -176,6 +179,18 @@ admin.post("/people/:id/restore", async (c) => {
 		c.env.DB.prepare("UPDATE users SET suspended_at = NULL WHERE id = ?").bind(person.id),
 		logging(c, "person.restored", person.id),
 	]);
+	return c.json({ ok: true });
+});
+
+/** For someone who lost both their phone and their recovery codes. They still need their password. */
+admin.post("/people/:id/two-step-off", async (c) => {
+	const person = await findPerson(c);
+	if (!(await isTwoStepOn(c.env.DB, person.id))) return c.json({ ok: true });
+	await c.env.DB.batch([
+		...turnOffTwoStep(c.env.DB, person.id),
+		logging(c, "person.two_step_off", person.id),
+	]);
+	background(sendNotice(c, person.email, "two-step reset"));
 	return c.json({ ok: true });
 });
 

@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type {
 	AdminLogLine,
 	AdminWorkspace,
@@ -14,6 +14,7 @@ import type {
 import type { Me } from "../../src/shared/schemas";
 import { isAdminEmail } from "../../src/worker/admins";
 import { sendEmail } from "../../src/worker/email";
+import { codeAt, stepAt } from "../../src/worker/totp";
 import { Person } from "./client";
 
 const PASSWORD = "correct horse battery";
@@ -209,6 +210,32 @@ describe("suspending", () => {
 	it("refuses to suspend an admin", async () => {
 		expect((await boss.call("POST", `/admin/people/${bossId}/suspend`)).status).toBe(409);
 		expect((await boss.call("GET", "/admin/overview")).status).toBe(200);
+	});
+});
+
+it("turns off two-step sign-in for someone who lost their phone, and tells them", async () => {
+	const { person, email, id } = await someone("Una");
+	const { data } = await person.call<{ secret: string }>("POST", "/account/two-step", {
+		password: PASSWORD,
+	});
+	const code = await codeAt(data.secret, stepAt(Date.now()));
+	await person.call("POST", "/account/two-step/confirm", { code });
+	const login = async () =>
+		(await new Person().call("POST", "/auth/login", { email, password: PASSWORD })).data;
+	const isOn = async () =>
+		(await boss.call<PersonDetails>("GET", `/admin/people/${id}`)).data.twoStep;
+	expect(await login()).toEqual({ codeFor: expect.any(String) });
+	expect(await isOn()).toBe(true);
+	const off = () => boss.call("POST", `/admin/people/${id}/two-step-off`);
+	expect((await off()).status).toBe(200);
+	expect((await off()).status).toBe(200);
+	expect(await login()).toEqual({ codeFor: null });
+	expect(await isOn()).toBe(false);
+	const lines = (await log()).filter((line) => line.includes("two_step"));
+	expect(lines).toEqual([`Boss person.two_step_off Una (${email})`]);
+	await vi.waitFor(async () => {
+		const notice = env.DB.prepare("SELECT 1 FROM outbox WHERE to_email = ? AND subject LIKE ?");
+		expect(await notice.bind(email, "We turned off%").first()).toBeTruthy();
 	});
 });
 

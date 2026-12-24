@@ -42,6 +42,7 @@ const ROUTES: Record<string, Access> = {
 	"GET /api/admin/people/:id": "business",
 	"GET /api/admin/people/:id/activity": "business",
 	"POST /api/admin/people/:id/suspend": "business",
+	"POST /api/admin/people/:id/two-step-off": "business",
 	"POST /api/admin/people/:id/restore": "business",
 	"GET /api/admin/workspaces": "business",
 	"GET /api/admin/workspaces/:id": "business",
