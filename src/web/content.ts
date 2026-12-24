@@ -95,7 +95,7 @@ export const limits: {
 		},
 		{
 			title: "Changes you approve",
-			text: "You see exactly what will change, not what will follow from it. A correct-looking edit can still break your app. Rules that let changes run without asking make that your decision in advance. A limit such as 50 rows counts for each change, so an agent can make many in a row.",
+			text: "You see exactly what will change, not what will follow from it. A correct-looking edit can still break your app. Rules that let changes run without asking make that your decision in advance.",
 		},
 		{
 			title: "What undo can't bring back",
