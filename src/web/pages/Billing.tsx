@@ -255,6 +255,7 @@ function Plans({
 										<h4>{plan.name}</h4>
 									</CardTitle>
 									<CardDescription>
+										<p>{plan.description}</p>
 										<span className="text-2xl font-semibold text-foreground">
 											{formatPrice(priceOf(plan, interval))}
 										</span>

@@ -3,17 +3,39 @@ import { z } from "zod";
 /**
  * Every plan the app sells. All other code, and Stripe's own products and prices, follow from this list.
  *
- * PLACEHOLDER prices and limits: decide the real ones before selling anything.
+ * PLACEHOLDER descriptions, prices and limits: decide the real ones before selling anything.
  * Prices are in cents. A plan's id is stored with its subscriptions, so don't change it once in use.
  * For a new limit, add it to every plan and check it in the API with `limit(c, "NAME")`.
  */
 export const PLANS = [
-	{ id: "free", name: "Free", monthly: 0, yearly: 0, limits: { members: 5 } },
-	{ id: "pro", name: "Pro", monthly: 1900, yearly: 19000, limits: { members: 25 } },
-	{ id: "team", name: "Team", monthly: 4900, yearly: 49000, limits: { members: 100 } },
+	{
+		id: "free",
+		name: "Free",
+		description: "To try it out",
+		monthly: 0,
+		yearly: 0,
+		limits: { members: 10 },
+	},
+	{
+		id: "pro",
+		name: "Pro",
+		description: "For small teams",
+		monthly: 1900,
+		yearly: 19000,
+		limits: { members: 50 },
+	},
+	{
+		id: "team",
+		name: "Team",
+		description: "For larger teams",
+		monthly: 4900,
+		yearly: 49000,
+		limits: { members: 200 },
+	},
 ] as const satisfies {
 	id: string;
 	name: string;
+	description: string;
 	monthly: number;
 	yearly: number;
 	limits: Record<string, number>;

@@ -10,6 +10,7 @@ import { type Member, type Role, workspaceInput } from "../../shared/schemas";
 import { record, recording } from "../activity";
 import { cancelBilling } from "../billing";
 import { newId } from "../crypto";
+import { download, WORKSPACE } from "../export";
 import { type AppEnv, body, fail } from "../http";
 import { createInvite, dropInvitesBy } from "../invites";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
@@ -180,3 +181,5 @@ workspaces.delete("/:workspaceId/invites/:inviteId", adminOnly, async (c) => {
 	await record(c, "invite.revoked", invite);
 	return c.json({ ok: true });
 });
+
+workspaces.get("/:workspaceId/export", ownerOnly, (c) => download(c, WORKSPACE, c.var.workspaceId));

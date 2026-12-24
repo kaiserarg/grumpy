@@ -389,13 +389,14 @@ describe("member limit", () => {
 	it("stops invites, sign-ups and joins at the plan's limit, and an upgrade makes room", async () => {
 		const { owner, id, subscribe } = await setUp();
 		const invites = `/workspaces/${id}/invites`;
+		const allowed = PLANS[0].limits.members;
 		const many = { role: "member", singleUse: false };
 		const { data } = await owner.call<{ token: string }>("POST", invites, many);
-		const people = Array.from({ length: 6 }, () => new Person());
+		const people = Array.from({ length: allowed + 1 }, () => new Person());
 		for (const person of people) await person.signUp("Eve");
 		// Two more than fit, at the same time.
 		const joins = await Promise.all(people.map((p) => p.call("POST", `/join/${data.token}`)));
-		expect(joins.filter((j) => j.status === 200)).toHaveLength(4);
+		expect(joins.filter((j) => j.status === 200)).toHaveLength(allowed - 1);
 		const refused = joins.find((j) => j.status !== 200);
 		expect(refused).toMatchObject({
 			status: 409,
@@ -407,7 +408,7 @@ describe("member limit", () => {
 		expect((await signUp()).status).toBe(409);
 		expect(await owner.call("POST", invites, many)).toMatchObject({
 			status: 409,
-			data: { error: "The Free plan allows 5 members. Upgrade or remove someone first." },
+			data: { error: `The Free plan allows ${allowed} members. Upgrade or remove someone first.` },
 		});
 		const inside = people[joins.findIndex((j) => j.status === 200)];
 		expect((await inside?.call("POST", `/join/${data.token}`))?.status).toBe(200);

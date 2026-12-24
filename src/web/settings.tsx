@@ -1,10 +1,32 @@
-import { CreditCard, Settings as General, History, Shield, UserRound, Users } from "lucide-react";
-import type { SettingsItem } from "@/components/SettingsLayout";
-import { Profile, Security } from "./pages/Account";
-import { Activity } from "./pages/Activity";
-import { Billing } from "./pages/Billing";
-import { Members } from "./pages/Members";
-import { Settings } from "./pages/Settings";
+import {
+	CreditCard,
+	Settings as General,
+	History,
+	type LucideIcon,
+	Shield,
+	UserRound,
+	Users,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { Route } from "react-router";
+import { page } from "./lib/page";
+
+// Each page is its own download, like the ones in main.tsx.
+const Settings = page(() => import("./pages/Settings"), "Settings");
+const Activity = page(() => import("./pages/Activity"), "Activity");
+const Billing = page(() => import("./pages/Billing"), "Billing");
+const Members = page(() => import("./pages/Members"), "Members");
+const Profile = page(() => import("./pages/Account"), "Profile");
+const Security = page(() => import("./pages/Account"), "Security");
+
+/** A page in a settings layout. `path` is "" for the first one. `admin` hides it from plain members. */
+export type SettingsItem = {
+	path: string;
+	label: string;
+	icon: LucideIcon;
+	element: ReactNode;
+	admin?: boolean;
+};
 
 /** Pages under /w/:workspaceId/settings. One line adds both the page and its place in the menu. */
 export const WORKSPACE_SETTINGS: SettingsItem[] = [
@@ -19,3 +41,13 @@ export const ACCOUNT_SETTINGS: SettingsItem[] = [
 	{ path: "", label: "Profile", icon: UserRound, element: <Profile /> },
 	{ path: "security", label: "Security", icon: Shield, element: <Security /> },
 ];
+
+/** The routes for a list of settings pages. Use inside the layout's route. */
+export const settingsRoutes = (items: SettingsItem[]) =>
+	items.map(({ path, element }) =>
+		path ? (
+			<Route key={path} path={path} element={element} />
+		) : (
+			<Route key="index" index element={element} />
+		),
+	);
