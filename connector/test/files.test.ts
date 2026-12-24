@@ -573,6 +573,19 @@ describe("looking", () => {
 		expect(await read(path, 40_010, 5)).toMatchObject({ hidden: 1 });
 	});
 
+	it("doesn't tell whether a whole file was guessed right, secret included", async () => {
+		const path = join(site, ".env");
+		fs.writeFileSync(path, "PASSWORD=correct-horse-9\n");
+		const guess = async (password: string) => {
+			const { summary } = await files["file.write"].plan(
+				write(path, `PASSWORD=${password}\n`),
+				context,
+			);
+			return summary;
+		};
+		expect(await guess("correct-horse-9")).toBe(await guess("wrong-horse-9"));
+	});
+
 	it("doesn't let a hidden part be written back over the secret", async () => {
 		const path = join(site, ".env");
 		fs.writeFileSync(path, "PORT=1\nPASSWORD=correct-horse-9\n");

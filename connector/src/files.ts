@@ -370,7 +370,10 @@ export function fileExecutors(trust: Trust = ROOT_ONLY): {
 		if (Buffer.byteLength(content) > MAX_FILE) {
 			throw new Refusal("The new content is larger than 200 KB");
 		}
-		if (current?.content === content) throw new Refusal(`${path} already says exactly this`);
+		// Not when it holds a secret: the answer would tell an agent that it guessed right.
+		if (current?.content === content && !secretParts(content).length) {
+			throw new Refusal(`${path} already says exactly this`);
+		}
 		return current
 			? { ...current, content }
 			: { content, mode: NEW_FILE_MODE, uid: parent.uid, gid: parent.gid };
