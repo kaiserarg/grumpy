@@ -139,60 +139,69 @@ export const readDatabase: Look<"database.read"> = ({ database, sql }, context) 
 		}
 	});
 
-/** Takes rows as they arrive and hangs up at the limit, so a huge answer is never held in memory. */
-function fetchRows(client: pg.Client): Promise<Output> {
+/**
+ * Fetches a few rows at a time. The database puts one FETCH together completely before it sends any of it,
+ * so each asks for no more than should fit, going by the rows so far.
+ */
+async function fetchRows(client: pg.Client): Promise<Output> {
 	const rows: (string | null)[][] = [];
-	let columns: string[] = [];
+	let columns: string[] | undefined;
 	let size = 0;
-	// One row more than the limit, to know whether there are more.
-	const ask: pg.QueryArrayConfig = {
-		text: `FETCH FORWARD ${READ_ROWS + 1} FROM airlock_read`,
-		rowMode: "array",
+	let largest = 1;
+	const answer = (truncated: boolean): Output => {
+		if (truncated && !rows.length)
+			throw new Refusal(
+				`The first row is larger than ${READ_BYTES / 1024} KB. Ask for fewer columns, or part of a value with left().`,
+			);
+		return { type: "rows", columns: columns ?? [], rows, truncated, hidden: 0 };
 	};
-	const query = new pg.Query<(string | null)[]>(ask);
+	for (let count = 1; ; count *= 2) {
+		// One row more than the limit, to know whether there are more.
+		const fits = Math.ceil((READ_BYTES - size) / largest);
+		const ask = Math.max(1, Math.min(count, fits, READ_ROWS + 1 - rows.length));
+		const batch = await fetchSome(client, ask);
+		if (!batch) return answer(true);
+		if (!columns) {
+			columns = batch.fields.map((field) => field.name);
+			size = sizeOf(columns);
+		}
+		for (const row of batch.rows) {
+			largest = Math.max(largest, sizeOf(row));
+			size += sizeOf(row);
+			if (size > READ_BYTES || rows.length === READ_ROWS) return answer(true);
+			rows.push(row);
+		}
+		if (batch.rows.length < ask) return answer(false);
+	}
+}
+
+const sizeOf = (row: (string | null)[]) =>
+	row.reduce((sum, value) => sum + Buffer.byteLength(value ?? "") + 4, 0);
+
+/** Null when it hung up because far too much came: one value can be a gigabyte. */
+async function fetchSome(client: pg.Client, count: number) {
 	// biome-ignore lint/suspicious/noExplicitAny: the socket isn't in the types
 	const { stream } = (client as any).connection;
 	const start = stream.bytesRead;
-	return new Promise((resolve, reject) => {
-		let over = false;
-		const finish = (truncated: boolean) => {
-			if (over) return;
-			over = true;
-			stream.off("data", weigh);
-			if (truncated && !rows.length)
-				reject(
-					new Refusal(
-						`The first row is larger than ${READ_BYTES / 1024} KB. Ask for fewer columns, or part of a value with left().`,
-					),
-				);
-			else resolve({ type: "rows", columns, rows, truncated, hidden: 0 });
+	let flood = false;
+	const weigh = () => {
+		if (stream.bytesRead - start <= WIRE_BYTES) return;
+		flood = true;
+		stream.destroy();
+	};
+	stream.on("data", weigh);
+	try {
+		const ask: pg.QueryArrayConfig = {
+			text: `FETCH FORWARD ${count} FROM airlock_read`,
+			rowMode: "array",
 		};
-		const weigh = () => {
-			if (over || stream.bytesRead - start <= WIRE_BYTES) return;
-			finish(true);
-			stream.destroy();
-		};
-		stream.on("data", weigh);
-		// biome-ignore lint/suspicious/noExplicitAny: rowDescription isn't in the types
-		(client as any).connection.once("rowDescription", (message: { fields: { name: string }[] }) => {
-			columns = message.fields.map((field) => field.name);
-			size += columns.reduce((sum, name) => sum + Buffer.byteLength(name) + 4, 0);
-		});
-		query.on("row", (row) => {
-			if (over) return;
-			size += row.reduce((sum, value) => sum + Buffer.byteLength(value ?? "") + 4, 0);
-			if (size > READ_BYTES || rows.length === READ_ROWS) finish(true);
-			else rows.push(row);
-		});
-		query.on("end", () => finish(false));
-		query.on("error", (error) => {
-			if (over) return;
-			over = true;
-			stream.off("data", weigh);
-			reject(error);
-		});
-		client.query(query);
-	});
+		return await client.query<(string | null)[]>(ask);
+	} catch (error) {
+		if (flood) return null;
+		throw error;
+	} finally {
+		stream.off("data", weigh);
+	}
 }
 
 /** The database's own words help an agent fix its query. They hold nothing about the server. */
