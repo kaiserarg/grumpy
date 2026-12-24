@@ -44,6 +44,12 @@ export const PERSON: Part[] = [
 		columns: ["workspace_id", workspaceName, "name", "public_key", "created_at"],
 	},
 	{
+		name: "alerts",
+		table: "alerts",
+		owner: "user_id",
+		columns: ["workspace_id", workspaceName, "endpoint", "created_at"],
+	},
+	{
 		name: "agent_tokens",
 		table: "agent_tokens",
 		owner: "created_by",
@@ -129,6 +135,7 @@ export const WORKSPACE: Part[] = [
 /** Data about people or workspaces that no download has, as `table.column`, with the reason. */
 export const LEFT_OUT: Record<string, string> = {
 	"billing_customers.workspace_id": "Only Stripe's ids. The payments themselves are at Stripe",
+	"alerts.workspace_id": "Whose browsers get alerts is in each person's own download",
 	"two_step.user_id": "The secret that makes the codes",
 	"recovery_codes.user_id": "Hashes of the codes",
 	"half_sign_ins.user_id": "Sign-ins that wait for a code for ten minutes",

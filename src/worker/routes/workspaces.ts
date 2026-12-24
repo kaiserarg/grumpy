@@ -21,6 +21,7 @@ import { dropAgentsBy, endAgents } from "../mcp/tokens";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
 import { activity } from "./activity";
 import { billing } from "./billing";
+import { dropAlertsOf } from "./gate/alerts";
 import { dropDevicesOf } from "./gate/devices";
 import { gate } from "./gate/index";
 
@@ -133,6 +134,7 @@ workspaces.delete("/:workspaceId/members/:userId", async (c) => {
 		dropInvitesBy(db, c.var.workspaceId, member.id),
 		dropAgentsBy(db, c.var.workspaceId, member.id),
 		dropDevicesOf(db, c.var.workspaceId, member.id),
+		dropAlertsOf(db, c.var.workspaceId, member.id),
 	]);
 	if (!removed?.meta.changes) return fail(409, "That person's role just changed. Try again.");
 	await endAgents(db, c.var.workspaceId, agents?.results.map(({ id }) => id) ?? []);
