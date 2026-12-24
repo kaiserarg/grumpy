@@ -99,7 +99,7 @@ export const limits: {
 		},
 		{
 			title: "What undo can't bring back",
-			text: "Undo puts back files and rows, and starts or stops a container again. It doesn't take back emails, payments or anything your app did in between. If somebody changed the same file or rows since, it does nothing. Restore points are on the same server, so they are lost with it. They are no backup: keep your own, somewhere else.",
+			text: "Undo puts back files and rows, and starts or stops a container again. It doesn't take back emails, payments or anything your app did in between. If somebody changed the same file or rows since, it does nothing. Restore points stay on the same server for 30 days, so they are lost with it. They are no backup: keep your own, somewhere else.",
 		},
 		{
 			title: "What an agent can read",
