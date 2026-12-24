@@ -7,11 +7,12 @@ import {
 	profileInput,
 	type Session,
 } from "../../shared/account";
-import { cancelBilling } from "../billing";
+import { cancelBilling, moveInvoices } from "../billing";
 import { checkPassword, hashPassword } from "../crypto";
 import { background, sendConfirmation, sendNotice } from "../email";
 import { download, PERSON } from "../export";
 import { type AppEnv, body, fail } from "../http";
+import { passwordTry } from "../limit";
 import { clearSessionCookie, signedIn } from "../session";
 
 /** The signed-in person's own account. Every query filters by `c.var.user.id`. */
@@ -20,12 +21,12 @@ account.use(signedIn);
 
 /** Stops anyone who found an open screen: big changes need the password, with few tries. */
 async function confirmPassword(c: Context<AppEnv>, password: string) {
-	const { success } = await c.env.AUTH_LIMIT.limit({ key: `password:${c.var.user.id}` });
-	if (!success) return fail(429, "Too many tries. Wait a minute and try again.");
+	const attempt = await passwordTry(c, c.var.user.email);
 	const row = await c.env.DB.prepare("SELECT password_hash FROM users WHERE id = ?")
 		.bind(c.var.user.id)
 		.first<{ password_hash: string }>();
 	if (!row || !(await checkPassword(password, row.password_hash))) fail(403, "Wrong password");
+	await attempt.right();
 }
 
 account.get("/export", (c) => download(c, PERSON, c.var.user.id));
@@ -47,6 +48,7 @@ account.put("/email", async (c) => {
 	if (email !== old) {
 		background(sendNotice(c, old, "email"));
 		background(sendConfirmation(c, { id, email }));
+		background(moveInvoices(c.env, id, old, email));
 	}
 	return c.json({ ok: true });
 });

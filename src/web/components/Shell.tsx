@@ -85,7 +85,7 @@ export function Shell() {
 	return (
 		<SidebarProvider>
 			<CloseOnArrival pathname={pathname} />
-			<Sidebar>
+			<Sidebar role="navigation" aria-label="Main">
 				<SidebarHeader>
 					<WorkspaceSwitcher current={workspace} />
 				</SidebarHeader>
@@ -117,8 +117,8 @@ export function Shell() {
 					<SidebarMenu>
 						<SidebarMenuItem>
 							<SidebarMenuButton asChild size="lg" isActive={isWithin(pathname, "/account")}>
-								<Link to="/account" aria-label="Account">
-									<UserRound />
+								<Link to="/account">
+									<span className="sr-only">Account:</span> <UserRound />
 									<span className="grid">
 										<span className="truncate font-medium">{me.user.name}</span>
 										<span className="truncate text-xs text-muted-foreground">{me.user.email}</span>

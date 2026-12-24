@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { FREE, type LimitName, PAID_PLANS, PLANS, type PlanId, planById } from "../shared/plans";
+import { record } from "./activity";
 import { type AppEnv, fail, type Settings } from "./http";
 import {
 	isConfigured,
@@ -79,6 +80,13 @@ export async function syncSubscription(env: Env & Settings, id: string, eventId?
 			throw error;
 		},
 	);
+	if (!subscription) {
+		// It is stored but gone at Stripe, so nothing is paid for it any more.
+		await db
+			.prepare("UPDATE subscriptions SET status = 'canceled', asked_at = ? WHERE id = ?")
+			.bind(askedAt, id)
+			.run();
+	}
 	const owner = subscription
 		? await db
 				.prepare("SELECT workspace_id FROM billing_customers WHERE customer_id = ?")
@@ -144,6 +152,51 @@ export async function syncSubscription(env: Env & Settings, id: string, eventId?
 		first: eventId ? results[3]?.meta.changes === 1 : true,
 		changedTo: before.id === after.id ? null : (after.id as PlanId),
 	};
+}
+
+/**
+ * For the daily job. Asks Stripe about subscriptions that should have renewed or ended an hour ago,
+ * but of which no webhook told us. In any order, so that ones which keep failing can't block the rest.
+ */
+export async function refreshOverdue(env: Env & Settings) {
+	if (!isConfigured(env)) return;
+	const { results } = await env.DB.prepare(
+		`SELECT id FROM subscriptions WHERE min(renews_at, coalesce(ends_at, renews_at)) < ?
+		 AND status NOT IN (${OVER.map(() => "?")}) ORDER BY random() LIMIT 10`,
+	)
+		.bind(Date.now() - 60 * 60 * 1000, ...OVER)
+		.all<{ id: string }>();
+	for (const { id } of results) {
+		try {
+			const result = await syncSubscription(env, id);
+			if (!result?.changedTo) continue;
+			const plan = planById(result.changedTo).name;
+			const where = { workspaceId: result.workspaceId, userId: null };
+			await record({ env, var: {} }, "billing.plan", { plan }, where);
+		} catch (error) {
+			console.error(
+				JSON.stringify({ message: "Subscription not refreshed", id, error: `${error}` }),
+			);
+		}
+	}
+}
+
+/**
+ * Sends invoices for the workspaces a person owns to `to`, after their address or the owner changed.
+ * An address that someone chose at Stripe stays: only `from`, the one we gave it, is replaced.
+ */
+export async function moveInvoices(env: Env & Settings, ownerId: string, from: string, to: string) {
+	if (!isConfigured(env)) return;
+	const { results } = await env.DB.prepare(
+		`SELECT customer_id AS id FROM billing_customers JOIN members USING (workspace_id)
+		 WHERE user_id = ? AND role = 'owner'`,
+	)
+		.bind(ownerId)
+		.all<{ id: string }>();
+	for (const { id } of results) {
+		const { email } = await stripe<{ email: string | null }>(env, "GET", `customers/${id}`);
+		if (email === from) await stripe(env, "POST", `customers/${id}`, { email: to });
+	}
 }
 
 /**

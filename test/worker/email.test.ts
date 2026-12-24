@@ -102,7 +102,8 @@ describe("password reset", () => {
 	it.each(["forgot", "reset", "confirm"])("limits tries of /%s", async (path) => {
 		const guesser = new Person();
 		let status = 0;
-		for (let i = 0; i < 11; i++) {
+		// The count starts again each clock minute, so 21 tries surely have 11 in one of them.
+		for (let i = 0; i < 21 && status !== 429; i++) {
 			const input = { email: "nobody@example.com", token: "guess", password: PASSWORD };
 			status = (await guesser.call("POST", `/auth/${path}`, input)).status;
 		}
@@ -166,7 +167,10 @@ describe("confirming an email address", () => {
 		const link = { token: await token(email, "Confirm") };
 		const asks = async (extra: object) => {
 			const init = { headers: { cookie: person.cookie } };
-			const response = await app.request("/api/auth/me", init, { ...env, ...extra });
+			const response = await app.request("https://app.test/api/auth/me", init, {
+				...env,
+				...extra,
+			});
 			return (await response.json<Me>()).confirmEmail;
 		};
 		const provider = { EMAIL: { send: async () => ({}) }, EMAIL_FROM: "app@example.com" };
