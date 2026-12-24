@@ -261,6 +261,20 @@ describe("connections", () => {
 		expect(await state(id)).toBe("done");
 	});
 
+	it("sends what waited with the rules as they are by then", async () => {
+		const { connector, workspaceId } = await start();
+		await connector.ask(LOOK);
+		const policy = {
+			version: 1,
+			rules: [{ id: "r", outcome: "never", kinds: [], critical: false }],
+		};
+		await env.DB.prepare("INSERT INTO policies VALUES (?, ?, 'x', 1)")
+			.bind(workspaceId, JSON.stringify(policy))
+			.run();
+		await connector.connect();
+		expect(await connector.next("ask")).toMatchObject({ policy });
+	});
+
 	it("doesn't send what waited longer than ten minutes", async () => {
 		const { connector, later, state } = await start();
 		const { id } = await connector.ask(LOOK);

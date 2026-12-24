@@ -501,7 +501,11 @@ export class Gate extends DurableObject<Env> {
 		socket.send(signed);
 		await this.tellOnline();
 		await this.expire();
-		for (const row of this.store.pendingFor(server.id)) await this.sendPending(row.id);
+		const pending = this.store.pendingFor(server.id);
+		// The rules may have changed since it was asked.
+		const known =
+			pending.length > 0 && (await askable(this.env.DB, this.ctx.id.name ?? "", server.id));
+		for (const row of pending) await this.sendPending(row.id, known ? known.policy : undefined);
 		await this.saveServer(server.id);
 	}
 
@@ -555,10 +559,10 @@ export class Gate extends DurableObject<Env> {
 		});
 	}
 
-	private async sendPending(id: string) {
+	private async sendPending(id: string, policy?: Policy) {
 		const row = this.store.get(id);
 		if (!row?.pending) return;
-		const content = messageFor(row, row.pending);
+		const content = messageFor(row, row.pending, policy);
 		if (content) await this.send(row.server_id, content);
 	}
 
@@ -799,7 +803,11 @@ const ENDED: Partial<Record<OperationRecord["state"], string>> = {
 };
 const notWaiting = (row: Row) => ENDED[row.state] ?? "It isn't waiting any more";
 
-function messageFor(row: Row, pending: Pending): Parameters<typeof seal<"to-server">>[1] | null {
+function messageFor(
+	row: Row,
+	pending: Pending,
+	policy: Policy = row.policy ? JSON.parse(row.policy) : { version: 1, rules: [] },
+): Parameters<typeof seal<"to-server">>[1] | null {
 	if (pending === "denied") return { type: "denied", operationId: row.id };
 	if (pending === "approved") {
 		const approval = approvalOf(row);
@@ -809,7 +817,7 @@ function messageFor(row: Row, pending: Pending): Parameters<typeof seal<"to-serv
 		type: "ask",
 		operationId: row.id,
 		operation: JSON.parse(row.operation),
-		policy: row.policy ? JSON.parse(row.policy) : { version: 1, rules: [] },
+		policy,
 		askedBy: row.asked_by.slice(0, 200),
 	};
 }
