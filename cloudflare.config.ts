@@ -1,6 +1,14 @@
 import { bindings, defineConfig, triggers } from "cf/config";
 
-export default defineConfig({
+// Settings the app runs without. They are declared only for `pnpm dev`, which reads them from
+// .dev.vars: a deploy refuses to go out while a declared one is missing. A deployed Worker
+// gets whatever was set with `npx cf workers secrets update`, declared or not.
+const optional = {
+	/** Who may open /admin: email addresses with commas between them. */
+	ADMIN_EMAILS: bindings.secret(),
+};
+
+export default defineConfig(({ mode }) => ({
 	worker: {
 		name: "grumpy",
 		compatibilityDate: "2026-12-01",
@@ -20,12 +28,16 @@ export default defineConfig({
 			// A made-up id, for local use only. Replace it here and in package.json's db:local
 			// when the real database is created.
 			DB: bindings.d1({ id: "00000000-0000-4000-8000-000000000001", name: "app" }),
-			// Floods from one address. Wrong passwords have their own limits, in src/worker/limit.ts.
-			AUTH_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 30, period: 60 } }),
+			// Asking for links by email, from one address.
+			AUTH_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
+			// Signing in and up, from one address, which may be a whole office. Wrong passwords have
+			// their own limits, in src/worker/limit.ts.
+			SIGN_IN_LIMIT: bindings.rateLimit({ namespace: "1004", simple: { limit: 60, period: 60 } }),
 			// Changes by one signed-in person.
 			WRITE_LIMIT: bindings.rateLimit({ namespace: "1003", simple: { limit: 120, period: 60 } }),
+			...(mode === "development" ? optional : ({} as Partial<typeof optional>)),
 			// Emails one signed-in person can make the app send.
 			MAIL_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 5, period: 60 } }),
 		},
 	},
-});
+}));

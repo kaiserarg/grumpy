@@ -4,6 +4,7 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import type { AppEnv } from "./http";
+import { account } from "./routes/account";
 import { auth } from "./routes/auth";
 import { join } from "./routes/join";
 import { recovery } from "./routes/recovery";
@@ -27,6 +28,7 @@ app.use(
 	}),
 );
 app.use(csrf());
+app.route("/account", account);
 app.route("/auth", auth);
 app.route("/auth", recovery);
 app.route("/join", join);

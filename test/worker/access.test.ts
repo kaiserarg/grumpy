@@ -21,6 +21,13 @@ const ROUTES: Record<string, Access> = {
 	"POST /api/auth/reset": "anyone",
 	"POST /api/auth/confirm": "person",
 	"POST /api/auth/confirm/send": "person",
+	"PATCH /api/account": "person",
+	"DELETE /api/account": "person",
+	"PUT /api/account/email": "person",
+	"PUT /api/account/password": "person",
+	"GET /api/account/sessions": "person",
+	"DELETE /api/account/sessions": "person",
+	"DELETE /api/account/sessions/:id": "person",
 	"GET /api/join/:token": "anyone",
 	"POST /api/join/:token": "person",
 	"POST /api/workspaces": "person",
@@ -51,22 +58,26 @@ const request = (person: Person, { method, path }: { method: string; path: strin
 		method === "GET" ? undefined : {},
 	);
 
+/** An owner, an admin and a member. The function makes a new workspace with the three of them. */
 async function team() {
-	const owner = new Person();
-	const workspace = await owner.signUp("Owner");
-	const people: Record<string, Person> = { owner };
-	for (const role of ["admin", "member"]) {
-		const person = new Person();
-		await person.signUp(role);
-		const me = await person.call<{ user: { id: string } }>("GET", "/auth/me");
-		await env.DB.prepare(
-			"INSERT INTO members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)",
-		)
-			.bind(workspace, me.data.user.id, role, Date.now())
-			.run();
-		people[role] = person;
+	const people = {} as Record<(typeof ROLES)[number], Person>;
+	const ids: [string, string][] = [];
+	for (const role of ROLES) {
+		people[role] = new Person();
+		await people[role].signUp(role);
+		const me = await people[role].call<{ user: { id: string } }>("GET", "/auth/me");
+		ids.push([role, me.data.user.id]);
 	}
-	return { workspace, people };
+	const add = "INSERT INTO members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, 0)";
+	const newWorkspace = async () => {
+		const id = crypto.randomUUID();
+		await env.DB.batch([
+			env.DB.prepare("INSERT INTO workspaces (id, name, created_at) VALUES (?, 'W', 0)").bind(id),
+			...ids.map(([role, person]) => env.DB.prepare(add).bind(id, person, role)),
+		]);
+		return id;
+	};
+	return { people, newWorkspace };
 }
 
 describe("access", () => {
@@ -86,7 +97,8 @@ describe("access", () => {
 	});
 
 	it("shows strangers nothing, not even that the workspace exists", async () => {
-		const { workspace } = await team();
+		const { newWorkspace } = await team();
+		const workspace = await newWorkspace();
 		const stranger = new Person();
 		await stranger.signUp("Stranger");
 		for (const route of inWorkspace) {
@@ -97,10 +109,11 @@ describe("access", () => {
 	});
 
 	it("gives each role its routes and no others", async () => {
+		const { people, newWorkspace } = await team();
 		for (const route of inWorkspace) {
-			const { workspace, people } = await team();
+			const workspace = await newWorkspace();
 			for (const role of ROLES) {
-				const { status } = await request(people[role] as Person, route, workspace);
+				const { status } = await request(people[role], route, workspace);
 				const allowed = ROLES.indexOf(role) >= ROLES.indexOf(route.access as "member");
 				const seen = status === 403 ? "refused" : status < 500 ? "let in" : `${status}`;
 				expect([route.route, role, seen]).toEqual([

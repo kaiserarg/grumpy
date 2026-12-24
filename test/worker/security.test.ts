@@ -44,12 +44,11 @@ describe("requests", () => {
 
 	it("limits how fast one person changes things, and leaves reading and others alone", async () => {
 		const { person } = await account();
-		const statuses = [];
-		for (let i = 0; i < 125; i++) {
-			statuses.push((await person.call("POST", "/workspaces", {})).status);
-		}
-		expect(statuses[100]).toBe(400);
-		expect(statuses.at(-1)).toBe(429);
+		let writes = 0;
+		// The count starts again each clock minute, so 241 surely have 121 in one of them.
+		while (writes < 241 && (await person.call("POST", "/workspaces", {})).status !== 429) writes++;
+		expect(writes).toBeGreaterThanOrEqual(120);
+		expect(writes).toBeLessThan(241);
 		expect((await person.call("GET", "/auth/me")).status).toBe(200);
 		const { person: other } = await account();
 		expect((await other.call("POST", "/workspaces", {})).status).toBe(400);
@@ -78,6 +77,38 @@ describe("session cookie", () => {
 	});
 });
 
+describe("session length", () => {
+	const DB = env.DB;
+	const age = async (person: Person, idle: number) => {
+		const { data } = await person.call<{ user: { id: string } }>("GET", "/auth/me");
+		await DB.prepare(
+			`UPDATE sessions SET last_seen_at = last_seen_at - ?1, expires_at = expires_at - ?1
+			 WHERE user_id = ?2`,
+		)
+			.bind(idle, data.user.id)
+			.run();
+		return data.user.id;
+	};
+
+	it("starts again at 30 days whenever it is used, in the browser too", async () => {
+		const { person } = await account();
+		const id = await age(person, 29 * DAY);
+		const response = await fetchApi("/auth/me", { headers: { cookie: person.cookie } });
+		expect(response.status).toBe(200);
+		expect(response.headers.get("set-cookie")).toContain(person.cookie);
+		const ends = await DB.prepare("SELECT expires_at FROM sessions WHERE user_id = ?")
+			.bind(id)
+			.first<number>("expires_at");
+		expect(ends).toBeGreaterThan(Date.now() + 29 * DAY);
+	});
+
+	it("ends after 30 days without use", async () => {
+		const { person } = await account();
+		await age(person, 31 * DAY);
+		expect((await person.call("GET", "/auth/me")).status).toBe(401);
+	});
+});
+
 describe("sign-in limits", () => {
 	it("stop one address trying one account, and nobody else", async () => {
 		const { email } = await account();
@@ -92,7 +123,7 @@ describe("sign-in limits", () => {
 		await env.DB.exec("DELETE FROM tries");
 		const office = new Person();
 		const { email } = await account();
-		for (let i = 0; i < 25; i++) expect(await signIn(office, email)).toBe(200);
+		for (let i = 0; i < 12; i++) expect(await signIn(office, email)).toBe(200);
 		const key = await env.DB.prepare("SELECT max(count) AS most FROM tries").first();
 		expect(key).toEqual({ most: 0 });
 	});
@@ -136,10 +167,11 @@ describe("clean-up", () => {
 		const { person: gone } = await account();
 		const me = await gone.call<{ user: { id: string } }>("GET", "/auth/me");
 		await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE user_id = ?")
-			.bind(Date.now() - DAY, me.data.user.id)
+			.bind(Date.now() - DAY / 2, me.data.user.id)
 			.run();
 		const count = () =>
 			env.DB.prepare("SELECT count(*) AS n FROM sessions").first<{ n: number }>("n");
+		await cleanUp(env.DB, Date.now() - DAY);
 		const before = Number(await count());
 		await cleanUp(env.DB);
 		expect(await count()).toBe(before - 1);

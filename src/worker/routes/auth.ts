@@ -12,9 +12,9 @@ export const auth = new Hono<AppEnv>();
 
 auth.use("/signup", limit).use("/login", limit);
 
-/** Thirty tries a minute from one address, for everything that guesses, or sends email. */
-export async function limit(c: import("hono").Context<AppEnv>, next: () => Promise<void>) {
-	const { success } = await c.env.AUTH_LIMIT.limit({ key: address(c) });
+/** Stops floods from one address. */
+async function limit(c: import("hono").Context<AppEnv>, next: () => Promise<void>) {
+	const { success } = await c.env.SIGN_IN_LIMIT.limit({ key: address(c) });
 	if (!success) return fail(429, "Too many tries. Wait a minute and try again.");
 	await next();
 }
