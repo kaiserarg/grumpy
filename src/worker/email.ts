@@ -1,6 +1,7 @@
 import { waitUntil } from "cloudflare:workers";
 import type { Context } from "hono";
 import type { Role } from "../shared/schemas";
+import { adminEmails } from "./admins";
 import { hashToken, newId, newToken } from "./crypto";
 import { type AppEnv, fail } from "./http";
 
@@ -221,6 +222,20 @@ export async function sendMembership(c: Context<AppEnv>, to: string, now: Role |
 		},
 	};
 	await notify(c.env, { to, ...messages[now] });
+}
+
+/** Tells the business's admins that someone wrote on /contact, once an hour at most. */
+export async function sendMessageAlert(c: Context<AppEnv>) {
+	const subject = "Someone wrote on the contact page";
+	const recent = await c.env.DB.prepare(
+		"SELECT 1 FROM outbox WHERE created_at > ? AND subject = ? LIMIT 1",
+	)
+		.bind(Date.now() - HOUR, subject)
+		.first();
+	// Without a provider they'd only find this in the outbox, next to the messages themselves.
+	if (recent || !canSend(c.env)) return;
+	const text = `Read it at ${new URL(c.req.url).origin}/admin/messages. For the next hour we won't write again if more come in.`;
+	for (const to of adminEmails(c.env)) await sendEmail(c.env, { to, subject, text });
 }
 
 /** Uses up a link, and returns whose it was, with the address it went to. Null when it was used, has expired, or is made up. */

@@ -1,12 +1,14 @@
 import type { User } from "../shared/schemas";
 
-/** Whether the address is in ADMIN_EMAILS. On its own this proves nothing: anyone can type an address. */
-export const isAdminEmail = (env: Env, email: string) =>
+export const adminEmails = (env: Env) =>
 	(env.ADMIN_EMAILS ?? "")
 		.split(",")
 		.map((entry) => entry.trim().toLowerCase())
-		.filter(Boolean)
-		.includes(email.toLowerCase());
+		.filter(Boolean);
+
+/** Whether the address is in ADMIN_EMAILS. On its own this proves nothing: anyone can type an address. */
+export const isAdminEmail = (env: Env, email: string) =>
+	adminEmails(env).includes(email.toLowerCase());
 
 /** Whether this person runs the business: their address is in ADMIN_EMAILS, and they proved it is theirs. */
 export async function isAdmin(env: Env, user: User) {
