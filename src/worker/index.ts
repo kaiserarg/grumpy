@@ -5,12 +5,14 @@ import { secureHeaders } from "hono/secure-headers";
 import type { AppEnv } from "./http";
 import { auth } from "./routes/auth";
 import { join } from "./routes/join";
+import { recovery } from "./routes/recovery";
 import { workspaces } from "./routes/workspaces";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
 app.use(secureHeaders(), csrf());
 app.route("/auth", auth);
+app.route("/auth", recovery);
 app.route("/join", join);
 app.route("/workspaces", workspaces);
 
