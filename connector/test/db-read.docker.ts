@@ -164,10 +164,10 @@ test("stops at 256 KB, and hangs up on a flood", async () => {
 	expect(output.rows).toHaveLength(2);
 	expect(output.truncated).toBe(true);
 	const flood = await read(
-		"SELECT repeat('x', CASE id WHEN 1 THEN 1 ELSE 200000000 END) FROM customers",
+		"SELECT repeat('x', CASE id WHEN 1 THEN 1 ELSE 20000000 END) FROM customers",
 	);
 	expect([flood.rows, flood.truncated]).toEqual([[["x"]], true]);
-	await expect(read("SELECT repeat('x', 200000000)")).rejects.toThrow("larger than 256 KB");
+	await expect(read("SELECT repeat('x', 20000000)")).rejects.toThrow("larger than 256 KB");
 	await expect.poll(running).toBe(0);
 });
 
@@ -215,6 +215,9 @@ test("refuses while the role can use an extension that opens other connections",
 	await admin(name, "CREATE EXTENSION dblink");
 	try {
 		await expect(read("SELECT 1")).rejects.toThrow(/can run dblink\w*, which reaches outside/);
+		// What the README says to do when something else needs it.
+		await admin(name, "REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC");
+		expect((await read("SELECT 1")).rows).toEqual([["1"]]);
 	} finally {
 		await admin(name, "DROP EXTENSION dblink");
 	}
