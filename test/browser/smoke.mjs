@@ -28,6 +28,7 @@ await shot(owner, "signup");
 await owner.getByRole("button", { name: "Create account" }).click();
 await owner.getByRole("heading", { name: "Home" }).waitFor();
 
+await owner.getByRole("link", { name: "Settings" }).click();
 await owner.getByRole("link", { name: "Members" }).click();
 await owner.getByRole("button", { name: "Create invite link" }).click();
 const link = await owner.getByRole("textbox", { name: "Invite link" }).inputValue();
@@ -45,7 +46,7 @@ await guest.getByRole("heading", { name: "Home" }).waitFor();
 await owner.reload();
 await owner.getByText("Bo", { exact: true }).waitFor();
 await shot(owner, "members");
-await owner.getByRole("link", { name: "Settings" }).click();
+await owner.getByRole("link", { name: "General" }).click();
 await owner.getByLabel("Workspace name").fill("Ann & Co");
 await owner.getByRole("button", { name: "Save" }).click();
 await owner.getByRole("button", { name: "Switch workspace" }).getByText("Ann & Co").waitFor();

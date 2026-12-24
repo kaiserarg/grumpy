@@ -1,0 +1,16 @@
+import { Settings as General, UserRound, Users } from "lucide-react";
+import type { SettingsItem } from "@/components/SettingsLayout";
+import { Profile } from "./pages/Account";
+import { Members } from "./pages/Members";
+import { Settings } from "./pages/Settings";
+
+/** Pages under /w/:workspaceId/settings. One line adds both the page and its place in the menu. */
+export const WORKSPACE_SETTINGS: SettingsItem[] = [
+	{ path: "", label: "General", icon: General, element: <Settings /> },
+	{ path: "members", label: "Members", icon: Users, element: <Members /> },
+];
+
+/** Pages under /account, which are about the person and not a workspace. */
+export const ACCOUNT_SETTINGS: SettingsItem[] = [
+	{ path: "", label: "Profile", icon: UserRound, element: <Profile /> },
+];

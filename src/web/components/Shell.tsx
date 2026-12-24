@@ -1,4 +1,5 @@
-import { ChevronsUpDown, House, LogOut, Settings, Users } from "lucide-react";
+import { ChevronsUpDown, House, LogOut, Settings, UserRound } from "lucide-react";
+import { useEffect } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import {
 	DropdownMenu,
@@ -24,19 +25,29 @@ import { useMe } from "@/lib/me";
 /** Add a page to the menu here, and its route in main.tsx. */
 const MENU = [
 	{ to: "", label: "Home", icon: House },
-	{ to: "/members", label: "Members", icon: Users },
 	{ to: "/settings", label: "Settings", icon: Settings },
 ];
 
-/** The frame around every signed-in page: workspace switcher, menu and sign out. */
+/** Pages outside a workspace, such as /account, keep showing the one the person came from. */
+const LAST_WORKSPACE = "last-workspace";
+
+const isWithin = (pathname: string, page: string) =>
+	pathname === page || pathname.startsWith(`${page}/`);
+
+/** The frame around every signed-in page: workspace switcher, menu, account and sign out. */
 export function Shell() {
 	const { workspaceId } = useParams();
 	const { pathname } = useLocation();
 	const { me, reload } = useMe();
 	const navigate = useNavigate();
+	useEffect(() => {
+		if (workspaceId) localStorage.setItem(LAST_WORKSPACE, workspaceId);
+	}, [workspaceId]);
 	if (!me) return <Navigate to="/login" replace />;
-	const workspace = me.workspaces.find((w) => w.id === workspaceId);
-	if (!workspace) return <Navigate to="/" replace />;
+	const shown = workspaceId ?? localStorage.getItem(LAST_WORKSPACE);
+	const workspace =
+		me.workspaces.find((w) => w.id === shown) ?? (workspaceId ? undefined : me.workspaces[0]);
+	if (workspaceId && !workspace) return <Navigate to="/" replace />;
 	const signOut = async () => {
 		await api("POST", "/auth/logout");
 		await reload();
@@ -45,44 +56,72 @@ export function Shell() {
 		<SidebarProvider>
 			<Sidebar>
 				<SidebarHeader>
-					<DropdownMenu>
-						<DropdownMenuTrigger asChild>
-							<SidebarMenuButton aria-label="Switch workspace">
-								<span className="flex-1 truncate font-semibold">{workspace.name}</span>
-								<ChevronsUpDown />
-							</SidebarMenuButton>
-						</DropdownMenuTrigger>
-						<DropdownMenuContent align="start" className="w-56">
-							{me.workspaces.map((w) => (
-								<DropdownMenuItem key={w.id} onSelect={() => navigate(`/w/${w.id}`)}>
-									{w.name}
-								</DropdownMenuItem>
-							))}
-						</DropdownMenuContent>
-					</DropdownMenu>
+					{workspace ? (
+						<DropdownMenu>
+							<DropdownMenuTrigger asChild>
+								<SidebarMenuButton aria-label="Switch workspace">
+									<span className="flex-1 truncate font-semibold">{workspace.name}</span>
+									<ChevronsUpDown />
+								</SidebarMenuButton>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="start" className="w-56">
+								{me.workspaces.map((w) => (
+									<DropdownMenuItem key={w.id} onSelect={() => navigate(`/w/${w.id}`)}>
+										{w.name}
+									</DropdownMenuItem>
+								))}
+							</DropdownMenuContent>
+						</DropdownMenu>
+					) : (
+						<SidebarMenuButton asChild>
+							<Link to="/">Create a workspace</Link>
+						</SidebarMenuButton>
+					)}
 				</SidebarHeader>
 				<SidebarContent>
 					<SidebarGroup>
 						<SidebarMenu>
-							{MENU.map(({ to, label, icon: Icon }) => (
-								<SidebarMenuItem key={to}>
-									<SidebarMenuButton asChild isActive={pathname === `/w/${workspace.id}${to}`}>
-										<Link to={`/w/${workspace.id}${to}`}>
-											<Icon />
-											<span>{label}</span>
-										</Link>
-									</SidebarMenuButton>
-								</SidebarMenuItem>
-							))}
+							{workspace &&
+								MENU.map(({ to, label, icon: Icon }) => (
+									<SidebarMenuItem key={to}>
+										<SidebarMenuButton
+											asChild
+											isActive={
+												to
+													? isWithin(pathname, `/w/${workspace.id}${to}`)
+													: pathname === `/w/${workspace.id}`
+											}
+										>
+											<Link to={`/w/${workspace.id}${to}`}>
+												<Icon />
+												<span>{label}</span>
+											</Link>
+										</SidebarMenuButton>
+									</SidebarMenuItem>
+								))}
 						</SidebarMenu>
 					</SidebarGroup>
 				</SidebarContent>
 				<SidebarFooter>
-					<p className="truncate px-2 text-xs text-muted-foreground">{me.user.email}</p>
-					<SidebarMenuButton onClick={signOut}>
-						<LogOut />
-						<span>Sign out</span>
-					</SidebarMenuButton>
+					<SidebarMenu>
+						<SidebarMenuItem>
+							<SidebarMenuButton asChild size="lg" isActive={isWithin(pathname, "/account")}>
+								<Link to="/account" aria-label="Account">
+									<UserRound />
+									<span className="grid">
+										<span className="truncate font-medium">{me.user.name}</span>
+										<span className="truncate text-xs text-muted-foreground">{me.user.email}</span>
+									</span>
+								</Link>
+							</SidebarMenuButton>
+						</SidebarMenuItem>
+						<SidebarMenuItem>
+							<SidebarMenuButton onClick={signOut}>
+								<LogOut />
+								<span>Sign out</span>
+							</SidebarMenuButton>
+						</SidebarMenuItem>
+					</SidebarMenu>
 				</SidebarFooter>
 			</Sidebar>
 			<SidebarInset>
