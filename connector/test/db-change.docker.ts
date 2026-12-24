@@ -11,6 +11,7 @@ import { testContext } from "./fakes.ts";
 const HOST = "127.0.0.1:55432";
 const NAME = `db_change_${process.pid}`;
 const root = (database: string) => `postgres://postgres:testbed@${HOST}/${database}`;
+const readUrl = `postgres://airlock_read:testbed-read@${HOST}/${NAME}`;
 const writeUrl = `postgres://airlock_write:testbed-write@${HOST}/${NAME}`;
 const runner = runnerFor(executors);
 let admin: pg.Client;
@@ -69,6 +70,8 @@ const SCHEMA = `
 	CREATE VIEW seen AS SELECT * FROM customers;
 	GRANT USAGE ON SCHEMA app TO airlock_write;
 	GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO airlock_write;
+	GRANT USAGE ON SCHEMA app TO airlock_read;
+	GRANT SELECT ON ALL TABLES IN SCHEMA public TO airlock_read;
 	GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO airlock_write;
 	REVOKE ALL ON locked_away FROM airlock_write;`;
 
@@ -103,7 +106,7 @@ afterAll(async () => {
 let made = 0;
 async function setup(url = writeUrl): Promise<Context> {
 	const { context } = await testContext(`op${++made}`);
-	context.settings.databases.shop = { readUrl: url, writeUrl: url };
+	context.settings.databases.shop = { readUrl, writeUrl: url };
 	return context;
 }
 const parse = (input: OperationInput) => operationSchema.parse(input);
@@ -633,4 +636,33 @@ test("a secret that the preview cuts in half is hidden, and its stand-in is neve
 	expect(await refusal(plan(update, context))).toMatch(/stand-in/);
 	const insert: OperationInput = { ...add, rows: [{ state: name }] } as OperationInput;
 	expect(await refusal(plan(insert, context))).toMatch(/stand-in/);
+});
+
+test("conditions tell nothing about columns that the reading role can't see", async () => {
+	const context = await setup();
+	await admin.query(`REVOKE SELECT ON customers FROM airlock_read;
+		GRANT SELECT (id) ON customers TO airlock_read; DELETE FROM orders`);
+	const asked = (...where: object[]) =>
+		plan({ ...remove, table: table("customers"), where } as OperationInput, context);
+	const messages = [
+		{ is: "=", value: "Customer 1" },
+		{ is: "=", value: "Nobody" },
+		{ is: ">", value: "" },
+		{ is: "in", value: ["Customer 1"] },
+		{ is: "null" },
+		{ is: "not null" },
+	].map((condition) =>
+		refusal(asked({ column: "id", is: "=", value: 1 }, { column: "name", ...condition })),
+	);
+	expect(new Set(await Promise.all(messages))).toEqual(
+		new Set(["Agents may not read name, so it can't be used to choose rows."]),
+	);
+	expect((await asked({ column: "id", is: "=", value: 1 })).rows).toBe(1);
+	// Without the schema, or without the role, nothing in it can be read either.
+	await admin.query(
+		"REVOKE USAGE ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO airlock_write",
+	);
+	expect(await refusal(asked({ column: "id", is: "=", value: 1 }))).toMatch(/may not read id/);
+	context.settings.databases.shop!.readUrl = readUrl.replace("airlock_read", "nobody_here");
+	expect(await refusal(asked({ column: "id", is: "=", value: 1 }))).toMatch(/may not read id/);
 });
