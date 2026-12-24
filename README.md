@@ -9,11 +9,13 @@ pnpm install
 pnpm dev                 # http://localhost:5173, with a database on your machine
 ```
 
-| Command      | What it does                                                      |
-| ------------ | ----------------------------------------------------------------- |
-| `pnpm check` | Lint, types, API tests and a build. Everything must pass to merge |
-| `pnpm fix`   | Formats, and fixes what lint can fix                              |
-| `pnpm smoke` | Clicks through the running app in Chromium                        |
+| Command      | What it does                                                                          |
+| ------------ | ------------------------------------------------------------------------------------- |
+| `pnpm check` | Lint, types, API tests and a build. Everything must pass to merge                     |
+| `pnpm fix`   | Formats, and fixes what lint can fix                                                  |
+| `pnpm e2e`   | Uses the built app in Chromium, at desktop and phone size, with a database of its own |
+
+`pnpm e2e` needs a browser once: `pnpm exec playwright install chromium`, or set `CHROMIUM_PATH` to one you have. Add the name of a test to run only that one: `pnpm e2e -g "sign up"`.
 
 ## Where things are
 
@@ -28,6 +30,14 @@ pnpm dev                 # http://localhost:5173, with a database on your machin
 | `src/web/components/ui/` | shadcn components. Add more with `npx shadcn add NAME`               |
 | `migrations/`            | The database, one numbered file per change                           |
 | `claudeagensh/`          | The team setup for parallel agents. Doesn't depend on the app        |
+
+## Email
+
+Everything goes through `sendEmail` in `src/worker/email.ts`, which stores the message in the `outbox` table. Without a provider messages wait there, the app says so where it matters, and nobody is asked to confirm their address. Messages whose link has expired are never sent.
+
+To send with Cloudflare, once there is a domain: set the domain up for Email Sending, then add `EMAIL: bindings.sendEmail()` and `EMAIL_FROM` to `env` in `cloudflare.config.ts`. For another provider, return its function from `mailer` in the same file.
+
+An address counts as confirmed when `users.confirmed_email` equals `users.email`: the person used a link that was sent there, while signed in to that account, or reset their password with one.
 
 ## Billing
 
