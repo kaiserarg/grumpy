@@ -7,11 +7,18 @@ import { type AppEnv, fail } from "./http";
 
 const COOKIE = "session";
 const LIFETIME = 30 * 24 * 60 * 60;
+/** How stale "last seen" may get, so that not every request writes. */
+const SEEN_EVERY = 60 * 60 * 1000;
 
 export async function startSession(c: Context<AppEnv>, userId: string) {
 	const token = newToken();
-	await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
-		.bind(await hashToken(token), userId, Date.now() + LIFETIME * 1000)
+	const now = Date.now();
+	const userAgent = (c.req.header("user-agent") ?? "").slice(0, 300);
+	await c.env.DB.prepare(
+		`INSERT INTO sessions (id, user_id, expires_at, user_agent, created_at, last_seen_at)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+	)
+		.bind(await hashToken(token), userId, now + LIFETIME * 1000, userAgent, now, now)
 		.run();
 	setCookie(c, COOKIE, token, {
 		httpOnly: true,
@@ -29,23 +36,34 @@ export async function endSession(c: Context<AppEnv>) {
 			.bind(await hashToken(token))
 			.run();
 	}
-	deleteCookie(c, COOKIE, { path: "/" });
+	clearSessionCookie(c);
 }
 
-/** Lets only signed-in people through, and sets `user`. */
+export const clearSessionCookie = (c: Context<AppEnv>) => deleteCookie(c, COOKIE, { path: "/" });
+
+/** Lets only signed-in people through, and sets `user` and `sessionId`. */
 export const signedIn = createMiddleware<AppEnv>(async (c, next) => {
 	const token = getCookie(c, COOKIE);
-	const user =
+	const sessionId = token ? await hashToken(token) : "";
+	const now = Date.now();
+	const row =
 		token &&
 		(await c.env.DB.prepare(
-			`SELECT users.id, users.email, users.name FROM sessions
+			`SELECT users.id, users.email, users.name, sessions.last_seen_at FROM sessions
 			 JOIN users ON users.id = sessions.user_id
 			 WHERE sessions.id = ? AND sessions.expires_at > ?`,
 		)
-			.bind(await hashToken(token), Date.now())
-			.first<User>());
-	if (!user) return fail(401, "Sign in first");
+			.bind(sessionId, now)
+			.first<User & { last_seen_at: number }>());
+	if (!row) return fail(401, "Sign in first");
+	const { last_seen_at, ...user } = row;
+	if (last_seen_at < now - SEEN_EVERY) {
+		await c.env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?")
+			.bind(now, sessionId)
+			.run();
+	}
 	c.set("user", user);
+	c.set("sessionId", sessionId);
 	await next();
 });
 
@@ -69,5 +87,11 @@ export const inWorkspace = createMiddleware<AppEnv>(async (c, next) => {
 /** Use after `inWorkspace`: members get 403. */
 export const adminOnly = createMiddleware<AppEnv>(async (c, next) => {
 	if (c.var.role === "member") return fail(403, "Only admins can do that");
+	await next();
+});
+
+/** Use after `inWorkspace`: everyone but the owner gets 403. */
+export const ownerOnly = createMiddleware<AppEnv>(async (c, next) => {
+	if (c.var.role !== "owner") return fail(403, "Only the owner can do that");
 	await next();
 });

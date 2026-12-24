@@ -57,6 +57,7 @@ describe("workspaces", () => {
 		const path = `/workspaces/${workspace}`;
 		const { data } = await owner.call<{ token: string }>("POST", `${path}/invites`, {
 			role: "member",
+			singleUse: false,
 		});
 
 		const newcomer = new Person();

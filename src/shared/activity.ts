@@ -26,7 +26,9 @@ export type Activity = {
 	who: string | null;
 	what: string;
 	at: number;
+	workspace: { id: string; name: string };
 };
+/** `next` is what to ask for to get the page after this one, or null at the end. */
 export type ActivityPage = { activity: Activity[]; next: number | null };
 
 const SENTENCES: { [A in Action]: (details: Actions[A], whom: string) => string } = {

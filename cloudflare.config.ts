@@ -1,6 +1,14 @@
 import { bindings, defineConfig } from "cf/config";
 
-export default defineConfig({
+// Settings the app runs without. They are declared only for `pnpm dev`, which reads them from
+// .dev.vars: a deploy refuses to go out while a declared one is missing. A deployed Worker
+// gets whatever was set with `npx cf workers secrets update`, declared or not.
+const optional = {
+	/** Who may open /admin: email addresses with commas between them. */
+	ADMIN_EMAILS: bindings.secret(),
+};
+
+export default defineConfig(({ mode }) => ({
 	worker: {
 		name: "grumpy",
 		compatibilityDate: "2026-12-01",
@@ -16,6 +24,9 @@ export default defineConfig({
 			// when the real database is created.
 			DB: bindings.d1({ id: "00000000-0000-4000-8000-000000000001", name: "app" }),
 			AUTH_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
+			...(mode === "development" ? optional : ({} as Partial<typeof optional>)),
+			// Emails one signed-in person can make the app send.
+			MAIL_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 5, period: 60 } }),
 		},
 	},
-});
+}));
