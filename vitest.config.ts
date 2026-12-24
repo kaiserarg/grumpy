@@ -26,7 +26,11 @@ export default defineConfig({
 			}),
 			// The connector and what it shares with the service, in plain Node. Nothing here needs Docker.
 			{
-				test: { name: "connector", include: ["connector/test/**/*.test.ts"], testTimeout: 30_000 },
+				test: {
+					name: "connector",
+					include: ["{connector/test,test/web}/**/*.test.ts"],
+					testTimeout: 30_000,
+				},
 			},
 		],
 	},
