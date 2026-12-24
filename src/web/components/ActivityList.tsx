@@ -3,19 +3,11 @@ import { ErrorNote, Loading } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { api } from "@/lib/api";
+import { dayName } from "@/lib/dates";
 import { useAction, useApi } from "@/lib/hooks";
 import type { Activity, ActivityPage } from "../../shared/activity";
 
-const day = new Intl.DateTimeFormat("en", { day: "numeric", month: "long", year: "numeric" });
 const time = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" });
-
-function dayName(at: number) {
-	const yesterday = new Date();
-	yesterday.setDate(yesterday.getDate() - 1);
-	const name = day.format(at);
-	if (name === day.format(new Date())) return "Today";
-	return name === day.format(yesterday) ? "Yesterday" : name;
-}
 
 /** Activity from an API path that answers with an ActivityPage: grouped by day, newest first. */
 export function ActivityList({ path, showWorkspace }: { path: string; showWorkspace?: boolean }) {
