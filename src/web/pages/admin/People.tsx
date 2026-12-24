@@ -42,7 +42,12 @@ const TOGGLE = "suspend-or-restore";
 export function PersonPage() {
 	const { id } = useParams();
 	const { data: person, error, reload } = useApi<PersonDetails>(`/admin/people/${id}`);
-	const [asking, setAsking] = useState(false);
+	const [asking, setAsking] = useState<"suspend" | "two-step">();
+	const turnOffTwoStep = async () => {
+		await api("POST", `/admin/people/${id}/two-step-off`);
+		await reload();
+		toast.success("Two-step sign-in is off");
+	};
 	const suspend = async () => {
 		await api("POST", `/admin/people/${id}/suspend`);
 		await reload();
@@ -71,7 +76,7 @@ export function PersonPage() {
 					</Button>
 				) : (
 					!person.admin && (
-						<Button id={TOGGLE} variant="destructive" onClick={() => setAsking(true)}>
+						<Button id={TOGGLE} variant="destructive" onClick={() => setAsking("suspend")}>
 							Suspend
 						</Button>
 					)
@@ -92,6 +97,18 @@ export function PersonPage() {
 					)}
 				</Fact>
 				<Fact name="Email confirmed">{person.confirmed ? "Yes" : "No"}</Fact>
+				<Fact name="Two-step sign-in">
+					{person.twoStep ? (
+						<span className="flex flex-wrap items-center gap-2">
+							On
+							<Button variant="outline" size="sm" onClick={() => setAsking("two-step")}>
+								Turn off…
+							</Button>
+						</span>
+					) : (
+						"Off"
+					)}
+				</Fact>
 				<Fact name="Signed up">
 					<When at={person.createdAt} time />
 				</Fact>
@@ -119,13 +136,23 @@ export function PersonPage() {
 			<SettingsSection title="Recent activity">
 				<ActivityList path={`/admin/people/${id}/activity`} showWorkspace />
 			</SettingsSection>
-			{asking && (
+			{asking === "suspend" && (
 				<Confirm
 					title={`Suspend ${person.name}?`}
 					description="They are signed out everywhere, and can't sign in until you restore them. Nothing is deleted, and their workspaces keep working for everyone else."
 					action="Suspend"
 					onConfirm={suspend}
-					onClose={() => setAsking(false)}
+					onClose={() => setAsking(undefined)}
+					returnTo={TOGGLE}
+				/>
+			)}
+			{asking === "two-step" && (
+				<Confirm
+					title={`Turn off two-step sign-in for ${person.name}?`}
+					description="Do this only if they lost their phone and recovery codes, and you're sure it is them who asked: call or write to them in a way you already know. We'll tell them by email."
+					action="Turn off"
+					onConfirm={turnOffTwoStep}
+					onClose={() => setAsking(undefined)}
 					returnTo={TOGGLE}
 				/>
 			)}
