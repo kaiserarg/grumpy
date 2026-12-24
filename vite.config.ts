@@ -2,7 +2,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { product } from "./src/web/content";
+import { product } from "./src/web/content.ts";
 
 /** Puts the product's name and description from content.ts into index.html. */
 const productInHtml: Plugin = {

@@ -1,20 +1,28 @@
-import { Settings as General, type LucideIcon, UserRound, Users } from "lucide-react";
+import { Settings as General, History, type LucideIcon, UserRound, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Route } from "react-router";
 import { page } from "./lib/page";
 
 // Each page is its own download, like the ones in main.tsx.
 const Settings = page(() => import("./pages/Settings"), "Settings");
+const Activity = page(() => import("./pages/Activity"), "Activity");
 const Members = page(() => import("./pages/Members"), "Members");
 const Profile = page(() => import("./pages/Account"), "Profile");
 
-/** A page in a settings layout. `path` is "" for the first one. */
-export type SettingsItem = { path: string; label: string; icon: LucideIcon; element: ReactNode };
+/** A page in a settings layout. `path` is "" for the first one. `admin` hides it from plain members. */
+export type SettingsItem = {
+	path: string;
+	label: string;
+	icon: LucideIcon;
+	element: ReactNode;
+	admin?: boolean;
+};
 
 /** Pages under /w/:workspaceId/settings. One line adds both the page and its place in the menu. */
 export const WORKSPACE_SETTINGS: SettingsItem[] = [
 	{ path: "", label: "General", icon: General, element: <Settings /> },
 	{ path: "members", label: "Members", icon: Users, element: <Members /> },
+	{ path: "activity", label: "Activity", icon: History, element: <Activity />, admin: true },
 ];
 
 /** Pages under /account, which are about the person and not a workspace. */

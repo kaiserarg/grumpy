@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { NavLink, Outlet, useLocation, useResolvedPath } from "react-router";
+import { NavLink, Outlet, useLocation, useParams, useResolvedPath } from "react-router";
 import { Loading, Page } from "@/components/app";
+import { useMe } from "@/lib/me";
 import { cn } from "@/lib/utils";
 import type { SettingsItem } from "../settings";
 import { PageBoundary } from "./ErrorBoundary";
@@ -10,6 +11,9 @@ export function SettingsLayout({ title, items }: { title: string; items: Setting
 	const base = useResolvedPath("").pathname;
 	const { pathname } = useLocation();
 	const open = items.find(({ path }) => pathname === (path ? `${base}/${path}` : base));
+	const { workspaceId } = useParams();
+	const role = useMe().me?.workspaces.find((w) => w.id === workspaceId)?.role;
+	const shown = items.filter((item) => !item.admin || role !== "member");
 	return (
 		<Page title={title} tabTitle={open && `${open.label} · ${title}`}>
 			<div className="flex flex-col gap-6 md:flex-row md:gap-8">
@@ -17,7 +21,7 @@ export function SettingsLayout({ title, items }: { title: string; items: Setting
 					aria-label={title}
 					className="-mx-4 flex shrink-0 gap-1 overflow-x-auto border-b px-4 pb-2 md:mx-0 md:w-44 md:flex-col md:overflow-visible md:border-0 md:p-0"
 				>
-					{items.map(({ path, label, icon: Icon }) => (
+					{shown.map(({ path, label, icon: Icon }) => (
 						<NavLink
 							key={path}
 							to={path ? `${base}/${path}` : base}

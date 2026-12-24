@@ -1,11 +1,18 @@
-import { Hono } from "hono";
-import { inviteInput, type Member, workspaceInput } from "../../shared/schemas";
-import { hashToken, newId, newToken } from "../crypto";
+import { type Context, Hono } from "hono";
+import {
+	deleteWorkspaceInput,
+	type Invite,
+	inviteInput,
+	ownerInput,
+	roleInput,
+} from "../../shared/members";
+import { type Member, type Role, workspaceInput } from "../../shared/schemas";
+import { record, recording } from "../activity";
+import { newId } from "../crypto";
 import { type AppEnv, body, fail } from "../http";
-import { adminOnly, inWorkspace, signedIn } from "../session";
+import { createInvite, dropInvitesBy } from "../invites";
+import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
 import { activity } from "./activity";
-
-const INVITE_LIFETIME = 7 * 24 * 60 * 60 * 1000;
 
 export const workspaces = new Hono<AppEnv>();
 workspaces.use(signedIn);
@@ -25,15 +32,20 @@ workspaces.post("/", async (c) => {
 		c.env.DB.prepare(
 			"INSERT INTO members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)",
 		).bind(id, c.var.user.id, now),
+		recording(c, "workspace.created", {}, { workspaceId: id }),
 	]);
 	return c.json({ id }, 201);
 });
 
 workspaces.patch("/:workspaceId/settings", adminOnly, async (c) => {
 	const { name } = await body(c, workspaceInput);
+	const old = await c.env.DB.prepare("SELECT name FROM workspaces WHERE id = ?")
+		.bind(c.var.workspaceId)
+		.first<string>("name");
 	await c.env.DB.prepare("UPDATE workspaces SET name = ? WHERE id = ?")
 		.bind(name, c.var.workspaceId)
 		.run();
+	if (old !== null && old !== name) await record(c, "workspace.renamed", { from: old, to: name });
 	return c.json({ ok: true });
 });
 
@@ -48,34 +60,118 @@ workspaces.get("/:workspaceId/members", async (c) => {
 	return c.json({ members: results });
 });
 
-workspaces.delete("/:workspaceId/members/:userId", async (c) => {
-	const userId = c.req.param("userId");
-	if (userId !== c.var.user.id && c.var.role === "member") {
-		return fail(403, "Only admins can do that");
-	}
-	const { meta } = await c.env.DB.prepare(
-		"DELETE FROM members WHERE workspace_id = ? AND user_id = ? AND role != 'owner'",
+/** The other member in the path. */
+async function target(c: Context<AppEnv>) {
+	const member = await c.env.DB.prepare(
+		"SELECT user_id AS id, role FROM members WHERE workspace_id = ? AND user_id = ?",
 	)
-		.bind(c.var.workspaceId, userId)
-		.run();
-	if (!meta.changes) return fail(400, "That person can't be removed");
+		.bind(c.var.workspaceId, c.req.param("userId") ?? "")
+		.first<{ id: string; role: Role }>();
+	return member ?? fail(404, "That person isn't in this workspace");
+}
+
+workspaces.patch("/:workspaceId/members/:userId", ownerOnly, async (c) => {
+	const { role } = await body(c, roleInput);
+	const member = await target(c);
+	if (member.role === "owner") return fail(400, "Hand ownership to someone else first");
+	const db = c.env.DB;
+	await db.batch([
+		db
+			.prepare(
+				"UPDATE members SET role = ? WHERE workspace_id = ? AND user_id = ? AND role != 'owner'",
+			)
+			.bind(role, c.var.workspaceId, member.id),
+		dropInvitesBy(db, c.var.workspaceId, member.id),
+	]);
+	if (role !== member.role) await record(c, "member.role", { userId: member.id, role });
 	return c.json({ ok: true });
+});
+
+/** Removes someone, or lets a person leave. Admins can only remove members. */
+workspaces.delete("/:workspaceId/members/:userId", async (c) => {
+	const leaving = c.req.param("userId") === c.var.user.id;
+	if (!leaving && c.var.role === "member") return fail(403, "Only admins can do that");
+	const member = await target(c);
+	if (!leaving && c.var.role === "admin" && member.role !== "member") {
+		return fail(403, "Only the owner can remove an admin");
+	}
+	if (member.role === "owner") return fail(400, "Hand ownership to someone else first");
+	const db = c.env.DB;
+	// The role is checked again, in case it changed since it was read.
+	const [removed] = await db.batch([
+		db
+			.prepare("DELETE FROM members WHERE workspace_id = ? AND user_id = ? AND role = ?")
+			.bind(c.var.workspaceId, member.id, member.role),
+		dropInvitesBy(db, c.var.workspaceId, member.id),
+	]);
+	if (!removed?.meta.changes) return fail(409, "That person's role just changed. Try again.");
+	if (leaving) await record(c, "member.left", {});
+	else await record(c, "member.removed", { userId: member.id });
+	return c.json({ ok: true });
+});
+
+/** Hands ownership to another member. The old owner becomes an admin, so there is always exactly one. */
+workspaces.put("/:workspaceId/owner", ownerOnly, async (c) => {
+	const { userId } = await body(c, ownerInput);
+	if (userId === c.var.user.id) return fail(400, "You already own this workspace");
+	const { meta } = await c.env.DB.prepare(
+		`UPDATE members SET role = CASE user_id WHEN ?1 THEN 'owner' ELSE 'admin' END
+		 WHERE workspace_id = ?2 AND user_id IN (?1, ?3)
+		 AND EXISTS (SELECT 1 FROM members WHERE workspace_id = ?2 AND user_id = ?1)
+		 AND EXISTS (SELECT 1 FROM members WHERE workspace_id = ?2 AND user_id = ?3 AND role = 'owner')`,
+	)
+		.bind(userId, c.var.workspaceId, c.var.user.id)
+		.run();
+	if (!meta.changes) return fail(404, "That person isn't in this workspace");
+	await record(c, "workspace.owner", { userId });
+	return c.json({ ok: true });
+});
+
+/** Everything of the workspace goes with it, through the tables' foreign keys. */
+workspaces.delete("/:workspaceId", ownerOnly, async (c) => {
+	const { name } = await body(c, deleteWorkspaceInput);
+	const { meta } = await c.env.DB.prepare("DELETE FROM workspaces WHERE id = ? AND name = ?")
+		.bind(c.var.workspaceId, name.trim())
+		.run();
+	if (!meta.changes) return fail(400, "That isn't the workspace's name");
+	return c.json({ ok: true });
+});
+
+/** The id is the token's hash, so the list can't be used to join. */
+workspaces.get("/:workspaceId/invites", adminOnly, async (c) => {
+	const { results } = await c.env.DB.prepare(
+		`SELECT invites.id, invites.role, invites.single_use AS singleUse, users.name AS createdBy,
+		 invites.expires_at AS expiresAt FROM invites JOIN users ON users.id = invites.created_by
+		 WHERE invites.workspace_id = ? AND invites.expires_at > ? ORDER BY invites.expires_at DESC`,
+	)
+		.bind(c.var.workspaceId, Date.now())
+		.all<Invite>();
+	return c.json({ invites: results.map((i) => ({ ...i, singleUse: Boolean(i.singleUse) })) });
 });
 
 /** The token is shown once; share it as /join/<token>. It works for anyone who has it, for 7 days. */
 workspaces.post("/:workspaceId/invites", adminOnly, async (c) => {
-	const { role } = await body(c, inviteInput);
-	const token = newToken();
-	await c.env.DB.prepare(
-		"INSERT INTO invites (id, workspace_id, role, created_by, expires_at) VALUES (?, ?, ?, ?, ?)",
-	)
-		.bind(
-			await hashToken(token),
-			c.var.workspaceId,
-			role,
-			c.var.user.id,
-			Date.now() + INVITE_LIFETIME,
-		)
-		.run();
+	const { role, singleUse } = await body(c, inviteInput);
+	if (role === "admin" && c.var.role !== "owner") {
+		return fail(403, "Only the owner can invite admins");
+	}
+	const token = await createInvite(c.env.DB, {
+		workspaceId: c.var.workspaceId,
+		createdBy: c.var.user.id,
+		role,
+		singleUse,
+	});
+	await record(c, "invite.created", { role });
 	return c.json({ token }, 201);
+});
+
+workspaces.delete("/:workspaceId/invites/:inviteId", adminOnly, async (c) => {
+	const invite = await c.env.DB.prepare(
+		"DELETE FROM invites WHERE id = ? AND workspace_id = ? RETURNING role",
+	)
+		.bind(c.req.param("inviteId"), c.var.workspaceId)
+		.first<{ role: Role }>();
+	if (!invite) return fail(404, "That invite is gone already");
+	await record(c, "invite.revoked", invite);
+	return c.json({ ok: true });
 });
