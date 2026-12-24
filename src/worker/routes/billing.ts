@@ -1,11 +1,6 @@
 import { type Context, Hono } from "hono";
-import {
-	type Billing,
-	checkoutInput,
-	type LimitName,
-	type PlanId,
-	planById,
-} from "../../shared/plans";
+import { checkoutInput } from "../../shared/checkout";
+import { type Billing, type LimitName, type PlanId, planById } from "../../shared/plans";
 import { record } from "../activity";
 import { closeCheckout, openSubscription, planOf, syncSubscription } from "../billing";
 import { type AppEnv, body, fail } from "../http";

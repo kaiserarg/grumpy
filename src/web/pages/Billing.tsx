@@ -220,7 +220,11 @@ function Plans({
 	busy: boolean;
 	onPick: (plan: Plan, interval: Interval) => void;
 }) {
-	const [interval, setInterval] = useState<Interval>(billing.interval ?? "month");
+	// The pricing page passes on what the person looked at there.
+	const [params] = useSearchParams();
+	const [interval, setInterval] = useState<Interval>(
+		billing.interval ?? (params.get("interval") === "year" ? "year" : "month"),
+	);
 	return (
 		<section aria-labelledby="plans" className="space-y-4">
 			<div className="flex flex-wrap items-center justify-between gap-3">

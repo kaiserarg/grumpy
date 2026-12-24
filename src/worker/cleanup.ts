@@ -1,7 +1,7 @@
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Rows nobody needs any more: each table's time column, and for how long to keep a row after it. */
-const OLD = [
+export const OLD = [
 	{ table: "sessions", column: "expires_at", keep: 0 },
 	{ table: "invites", column: "expires_at", keep: 0 },
 	{ table: "tries", column: "expires_at", keep: 0 },
