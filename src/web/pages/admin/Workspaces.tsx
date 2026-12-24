@@ -1,12 +1,12 @@
 import { useParams } from "react-router";
 import { ActivityList } from "@/components/ActivityList";
 import { ErrorNote, Loading } from "@/components/app";
-import { SettingsPage } from "@/components/SettingsLayout";
+import { SettingsPage, SettingsSection } from "@/components/SettingsLayout";
 import { Badge } from "@/components/ui/badge";
 import { useApi } from "@/lib/hooks";
 import type { AdminWorkspace, AdminWorkspaceDetails } from "../../../shared/admin";
 import { planById } from "../../../shared/plans";
-import { Fact, Facts, PagedList, Part, RowLink, SearchField, When } from "./parts";
+import { Fact, Facts, PagedList, RowLink, SearchField, ShowOnly, When } from "./parts";
 
 const members = (count: number) => (count === 1 ? "1 member" : `${count} members`);
 
@@ -14,6 +14,7 @@ export function Workspaces() {
 	return (
 		<SettingsPage title="Workspaces">
 			<SearchField label="Workspace name" />
+			<ShowOnly label="Show only" options={{ problem: "Payment problems" }} />
 			<PagedList<AdminWorkspace>
 				path="/admin/workspaces"
 				label="Workspaces"
@@ -49,7 +50,7 @@ export function WorkspacePage() {
 				</Fact>
 				<Fact name="Id">{workspace.id}</Fact>
 			</Facts>
-			<Part title={members(workspace.members)}>
+			<SettingsSection title={members(workspace.members)}>
 				<ul className="divide-y">
 					{workspace.people.map((person) => (
 						<li key={person.id}>
@@ -73,10 +74,10 @@ export function WorkspacePage() {
 						Only the first {workspace.people.length} are shown.
 					</p>
 				)}
-			</Part>
-			<Part title="Recent activity">
+			</SettingsSection>
+			<SettingsSection title="Recent activity">
 				<ActivityList path={`/admin/workspaces/${id}/activity`} />
-			</Part>
+			</SettingsSection>
 		</SettingsPage>
 	);
 }
