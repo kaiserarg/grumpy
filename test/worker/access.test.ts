@@ -89,6 +89,12 @@ const ROUTES: Record<string, Access> = {
 	"GET /api/workspaces/:workspaceId/gate/devices": "member",
 	"POST /api/workspaces/:workspaceId/gate/devices": "member",
 	"DELETE /api/workspaces/:workspaceId/gate/devices/:id": "member",
+	"POST /api/connector/enroll": "anyone",
+	"GET /api/workspaces/:workspaceId/gate/servers": "member",
+	"POST /api/workspaces/:workspaceId/gate/servers": "admin",
+	"POST /api/workspaces/:workspaceId/gate/servers/:id/code": "admin",
+	"PATCH /api/workspaces/:workspaceId/gate/servers/:id": "admin",
+	"DELETE /api/workspaces/:workspaceId/gate/servers/:id": "admin",
 	"GET /api/workspaces/:workspaceId/gate/policy": "member",
 	"PUT /api/workspaces/:workspaceId/gate/policy": "admin",
 };
@@ -204,6 +210,8 @@ describe("access", () => {
 				"support_messages",
 				"problems",
 				"devices",
+				"servers",
+				"enrollments",
 			];
 			const all = await env.DB.batch(
 				tables.map((table) => env.DB.prepare(`SELECT * FROM ${table} ORDER BY rowid`)),
@@ -219,6 +227,7 @@ describe("access", () => {
 		await env.DB.prepare(
 			"INSERT INTO problems (id, source, place, message, stack, first_at, last_at) VALUES ('a-problem', 'server', 'GET /', 'M', '', 0, 0)",
 		).run();
+		await victim.call("POST", `/workspaces/${victimsWorkspace}/gate/servers`, { name: "Shop" });
 		const { data } = await victim.call<{ user: { id: string } }>("GET", "/auth/me");
 		await env.DB.prepare(
 			"INSERT INTO devices (id, workspace_id, user_id, name, public_key, key_id, created_at) VALUES ('victims-device', ?, ?, 'Phone', 'x', 'x', 0)",
@@ -240,6 +249,10 @@ describe("access", () => {
 			"/admin/messages/:id": "victims-message",
 			"/admin/problems/:id": "a-problem",
 			"/workspaces/:workspaceId/gate/devices/:id": "victims-device",
+			"/workspaces/:workspaceId/gate/servers/:id": await one(
+				"SELECT id FROM servers WHERE workspace_id = ?",
+				victimsWorkspace,
+			),
 		};
 		const before = await everything();
 		const targets = list.filter(

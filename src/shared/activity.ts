@@ -22,6 +22,12 @@ export type Actions = {
 	"device.removed": { userId: string };
 	/** An agent's token tried what only people may do. */
 	"agent.refused": { agent: string; tried: "approve" | "deny" | "undo" | "other" };
+	"server.added": { server: string };
+	"server.code": { server: string };
+	"server.enrolled": { server: string };
+	"server.renamed": { from: string; to: string };
+	"server.rules": { server: string; own: boolean };
+	"server.removed": { server: string };
 	"rules.changed": { rules: number };
 };
 export type Action = keyof Actions;
@@ -54,6 +60,13 @@ const SENTENCES: { [A in Action]: (details: Actions[A], whom: string) => string 
 	"device.removed": (_, whom) => `removed an approval device of ${whom}`,
 	"agent.refused": ({ agent, tried }) =>
 		`refused the agent “${agent}”, which tried to ${TRIED[tried]} with its token`,
+	"server.added": ({ server }) => `added the server “${server}”`,
+	"server.code": ({ server }) => `made a new code to connect “${server}”`,
+	"server.enrolled": ({ server }) => `connected the server “${server}”`,
+	"server.renamed": ({ from, to }) => `renamed the server “${from}” to “${to}”`,
+	"server.rules": ({ server, own }) =>
+		own ? `changed the rules for “${server}”` : `made “${server}” follow the workspace's rules`,
+	"server.removed": ({ server }) => `removed the server “${server}”`,
 	"rules.changed": ({ rules }) =>
 		`changed what agents may do, now with ${rules} ${rules === 1 ? "rule" : "rules"}`,
 };
