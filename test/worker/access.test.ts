@@ -171,6 +171,9 @@ describe("access", () => {
 			);
 			return all.map(({ results }) => results);
 		};
+		await env.DB.prepare(
+			"INSERT INTO outbox (id, to_email, subject, text, created_at, next_try_at, send_before) VALUES ('victims-email', 'v@example.com', 'S', 'T', 0, 0, 0)",
+		).run();
 		const { data } = await victim.call<{ user: { id: string } }>("GET", "/auth/me");
 		const one = (sql: string, id: string) => env.DB.prepare(sql).bind(id).first<string>("id");
 		/** Every parameter of a route that names something stored. A new one needs a line. */
@@ -179,6 +182,9 @@ describe("access", () => {
 			":userId": data.user.id,
 			":inviteId": await one("SELECT id FROM invites WHERE workspace_id = ?", victimsWorkspace),
 			"/account/sessions/:id": await one("SELECT id FROM sessions WHERE user_id = ?", data.user.id),
+			"/admin/people/:id": data.user.id,
+			"/admin/workspaces/:id": victimsWorkspace,
+			"/admin/emails/:id": "victims-email",
 		};
 		const before = await everything();
 		const targets = list.filter(
@@ -186,7 +192,9 @@ describe("access", () => {
 		);
 		for (const { method, path, route } of targets) {
 			if (path === "/join/:token") continue;
-			const address = path.replace(/:\w+/g, (name) => ids[name] ?? ids[path] ?? `no id: ${name}`);
+			// ":id" means something else in each place, so its line starts with the path up to it.
+			const place = path.replace(/:id.*/, ":id");
+			const address = path.replace(/:\w+/g, (name) => ids[name] ?? ids[place] ?? `no id: ${name}`);
 			expect(address).not.toContain("no id");
 			const body = method === "GET" ? undefined : { role: "admin" };
 			expect([route, (await attacker.call(method, address, body)).status]).toEqual([route, 404]);

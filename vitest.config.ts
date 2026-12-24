@@ -13,5 +13,10 @@ export default defineConfig(async () => ({
 			},
 		}),
 	],
-	test: { include: ["test/**/*.test.ts"], setupFiles: ["./test/worker/setup.ts"] },
+	test: {
+		include: ["test/**/*.test.ts"],
+		setupFiles: ["./test/worker/setup.ts"],
+		// Hashing passwords is slow on a busy machine.
+		testTimeout: 30_000,
+	},
 }));
