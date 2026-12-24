@@ -2,6 +2,7 @@ import type { Output, Plan } from "../../src/gate/messages.ts";
 import type { Kind, Operation } from "../../src/gate/operations.ts";
 import { containerExecutors } from "./containers.ts";
 import { type Change, type Context, type Draft, type Look, Refusal } from "./executor.ts";
+import { fileExecutors } from "./files.ts";
 import { hostExecutors } from "./host.ts";
 
 type LookKind = Extract<
@@ -21,6 +22,7 @@ export type Executors = { [K in LookKind]?: Look<K> } & { [K in ChangeKind]?: Ch
 export const executors: Executors = {
 	...hostExecutors,
 	...containerExecutors,
+	...fileExecutors(),
 };
 
 /**
