@@ -4,16 +4,19 @@ import { join as joinPath } from "node:path";
 import { z } from "zod";
 import { canonical, type Json } from "../../src/gate/canonical.ts";
 import { open, openApproval, planSchema } from "../../src/gate/envelope.ts";
-import { join, joinUndo, policyHash } from "../../src/gate/evaluate.ts";
+import { policyHash } from "../../src/gate/evaluate.ts";
 import { MAX_AGE, type Plan, type ToServer } from "../../src/gate/messages.ts";
-import { KINDS, type Operation, operationSchema } from "../../src/gate/operations.ts";
+import { KINDS, operationSchema } from "../../src/gate/operations.ts";
 import type { Decision, Policy } from "../../src/gate/policy.ts";
 import { hashOf } from "../../src/gate/sign.ts";
+import { judge } from "./dispatch.ts";
 import { type Context, type Draft, Refusal, type Settings } from "./executor.ts";
 import { type HelperRequest, type HelperResponse, MAX_LINE } from "./helper-client.ts";
+import { KEEP_FOR } from "./journal.ts";
 import { approvedLocally, type Folders, isPaused, writeWhole } from "./local.ts";
 import { type Executors, runnerFor } from "./registry.ts";
-import { restorePointsIn, syncFolder } from "./restore.ts";
+import { isSafeId, pruneRestorePoints, restorePointsIn, syncFolder } from "./restore.ts";
+import { readPolicy, readSettings } from "./settings.ts";
 
 /**
  * The part that runs as root, because files and Docker need it. It believes nothing the connector says:
@@ -38,7 +41,6 @@ const recordSchema = z.object({
 type Record = z.output<typeof recordSchema>;
 type Ask = Extract<ToServer, { type: "ask" }>;
 
-const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const LOOK_TIME = 30_000;
 const CHANGE_TIME = 60_000;
 /** A connection has this long to say what it wants. */
@@ -51,8 +53,8 @@ const draftHash = ({ summary, preview, before, after, rows, undoable }: Draft) =
 export type HelperOptions = {
 	at: Folders;
 	/** Read again for every question, so that a removed phone or a new rule counts at once. */
-	settings: () => Promise<Settings>;
-	policy: () => Promise<Policy>;
+	settings?: () => Promise<Settings>;
+	policy?: () => ReturnType<typeof readPolicy>;
 	executors: Executors;
 	/** Whose files count as the owner's. Root, except when trying it out. */
 	trust?: number;
@@ -60,7 +62,14 @@ export type HelperOptions = {
 };
 
 /** Answers one question. Throws `Refusal` for whatever must not happen. */
-export function helperFor({ at, settings, policy, executors, trust = 0, now = Date.now }: HelperOptions) {
+export function helperFor({
+	at,
+	settings = () => readSettings(at.config),
+	policy = () => readPolicy(at.config),
+	executors,
+	trust = 0,
+	now = Date.now,
+}: HelperOptions) {
 	// The helper does only what needs root. The rest isn't here, whoever asks.
 	const own = Object.fromEntries(
 		Object.entries(executors).filter(([kind]) => KINDS[kind as keyof typeof KINDS].helper),
@@ -71,7 +80,7 @@ export function helperFor({ at, settings, policy, executors, trust = 0, now = Da
 	const started = joinPath(at.helper, "started");
 
 	const recordOf = async (operationId: string): Promise<Record | null> => {
-		if (!SAFE_ID.test(operationId)) throw new Refusal("That isn't an operation's id");
+		if (!isSafeId(operationId)) throw new Refusal("That isn't an operation's id");
 		const text = await readFile(joinPath(plans, `${operationId}.json`), "utf8").catch(
 			(error: NodeJS.ErrnoException) => {
 				if (error.code === "ENOENT") return null;
@@ -82,7 +91,11 @@ export function helperFor({ at, settings, policy, executors, trust = 0, now = Da
 	};
 
 	/** The service's message, if it is really the service's and for this server. */
-	const openAsk = async (message: unknown, { workspaceKey, serverId }: Settings, fresh: boolean) => {
+	const openAsk = async (
+		message: unknown,
+		{ workspaceKey, serverId }: Settings,
+		fresh: boolean,
+	) => {
 		const issuedAt = (message as { body?: { issuedAt?: unknown } } | null)?.body?.issuedAt;
 		const opened = await open("to-server", message, {
 			publicKey: workspaceKey,
@@ -99,10 +112,10 @@ export function helperFor({ at, settings, policy, executors, trust = 0, now = Da
 
 	const decide = async (ask: Ask, server: Policy, rows: number | null): Promise<Decision> => {
 		const facts = { now: now(), rows };
-		if (ask.operation.kind !== "undo") return join(server, ask.policy, ask.operation, facts);
+		if (ask.operation.kind !== "undo") return judge(server, ask.policy, ask.operation, null, facts);
 		const original = await recordOf(ask.operation.operationId);
 		if (!original) throw new Refusal("The helper didn't make the change that this would undo");
-		return joinUndo(server, ask.policy, ask.operation, original.operation, facts);
+		return judge(server, ask.policy, ask.operation, original.operation, facts);
 	};
 
 	/** Writes down that this operation starts, before it does. It never starts a second time. */
@@ -159,12 +172,13 @@ export function helperFor({ at, settings, policy, executors, trust = 0, now = Da
 
 	return async ({ action, ask: message, plan, approval }: HelperRequest): Promise<unknown> => {
 		if (isPaused(at)) throw new Refusal("This server is paused. Its owner can run: airlock resume");
-		const [phones, server] = await Promise.all([settings(), policy()]);
+		const [phones, { policy: server, problem }] = await Promise.all([settings(), policy()]);
+		if (problem) throw new Refusal("The server's own rules can't be read, so nothing is allowed");
 		// An unapproved run was planned moments ago, so its message must still be fresh as well.
 		const planned = action === "run" || (action === "look" && plan !== null);
 		const ask = await openAsk(message, phones, !planned);
 		const { operation, operationId } = ask;
-		if (!SAFE_ID.test(operationId)) throw new Refusal("That isn't an operation's id");
+		if (!isSafeId(operationId)) throw new Refusal("That isn't an operation's id");
 		if (!KINDS[operation.kind].helper) throw new Refusal(`The helper doesn't do ${operation.kind}`);
 		if ((action === "look") === KINDS[operation.kind].changes) {
 			throw new Refusal(`${operation.kind} can't be asked for in this way`);
@@ -228,6 +242,13 @@ export function helperFor({ at, settings, policy, executors, trust = 0, now = Da
 		await runner.run(operation, plan, context);
 		return null;
 	};
+}
+
+/** Forgets what is too old to undo. A plan goes before the note that it was started, so it can't run again. */
+export async function pruneHelper(at: Folders, now: number) {
+	for (const name of ["plans", "restore", "started"]) {
+		await pruneRestorePoints(joinPath(at.helper, name), now - KEEP_FOR);
+	}
 }
 
 /** Reads one line, and gives up on whoever sends too much or takes too long. */
@@ -295,6 +316,12 @@ export async function serveHelper(
 		}
 	});
 	server.maxConnections = MAX_CONNECTIONS;
+
+	const prune = () =>
+		pruneHelper(options.at, Date.now()).catch((error: Error) => log(error.message));
+	await prune();
+	const daily = setInterval(prune, 24 * 60 * 60 * 1000);
+	server.on("close", () => clearInterval(daily));
 
 	await removeStale(path);
 	// The socket must never be open to others, not even for a moment before `chmod`.

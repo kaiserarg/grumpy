@@ -1,9 +1,8 @@
 import { connect } from "node:net";
-import type { Output, Plan, ToServer } from "../../src/gate/messages.ts";
+import type { Output, Plan } from "../../src/gate/messages.ts";
 import type { Operation } from "../../src/gate/operations.ts";
-import type { Signed } from "../../src/gate/sign.ts";
-import { type Context, type Draft, Refusal } from "./executor.ts";
-import type { AllowedContext } from "./dispatch.ts";
+import type { Work } from "./dispatch.ts";
+import { type Draft, Refusal } from "./executor.ts";
 import type { Runner } from "./registry.ts";
 
 /** What the connector asks the root helper, as one line of JSON. One question for each connection. */
@@ -23,7 +22,8 @@ export type HelperResponse =
 /** Longer lines than this end the connection. A plan can hold a file twice, and JSON makes it longer. */
 export const MAX_LINE = 8 * 1024 * 1024;
 
-const GONE = "The helper stopped before it answered. The change may have happened: look before trying again";
+const GONE =
+	"The helper stopped before it answered. The change may have happened: look before trying again";
 
 /** Asks the helper once. */
 function ask(socket: string, request: HelperRequest, signal: AbortSignal) {
@@ -51,7 +51,9 @@ function ask(socket: string, request: HelperRequest, signal: AbortSignal) {
 		connection.on("error", (error) =>
 			reject(
 				sent
-					? new Error(request.action === "run" ? GONE : `The helper didn't answer: ${error.message}`)
+					? new Error(
+							request.action === "run" ? GONE : `The helper didn't answer: ${error.message}`,
+						)
 					: new Refusal("The helper isn't running on this server. Start it with: airlock helper"),
 			),
 		);
@@ -60,20 +62,15 @@ function ask(socket: string, request: HelperRequest, signal: AbortSignal) {
 }
 
 /** Passes operations on to the root helper, with the proof it needs to decide for itself. */
-export function helperClient(socket: string): Runner<AllowedContext> {
-	const call = async (
-		action: HelperRequest["action"],
-		context: Context & { ask: Signed<ToServer>; approval: unknown },
-		plan: Plan | null,
-	) => {
-		const request = { action, ask: context.ask, plan, approval: context.approval ?? null };
+export function helperClient(socket: string): Runner<Work> {
+	const call = async (action: HelperRequest["action"], context: Work, plan: Plan | null) => {
+		const request = { action, ask: context.ask, plan, approval: context.approval };
 		const response = await ask(socket, request, context.signal);
 		if (response.ok) return response.result;
 		throw response.refused ? new Refusal(response.message) : new Error(response.message);
 	};
 	return {
-		look: (_: Operation, context) =>
-			call("look", context, context.plan ?? null) as Promise<Output>,
+		look: (_: Operation, context) => call("look", context, context.plan) as Promise<Output>,
 		plan: (_: Operation, context) => call("plan", context, null) as Promise<Draft>,
 		run: async (_: Operation, plan, context) => {
 			await call("run", context, plan);

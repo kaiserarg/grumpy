@@ -1,0 +1,30 @@
+[Unit]
+Description=Airlock connector: carries requests from AI agents to this server's own rules
+After=network-online.target airlock-helper.service
+Wants=network-online.target airlock-helper.service
+
+[Service]
+User=airlock
+Group=airlock
+ExecStart=/usr/bin/env node /opt/airlock/connector/src/cli.ts run
+Restart=always
+RestartSec=5
+TimeoutStopSec=90
+UMask=0077
+# It may write to its own folder and nowhere else. What needs root goes through the helper.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/airlock/connector
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

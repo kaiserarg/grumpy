@@ -1,0 +1,337 @@
+#!/usr/bin/env node
+import { existsSync } from "node:fs";
+import { lstat, mkdir, readdir, unlink } from "node:fs/promises";
+import { connect } from "node:net";
+import { hostname } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { parseArgs } from "node:util";
+import type { Json } from "../../src/gate/canonical.ts";
+import { planSchema } from "../../src/gate/envelope.ts";
+import { policyHash, policyProblems } from "../../src/gate/evaluate.ts";
+import { hashOf, importPublic, keyId } from "../../src/gate/sign.ts";
+import { product } from "../../src/shared/product.ts";
+import { enroll, writeSettings } from "./enroll.ts";
+import { fileExecutors } from "./files.ts";
+import { type HelperOptions, serveHelper } from "./helper.ts";
+import { helperClient } from "./helper-client.ts";
+import { readEntry } from "./journal.ts";
+import { approveLocally, folders, isPaused, writeWhole } from "./local.ts";
+import { startConnector, VERSION } from "./main.ts";
+import { executors } from "./registry.ts";
+import { readPolicy, readSettings } from "./settings.ts";
+import { grouped, plain, planLines } from "./show.ts";
+
+const HELP = `airlock ${VERSION}: lets AI agents ask for things on this server, and you decide.
+Early preview: do not use on production until an outside security review.
+
+  enroll URL CODE [--replace]     connect this server to a workspace, with the code the app shows
+  run [--in-process]              the connector. Runs as its own user, started by the system
+  helper                          the part that needs root. Started by the system
+  status                          what is set up, and what is running
+  pause, resume                   stop everything at once, and go on
+  devices list                    phones that may approve changes on this server
+  devices accept KEY --name NAME  accept a phone, with the key it shows
+  devices remove KEY              stop trusting a phone, by its key or its short name
+  approve ID [--plan HASH]        read a waiting operation and approve it here, on the server
+  policy check                    look for mistakes in this server's rules
+
+AIRLOCK_CONFIG and AIRLOCK_STATE name other folders than /etc/airlock and /var/lib/airlock.
+Exit codes: 0 fine, 1 it didn't work, 2 the command isn't one of these.`;
+
+/** Something the person can mend, said without a stack trace. */
+class Problem extends Error {
+	code: number;
+	constructor(message: string, code = 1) {
+		super(message);
+		this.code = code;
+	}
+}
+const wrong = (message: string) => new Problem(`${message}\nSee: airlock --help`, 2);
+
+const at = folders();
+const me = process.getuid?.() ?? 0;
+const say = (...lines: string[]) => console.log(lines.join("\n"));
+/** For the system's log. One event is one line, whatever is in it. */
+const log = (line: string) => console.log(plain(line));
+
+/** With the usual folders, the owner's commands need root. In folders for trying it out they don't. */
+function needOwner() {
+	const trying = process.env.AIRLOCK_CONFIG && process.env.AIRLOCK_STATE;
+	if (me !== 0 && !trying) throw new Problem("Run this as root, for example with sudo");
+}
+
+/** Makes the folders. The connector's own belongs to whoever the installer made it for. */
+async function makeFolders() {
+	await mkdir(at.config, { recursive: true, mode: 0o755 });
+	await mkdir(at.state, { recursive: true, mode: 0o755 });
+	await mkdir(at.connector, { recursive: true, mode: 0o700 });
+	await mkdir(at.local, { recursive: true, mode: 0o755 });
+	await mkdir(at.helper, { recursive: true, mode: 0o700 });
+}
+
+async function enrollCommand([url, code]: string[], replace: boolean) {
+	if (!url || !code) throw wrong("Give the address and the code that the app shows");
+	needOwner();
+	await makeFolders();
+	const { serverName, workspaceKeyId } = await enroll({
+		service: url,
+		code,
+		hostname: hostname(),
+		at,
+		replace,
+	});
+	if (!existsSync(at.policyFile)) {
+		// No rules of its own means the defaults: looking runs, changes wait for a person.
+		await writeWhole(at.policyFile, '{\n\t"version": 1,\n\t"rules": []\n}\n', 0o644);
+	}
+	say(
+		`Connected as "${plain(serverName)}".`,
+		`The workspace's key is ${grouped(workspaceKeyId)}. From now on only messages signed with it count.`,
+		"",
+		`Next, in ${at.settingsFile}: list the folders and databases agents may be let into. None are yet.`,
+		`This server's own rules are in ${at.policyFile}. Nothing from the network can change them.`,
+		"Then start it: systemctl enable --now airlock-helper airlock",
+	);
+}
+
+const untilStopped = () =>
+	new Promise<void>((resolve) => {
+		process.once("SIGTERM", resolve);
+		process.once("SIGINT", resolve);
+	});
+
+async function run(inProcess: boolean) {
+	if (!inProcess) {
+		if (me === 0) {
+			throw new Problem(
+				"The connector must not run as root. Let the system start it, or add --in-process to try it out",
+			);
+		}
+		const connector = await startConnector({ folders: at, helper: helperClient(at.socket), log });
+		await untilStopped();
+		return connector.stop();
+	}
+	say(
+		"Everything in one process: for tests only. Nothing separates the connector from root's work.",
+	);
+	const { folders: open } = await readSettings(at.config);
+	const helper = await serveHelper(
+		{
+			at,
+			trust: me,
+			// Whoever tries this out owns the folders it may change, and what is above them isn't checked.
+			executors: { ...executors, ...fileExecutors({ uids: [0, me], from: open[0] ?? "/" }) },
+		} satisfies HelperOptions,
+		log,
+	);
+	try {
+		const connector = await startConnector({
+			folders: at,
+			helper: helperClient(at.socket),
+			trust: me,
+			log,
+		});
+		await untilStopped();
+		await connector.stop();
+	} finally {
+		helper.close();
+	}
+}
+
+async function helper() {
+	if (me !== 0) throw new Problem("The helper needs root. Let the system start it");
+	const server = await serveHelper({ at, executors }, log);
+	log(`${product.name} helper ${VERSION} listens on ${at.socket}`);
+	await untilStopped();
+	// What is running is finished first. The system gives it time before it stops it by force.
+	await new Promise((resolve) => server.close(resolve));
+}
+
+/** Whether something listens there. A crash leaves the file behind, so that alone says nothing. */
+const answers = (path: string) =>
+	new Promise<string>((resolve) => {
+		const probe = connect(path, () => {
+			probe.destroy();
+			resolve("running");
+		});
+		probe.on("error", (error: NodeJS.ErrnoException) =>
+			resolve(error.code === "EACCES" ? "unknown, ask as root" : "not running"),
+		);
+	});
+
+async function status() {
+	const settings = await readSettings(at.config);
+	const { policy, problem } = await readPolicy(at.config);
+	const connector = await answers(join(settings.stateFolder, "lock.sock"));
+	const helper = await answers(at.socket);
+	say(
+		`Service:   ${plain(settings.service)}`,
+		`Server:    ${plain(settings.serverId)}`,
+		`State:     ${isPaused(at) ? "PAUSED. Nothing runs until: airlock resume" : "not paused"}`,
+		`Connector: ${connector}`,
+		`Helper:    ${helper}`,
+		problem
+			? `Rules:     nothing is allowed, because ${plain(problem)}`
+			: `Rules:     ${policy.rules.length} of this server's own (${(await policyHash(policy)).slice(0, 12)})`,
+		`Folders:   ${settings.folders.map(plain).join(", ") || "none"}`,
+		`Databases: ${Object.keys(settings.databases).map(plain).join(", ") || "none"}`,
+		`Phones:    ${settings.devices.map(({ name }) => plain(name)).join(", ") || "none"}`,
+	);
+	const waiting: string[] = [];
+	for (const file of await readdir(join(settings.stateFolder, "journal")).catch(() => [])) {
+		if (!file.endsWith(".json")) continue;
+		const entry = await readEntry(join(settings.stateFolder, "journal"), file.slice(0, -5));
+		if (entry?.state === "waiting" && entry.plan) {
+			const { summary, decision } = entry.plan;
+			const how = decision.critical ? "needs airlock approve" : "a phone is enough";
+			waiting.push(`  ${plain(entry.operationId)}  ${plain(summary)} (${how})`);
+		}
+	}
+	if (waiting.length) say("Waiting for a person:", ...waiting);
+}
+
+async function pause(on: boolean) {
+	needOwner();
+	if (on) {
+		await writeWhole(at.pausedFile, "", 0o644);
+		say("Paused. Nothing new starts. A change that is already running is finished first.");
+	} else {
+		await unlink(at.pausedFile).catch((error: NodeJS.ErrnoException) => {
+			if (error.code !== "ENOENT") throw error;
+		});
+		say("Going on. Rules and approvals work as before.");
+	}
+}
+
+async function devices([action, given]: string[], name: string | undefined) {
+	const listing = action === "list";
+	if (!listing && ((action !== "accept" && action !== "remove") || !given)) {
+		throw wrong("Use: devices list, devices accept KEY --name NAME, or devices remove KEY");
+	}
+	const settings = await readSettings(at.config);
+	if (listing || !given) {
+		for (const { key, name } of settings.devices) say(`${grouped(key)}  ${plain(name)}`);
+		if (!settings.devices.length) say("No phone can approve anything on this server yet.");
+		return;
+	}
+	needOwner();
+	if (action === "accept") {
+		if (!name?.trim() || name.length > 60) throw wrong("Give the phone a name with --name");
+		if (!(await importPublic(given).catch(() => null))) {
+			throw new Problem("That isn't a phone's key. Copy the whole key that the app shows");
+		}
+		const key = await keyId(given);
+		if (settings.devices.some((device) => device.key === key)) {
+			throw new Problem("This server already accepts that phone");
+		}
+		const device = { key, publicKey: given, name: name.trim() };
+		await writeSettings(at, { ...settings, devices: [...settings.devices, device] });
+		return say(
+			`Accepted "${plain(device.name)}".`,
+			`Its key is ${grouped(key)}`,
+			"Compare that with what the phone shows. If it differs, remove it at once:",
+			`  airlock devices remove ${key}`,
+		);
+	}
+	const short = given.replaceAll(/\s/g, "");
+	const kept = settings.devices.filter(
+		({ key, publicKey }) => key !== short && publicKey !== given,
+	);
+	if (kept.length === settings.devices.length) throw new Problem("No accepted phone has that key");
+	await writeSettings(at, { ...settings, devices: kept });
+	say("Removed. Its approvals don't count from now on.");
+}
+
+/**
+ * Shows the plan the connector wrote down and approves its hash. The hash is worked out from what is shown,
+ * and the root helper compares it with the plan it made, so a false one gets nothing done.
+ */
+async function approve([operationId]: string[], expected: string | undefined) {
+	if (!operationId) throw wrong("Give the operation's id, as the app or airlock status shows it");
+	needOwner();
+	const settings = await readSettings(at.config);
+	const entry = await readEntry(join(settings.stateFolder, "journal"), operationId);
+	if (entry?.state !== "waiting" || !entry.plan) {
+		throw new Problem("No operation with that id is waiting on this server");
+	}
+	const plan = planSchema.parse(entry.plan);
+	if (plan.operationId !== operationId || plan.serverId !== settings.serverId) {
+		throw new Problem(
+			"What is written down for that id is for something else. Nothing was approved",
+		);
+	}
+	const planHash = await hashOf(plan as unknown as Json);
+	say(...planLines(plan), "", `Plan ${planHash}`);
+	if (expected !== undefined) {
+		if (expected !== planHash)
+			throw new Problem("The plan isn't the one you named. Nothing was approved");
+	} else {
+		if (!process.stdin.isTTY) {
+			throw new Problem("Nobody is here to answer. Read the plan, then add --plan and its hash");
+		}
+		const ask = createInterface({ input: process.stdin, output: process.stdout });
+		const answer = await ask.question("\nType approve to let it happen: ");
+		ask.close();
+		if (answer.trim() !== "approve") throw new Problem("Nothing was approved");
+	}
+	await approveLocally(at, { operationId, planHash, now: Date.now() });
+	say("Approved for five minutes. The connector starts it within a second or two.");
+}
+
+async function policyCheck() {
+	const { policy, problem } = await readPolicy(at.config);
+	if (problem) throw new Problem(`${problem}\nUntil that is mended, nothing at all is allowed.`);
+	const found = await lstat(at.policyFile);
+	const problems = policyProblems(policy);
+	if (found.uid !== 0 && !process.env.AIRLOCK_CONFIG) {
+		problems.push(`${at.policyFile} doesn't belong to root`);
+	}
+	if (found.mode & 0o022) problems.push(`Others than its owner can write to ${at.policyFile}`);
+	if (problems.length) throw new Problem(problems.map(plain).join("\n"));
+	say(`${policy.rules.length} rules, and nothing wrong with them.`);
+}
+
+async function main() {
+	let parsed: ReturnType<typeof parse>;
+	try {
+		parsed = parse();
+	} catch (error) {
+		throw wrong((error as Error).message);
+	}
+	const { values, positionals } = parsed;
+	const [command, ...rest] = positionals;
+	if (values.version) return say(VERSION);
+	if (values.help || command === "help") return say(HELP);
+	if (command === "enroll") return enrollCommand(rest, values.replace ?? false);
+	if (command === "run") return run(values["in-process"] ?? false);
+	if (command === "helper") return helper();
+	if (command === "status") return status();
+	if (command === "pause" || command === "resume") return pause(command === "pause");
+	if (command === "devices") return devices(rest, values.name);
+	if (command === "approve") return approve(rest, values.plan);
+	if (command === "policy" && rest[0] === "check") return policyCheck();
+	throw wrong(command ? `There is no command "${plain(command)}"` : "Say what to do");
+}
+
+const parse = () =>
+	parseArgs({
+		allowPositionals: true,
+		options: {
+			help: { type: "boolean", short: "h" },
+			version: { type: "boolean" },
+			replace: { type: "boolean" },
+			"in-process": { type: "boolean" },
+			name: { type: "string" },
+			plan: { type: "string" },
+		},
+	});
+
+try {
+	await main();
+	process.exit(0);
+} catch (error) {
+	const message = error instanceof Error ? error.message : "It didn't work";
+	console.error(message.split("\n").map(plain).join("\n"));
+	process.exit(error instanceof Problem ? error.code : 1);
+}
