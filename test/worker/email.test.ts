@@ -205,3 +205,33 @@ describe("the outbox", () => {
 		);
 	});
 });
+
+describe("invites by email", () => {
+	it("sends the link to join, and hands it out for copying", async () => {
+		const { person, email } = await signedUp();
+		const { data: me } = await person.call<Me>("GET", "/auth/me");
+		const path = `/workspaces/${me.workspaces[0]?.id}/invites`;
+		const to = newEmail();
+		const input = { role: "member", email: to };
+		const { status, data } = await person.call<{ token: string }>("POST", path, input);
+		expect(status).toBe(201);
+		expect(data).toEqual({ token: await token(to, "Ann invited you"), emailed: false });
+		const guest = new Person();
+		await guest.signUp("Bo", { email: to, invite: data.token });
+		expect((await guest.call("POST", path, { ...input, email })).status).toBe(403);
+		expect((await person.call("POST", path, { ...input, email: "nonsense" })).status).toBe(400);
+	});
+
+	it("stops at three a day to one address, and five a minute from one person", async () => {
+		const { person } = await signedUp();
+		const { data: me } = await person.call<Me>("GET", "/auth/me");
+		const path = `/workspaces/${me.workspaces[0]?.id}/invites`;
+		const invite = async (email: string) =>
+			(await person.call("POST", path, { role: "member", email })).status;
+		const to = newEmail();
+		expect([await invite(to), await invite(to), await invite(to)]).toEqual([201, 201, 201]);
+		expect([await invite(to), await invite(newEmail())]).toEqual([429, 201]);
+		expect(await invite(newEmail())).toBe(429);
+		expect((await person.call("POST", path, { role: "member" })).status).toBe(201);
+	});
+});
