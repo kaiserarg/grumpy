@@ -175,10 +175,9 @@ export class Store {
 		};
 		if (askerId) add("asker_id = ?", askerId);
 		if (serverId) add("server_id = ?", serverId);
-		// SQLite would go through the whole history by itself, and screens ask for what waits all the time.
-		const isOpen = states?.every((state) => UNSETTLED.includes(state));
-		const index = isOpen ? "operations_open" : changes ? "operations_changes" : null;
-		if (isOpen) add("open = 1");
+		// Every page asks what waits. This way that reads a few rows, however long the history is.
+		const open = states?.every((state) => UNSETTLED.includes(state));
+		if (open) add("open = 1");
 		if (states) add("state IN (SELECT value FROM json_each(?))", JSON.stringify(states));
 		if (changes) add(IS_CHANGE);
 		if (since !== undefined) add("created_at >= ?", since);
@@ -194,7 +193,8 @@ export class Store {
 			add("created_at <= ? AND (created_at, rowid) < (?, ?)", last.at, last.at, last.row);
 		}
 		return this.rows(
-			`SELECT * FROM operations ${index ? `INDEXED BY ${index}` : ""} ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+			`SELECT * FROM operations ${open ? OPEN : changes ? "INDEXED BY operations_changes" : ""}
+			 ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
 			 ORDER BY created_at DESC, rowid DESC LIMIT ?`,
 			...values,
 			Math.min(limit, 1000),

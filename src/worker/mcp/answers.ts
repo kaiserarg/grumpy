@@ -35,7 +35,9 @@ function output(result: Exclude<Output, { type: "nothing" }>) {
 			: [result.columns, ...result.rows].map((row) => JSON.stringify(row)).join("\n");
 	const what =
 		result.type === "rows"
-			? [`${result.rows.length} rows, one JSON list per line, after a line with the columns.`]
+			? [
+					`${result.rows.length} ${result.rows.length === 1 ? "row" : "rows"}. The first line has the columns, and each row is one JSON list on its own line.`,
+				]
 			: [];
 	return [...what, ...notes, untrusted(text)].join("\n");
 }

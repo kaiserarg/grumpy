@@ -51,7 +51,7 @@ export function OperationRow({
 			<div className="min-w-0 space-y-1 text-sm">
 				<Link
 					to={operationPath(workspace.id, id)}
-					className="font-medium underline-offset-4 wrap-anywhere hover:underline"
+					className="line-clamp-3 font-medium underline-offset-4 wrap-anywhere hover:underline"
 				>
 					<bdi>{showHidden(summary)}</bdi>
 				</Link>
