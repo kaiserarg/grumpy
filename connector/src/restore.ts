@@ -1,4 +1,4 @@
-import { link, mkdir, open, readFile, unlink } from "node:fs/promises";
+import { link, mkdir, open, readdir, readFile, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { Kind } from "../../src/gate/operations.ts";
 import type { RestorePoints } from "./executor.ts";
@@ -57,4 +57,12 @@ export function restorePointsIn(folder: string): RestorePoints {
 			return { kind, data };
 		},
 	};
+}
+
+/** Deletes restore points from before a time. Their operations can't be undone any more. */
+export async function pruneRestorePoints(folder: string, before: number) {
+	for (const name of await readdir(folder).catch(() => [])) {
+		const file = join(folder, name);
+		if ((await stat(file)).mtimeMs < before) await unlink(file);
+	}
 }
