@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { type LimitName, PLANS, type PlanId, planById } from "../shared/plans";
+import { FREE, type LimitName, PAID_PLANS, PLANS, type PlanId, planById } from "../shared/plans";
 import { type AppEnv, fail, type Settings } from "./http";
 import {
 	isConfigured,
@@ -42,6 +42,14 @@ export async function limit(
 ): Promise<number> {
 	return (await planOf(c.env.DB, workspaceId)).limits[name];
 }
+
+/** SQL that is true while a workspace has fewer members than its plan allows. `id` is SQL for its id. */
+export const hasRoom = (
+	id: string,
+) => `(SELECT count(*) FROM members AS m WHERE m.workspace_id = ${id}) <
+	CASE (SELECT plan FROM workspace_plans AS p WHERE p.workspace_id = ${id})
+	${PAID_PLANS.map((plan) => `WHEN '${plan.id}' THEN ${plan.limits.members}`).join(" ")}
+	ELSE ${FREE.limits.members} END`;
 
 /** The subscription Stripe may still charge for, if there is one. */
 export const openSubscription = (db: D1Database, workspaceId: string) =>
