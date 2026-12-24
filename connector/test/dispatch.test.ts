@@ -78,6 +78,46 @@ describe("asking", () => {
 		expect(run).toHaveBeenCalledTimes(1);
 	});
 
+	test("rows that a rule lets change add up for an hour, also at once and after a restart", async () => {
+		const plan: Omit<Draft, "rows"> = {
+			summary: "Change rows",
+			preview: { type: "rows", table: "t", columns: [], key: [], changes: [], more: 0 },
+			before: null,
+			after: null,
+			undoable: true,
+		};
+		let problem: Error | null = null;
+		const run = vi.fn(async () => {
+			if (problem) throw problem;
+		});
+		const local: Runner = { look: vi.fn(), plan: async () => ({ ...plan, rows: 20 }), run };
+		const t = await testDispatch({ local });
+		t.state.policy = rules({ outcome: "run", kinds: ["database.*"], maxRows: 50 });
+		t.state.service = t.state.policy;
+		const remove = (name: string): Operation => ({
+			kind: "database.delete",
+			database: "shop",
+			table: { schema: "public", name },
+			where: [{ column: "id", is: ">", value: 1 }],
+		});
+		// A refusal changed nothing, so it doesn't count.
+		problem = new Refusal("The rows changed");
+		expect((await t.ask("op0", remove("orders")))?.state).toBe("refused");
+		problem = null;
+
+		const ids = ["op1", "op2", "op3"];
+		await Promise.all(ids.map((id) => t.ask(id, remove("orders"))));
+		const states = () =>
+			ids.map((id) => t.sent.find(({ operationId }) => operationId === id)?.answer.state).sort();
+		expect(states()).toEqual(["done", "done", "waiting"]);
+		expect((await t.ask("op4", remove("customers")))?.state).toBe("done");
+
+		await t.restart();
+		expect((await t.ask("op5", remove("orders")))?.state).toBe("waiting");
+		t.time.now += 60 * 60 * 1000;
+		expect((await t.ask("op6", remove("orders")))?.state).toBe("done");
+	});
+
 	test("nothing is allowed while paused, or when the rules can't be read", async () => {
 		const t = await testDispatch();
 		t.state.paused = true;

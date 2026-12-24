@@ -98,11 +98,17 @@ function withinHours({ from, to }: NonNullable<Rule["hours"]>, now: number) {
 	return from < to ? hour >= from && hour < to : hour >= from || hour < to;
 }
 
+/** Until the rows are counted this is false. The change is decided again when they are. */
+function withinRows({ maxRows, outcome }: Rule, rows: number | null, lately: number) {
+	if (maxRows === undefined) return true;
+	if (rows === null || !(rows >= 0)) return false;
+	return (outcome === "run" ? rows + lately : rows) <= maxRows;
+}
+
 const matches = (rule: Rule, operation: Operation, facts: Facts, rows: number | null) =>
 	namesKind(rule, operation.kind) &&
 	namesTarget(rule, operation) &&
-	// Until the rows are counted this can't match. The change is decided again when they are.
-	(rule.maxRows === undefined || (rows !== null && rows >= 0 && rows <= rule.maxRows)) &&
+	withinRows(rule, rows, facts.rowsLately ?? 0) &&
 	(rule.hours === undefined || withinHours(rule.hours, facts.now));
 
 const REASONS: Record<Outcome, (id: string) => string> = {
@@ -160,7 +166,22 @@ export const evaluate: Evaluate = (policy, operation, facts) => {
 				ruleId: rule.id,
 			}),
 		);
-	return decisions.length > 0 ? decisions.reduce(strictest) : byDefault(kind);
+	if (decisions.length > 0) return decisions.reduce(strictest);
+	// Says why the same change ran a moment ago and waits now.
+	const usedUp = facts.rowsLately
+		? policy.rules.find(
+				(rule) =>
+					rule.outcome === "run" &&
+					kind !== "undo" &&
+					matches(rule, operation, { ...facts, rowsLately: 0 }, rows),
+			)
+		: undefined;
+	return usedUp
+		? {
+				...byDefault(kind),
+				reason: `Rule "${usedUp.id}" lets ${usedUp.maxRows} rows an hour change without asking. ${facts.rowsLately} did, so a person must approve this`,
+			}
+		: byDefault(kind);
 };
 
 /** `stricter`, but when both say the same, the one that explains more gives the reason. */
