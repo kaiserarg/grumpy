@@ -59,3 +59,36 @@ it("ends reset links when the password changes, and tells about a reset", async 
 	expect((await reset(await link())).status).toBe(200);
 	await received(email, "Your password was changed");
 });
+
+it("tells people when someone else changes their place in a workspace, but not when they leave", async () => {
+	const owner = new Person();
+	const path = `/workspaces/${await owner.signUp("Olga", { workspace: "Olga Co" })}`;
+	const join = async () => {
+		const { data } = await owner.call<{ token: string }>("POST", `${path}/invites`, {
+			role: "member",
+		});
+		const person = new Person();
+		const email = `${crypto.randomUUID()}@example.com`;
+		await person.signUp("Bo", { email, invite: data.token });
+		const me = await person.call<{ user: { id: string } }>("GET", "/auth/me");
+		return { person, email, id: me.data.user.id };
+	};
+	const [bo, cy, di] = [await join(), await join(), await join()];
+	const role = (id: string, name: string) =>
+		owner.call("PATCH", `${path}/members/${id}`, { role: name });
+	await role(bo.id, "admin");
+	expect((await received(bo.email, "You are now an admin of Olga Co")).text).toContain(
+		path.slice(12),
+	);
+	await role(bo.id, "admin");
+	await role(bo.id, "member");
+	await received(bo.email, "You are no longer an admin of Olga Co");
+	expect((await messages(bo.email)).filter((m) => m.subject.includes("Olga"))).toHaveLength(2);
+
+	await di.person.call("DELETE", `${path}/members/${di.id}`);
+	await owner.call("DELETE", `${path}/members/${bo.id}`);
+	await received(bo.email, "You were removed from Olga Co");
+	await owner.call("PUT", `${path}/owner`, { userId: cy.id });
+	await received(cy.email, "You now own Olga Co");
+	expect((await messages(di.email)).filter((m) => m.subject.includes("Olga"))).toEqual([]);
+});

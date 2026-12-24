@@ -1,5 +1,6 @@
 import { waitUntil } from "cloudflare:workers";
 import type { Context } from "hono";
+import type { Role } from "../shared/schemas";
 import { hashToken, newId, newToken } from "./crypto";
 import { type AppEnv, fail } from "./http";
 
@@ -171,24 +172,55 @@ export async function sendInvite(c: Context<AppEnv>, to: string, token: string) 
 	});
 }
 
-/** Tells people that their account changed, in case it wasn't them. Send it with `background`. At most three an hour. */
-export async function sendNotice(c: Context<AppEnv>, to: string, changed: "email" | "password") {
-	const { origin } = new URL(c.req.url);
-	const subject = `Your ${changed === "email" ? "email address" : "password"} was changed`;
-	const recent = await c.env.DB.prepare(
+/** Sends a message that repeating an action would send again. At most three an hour to one address. */
+async function notify(env: Env, message: Message) {
+	const recent = await env.DB.prepare(
 		"SELECT count(*) AS count FROM outbox WHERE created_at > ? AND to_email = ? AND subject = ?",
 	)
-		.bind(Date.now() - HOUR, to, subject)
+		.bind(Date.now() - HOUR, message.to, message.subject.replace(/\s+/g, " "))
 		.first<{ count: number }>();
-	if (recent && recent.count >= 3) return;
-	await sendEmail(c.env, {
+	if (!recent || recent.count < 3) await sendEmail(env, message);
+}
+
+/** Tells people that their account changed, in case it wasn't them. Send it with `background`. */
+export function sendNotice(c: Context<AppEnv>, to: string, changed: "email" | "password") {
+	const { origin } = new URL(c.req.url);
+	return notify(c.env, {
 		to,
-		subject,
+		subject: `Your ${changed === "email" ? "email address" : "password"} was changed`,
 		text:
 			changed === "email"
 				? `Your account at ${origin} now uses another email address, so you can't sign in with this one any more.\n\nIf you did this, there is nothing to do. If you didn't, someone else has your password: contact us right away.`
 				: `The password of your account at ${origin} was changed, and your other devices were signed out.\n\nIf you did this, there is nothing to do. If you didn't, choose a new password now: ${origin}/forgot`,
 	});
+}
+
+/** Tells someone what another person did to their place in the workspace. Send it with `background`. */
+export async function sendMembership(c: Context<AppEnv>, to: string, now: Role | "removed") {
+	const { user, workspaceId } = c.var;
+	const name = await c.env.DB.prepare("SELECT name FROM workspaces WHERE id = ?")
+		.bind(workspaceId)
+		.first<string>("name");
+	const link = `${new URL(c.req.url).origin}/w/${workspaceId}/settings`;
+	const messages = {
+		owner: {
+			subject: `You now own ${name}`,
+			text: `${user.name} (${user.email}) made you the owner of ${name}. You decide who is an admin, what plan it is on, and whether it is kept:\n\n${link}`,
+		},
+		admin: {
+			subject: `You are now an admin of ${name}`,
+			text: `${user.name} (${user.email}) made you an admin of ${name}. You can invite and remove members, and change its settings:\n\n${link}/members`,
+		},
+		member: {
+			subject: `You are no longer an admin of ${name}`,
+			text: `${user.name} (${user.email}) made you a member of ${name}. You can still open it, but not manage it. Invite links that you made have stopped working.`,
+		},
+		removed: {
+			subject: `You were removed from ${name}`,
+			text: `${user.name} (${user.email}) removed you from ${name}, so you can't open it any more. Your account and your other workspaces are not affected.`,
+		},
+	};
+	await notify(c.env, { to, ...messages[now] });
 }
 
 /** Uses up a link, and returns whose it was, with the address it went to. Null when it was used, has expired, or is made up. */
