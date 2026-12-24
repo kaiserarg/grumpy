@@ -153,6 +153,7 @@ async function fakeGate({ page, workspaceId }: Person, records: OperationRecord[
 				id: SERVER,
 				name: "shop-1",
 				online: gate.online.includes(SERVER),
+				inPlan: true,
 				enrolledAt: 1,
 				lastSeenAt: 1,
 				about: {
