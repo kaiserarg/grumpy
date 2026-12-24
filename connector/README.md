@@ -43,6 +43,27 @@ sudo airlock devices accept KEY --name "My phone"
 
 The app shows the whole command. It prints the key's short name and asks whether the phone shows the same: look at the phone itself, not at the app on another screen.
 
+## The database's two roles
+
+Agents read with one role and change with another, so that a read can't write whatever the query says. Make both as the database's owner or administrator, for example with `sudo -u postgres psql shop`. Choose two long passwords first.
+
+```sql
+CREATE ROLE airlock_read LOGIN PASSWORD 'CHOOSE-ONE';
+CREATE ROLE airlock_write LOGIN PASSWORD 'CHOOSE-ANOTHER';
+
+GRANT USAGE ON SCHEMA public TO airlock_read, airlock_write;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO airlock_read, airlock_write;
+GRANT INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO airlock_write;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO airlock_write;
+```
+
+- Is there a table that agents shouldn't see, such as one with passwords or sessions? `REVOKE ALL ON sessions FROM airlock_read, airlock_write;`. This holds whatever the rules say.
+- Tables made later aren't open by themselves. Repeat the last three lines after adding one, and the `REVOKE` too.
+- For other schemas than `public`, repeat the four `GRANT` lines with their name.
+- Never use the app's own user, or `postgres`, for reading. A reading role that can do more than read is refused.
+
+`sudo airlock status` tries both, and says what is wrong with them.
+
 ## Your rules
 
 `/etc/airlock/policy.json` is yours alone. Nothing from the network can change it, and the rules in the app can only be stricter. It is read again for every operation. If it is missing or broken, nothing is allowed. Without rules, looking is allowed and every change waits for a person.
