@@ -49,6 +49,10 @@ test("someone turns alerts on, sees one, and turns them off", async ({ meet }) =
 	);
 	await client.send("ServiceWorker.enable");
 	await expect.poll(() => registrations.length).toBeGreaterThan(0);
+	// A push for a worker that is still starting up is lost.
+	await expect
+		.poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state))
+		.toBe("activated");
 	const { registrationId = "", scopeURL = "" } = registrations[0] ?? {};
 	await client.send("ServiceWorker.deliverPushMessage", {
 		origin: new URL(scopeURL).origin,
