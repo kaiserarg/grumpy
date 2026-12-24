@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation, useParams, useResolvedPath } from "react-router";
 import { Loading, Page } from "@/components/app";
 import { useMe } from "@/lib/me";
@@ -12,12 +12,21 @@ export function SettingsLayout({ title, items }: { title: string; items: Setting
 	const { pathname } = useLocation();
 	const open = items.find(({ path }) => pathname === (path ? `${base}/${path}` : base));
 	const { workspaceId } = useParams();
+	const menu = useRef<HTMLElement>(null);
+	// On a phone the menu scrolls sideways, and the open page's tab may be out of view.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: another page means another tab.
+	useEffect(() => {
+		menu.current
+			?.querySelector("[aria-current]")
+			?.scrollIntoView({ block: "nearest", inline: "center" });
+	}, [pathname]);
 	const role = useMe().me?.workspaces.find((w) => w.id === workspaceId)?.role;
 	const shown = items.filter((item) => !item.admin || role !== "member");
 	return (
 		<Page title={title} tabTitle={open && `${open.label} · ${title}`}>
 			<div className="flex flex-col gap-6 md:flex-row md:gap-8">
 				<nav
+					ref={menu}
 					aria-label={title}
 					className="-mx-4 flex shrink-0 gap-1 overflow-x-auto border-b px-4 pb-2 md:mx-0 md:w-44 md:flex-col md:overflow-visible md:border-0 md:p-0"
 				>
