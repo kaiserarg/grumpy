@@ -67,13 +67,13 @@ A `critical` change can't be approved by phone. `sudo airlock approve ID` shows 
 
 ## Where things are
 
-| Place                        | What                                                                  | Whose             |
-| ---------------------------- | --------------------------------------------------------------------- | ----------------- |
-| `/etc/airlock`               | Settings, rules, the pause                                            | root              |
-| `/var/lib/airlock/connector` | The server's key, its journal, restore points for databases           | the `airlock` user |
-| `/var/lib/airlock/helper`    | What the helper planned and started, restore points for files         | root              |
-| `/var/lib/airlock/local`     | Approvals given with `airlock approve`                                | root              |
-| `/opt/airlock`               | The program                                                           | root              |
+| Place                        | What                                                          | Whose              |
+| ---------------------------- | ------------------------------------------------------------- | ------------------ |
+| `/etc/airlock`               | Settings, rules, the pause                                    | root               |
+| `/var/lib/airlock/connector` | The server's key, its journal, restore points for databases   | the `airlock` user |
+| `/var/lib/airlock/helper`    | What the helper planned and started, restore points for files | root               |
+| `/var/lib/airlock/local`     | Approvals given with `airlock approve`                        | root               |
+| `/opt/airlock`               | The program                                                   | root               |
 
 Restore points hold what was there before, secrets included. They stay on this server for 30 days.
 
