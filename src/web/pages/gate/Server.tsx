@@ -145,7 +145,7 @@ function Connected({
 			>
 				{about.databases.length === 0 ? (
 					<p className="text-muted-foreground">
-						None set up. They are added on the server, in its own settings.
+						None set up. They are added on the server, in <Mono>/etc/airlock/connector.json</Mono>.
 					</p>
 				) : (
 					<ul aria-label="Databases" className="space-y-1">

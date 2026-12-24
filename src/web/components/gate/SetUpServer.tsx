@@ -10,6 +10,16 @@ import { CommandBlock, Mono, TimeLeft } from "./ui";
 /** Connects a server. It works once, for ten minutes. */
 export type Code = { code: string; expiresAt: number };
 
+/** Parts of the server's settings, as in connector/README.md. */
+const SETTINGS = `"folders": ["/srv/shop"],
+"databases": {
+  "shop": {
+    "readUrl": "postgres://airlock_read:PASSWORD@127.0.0.1/shop",
+    "writeUrl": "postgres://airlock_write:PASSWORD@127.0.0.1/shop"
+  }
+},
+"dockerSocket": "/var/run/docker.sock"`;
+
 /**
  * The steps from a bare server to a connected one. Nothing that somebody typed, such as the server's
  * name, goes into a command.
@@ -33,10 +43,11 @@ export function SetUpServer({ server, first }: { server: Server; first: Code | n
 			<ol className="space-y-6">
 				<Step number={1} title="Install the connector" done={enrolled}>
 					<p className="text-muted-foreground">
-						Sign in on the server and follow <Mono>connector/README.md</Mono> in the source code.
-						You can read every line of it before you run it. It gets a user of its own, and only
-						opens connections outwards.
+						It needs Linux with systemd, and Node.js 22.18 or newer. Copy the source code to the
+						server, and run this in its folder. You can read every line first:{" "}
+						<Mono>connector/README.md</Mono> says what goes where.
 					</p>
+					<CommandBlock label="On the server" command="sudo connector/install/install.sh" />
 				</Step>
 				<Step number={2} title="Connect it to this workspace" done={enrolled}>
 					{!enrolled && usable && (
@@ -71,7 +82,15 @@ export function SetUpServer({ server, first }: { server: Server; first: Code | n
 					)}
 					<ErrorNote>{fresh.error}</ErrorNote>
 				</Step>
-				<Step number={3} title="Start it" done={false}>
+				<Step number={3} title="Say what agents may be let into" done={false}>
+					<p className="text-muted-foreground">
+						Put your folders and databases in <Mono>/etc/airlock/connector.json</Mono>. What isn't
+						named there can't be reached. Addresses and passwords stay on the server. Leave out what
+						you don't need.
+					</p>
+					<CommandBlock label="An example for connector.json" command={SETTINGS} />
+				</Step>
+				<Step number={4} title="Start it" done={false}>
 					<CommandBlock
 						label="On the server"
 						command="sudo systemctl enable --now airlock-helper airlock"
