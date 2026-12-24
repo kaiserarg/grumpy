@@ -24,6 +24,9 @@ const PONG = 8_000;
 /** Longest wait between two tries to connect. */
 const MAX_WAIT = 30_000;
 
+const lostAccess = (error: unknown) =>
+	error instanceof ApiError && [401, 403, 404].includes(error.status);
+
 type Change = (operation: OperationRecord) => void;
 
 /**
@@ -153,11 +156,23 @@ class Live {
 		this.set({ live: false, online: undefined });
 		clearTimeout(this.retry);
 		if (!this.users) return;
-		// If the person lost access, the answer says so, and the page goes before the next try.
-		this.reload();
 		const wait = Math.min(MAX_WAIT, 1000 * 2 ** this.failures++);
 		// Not all at the same moment, after the service restarts.
-		this.retry = setTimeout(() => this.connect(), wait * (0.5 + Math.random() / 2));
+		this.retry = setTimeout(() => this.again(), wait * (0.5 + Math.random() / 2));
+	}
+
+	/**
+	 * A WebSocket that is refused doesn't say why. A request does, and when the person lost access it also
+	 * makes the app notice, so then there is no next try.
+	 */
+	private async again() {
+		try {
+			await api("GET", `${gate(this.workspaceId)}/operations?state=approved`);
+		} catch (error) {
+			if (!lostAccess(error)) this.lost();
+			return;
+		}
+		if (this.users && !this.socket) this.connect();
 	}
 }
 
@@ -233,9 +248,8 @@ function useLiveApi<T, Answer>(
 		() =>
 			load<Answer>(path, (old, answer) => latest.current.join(old, answer)).catch((error: Error) =>
 				setLoaded((old) => {
-					const lostAccess = error instanceof ApiError && [401, 403, 404].includes(error.status);
 					// A moment without a connection shouldn't replace what is on the page.
-					return old.path === path && old.data && !lostAccess ? old : { path, error };
+					return old.path === path && old.data && !lostAccess(error) ? old : { path, error };
 				}),
 			),
 		[load, path],
