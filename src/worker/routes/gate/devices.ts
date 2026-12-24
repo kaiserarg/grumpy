@@ -66,10 +66,12 @@ devices.post("/", async (c) => {
 		mine: true,
 		createdAt: Date.now(),
 	};
+	// Membership is checked again, so someone who is being removed right now leaves nothing behind.
 	const { meta } = await c.env.DB.prepare(
 		`INSERT INTO devices (id, workspace_id, user_id, name, public_key, key_id, created_at)
 		 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
 		 WHERE (SELECT COUNT(*) FROM devices WHERE workspace_id = ?2 AND user_id = ?3) < ?8
+		 AND EXISTS (SELECT 1 FROM members WHERE workspace_id = ?2 AND user_id = ?3)
 		 ON CONFLICT DO NOTHING`,
 	)
 		.bind(
