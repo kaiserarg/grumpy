@@ -2,7 +2,9 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { Me } from "../../src/shared/schemas";
 import { LEFT_OUT, PERSON, WORKSPACE } from "../../src/worker/export";
+import { gateOf } from "../../src/worker/gate/stub";
 import { Person } from "./client";
+import { FakeConnector } from "./fake-connector";
 
 type File = Record<string, Record<string, unknown>[]>;
 const personFile = (person: Person) => person.call<File>("GET", "/account/export");
@@ -48,6 +50,24 @@ describe("export", () => {
 		const stranger = new Person();
 		await stranger.signUp("Cy");
 		expect((await workspaceFile(stranger, workspace)).status).toBe(404);
+	});
+
+	it("has every operation of the workspace, without contents", async () => {
+		const { owner, workspace } = await team();
+		const connector = await FakeConnector.enroll(workspace);
+		await connector.connect();
+		const change = await connector.propose();
+		const ids = [change.id];
+		for (let i = 0; i < 210; i++) {
+			const asker = { id: `agent-${i}`, name: "Claude" };
+			const { id } = await connector.ask({ kind: "host.info" }, asker);
+			await gateOf(workspace).deny(id, { id: "x", name: "Ann" });
+			ids.push(id);
+		}
+		const { data } = await workspaceFile(owner, workspace);
+		expect(data.operations?.map(({ id }) => id)).toEqual(ids.reverse());
+		expect(data.operations?.at(-1)).toMatchObject({ state: "waiting", askedBy: "Claude" });
+		expect(JSON.stringify(data)).not.toMatch(/OLD-LINE|NEW-LINE/);
 	});
 
 	it("holds no password, token or hash of one", async () => {
