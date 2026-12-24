@@ -11,8 +11,7 @@ import { CommandBlock, Mono, TimeLeft } from "./ui";
 export type Code = { code: string; expiresAt: number };
 
 /** Parts of the server's settings, as in connector/README.md. */
-const SETTINGS = `"folders": ["/srv/shop"],
-"databases": {
+const SETTINGS = `"databases": {
   "shop": {
     "readUrl": "postgres://airlock_read:PASSWORD@127.0.0.1/shop",
     "writeUrl": "postgres://airlock_write:PASSWORD@127.0.0.1/shop"
@@ -84,9 +83,13 @@ export function SetUpServer({ server, first }: { server: Server; first: Code | n
 				</Step>
 				<Step number={3} title="Say what agents may be let into" done={false}>
 					<p className="text-muted-foreground">
-						Put your folders and databases in <Mono>/etc/airlock/connector.json</Mono>. What isn't
-						named there can't be reached. Addresses and passwords stay on the server. Leave out what
-						you don't need.
+						What you don't name can't be reached. Name each folder, with everything in it:
+					</p>
+					<CommandBlock label="On the server" command="sudo airlock folders add /srv/shop" />
+					<p className="text-muted-foreground">
+						Databases and Docker go into <Mono>/etc/airlock/connector.json</Mono>. Addresses and
+						passwords stay on the server. Leave out what you don't need. How to make the two
+						database users is in <Mono>connector/README.md</Mono>: one can only read.
 					</p>
 					<CommandBlock label="An example for connector.json" command={SETTINGS} />
 				</Step>
