@@ -94,7 +94,7 @@ export const includes = ({ limits, historyDays, report }: Plan) => [
 export const LIMITS: Record<LimitName, { label: string; over: string }> = {
 	servers: {
 		label: "Servers",
-		over: "Agents can only use the ones you added first. The others stay in your list, and can still be undone on.",
+		over: "Agents can only use the servers you added first. On the others, people can still undo changes.",
 	},
 	members: { label: "Members", over: "Everyone stays, but nobody new can join." },
 };

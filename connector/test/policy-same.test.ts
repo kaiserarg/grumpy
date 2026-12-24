@@ -54,7 +54,14 @@ it("6: 10,000 cases get the same answer after the trip between service and serve
 			table: { schema: pick(["public", "other"]), name: pick(NAMES) },
 			where: [{ column: "id", is: "=", value: below(100) }],
 		};
-		const rest = { set: { a: "1.5" }, rows: [{ a: 1 }], sql: "select 1", operationId: "op" };
+		const rest = {
+			find: "a",
+			replace: "",
+			set: { a: "1.5" },
+			rows: [{ a: 1 }],
+			sql: "select 1",
+			operationId: "op",
+		};
 		return operationSchema.parse({ kind: pick(kinds), content: "é\n", ...target, ...rest });
 	};
 	const trip = <T>(value: T): T => JSON.parse(canonical(value as Json));

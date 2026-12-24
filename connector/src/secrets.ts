@@ -507,6 +507,9 @@ function find(text: string): Span[] {
 	return merged;
 }
 
+/** Where the secrets are in a text, from the first to the last. For checking a change, never to send. */
+export const secretParts = (text: string): { start: number; end: number }[] => find(text);
+
 export type Hidden = { text: string; hidden: number };
 type Mark = (kind: Kind, secret: string) => string;
 const plain: Mark = (kind) => marker(kind);

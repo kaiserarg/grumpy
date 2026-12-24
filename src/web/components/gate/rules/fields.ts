@@ -71,8 +71,9 @@ const subjectOf = (kinds: Kind[]) =>
 
 /** The form for a rule that is there, or null when it says more than the form can. */
 export function draftOf(rule: Rule): Draft | null {
-	const kinds = kindsIn(rule);
-	const about = rule.kinds.length === 0 ? "all" : subjectOf(kinds);
+	const named = kindsIn(rule);
+	const about = rule.kinds.length === 0 ? "all" : subjectOf(named);
+	const kinds = about && about !== "all" ? named.filter((k) => kindsOf(about).includes(k)) : named;
 	if (!about || kinds.length === 0) return null;
 	const limit = PLACES[about]?.limit;
 	const others = (["paths", "tables", "containers"] as const).filter((name) => name !== limit);

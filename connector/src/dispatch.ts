@@ -571,12 +571,17 @@ const withoutOutput = (entry: Entry): Entry =>
 			}
 		: entry;
 
+const withoutContent = (operation: Operation): Operation => {
+	if (operation.kind === "file.write") return { ...operation, content: "" };
+	if (operation.kind !== "file.edit") return operation;
+	return { ...operation, find: "[removed]", replace: "[removed]" };
+};
+
 /** What is left once the service has the answer: enough to recognize a repeat and to judge an undo. */
 const trimmed = (entry: Entry): Entry => ({
 	...entry,
 	ask: null,
-	operation:
-		entry.operation.kind === "file.write" ? { ...entry.operation, content: "" } : entry.operation,
+	operation: withoutContent(entry.operation),
 	plan: null,
 	answer:
 		entry.answer?.state === "done"

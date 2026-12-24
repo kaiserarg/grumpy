@@ -256,8 +256,8 @@ test("the roles that the README tells people to make can read, and only read", a
 	const [reader, writer] = [`${name}_made_read`, `${name}_made_write`];
 	try {
 		await admin(name, sql.replaceAll("airlock_read", reader).replaceAll("airlock_write", writer));
-		expect(await checkReadingRole(url(reader, "choose-one"))).toEqual([]);
-		expect(await checkReadingRole(url(writer, "choose-another"))).toContain(
+		expect(await checkReadingRole(url(reader, "CHOOSE-ONE"))).toEqual([]);
+		expect(await checkReadingRole(url(writer, "CHOOSE-ANOTHER"))).toContain(
 			"can change public.customers",
 		);
 	} finally {

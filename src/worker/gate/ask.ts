@@ -44,6 +44,8 @@ export function withoutContents(operation: Operation): Operation {
 	switch (operation.kind) {
 		case "file.write":
 			return { ...operation, content: "" };
+		case "file.edit":
+			return { ...operation, find: REMOVED, replace: REMOVED };
 		case "database.update":
 			return { ...operation, set: blank(operation.set) };
 		case "database.insert":
