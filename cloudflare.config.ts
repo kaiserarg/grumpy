@@ -11,7 +11,11 @@ export default defineConfig({
 			notFoundHandling: "single-page-application",
 			runWorkerFirst: ["/api/*"],
 		},
-		triggers: [triggers.scheduled({ schedule: "17 4 * * *" })],
+		triggers: [
+			triggers.scheduled({ schedule: "*/10 * * * *" }),
+			// The daily clean-up. src/worker/main.ts compares with this text.
+			triggers.scheduled({ schedule: "17 4 * * *" }),
+		],
 		env: {
 			// A made-up id, for local use only. Replace it here and in package.json's db:local
 			// when the real database is created.
@@ -20,6 +24,8 @@ export default defineConfig({
 			AUTH_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 30, period: 60 } }),
 			// Changes by one signed-in person.
 			WRITE_LIMIT: bindings.rateLimit({ namespace: "1003", simple: { limit: 120, period: 60 } }),
+			// Emails one signed-in person can make the app send.
+			MAIL_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 5, period: 60 } }),
 		},
 	},
 });

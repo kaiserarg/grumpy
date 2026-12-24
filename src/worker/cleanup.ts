@@ -1,11 +1,19 @@
-/** Rows nobody can use any more. A table with an expiry gets a line here. */
-const EXPIRED = [
-	"DELETE FROM sessions WHERE expires_at <= ?",
-	"DELETE FROM invites WHERE expires_at <= ?",
-	"DELETE FROM tries WHERE expires_at <= ?",
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Rows nobody needs any more: each table's time column, and for how long to keep a row after it. */
+const OLD = [
+	{ table: "sessions", column: "expires_at", keep: 0 },
+	{ table: "invites", column: "expires_at", keep: 0 },
+	{ table: "tries", column: "expires_at", keep: 0 },
+	{ table: "email_tokens", column: "expires_at", keep: 0 },
+	{ table: "outbox", column: "created_at", keep: 30 * DAY },
 ];
 
-/** Runs once a day; see `triggers` in cloudflare.config.ts. */
+/** Runs once a day, from main.ts. */
 export async function cleanUp(db: D1Database, now = Date.now()) {
-	await db.batch(EXPIRED.map((sql) => db.prepare(sql).bind(now)));
+	await db.batch(
+		OLD.map(({ table, column, keep }) =>
+			db.prepare(`DELETE FROM ${table} WHERE ${column} <= ?`).bind(now - keep),
+		),
+	);
 }
