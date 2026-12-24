@@ -1,10 +1,13 @@
-import { ChevronsUpDown, House, LogOut, Settings, UserRound } from "lucide-react";
+import { ChevronsUpDown, House, LogOut, Settings, SunMoon, UserRound } from "lucide-react";
+import { useTheme } from "next-themes";
 import { useEffect } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -21,12 +24,37 @@ import {
 } from "@/components/ui/sidebar";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
+import { Loading } from "./app";
+import { PageBoundary } from "./ErrorBoundary";
 
 /** Add a page to the menu here, and its route in main.tsx. */
 const MENU = [
 	{ to: "", label: "Home", icon: House },
 	{ to: "/settings", label: "Settings", icon: Settings },
 ];
+
+function ThemeMenu() {
+	const { theme, setTheme } = useTheme();
+	return (
+		<SidebarMenuItem>
+			<DropdownMenu>
+				<DropdownMenuTrigger asChild>
+					<SidebarMenuButton>
+						<SunMoon />
+						<span>Theme</span>
+					</SidebarMenuButton>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="start" side="top" className="w-40">
+					<DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+						<DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
+						<DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+						<DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+					</DropdownMenuRadioGroup>
+				</DropdownMenuContent>
+			</DropdownMenu>
+		</SidebarMenuItem>
+	);
+}
 
 /** Pages outside a workspace, such as /account, keep showing the one the person came from. */
 const LAST_WORKSPACE = "last-workspace";
@@ -74,7 +102,7 @@ export function Shell() {
 						</DropdownMenu>
 					) : (
 						<SidebarMenuButton asChild>
-							<Link to="/">Create a workspace</Link>
+							<Link to="/new">Create a workspace</Link>
 						</SidebarMenuButton>
 					)}
 				</SidebarHeader>
@@ -115,6 +143,7 @@ export function Shell() {
 								</Link>
 							</SidebarMenuButton>
 						</SidebarMenuItem>
+						<ThemeMenu />
 						<SidebarMenuItem>
 							<SidebarMenuButton onClick={signOut}>
 								<LogOut />
@@ -125,7 +154,9 @@ export function Shell() {
 				</SidebarFooter>
 			</Sidebar>
 			<SidebarInset>
-				<Outlet />
+				<PageBoundary fallback={<Loading />}>
+					<Outlet />
+				</PageBoundary>
 			</SidebarInset>
 		</SidebarProvider>
 	);
