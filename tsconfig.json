@@ -1,17 +1,25 @@
 {
 	"compilerOptions": {
-		"target": "es2024",
-		"lib": ["es2024"],
-		"module": "preserve",
+		"target": "ES2024",
+		"lib": ["ES2024"],
+		"module": "ESNext",
 		"moduleResolution": "bundler",
-		"types": ["@cloudflare/vitest-plugin/types"],
+		"jsx": "react-jsx",
 		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"noUnusedLocals": true,
+		"skipLibCheck": true,
 		"noEmit": true,
-		"allowImportingTsExtensions": true,
-		"isolatedModules": true,
-		"verbatimModuleSyntax": true,
-		"skipLibCheck": true
+		"types": ["@cloudflare/vitest-plugin/types"],
+		"paths": {
+			"@/*": ["./src/web/*"]
+		}
 	},
-	"include": ["src", "test", "cloudflare.config.ts", ".cloudflare/types"],
-	"exclude": ["src/client"]
+	"include": [
+		".cloudflare/types",
+		"cloudflare.config.ts",
+		"src/worker",
+		"src/shared",
+		"test/worker"
+	]
 }

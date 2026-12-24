@@ -1,0 +1,26 @@
+import { z } from "zod";
+
+const email = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter a valid email"));
+
+/** Request bodies, checked by the API and reused by the forms. */
+export const signupInput = z.object({
+	name: z.string().trim().min(1, "Enter your name").max(80),
+	email: email,
+	password: z.string().min(10, "Use at least 10 characters").max(200),
+	workspace: z.string().trim().min(1).max(80).optional(),
+	invite: z.string().max(100).optional(),
+});
+export const loginInput = z.object({
+	email: email,
+	password: z.string().min(1, "Enter your password").max(200),
+});
+export const workspaceInput = z.object({
+	name: z.string().trim().min(1, "Enter a name").max(80),
+});
+export const inviteInput = z.object({ role: z.enum(["admin", "member"]) });
+
+export type Role = "owner" | "admin" | "member";
+export type User = { id: string; email: string; name: string };
+export type Workspace = { id: string; name: string; role: Role };
+export type Member = { id: string; name: string; email: string; role: Role };
+export type Me = { user: User; workspaces: Workspace[] };

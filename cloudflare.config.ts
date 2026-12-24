@@ -1,30 +1,21 @@
-import { bindings, defineConfig, exports } from "cf/config";
-import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
+import { bindings, defineConfig } from "cf/config";
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
 	worker: {
-		// Working title. The address is <name>.<account subdomain>.workers.dev.
 		name: "grumpy",
-		compatibilityDate: "2026-12-17",
-		entrypoint,
-		assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*"] },
-		exports: {
-			Room: exports.durableObject({ storage: "sqlite" }),
-			Directory: exports.durableObject({ storage: "sqlite" }),
+		compatibilityDate: "2026-12-01",
+		compatibilityFlags: ["nodejs_compat"],
+		entrypoint: "src/worker/index.ts",
+		observability: { enabled: true, traces: { enabled: true } },
+		assets: {
+			notFoundHandling: "single-page-application",
+			runWorkerFirst: ["/api/*"],
 		},
 		env: {
-			/** Multiplies every timer. `cf dev --mode fast` runs a match in a few minutes. */
-			SPEED: bindings.text(mode === "fast" ? "0.2" : "1"),
-			CREATE_LIMIT: bindings.rateLimit({
-				namespace: "1001",
-				simple: { limit: mode === "production" ? 10 : 1000, period: 60 },
-			}),
-		},
-		observability: {
-			enabled: true,
-			logs: { enabled: true },
-			traces: { enabled: true, headSamplingRate: 0.05 },
-			issues: { enabled: true },
+			// A made-up id, for local use only. Replace it here and in package.json's db:local
+			// when the real database is created.
+			DB: bindings.d1({ id: "00000000-0000-4000-8000-000000000001", name: "app" }),
+			AUTH_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
 		},
 	},
-}));
+});

@@ -1,0 +1,62 @@
+import type { ComponentProps, ReactNode } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
+
+/** A page inside the shell: its title, buttons on the right, and the content. */
+export function Page({
+	title,
+	actions,
+	children,
+}: {
+	title: string;
+	actions?: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<>
+			<header className="flex min-h-14 items-center gap-2 border-b px-4">
+				<SidebarTrigger />
+				<h1 className="flex-1 truncate font-semibold">{title}</h1>
+				{actions}
+			</header>
+			<div className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-6">{children}</div>
+		</>
+	);
+}
+
+/** A labeled text input. The label is what tests and screen readers find it by. */
+export function TextField({
+	label,
+	hint,
+	...props
+}: ComponentProps<"input"> & { label: string; name: string; hint?: string }) {
+	return (
+		<Field>
+			<FieldLabel htmlFor={props.name}>{label}</FieldLabel>
+			<Input id={props.name} {...props} />
+			{hint && <FieldDescription>{hint}</FieldDescription>}
+		</Field>
+	);
+}
+
+export function ErrorNote({ children }: { children?: ReactNode }) {
+	return children ? (
+		<Alert variant="destructive">
+			<AlertDescription>{children}</AlertDescription>
+		</Alert>
+	) : null;
+}
+
+/** Stands in for a list or page while it loads. */
+export function Loading() {
+	return (
+		<div role="status" aria-label="Loading" className="space-y-3 p-4">
+			<Skeleton className="h-6 w-1/3" />
+			<Skeleton className="h-20 w-full" />
+			<Skeleton className="h-20 w-full" />
+		</div>
+	);
+}

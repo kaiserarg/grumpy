@@ -1,0 +1,10 @@
+# Working on this app
+
+- Run `pnpm fix` and `pnpm check` before you call anything done.
+- Every query for workspace data filters by `c.var.workspaceId`, which `inWorkspace` has checked. Never trust an id from the request without it. Every new route has a test that a stranger gets 404.
+- Changes that need admin rights use `adminOnly`, and have a test that a member gets 403.
+- Check request bodies with `body(c, schema)`, with the schema in `src/shared/`.
+- A new subject gets its own files: `src/shared/SUBJECT.ts`, `src/worker/routes/SUBJECT.ts`, `src/web/pages/Subject.tsx`, `test/worker/SUBJECT.test.ts`. Shared files (`index.ts`, `main.tsx`, `Shell.tsx`) only get the line that connects them.
+- Never edit a migration that is on `main`. Add the next number.
+- Screens use shadcn components from `src/web/components/ui` and the pieces in `src/web/components/app.tsx`, with theme colors (`text-muted-foreground`), not fixed ones. Don't edit `components/ui`. Every list has a loading, an empty and an error state, and works at phone width.
+- This repository is public. No secrets, keys or personal data.

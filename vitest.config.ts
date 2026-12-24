@@ -1,28 +1,12 @@
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
-import { defineConfig } from "vite-plus";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
 
-// Game rules run in plain Node, which is quick. Rooms run in the Workers runtime.
-export default defineConfig({
-	test: {
-		projects: [
-			{
-				test: {
-					name: "game",
-					include: ["test/*.test.ts"],
-					environment: "node",
-					// Some tests play a hundred whole matches, which is slow on small machines.
-					testTimeout: 30_000,
-				},
-			},
-			{
-				plugins: [cloudflareTest({ config: true })],
-				test: {
-					name: "worker",
-					include: ["test/worker/*.test.ts"],
-					// The word filter ships as CommonJS, which the Workers runtime can't load unbundled.
-					deps: { optimizer: { ssr: { enabled: true, include: ["obscenity"] } } },
-				},
-			},
-		],
-	},
-});
+export default defineConfig(async () => ({
+	plugins: [
+		cloudflareTest({
+			config: true,
+			miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations("./migrations") } },
+		}),
+	],
+	test: { include: ["test/**/*.test.ts"], setupFiles: ["./test/worker/setup.ts"] },
+}));

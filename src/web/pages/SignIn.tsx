@@ -1,0 +1,123 @@
+import type { ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { ErrorNote, Loading, TextField } from "@/components/app";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { api } from "@/lib/api";
+import { fields, useAction, useApi } from "@/lib/hooks";
+import { useMe } from "@/lib/me";
+
+/** A small card in the middle of an otherwise empty page, for signed-out screens. */
+export function Narrow({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<main className="flex min-h-svh items-center justify-center bg-muted p-4">
+			<Card className="w-full max-w-sm">
+				<CardHeader>
+					<CardTitle>
+						<h1 className="text-xl">{title}</h1>
+					</CardTitle>
+				</CardHeader>
+				<CardContent>{children}</CardContent>
+			</Card>
+		</main>
+	);
+}
+
+export function LogIn() {
+	const { reload } = useMe();
+	const navigate = useNavigate();
+	const { run, busy, error } = useAction(async (input: object) => {
+		await api("POST", "/auth/login", input);
+		await reload();
+		navigate("/");
+	});
+	return (
+		<Narrow title="Sign in">
+			<form onSubmit={(e) => run(fields(e))} className="space-y-4">
+				<TextField label="Email" name="email" type="email" autoComplete="email" required />
+				<TextField
+					label="Password"
+					name="password"
+					type="password"
+					autoComplete="current-password"
+					required
+				/>
+				<ErrorNote>{error}</ErrorNote>
+				<Button type="submit" disabled={busy} className="w-full">
+					Sign in
+				</Button>
+			</form>
+			<p className="mt-4 text-sm text-muted-foreground">
+				New here?{" "}
+				<Link to="/signup" className="underline">
+					Create an account
+				</Link>
+			</p>
+		</Narrow>
+	);
+}
+
+export function SignUp({ invite, workspace }: { invite?: string; workspace?: string }) {
+	const { reload } = useMe();
+	const navigate = useNavigate();
+	const { run, busy, error } = useAction(async (input: object) => {
+		const { workspaceId } = await api<{ workspaceId: string }>("POST", "/auth/signup", {
+			...input,
+			invite,
+		});
+		await reload();
+		navigate(`/w/${workspaceId}`);
+	});
+	return (
+		<Narrow title={workspace ? `Join ${workspace}` : "Create an account"}>
+			<form onSubmit={(e) => run(fields(e))} className="space-y-4">
+				<TextField label="Your name" name="name" autoComplete="name" required />
+				{!invite && <TextField label="Workspace name" name="workspace" required />}
+				<TextField label="Email" name="email" type="email" autoComplete="email" required />
+				<TextField
+					label="Password"
+					hint="10 characters or more"
+					name="password"
+					type="password"
+					autoComplete="new-password"
+					minLength={10}
+					required
+				/>
+				<ErrorNote>{error}</ErrorNote>
+				<Button type="submit" disabled={busy} className="w-full">
+					Create account
+				</Button>
+			</form>
+			<p className="mt-4 text-sm text-muted-foreground">
+				Have an account?{" "}
+				<Link to="/login" className="underline">
+					Sign in
+				</Link>
+				{invite && " and open the invite link again"}
+			</p>
+		</Narrow>
+	);
+}
+
+export function Join() {
+	const { token = "" } = useParams();
+	const { me, reload } = useMe();
+	const navigate = useNavigate();
+	const { data, error } = useApi<{ workspace: string }>(`/join/${token}`);
+	const join = useAction(async () => {
+		const { workspaceId } = await api<{ workspaceId: string }>("POST", `/join/${token}`);
+		await reload();
+		navigate(`/w/${workspaceId}`);
+	});
+	if (error) return <Narrow title={error.message}>Ask for a new link.</Narrow>;
+	if (!data) return <Loading />;
+	if (!me) return <SignUp invite={token} workspace={data.workspace} />;
+	return (
+		<Narrow title={`Join ${data.workspace}`}>
+			<ErrorNote>{join.error}</ErrorNote>
+			<Button onClick={() => join.run()} disabled={join.busy}>
+				Join as {me.user.name}
+			</Button>
+		</Narrow>
+	);
+}
