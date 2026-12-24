@@ -81,11 +81,14 @@ describe("the command", () => {
 		const help = await airlock("--help");
 		expect(help.code).toBe(0);
 		expect(help.out).toContain("Early preview: do not use on production");
-		for (const wrong of [[], ["dance"], ["run", "--fast"], ["devices", "accept"], ["enroll"]]) {
-			const { code, err } = await airlock(...wrong);
-			expect([wrong, code]).toEqual([wrong, 2]);
-			expect(err).toContain("airlock --help");
-		}
+		const mistakes = [[], ["dance"], ["run", "--fast"], ["devices", "accept"], ["enroll"]];
+		await Promise.all(
+			mistakes.map(async (wrong) => {
+				const { code, err } = await airlock(...wrong);
+				expect([wrong, code]).toEqual([wrong, 2]);
+				expect(err).toContain("airlock --help");
+			}),
+		);
 		const { code, err } = await airlock("status");
 		expect(code).toBe(1);
 		expect(err).toContain("airlock enroll");
@@ -140,7 +143,7 @@ describe("the command", () => {
 		await mkdir(loose);
 		await chmod(loose, 0o777);
 		await symlink(open, join(base, "link"));
-		for (const bad of [
+		const refused = [
 			"/",
 			"srv",
 			"/etc/ssh",
@@ -148,10 +151,14 @@ describe("the command", () => {
 			loose,
 			join(base, "link"),
 			join(base, "gone"),
-		]) {
-			const { code, err } = await airlock("folders", "add", bad);
-			expect([bad, code, err.length > 0]).toEqual([bad, 1, true]);
-		}
+		];
+		// Side by side, because each starts a program of its own.
+		await Promise.all(
+			refused.map(async (bad) => {
+				const { code, err } = await airlock("folders", "add", bad);
+				expect([bad, code, err.length > 0]).toEqual([bad, 1, true]);
+			}),
+		);
 		expect((await settings()).folders).toEqual([]);
 		expect(await airlock("folders", "add", `${open}/`)).toMatchObject({ code: 0, err: "" });
 		expect((await airlock("folders", "add", open)).code).toBe(1);
