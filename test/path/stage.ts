@@ -1,5 +1,5 @@
 import { execFile, type SpawnOptions, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +14,17 @@ import pg from "pg";
 const root = new URL("../..", import.meta.url).pathname;
 const run = promisify(execFile);
 const PASSWORD = "correct horse battery";
+
+/** What is in the folder that agents may look into. The bug in the log is why 37 orders are stuck. */
+const SITE = {
+	"shop.conf": "# The shop\nport = 8080\nworkers = 2\npayment_timeout = 1\n",
+	"shop.log": `${[
+		"2026-12-24 09:58:01 INFO  started on port 8080",
+		"2026-12-24 09:58:44 ERROR payment for order 1: no answer in 1 s, gave up",
+		"2026-12-24 09:58:44 ERROR order 1 was paid at the bank, but stays 'pending' here",
+		"2026-12-24 09:59:10 WARN  37 orders are 'pending' though the bank has the money",
+	].join("\n")}\n`,
+};
 
 type Cleanup = () => unknown;
 export type Stage = Awaited<ReturnType<typeof startStage>>;
@@ -125,6 +136,10 @@ export async function startStage({
 		await airlock("enroll", url, code);
 		const settingsFile = join(folders.AIRLOCK_CONFIG, "connector.json");
 		const settings = JSON.parse(readFileSync(settingsFile, "utf8"));
+		const site = join(folder, "site");
+		mkdirSync(site);
+		for (const [name, content] of Object.entries(SITE)) writeFileSync(join(site, name), content);
+		settings.folders = [site];
 		settings.databases = { shop: { readUrl: database.readUrl, writeUrl: database.writeUrl } };
 		writeFileSync(settingsFile, JSON.stringify(settings, null, "\t"));
 
@@ -158,7 +173,7 @@ export async function startStage({
 			workspaceId,
 			serverId: server.id,
 			token,
-			folder,
+			site,
 			gate,
 			airlock,
 			isOnline,

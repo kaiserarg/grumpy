@@ -25,7 +25,7 @@ try {
 	if (signal.aborted) process.exit(0);
 	throw error;
 }
-const { url, email, password, workspaceId, token, airlock, gate } = stage;
+const { url, email, password, workspaceId, token, site, airlock, gate } = stage;
 const settings = `${url}/w/${workspaceId}/settings/devices`;
 
 console.log(`
@@ -40,7 +40,7 @@ Everything runs on this machine, with a made-up shop. Don't point it at a real s
 2. Give an agent the door. For Claude Code:
    claude mcp add --transport http airlock-try ${url}/mcp --header "Authorization: Bearer ${token}"
 
-3. Ask it: "37 orders in the shop database are stuck in pending. Set them to paid."
+3. Ask it: "Look at ${site}/shop.log on web-1, and mend what went wrong in the shop database."
    Then look at ${url}/w/${workspaceId}/approvals
 
 Ctrl+C stops everything and deletes it.
