@@ -1,10 +1,10 @@
-import { link, mkdir, open, readFile, unlink } from "node:fs/promises";
+import { link, mkdir, open, readdir, readFile, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { Kind } from "../../src/gate/operations.ts";
 import type { RestorePoints } from "./executor.ts";
 
 /** Ids come from the service, so they are checked before they become part of a file's name. */
-const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const isSafeId = (id: string) => /^[A-Za-z0-9_-]{1,64}$/.test(id);
 
 /** Makes sure that a new name in a folder survives a power cut. */
 export async function syncFolder(folder: string) {
@@ -22,7 +22,7 @@ export async function syncFolder(folder: string) {
  */
 export function restorePointsIn(folder: string): RestorePoints {
 	const fileOf = (operationId: string) => {
-		if (!SAFE_ID.test(operationId)) throw new Error("That isn't an operation's id");
+		if (!isSafeId(operationId)) throw new Error("That isn't an operation's id");
 		return join(folder, `${operationId}.json`);
 	};
 	return {
@@ -57,4 +57,12 @@ export function restorePointsIn(folder: string): RestorePoints {
 			return { kind, data };
 		},
 	};
+}
+
+/** Deletes restore points from before a time. Their operations can't be undone any more. */
+export async function pruneRestorePoints(folder: string, before: number) {
+	for (const name of await readdir(folder).catch(() => [])) {
+		const file = join(folder, name);
+		if ((await stat(file)).mtimeMs < before) await unlink(file);
+	}
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { canonical, type Json } from "./canonical.ts";
 import {
 	type Answer,
 	APPROVAL_TIME,
@@ -95,6 +96,7 @@ export const planSchema = z.strictObject({
 			from: z.string(),
 			to: z.string(),
 		}),
+		z.strictObject({ type: z.literal("look") }),
 	]),
 	before: z.string().nullable(),
 	after: z.string().nullable(),
@@ -206,13 +208,14 @@ export type Opened<T> = { ok: true; body: T } | { ok: false; reason: string };
  */
 export type Seen = (message: { id: string; seq: number }) => boolean | Promise<boolean>;
 
-/** Signs a message for the other side. Save `seq` before sending, and never use one twice. */
+/** Signs a message for the other side, and throws when it isn't one. Save `seq` before sending, and never use one twice. */
 export async function seal<D extends Direction>(
 	direction: D,
 	content: Content<Messages[D]>,
 	{ serverId, seq, now, keys }: { serverId: string; seq: number; now: number; keys: Keys },
 ): Promise<string> {
-	const body = {
+	// With every default filled in, because `open` refuses a message that leaves them out.
+	const body = SCHEMAS[direction].parse({
 		...content,
 		v: 1,
 		serverId,
@@ -220,7 +223,7 @@ export async function seal<D extends Direction>(
 		seq,
 		issuedAt: now,
 		expiresAt: now + MAX_AGE,
-	};
+	});
 	return JSON.stringify(await sign(direction, body, keys));
 }
 
@@ -279,6 +282,10 @@ export async function open<D extends Direction>(
 	const parsed = SCHEMAS[direction].safeParse(signed.body);
 	if (!parsed.success) return refuse("It isn't a message we know");
 	const body = parsed.data;
+	// The signed text itself may be passed on, so it must say all of what was checked and nothing else.
+	if (canonical(body as Json) !== canonical(signed.body as Json)) {
+		return refuse("It has fields we don't know");
+	}
 	if (body.serverId !== serverId) return refuse("It is for another server");
 	const late = lateness(body, now, MAX_AGE);
 	if (late) return refuse(late);

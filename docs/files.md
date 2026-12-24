@@ -4,13 +4,13 @@
 
 ## What it does
 
-- Works only inside the `folders` in the server's own settings, and never in the connector's own state folder. Paths must be written plainly: no `..`, `.`, `//` or slash at the end.
+- Works only inside the `folders` in the server's own settings, and never in the connector's own state folder. Paths must be written plainly: no `..`, `.`, `//` or control characters.
 - Opens every folder from the one above it, starting at `/`, and refuses links. `/proc/self/fd/N/name` does what `openat` does in other languages. After the restore point is saved, it walks the whole path again. A folder swapped for a link is refused, whenever it is swapped.
 - Every folder from `/` down to an allowed folder must belong to root, with nobody else able to write in it. For a change, that holds for every folder down to the file itself. Looking also works in folders below that belong to an app.
 - Refuses files with a second name (hard links), pipes, devices, setuid and setgid files, and for changes also files over 200 KB or that aren't UTF-8 text.
 - Writes a temporary file beside the old one, sets owner and mode, waits until it is on disk, and renames it. A new file appears only if that name is still free.
 - A plan's hash covers path, content, owner and mode. Undo needs all four to be what the change left.
-- Widens a read to whole lines, up to 8 KB each way, so that a key is less likely to be cut in half and missed by the code that hides secrets.
+- Widens a read to whole lines, up to 8 KB each way. It looks for secrets in 32 KB on both sides too, so that starting in the middle of a key doesn't get half of it. Refuses new content that still has a `[hidden: ...]` marker in it.
 
 ## What it can't close
 

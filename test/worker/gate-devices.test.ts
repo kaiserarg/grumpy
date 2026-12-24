@@ -5,7 +5,7 @@ import { exportPublic, keyId, newKeyPair } from "../../src/gate/sign";
 import { acceptCommand, removeCommand } from "../../src/shared/devices";
 import type { Me } from "../../src/shared/schemas";
 import { hashToken } from "../../src/worker/crypto";
-import { policyFor } from "../../src/worker/gate/rules";
+import { askable } from "../../src/worker/gate/ask";
 import { Person } from "./client";
 
 const newKey = async () => exportPublic((await newKeyPair(false)).publicKey);
@@ -196,18 +196,18 @@ it("finds the rules for a server: its own, the workspace's, or none", async () =
 		JSON.stringify({ version: 1, rules: [{ id, outcome: "never", kinds: [], critical: false }] });
 	const server = crypto.randomUUID();
 	await env.DB.prepare(
-		"INSERT INTO servers (id, workspace_id, name, created_at) VALUES (?, ?, 'S', 1)",
+		"INSERT INTO servers (id, workspace_id, name, public_key, created_at) VALUES (?, ?, 'S', 'x', 1)",
 	)
 		.bind(server, workspace)
 		.run();
-	expect(await policyFor(env.DB, workspace, server)).toEqual({ version: 1, rules: [] });
+	expect((await askable(env.DB, workspace, server))?.policy).toEqual({ version: 1, rules: [] });
 	await env.DB.prepare("INSERT INTO policies VALUES (?, ?, 'x', 1)")
 		.bind(workspace, rules("workspace"))
 		.run();
-	expect((await policyFor(env.DB, workspace, server))?.rules[0]?.id).toBe("workspace");
+	expect((await askable(env.DB, workspace, server))?.policy.rules[0]?.id).toBe("workspace");
 	await env.DB.prepare("UPDATE servers SET policy = ? WHERE id = ?")
 		.bind(rules("own"), server)
 		.run();
-	expect((await policyFor(env.DB, workspace, server))?.rules[0]?.id).toBe("own");
-	expect(await policyFor(env.DB, "another", server)).toBeNull();
+	expect((await askable(env.DB, workspace, server))?.policy.rules[0]?.id).toBe("own");
+	expect(await askable(env.DB, "another", server)).toBeNull();
 });

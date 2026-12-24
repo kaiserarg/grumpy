@@ -242,8 +242,8 @@ function DeviceRow({
 					<p className="wrap-anywhere">Not trusted yet by {names(missing)}. Run this there:</p>
 					<CommandBlock command={acceptCommand(device)} label={`To trust ${device.name}`} />
 					<p className="text-muted-foreground">
-						It prints a fingerprint. Go on only if the device itself shows the same one on this
-						page.
+						It shows a fingerprint and asks. Say yes only if the device itself shows the same one on
+						this page.
 					</p>
 				</div>
 			)}

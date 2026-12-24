@@ -1,6 +1,6 @@
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { Plan } from "../../src/gate/messages.ts";
 import type { Operation } from "../../src/gate/operations.ts";
 import { Refusal } from "../src/executor.ts";
@@ -37,6 +37,22 @@ describe("doing operations", () => {
 			/no restore point/,
 		);
 	});
+});
+
+test("secrets are hidden in what is found, planned and said about errors", async () => {
+	const secret = `postgres://app:${"hunter2".repeat(2)}@db/shop`;
+	const { files, executors } = fakeExecutors(new Map([["/srv/a", secret]]));
+	const runner = runnerFor(executors);
+	const { context } = await testContext();
+	const read: Operation = { kind: "file.read", path: "/srv/a", offset: 0, length: 100 };
+	expect(await runner.look(read, context)).toMatchObject({ hidden: 1 });
+	const texts = [await runner.look(read, context), await runner.plan(write, context)];
+	vi.spyOn(files, "get").mockImplementation(() => {
+		throw new Error(`Can't reach ${secret}`);
+	});
+	texts.push(await runner.look(read, context).catch((error: Error) => error.message as never));
+	for (const text of texts) expect(JSON.stringify(text)).not.toContain("hunter2");
+	expect(texts[2]).toContain("Can't reach");
 });
 
 describe("restore points", () => {

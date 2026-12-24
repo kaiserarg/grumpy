@@ -8,5 +8,5 @@
 		},
 		"allowImportingTsExtensions": true
 	},
-	"include": ["src/web", "src/shared", "src/gate"]
+	"include": ["src/web", "test/web", "src/shared", "src/gate"]
 }

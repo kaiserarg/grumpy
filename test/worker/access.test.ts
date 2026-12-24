@@ -83,18 +83,18 @@ const ROUTES: Record<string, Access> = {
 	"POST /api/workspaces/:workspaceId/billing/portal": "owner",
 	"POST /api/workspaces/:workspaceId/billing/refresh": "owner",
 	"GET /api/workspaces/:workspaceId/activity": "admin",
-	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/approve": "member",
-	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/deny": "member",
-	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/undo": "member",
-	"GET /api/workspaces/:workspaceId/gate/devices": "member",
-	"POST /api/workspaces/:workspaceId/gate/devices": "member",
-	"DELETE /api/workspaces/:workspaceId/gate/devices/:id": "member",
 	"POST /api/connector/enroll": "anyone",
 	"GET /api/workspaces/:workspaceId/gate/servers": "member",
 	"POST /api/workspaces/:workspaceId/gate/servers": "admin",
 	"POST /api/workspaces/:workspaceId/gate/servers/:id/code": "admin",
 	"PATCH /api/workspaces/:workspaceId/gate/servers/:id": "admin",
 	"DELETE /api/workspaces/:workspaceId/gate/servers/:id": "admin",
+	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/approve": "member",
+	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/deny": "member",
+	"POST /api/workspaces/:workspaceId/gate/operations/:operationId/undo": "member",
+	"GET /api/workspaces/:workspaceId/gate/devices": "member",
+	"POST /api/workspaces/:workspaceId/gate/devices": "member",
+	"DELETE /api/workspaces/:workspaceId/gate/devices/:id": "member",
 	"GET /api/workspaces/:workspaceId/gate/agents": "member",
 	"POST /api/workspaces/:workspaceId/gate/agents": "admin",
 	"DELETE /api/workspaces/:workspaceId/gate/agents/:id": "admin",
@@ -213,9 +213,9 @@ describe("access", () => {
 				"workspaces",
 				"support_messages",
 				"problems",
-				"devices",
 				"servers",
 				"enrollments",
+				"devices",
 				"agent_tokens",
 			];
 			const all = await env.DB.batch(
@@ -259,11 +259,11 @@ describe("access", () => {
 			"/admin/emails/:id": "victims-email",
 			"/admin/messages/:id": "victims-message",
 			"/admin/problems/:id": "a-problem",
-			"/workspaces/:workspaceId/gate/devices/:id": "victims-device",
 			"/workspaces/:workspaceId/gate/servers/:id": await one(
 				"SELECT id FROM servers WHERE workspace_id = ?",
 				victimsWorkspace,
 			),
+			"/workspaces/:workspaceId/gate/devices/:id": "victims-device",
 		};
 		const before = await everything();
 		const targets = list.filter(
