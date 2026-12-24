@@ -7,6 +7,7 @@ import { SettingsLayout, settingsRoutes } from "./components/SettingsLayout";
 import { Shell } from "./components/Shell";
 import { MeProvider } from "./lib/me";
 import { Home, Start } from "./pages/Home";
+import { Confirm, Forgot, Reset } from "./pages/Recovery";
 import { Join, LogIn, SignUp } from "./pages/SignIn";
 import { ACCOUNT_SETTINGS, WORKSPACE_SETTINGS } from "./settings";
 import "./styles.css";
@@ -20,6 +21,9 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 						<Route path="/" element={<Start />} />
 						<Route path="/login" element={<LogIn />} />
 						<Route path="/signup" element={<SignUp />} />
+						<Route path="/forgot" element={<Forgot />} />
+						<Route path="/reset/:token" element={<Reset />} />
+						<Route path="/confirm/:token" element={<Confirm />} />
 						<Route path="/join/:token" element={<Join />} />
 						<Route path="/w/:workspaceId" element={<Shell />}>
 							<Route index element={<Home />} />

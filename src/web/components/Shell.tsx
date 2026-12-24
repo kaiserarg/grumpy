@@ -1,6 +1,7 @@
 import { ChevronsUpDown, House, LogOut, Settings, UserRound } from "lucide-react";
 import { useEffect } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
+import { ConfirmEmailNote } from "@/components/ConfirmEmailNote";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -125,6 +126,7 @@ export function Shell() {
 				</SidebarFooter>
 			</Sidebar>
 			<SidebarInset>
+				<ConfirmEmailNote />
 				<Outlet />
 			</SidebarInset>
 		</SidebarProvider>
