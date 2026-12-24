@@ -5,6 +5,7 @@ import type { Plan } from "../../src/gate/messages.ts";
 import type { Operation } from "../../src/gate/operations.ts";
 import { Refusal } from "../src/executor.ts";
 import { runnerFor } from "../src/registry.ts";
+import { restorePointsIn } from "../src/restore.ts";
 import { fakeExecutors, testContext } from "./fakes.ts";
 
 const write: Operation = { kind: "file.write", path: "/srv/a", content: "new" };
@@ -23,6 +24,25 @@ describe("doing operations", () => {
 		expect(plan).toMatchObject({ undoable: false, preview: { before: "new", after: "old" } });
 		await runner.run(undo, plan as unknown as Plan, later);
 		expect(files.get("/srv/a")).toBe("old");
+	});
+
+	test("no restore point is saved when the disk is almost full, except a tiny one", async () => {
+		const { settings } = await testContext();
+		const folder = join(settings.stateFolder, "almost-full");
+		const MB = 1024 * 1024;
+		const disk = { free: 513 * MB, size: 100_000 * MB };
+		const points = restorePointsIn(folder, async () => disk);
+		const large = { before: "x".repeat(2 * MB) };
+		await expect(points.save("op1", "file.write", large)).rejects.toThrow(Refusal);
+		expect(await readdir(folder)).toEqual([]);
+		await points.save("op2", "container.stop", { name: "web" });
+		disk.free = 600 * MB;
+		await points.save("op3", "file.write", large);
+		// A small disk may be fuller.
+		Object.assign(disk, { free: 60 * MB, size: 1000 * MB });
+		await points.save("op4", "file.write", large);
+		disk.free = 51 * MB;
+		await expect(points.save("op5", "file.write", large)).rejects.toThrow(/almost full/);
 	});
 
 	test("what nobody does here is refused", async () => {

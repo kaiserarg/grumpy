@@ -118,7 +118,7 @@ A `critical` change can't be approved by phone. `sudo airlock approve ID` shows 
 | `/var/lib/airlock/local`     | Approvals given with `airlock approve`                        | root               |
 | `/opt/airlock`               | The program                                                   | root               |
 
-Restore points hold what was there before, secrets included. They stay on this server for 30 days.
+Restore points hold what was there before, secrets included. They stay on this server for 30 days. A change is refused when saving one would leave less than 512 MB free on the disk, or a twentieth of a small one.
 
 Logs: `journalctl -u airlock -u airlock-helper`. Every refusal has a line.
 
