@@ -1,5 +1,8 @@
 import { type Context, Hono } from "hono";
+import { evaluate } from "../../../gate/evaluate";
 import type { ServerInfo } from "../../../gate/messages";
+import { stricter } from "../../../gate/policy";
+import type { OperationRecord } from "../../../gate/records";
 import { acceptCommand, approveInput } from "../../../shared/devices";
 import { askable } from "../../gate/ask";
 import { gateOf } from "../../gate/stub";
@@ -16,8 +19,24 @@ async function operation(c: Context<AppEnv>) {
 	return found ?? fail(404, "Operation not found");
 }
 
+/**
+ * What the service's rules say by now. They may have become stricter since the server was asked, and it
+ * only knows the ones it got then. An undo is judged as the change it takes back, too.
+ */
+async function decisionNow(c: Context<AppEnv>, { serverId, operation, plan }: OperationRecord) {
+	const known = await askable(c.env.DB, c.var.workspaceId, serverId);
+	if (!known) return fail(409, "Its server isn't connected to this workspace any more");
+	const facts = { now: Date.now(), rows: plan?.rows ?? null };
+	const decision = evaluate(known.policy, operation, facts);
+	if (operation.kind !== "undo") return decision;
+	const original = await gateOf(c.var.workspaceId).get(operation.operationId);
+	if (!original) return fail(409, "What this would undo is no longer known");
+	return stricter(decision, evaluate(known.policy, original.operation, facts));
+}
+
 decide.post("/:operationId/approve", async (c) => {
-	const { id, serverId } = await operation(c);
+	const found = await operation(c);
+	const { id, serverId } = found;
 	const { approval } = await body(c, approveInput);
 	const device = await c.env.DB.prepare(
 		"SELECT name, public_key FROM devices WHERE workspace_id = ? AND user_id = ? AND key_id = ?",
@@ -37,6 +56,13 @@ decide.post("/:operationId/approve", async (c) => {
 	if (server && about && !about.devices.includes(approval.key)) {
 		const command = acceptCommand({ name: device.name, publicKey: device.public_key });
 		return fail(409, `${server.name} doesn't trust this device yet. Run this there: ${command}`);
+	}
+	if (found.state === "waiting") {
+		const { outcome, critical, reason } = await decisionNow(c, found);
+		if (outcome === "never") return fail(409, `The rules no longer allow this. ${reason}`);
+		if (critical) {
+			return fail(409, `By now this takes a command on the server itself: airlock approve ${id}`);
+		}
 	}
 	const person = { id: c.var.user.id, name: c.var.user.name };
 	const result = await gateOf(c.var.workspaceId).approve(id, approval, {
