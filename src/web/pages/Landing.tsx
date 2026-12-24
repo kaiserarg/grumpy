@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { Heading } from "@/components/Heading";
 import { Site } from "@/components/Site";
 import { Button } from "@/components/ui/button";
 import { landing } from "@/content";
@@ -8,9 +9,9 @@ export function Landing() {
 	return (
 		<Site>
 			<section className="max-w-2xl pt-20 pb-24 md:pt-32 md:pb-36">
-				<h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl md:leading-[1.1]">
+				<Heading className="text-4xl font-semibold tracking-tight text-balance md:text-5xl md:leading-[1.1]">
 					{headline}
-				</h1>
+				</Heading>
 				<p className="mt-6 max-w-xl text-lg text-pretty text-muted-foreground">{promise}</p>
 				<div className="mt-10 flex flex-wrap gap-3">
 					<Button size="lg" asChild>
