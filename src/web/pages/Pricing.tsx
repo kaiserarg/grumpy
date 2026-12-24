@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
+import { Heading } from "@/components/Heading";
 import { Site } from "@/components/Site";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -23,7 +24,9 @@ export function Pricing() {
 	return (
 		<Site title={pricing.title}>
 			<div className="pt-12 md:pt-20">
-				<h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{pricing.title}</h1>
+				<Heading className="text-3xl font-semibold tracking-tight md:text-4xl">
+					{pricing.title}
+				</Heading>
 				<p className="mt-4 max-w-xl text-lg text-pretty text-muted-foreground">{pricing.intro}</p>
 				<ToggleGroup
 					type="single"

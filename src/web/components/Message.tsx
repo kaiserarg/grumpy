@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useTitle } from "@/lib/page";
+import { Heading } from "./Heading";
 
 /** A page that only says something, and offers a way on. */
 export function Message({
@@ -17,7 +18,7 @@ export function Message({
 	return (
 		<main className="mx-auto flex min-h-[70svh] max-w-md flex-col items-start justify-center gap-6 p-6">
 			<div className="space-y-2">
-				<h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+				<Heading className="text-2xl font-semibold tracking-tight">{title}</Heading>
 				<p className="text-muted-foreground">{children}</p>
 			</div>
 			{action}
