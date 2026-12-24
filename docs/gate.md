@@ -38,7 +38,7 @@ Undo is a new operation of kind `undo`. It goes the same way, with a plan and an
 
 Closing codes: 4000 connect again, 4001 replaced by a newer connection, 4002 the server or workspace was removed, 4003 wrong key, 1009 too long.
 
-An operation that a server didn't answer in 10 minutes expires, as does one that no person decided on in 24 hours. What looks find is deleted once fetched, or after 10 minutes. Plans and contents go after 24 hours, and the history after the plan's days.
+An operation that a server didn't answer in 10 minutes expires, as does one that no person decided on in 24 hours. What looks find is deleted once fetched, or after 10 minutes. Plans and contents go after 24 hours, and the history after a year. The plan only decides how much of it shows.
 
 ## When a preview hides something
 

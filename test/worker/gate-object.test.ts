@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { hashOf } from "../../src/gate/sign";
@@ -282,6 +282,29 @@ describe("connections", () => {
 		expect(await state(id)).toBe("expired");
 	});
 
+	it("goes on after sleeping, with the same connections", async () => {
+		const started = await start();
+		const { connector, gate, state } = started;
+		await connector.connect();
+		const { line, next } = await watch(started);
+		await next();
+		const change = await connector.propose();
+		await evictDurableObject(gate);
+		const phone = await newKeys();
+		const device = { publicKey: phone.publicKey, person: ANN };
+		const approval = await connector.approval(change, phone);
+		expect(await gate.approve(change.id, approval, device)).toMatchObject({ ok: true });
+		expect(await connector.next("approved")).toMatchObject({ operationId: change.id });
+		await evictDurableObject(gate);
+		await connector.answer(change.id, DONE);
+		expect(await state(change.id)).toBe("done");
+		expect(await gate.online()).toEqual([connector.server.id]);
+		expect(line.closed).toBeNull();
+		const states = [];
+		for (let i = 0; i < 4; i++) states.push((await next()).operation.state);
+		expect(states).toEqual(["sent", "waiting", "approved", "done"]);
+	});
+
 	it("replaces a server's first connection with its second", async () => {
 		const { connector, gate } = await start();
 		await connector.connect();
@@ -517,12 +540,25 @@ describe("what is kept", () => {
 		});
 	});
 
-	it("keeps history for as long as the plan says", async () => {
-		const { connector, gate, later } = await start();
+	it("shows history for as long as the plan says, and keeps it for a year", async () => {
+		const { connector, gate, later, owner, workspaceId } = await start();
+		await later(-8 * DAY);
 		const { id } = await connector.ask(LOOK);
-		await later(6 * DAY);
+		const path = `/workspaces/${workspaceId}/gate/operations`;
+		const shown = async () => [
+			(await owner.call<{ operations: unknown[] }>("GET", path)).data.operations.length,
+			(await owner.call("GET", `${path}/${id}`)).status,
+		];
+		expect(await shown()).toEqual([0, 404]);
+		await env.DB.prepare(
+			"INSERT INTO subscriptions (id, workspace_id, status, plan, interval, asked_at) VALUES (?, ?, 'active', 'solo', 'month', 1)",
+		)
+			.bind(crypto.randomUUID(), workspaceId)
+			.run();
+		expect(await shown()).toEqual([1, 200]);
+		await later(350 * DAY);
 		expect(await gate.get(id)).not.toBeNull();
-		await later(8 * DAY);
+		await later(359 * DAY);
 		expect(await gate.get(id)).toBeNull();
 	});
 
