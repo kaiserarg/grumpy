@@ -5,6 +5,7 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 import { secureHeaders } from "hono/secure-headers";
+import { refuseAgents } from "./gate/refuse-agents";
 import type { AppEnv, Settings } from "./http";
 import { reportError } from "./problems";
 import { account } from "./routes/account";
@@ -42,6 +43,7 @@ app.use(
 app.route("/stripe", webhook);
 // A program calls it, not a page. It proves itself with a code or a signature, never a cookie.
 app.route("/connector", connector);
+app.use(refuseAgents);
 app.use(csrf());
 app.route("/account", account);
 app.route("/admin", admin);

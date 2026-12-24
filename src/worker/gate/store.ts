@@ -210,12 +210,15 @@ export class Store {
 			"SELECT * FROM operations WHERE open = 1 AND server_id = ? AND pending IS NOT NULL ORDER BY rowid",
 			serverId,
 		);
-	countUnsettled = () =>
+	/** How many are open, not counting undos, and how many of them one asker has. */
+	countUnsettled = (askerId: string) =>
 		this.sql
-			.exec<{ count: number }>(
-				"SELECT count(*) AS count FROM operations WHERE open = 1 AND state IN ('sent', 'waiting', 'approved')",
+			.exec<{ all: number; own: number }>(
+				`SELECT count(*) AS "all", count(CASE WHEN asker_id = ? THEN 1 END) AS own FROM operations
+				 WHERE open = 1 AND state IN ('sent', 'waiting', 'approved') AND undoes IS NULL`,
+				askerId,
 			)
-			.one().count;
+			.one();
 	openUndoOf = (id: string) =>
 		this.rows(
 			"SELECT * FROM operations WHERE open = 1 AND undoes = ? AND state IN ('sent', 'waiting', 'approved')",
