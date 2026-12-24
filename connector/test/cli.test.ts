@@ -140,7 +140,7 @@ describe("the command", () => {
 		await mkdir(loose);
 		await chmod(loose, 0o777);
 		await symlink(open, join(base, "link"));
-		for (const bad of [
+		const refused = [
 			"/",
 			"srv",
 			"/etc/ssh",
@@ -148,10 +148,12 @@ describe("the command", () => {
 			loose,
 			join(base, "link"),
 			join(base, "gone"),
-		]) {
-			const { code, err } = await airlock("folders", "add", bad);
-			expect([bad, code, err.length > 0]).toEqual([bad, 1, true]);
-		}
+		];
+		// At once, because each starts the command anew.
+		const answers = await Promise.all(refused.map((bad) => airlock("folders", "add", bad)));
+		expect(answers.map(({ code, err }, i) => [refused[i], code, err.length > 0])).toEqual(
+			refused.map((bad) => [bad, 1, true]),
+		);
 		expect((await settings()).folders).toEqual([]);
 		expect(await airlock("folders", "add", `${open}/`)).toMatchObject({ code: 0, err: "" });
 		expect((await airlock("folders", "add", open)).code).toBe(1);
