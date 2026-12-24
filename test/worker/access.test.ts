@@ -96,6 +96,7 @@ const ROUTES: Record<string, Access> = {
 	"PATCH /api/workspaces/:workspaceId/gate/servers/:id": "admin",
 	"DELETE /api/workspaces/:workspaceId/gate/servers/:id": "admin",
 	"GET /api/workspaces/:workspaceId/gate/policy": "member",
+	"GET /api/workspaces/:workspaceId/gate/report": "member",
 	"PUT /api/workspaces/:workspaceId/gate/policy": "admin",
 };
 

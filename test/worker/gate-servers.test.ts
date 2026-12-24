@@ -14,8 +14,15 @@ async function start() {
 	const workspace = await owner.signUp("Ann");
 	const path = `/workspaces/${workspace}/gate/servers`;
 	const add = async (name = "Shop") => (await owner.call<Added>("POST", path, { name })).data;
+	/** Free has room for one server. */
+	const pay = () =>
+		env.DB.prepare(
+			"INSERT INTO subscriptions VALUES (?1, ?1, 'solo', 'month', 'active', 0, 0, 0, 0)",
+		)
+			.bind(workspace)
+			.run();
 	const list = async () => (await owner.call<{ servers: Server[] }>("GET", path)).data.servers;
-	return { owner, workspace, path, add, list };
+	return { owner, workspace, path, add, pay, list };
 }
 /** From an address of its own, unless given one. */
 const enroll = async (code: string, publicKey?: string, from = new Person()) =>
@@ -56,8 +63,24 @@ describe("servers", () => {
 		expect(both.map(({ status }) => status).sort()).toEqual([201, 404]);
 	});
 
+	it("stop at the plan's limit, and stay in the list when the plan goes down", async () => {
+		const { owner, workspace, path, add, pay, list } = await start();
+		const first = await add("First");
+		expect(await owner.call("POST", path, { name: "Second" })).toMatchObject({
+			status: 409,
+			data: { error: "The Free plan allows 1 server. Upgrade or remove one first." },
+		});
+		await pay();
+		const second = await add("Second");
+		expect((await list()).map(({ inPlan }) => inPlan)).toEqual([true, true]);
+		await env.DB.prepare("DELETE FROM subscriptions WHERE workspace_id = ?").bind(workspace).run();
+		const plans = Object.fromEntries((await list()).map(({ id, inPlan }) => [id, inPlan]));
+		expect(plans).toEqual({ [first.server.id]: true, [second.server.id]: false });
+	});
+
 	it("get every key of a workspace alike, and another workspace's never", async () => {
 		const [one, other] = [await start(), await start()];
+		await one.pay();
 		const keys = [];
 		for (const { add } of [one, one, other]) {
 			keys.push((await enroll((await add()).code)).data.workspaceKey);

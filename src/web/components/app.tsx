@@ -23,7 +23,7 @@ export function Page({
 	useTitle(tabTitle);
 	return (
 		<>
-			<header className="flex min-h-14 items-center gap-2 border-b px-4">
+			<header className="print:hidden flex min-h-14 items-center gap-2 border-b px-4">
 				<SidebarTrigger />
 				<Heading className="flex-1 truncate font-semibold">{title}</Heading>
 				{actions}
