@@ -3,16 +3,9 @@ import { toast } from "sonner";
 import { encode } from "uqr";
 import { ErrorNote, Loading, TextField } from "@/components/app";
 import { Confirm } from "@/components/Confirm";
+import { SettingsSection } from "@/components/SettingsLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardAction,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
 import {
 	Dialog,
 	DialogContent,
@@ -26,6 +19,9 @@ import { fields, useAction, useApi } from "@/lib/hooks";
 import type { TwoStep as State, TwoStepSetup } from "../../shared/two-step";
 
 const PATH = "/account/two-step";
+/** The section's first button. It gets the focus when a dialog here closes. */
+const FOCUS = "two-step-button";
+const giveFocusBack = () => document.getElementById(FOCUS)?.focus();
 type Codes = { codes: string[] };
 
 /** Turning the authenticator app on and off, under Account > Security. */
@@ -46,50 +42,48 @@ export function TwoStep() {
 		await reload();
 	};
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>Two-step sign-in</CardTitle>
-				<CardDescription>
-					Asks for a code from an app on your phone, so your password alone isn't enough.
-				</CardDescription>
-				{data && (
-					<CardAction>
-						<Badge variant="secondary">{data.enabled ? "On" : "Off"}</Badge>
-					</CardAction>
-				)}
-			</CardHeader>
-			<CardContent className="space-y-4">
-				<ErrorNote>{error?.message}</ErrorNote>
-				{!data && !error && <Loading />}
-				{data?.enabled && (
-					<p className="text-sm">
-						You have {data.codesLeft} recovery {data.codesLeft === 1 ? "code" : "codes"} left, for
-						when you don't have your phone.
-					</p>
-				)}
-				{data && (
-					<div className="flex flex-wrap gap-2">
-						{data.enabled ? (
-							<>
-								<Button variant="outline" onClick={() => setAsking("codes")}>
-									Make new recovery codes…
-								</Button>
-								<Button variant="outline" onClick={() => setAsking("off")}>
-									Turn off…
-								</Button>
-							</>
-						) : (
-							<Button onClick={() => setAsking("on")}>Turn on…</Button>
-						)}
-					</div>
-				)}
-			</CardContent>
+		<SettingsSection
+			title={
+				<span className="flex items-center gap-2">
+					Two-step sign-in
+					{data && <Badge variant="secondary">{data.enabled ? "On" : "Off"}</Badge>}
+				</span>
+			}
+			description="Asks for a code from an app on your phone, so your password alone isn't enough."
+		>
+			<ErrorNote>{error?.message}</ErrorNote>
+			{!data && !error && <Loading />}
+			{data?.enabled && (
+				<p className="text-sm">
+					You have {data.codesLeft} recovery {data.codesLeft === 1 ? "code" : "codes"} left, for
+					when you don't have your phone.
+				</p>
+			)}
+			{data && (
+				<div className="flex flex-wrap gap-2">
+					{data.enabled ? (
+						<>
+							<Button id={FOCUS} variant="outline" onClick={() => setAsking("codes")}>
+								Make new recovery codes…
+							</Button>
+							<Button variant="outline" onClick={() => setAsking("off")}>
+								Turn off…
+							</Button>
+						</>
+					) : (
+						<Button id={FOCUS} onClick={() => setAsking("on")}>
+							Turn on…
+						</Button>
+					)}
+				</div>
+			)}
 			{asking && (
 				<Confirm
 					{...QUESTIONS[asking]}
 					destructive={asking === "off"}
 					onConfirm={{ on: start, off: turnOff, codes: renew }[asking]}
 					onClose={() => setAsking(undefined)}
+					returnTo={FOCUS}
 				>
 					<TextField
 						label="Password"
@@ -112,7 +106,7 @@ export function TwoStep() {
 				/>
 			)}
 			{codes && <RecoveryCodes codes={codes} onClose={() => setCodes(undefined)} />}
-		</Card>
+		</SettingsSection>
 	);
 }
 
@@ -150,7 +144,7 @@ function Connect({
 	});
 	return (
 		<Dialog open onOpenChange={onClose}>
-			<DialogContent className="max-h-svh overflow-y-auto">
+			<DialogContent className="max-h-svh overflow-y-auto" onCloseAutoFocus={giveFocusBack}>
 				<form onSubmit={(e) => run(fields(e))} className="grid min-w-0 gap-4">
 					<DialogHeader>
 						<DialogTitle>Connect your app</DialogTitle>
@@ -217,7 +211,11 @@ function RecoveryCodes({ codes, onClose }: { codes: string[]; onClose: () => voi
 	return (
 		// Only the button closes this, because the codes are never shown again.
 		<Dialog open>
-			<DialogContent showCloseButton={false} className="max-h-svh overflow-y-auto">
+			<DialogContent
+				showCloseButton={false}
+				className="max-h-svh overflow-y-auto"
+				onCloseAutoFocus={giveFocusBack}
+			>
 				<DialogHeader>
 					<DialogTitle>Save your recovery codes</DialogTitle>
 					<DialogDescription>

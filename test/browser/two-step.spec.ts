@@ -43,6 +43,8 @@ test("turn on two-step sign-in, and sign in with the app and with a recovery cod
 	await save.getByRole("button", { name: "I've saved them" }).click();
 	await expect(page.getByText("You have 8 recovery codes left")).toBeVisible();
 
+	await expect(page.getByRole("button", { name: "Make new recovery codes…" })).toBeFocused();
+
 	const other = await meet("Other");
 	await givePassword(other.page, email);
 	await inspect(other.page, "Enter your code");
@@ -66,7 +68,7 @@ test("turn on two-step sign-in, and sign in with the app and with a recovery cod
 	await page.getByRole("button", { name: "Turn off…" }).click();
 	await page.getByRole("alertdialog").getByLabel("Password").fill(PASSWORD);
 	await page.getByRole("button", { name: "Turn off", exact: true }).click();
-	await expect(page.getByRole("button", { name: "Turn on…" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Turn on…" })).toBeFocused();
 });
 
 test("an easy password is refused with a hint", async ({ meet }) => {

@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { ErrorNote, Loading, TextField } from "@/components/app";
+import { Heading } from "@/components/Heading";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { product } from "@/content";
@@ -22,7 +23,7 @@ export function Narrow({ title, children }: { title: string; children: ReactNode
 			<Card className="w-full max-w-sm">
 				<CardHeader>
 					<CardTitle>
-						<h1 className="text-xl">{title}</h1>
+						<Heading className="text-xl">{title}</Heading>
 					</CardTitle>
 				</CardHeader>
 				<CardContent>{children}</CardContent>
@@ -192,7 +193,13 @@ export function Join() {
 		navigate(`/w/${workspaceId}`);
 	});
 	if (error) return <Narrow title={error.message}>Ask for a new link.</Narrow>;
-	if (!data) return <Loading />;
+	if (!data) {
+		return (
+			<div className="px-4">
+				<Loading />
+			</div>
+		);
+	}
 	if (!me) return <SignUp invite={token} workspace={data.workspace} />;
 	return (
 		<Narrow title={`Join ${data.workspace}`}>
