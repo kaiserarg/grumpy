@@ -226,7 +226,7 @@ function Ask({
 				aria-label="What would change"
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: see above
 				tabIndex={0}
-				className="max-h-112 overflow-y-auto border-b"
+				className="relative max-h-112 overflow-y-auto border-b"
 			>
 				<PlanView plan={plan} />
 			</section>

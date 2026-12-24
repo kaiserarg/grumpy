@@ -10,7 +10,7 @@ export const preview = {
 
 export const landing = {
 	headline: "Let coding agents work on your servers. See each change first.",
-	promise: `${product.name} stands between an agent such as Claude Code, Codex or Cursor and your server. It can look around. When it wants to change something, you see exactly what, and approve it on your phone.`,
+	promise: `${product.name} stands between an agent such as Claude Code, Codex or Cursor and your server. The agent can look around. When it wants to change something, you see exactly what, and approve it on your phone.`,
 	example: {
 		title: "You approve the change, not a description of it",
 		text: "Your server works out what would be different, line by line or row by row. If anything has changed by the time you approve, it doesn't run.",

@@ -107,7 +107,10 @@ export const investigation: Entry[] = [
 		text: "Looking is allowed, so it ran.",
 		code: `SELECT count(*) FROM orders\nWHERE status = 'pending' AND paid_at IS NOT NULL\n\n${ROWS}`,
 	},
-	{ from: "agent", text: `${ROWS} orders are affected. I'm asking to mark them as paid.` },
+	{
+		from: "agent",
+		text: `${ROWS} orders are affected. The fix for the code goes into your repository. Here, I'm asking to mark these orders as paid.`,
+	},
 ];
 
 export const afterApproval: Entry = {
