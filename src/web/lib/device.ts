@@ -63,12 +63,30 @@ export async function thisDevice(workspaceId: string, userId: string): Promise<T
 	return keys ? { key: await keyId(keys.publicKey), publicKey: keys.publicKey } : null;
 }
 
+/**
+ * Safari deletes what a site stored after seven days without a tap on it, and with that the key. A site
+ * added to the Home Screen or the Dock is exempt, and has its own storage. All iPhone browsers are Safari
+ * underneath. https://webkit.org/tracking-prevention/
+ */
+export function forgetful(): "iphone" | "mac" | null {
+	const { userAgent, maxTouchPoints } = navigator;
+	if (matchMedia("(display-mode: standalone)").matches) return null;
+	// An iPad says that it is a Mac.
+	const isMac = userAgent.includes("Macintosh");
+	if (/iPhone|iPad|iPod/.test(userAgent) || (isMac && maxTouchPoints > 1)) return "iphone";
+	return isMac && userAgent.includes("Safari/") && !/Chrom|Edg|Firefox/.test(userAgent)
+		? "mac"
+		: null;
+}
+
 /** Makes a new key, in place of any older one, and gives its public half to `register`. */
 export async function pairDevice(
 	workspaceId: string,
 	userId: string,
 	register: (publicKey: string) => Promise<unknown>,
 ): Promise<ThisDevice> {
+	// Asks the browser not to clear the key when it needs room. Not all listen, and it works without.
+	navigator.storage?.persist?.().catch(() => {});
 	const pair = await newKeyPair(false);
 	const publicKey = await exportPublic(pair.publicKey);
 	const keys: Stored = { privateKey: pair.privateKey, publicKey };
