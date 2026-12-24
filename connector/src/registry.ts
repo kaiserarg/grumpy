@@ -1,0 +1,64 @@
+import type { Output, Plan } from "../../src/gate/messages.ts";
+import type { Kind, Operation } from "../../src/gate/operations.ts";
+import { type Change, type Context, type Draft, type Look, Refusal } from "./executor.ts";
+
+type LookKind = Extract<
+	Kind,
+	| `host.${string}`
+	| `${string}.list`
+	| `${string}.read`
+	| `database.schema`
+	| `container.${"inspect" | "logs"}`
+>;
+type ChangeKind = Exclude<Kind, LookKind | "undo">;
+
+/** What each package exports: its kinds, each with the code that does it. */
+export type Executors = { [K in LookKind]?: Look<K> } & { [K in ChangeKind]?: Change<K> };
+
+/** Every operation this server can do. Each package adds one line here, and nothing else in this file. */
+export const executors: Executors = {};
+
+/**
+ * Does operations of any kind. There are two: `runnerFor` does them here, and the helper's client passes
+ * them to the root helper. Whoever calls it has settled policy and approval first.
+ */
+export type Runner<C extends Context = Context> = {
+	look: (operation: Operation, context: C) => Promise<Output>;
+	plan: (operation: Operation, context: C) => Promise<Draft>;
+	run: (operation: Operation, plan: Plan, context: C) => Promise<void>;
+};
+
+/** Does operations in this process. An undo goes to whoever made the change, with what was saved then. */
+export function runnerFor(all: Executors): Runner {
+	const find = (kind: Kind): unknown => (Object.hasOwn(all, kind) ? all[kind as LookKind] : null);
+	const change = (kind: Kind) => {
+		const found = find(kind);
+		if (!found || typeof found === "function") throw new Refusal(`This server can't do ${kind}`);
+		return found as Change<Kind>;
+	};
+	const saved = async (operationId: string, context: Context) => {
+		const point = await context.restorePoints.load(operationId);
+		if (!point) throw new Refusal("There is no restore point for that operation on this server");
+		return { data: point.data, change: change(point.kind) };
+	};
+	return {
+		look: async (operation, context) => {
+			const found = find(operation.kind);
+			if (typeof found !== "function") {
+				throw new Refusal(`This server can't do ${operation.kind}`);
+			}
+			return (found as Look<Kind>)(operation, context);
+		},
+		plan: async (operation, context) => {
+			if (operation.kind !== "undo") return change(operation.kind).plan(operation, context);
+			const { data, change: original } = await saved(operation.operationId, context);
+			// What an undo replaces isn't saved, so it can't be undone itself.
+			return { ...(await original.planUndo(data, context)), undoable: false };
+		},
+		run: async (operation, plan, context) => {
+			if (operation.kind !== "undo") return change(operation.kind).run(operation, plan, context);
+			const { data, change: original } = await saved(operation.operationId, context);
+			return original.runUndo(data, plan, context);
+		},
+	};
+}
