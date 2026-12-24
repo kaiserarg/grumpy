@@ -221,8 +221,8 @@ export function Join() {
 	return (
 		<Narrow title={`Join ${data.workspace}`}>
 			<ErrorNote>{join.error}</ErrorNote>
-			<Button onClick={() => join.run()} disabled={join.busy}>
-				Join as {me.user.name}
+			<Button onClick={() => join.run()} disabled={join.busy} className="max-w-full">
+				<span className="truncate">Join as {me.user.name}</span>
 			</Button>
 			<p className="mt-4 text-sm text-muted-foreground">
 				You're signed in as <span className="break-all">{me.user.email}</span>.{" "}
