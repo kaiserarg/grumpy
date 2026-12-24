@@ -146,6 +146,33 @@ describe("the path of an operation", () => {
 	});
 });
 
+it("approves nothing that the rules have come to forbid", async () => {
+	const { connector, gate, workspaceId, state } = await start();
+	await connector.connect();
+	const change = await connector.propose();
+	const phone = await newKeys();
+	const device = { publicKey: phone.publicKey, person: ANN };
+	const rule = (more: object) =>
+		env.DB.prepare("INSERT OR REPLACE INTO policies VALUES (?, ?, 'x', 1)")
+			.bind(
+				workspaceId,
+				JSON.stringify({
+					version: 1,
+					rules: [{ id: "r", kinds: ["file.*"], critical: false, ...more }],
+				}),
+			)
+			.run();
+	const approve = async () =>
+		gate.approve(change.id, await connector.approval(change, phone), device);
+	await rule({ outcome: "never" });
+	expect(await approve()).toMatchObject({ ok: false, error: expect.stringContaining("any more") });
+	await rule({ outcome: "approve", critical: true });
+	expect(await approve()).toMatchObject({ ok: false, error: expect.stringContaining("airlock") });
+	expect(await state(change.id)).toBe("waiting");
+	await rule({ outcome: "approve" });
+	expect(await approve()).toMatchObject({ ok: true });
+});
+
 describe("answers", () => {
 	it("counts one answer once, and nothing after the last word", async () => {
 		const { connector, gate } = await start();
@@ -234,6 +261,20 @@ describe("connections", () => {
 		expect(await state(id)).toBe("done");
 	});
 
+	it("sends what waited with the rules as they are by then", async () => {
+		const { connector, workspaceId } = await start();
+		await connector.ask(LOOK);
+		const policy = {
+			version: 1,
+			rules: [{ id: "r", outcome: "never", kinds: [], critical: false }],
+		};
+		await env.DB.prepare("INSERT INTO policies VALUES (?, ?, 'x', 1)")
+			.bind(workspaceId, JSON.stringify(policy))
+			.run();
+		await connector.connect();
+		expect(await connector.next("ask")).toMatchObject({ policy });
+	});
+
 	it("doesn't send what waited longer than ten minutes", async () => {
 		const { connector, later, state } = await start();
 		const { id } = await connector.ask(LOOK);
@@ -261,11 +302,14 @@ describe("connections", () => {
 		expect((await impostor.line.end())?.code).toBe(4003);
 		const path = `/api/connector/connect?server=${connector.server.id}`;
 		const knocks = [];
-		for (let i = 0; i < 8; i++) knocks.push((await openLine(path)).status);
-		expect(knocks).toContain(429);
+		for (let i = 0; i < 25; i++) knocks.push((await openLine(path)).line);
+		expect((await knocks[0]?.end())?.code).toBe(4003);
+		expect(knocks.at(-1)?.closed).toBeNull();
 		expect(connector.line.closed).toBeNull();
 		expect(await gate.online()).toEqual([connector.server.id]);
 		expect((await openLine("/api/connector/connect?server=nothing")).status).toBe(404);
+		// Nor do they keep the real one out when it comes back.
+		expect(await connector.connect()).not.toBeNull();
 	});
 
 	it("continues above the highest number the server has seen", async () => {
@@ -359,7 +403,9 @@ describe("the list", () => {
 		await connector.connect();
 		const change = await connector.propose();
 		const ids = [change.id];
-		for (let i = 0; i < 54; i++) ids.push((await connector.ask(LOOK)).id);
+		for (let i = 0; i < 54; i++) {
+			ids.push((await connector.ask(LOOK, { id: `agent-${i % 3}`, name: "Claude" })).id);
+		}
 		const get = (query: string) =>
 			owner.call<{ operations: { id: string; plan: unknown }[]; more: boolean }>(
 				"GET",
@@ -392,10 +438,22 @@ describe("the list", () => {
 		expect(await gate.wait(id, 10, { askerId: "agent-1" })).toMatchObject({ state: "sent" });
 	});
 
-	it("has room for 100 open operations", async () => {
+	it("has room for 25 open operations each and 100 in all, and always for an undo", async () => {
 		const { connector } = await start();
-		for (let i = 0; i < 100; i++) await connector.ask(LOOK);
-		await expect(connector.ask(LOOK)).rejects.toThrow("100 operations are open");
+		await connector.connect();
+		const done = await connector.ask(WRITE);
+		await connector.next("ask");
+		await connector.answer(done.id, DONE);
+		connector.line.close();
+		const agent = (n: number) => ({ id: `agent-${n}`, name: "Claude" });
+		for (let n = 0; n < 4; n++) {
+			for (let i = 0; i < 25; i++) await connector.ask(LOOK, agent(n));
+			if (n < 3) {
+				await expect(connector.ask(LOOK, agent(n))).rejects.toThrow("25 operations of yours");
+			}
+		}
+		await expect(connector.ask(LOOK, agent(5))).rejects.toThrow("100 operations are open");
+		expect((await connector.ask({ kind: "undo", operationId: done.id }, ANN)).state).toBe("sent");
 	});
 
 	it("denies what a revoked token still waits for", async () => {

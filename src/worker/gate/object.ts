@@ -9,12 +9,13 @@ import {
 	openSigned,
 	seal,
 } from "../../gate/envelope";
+import { evaluate } from "../../gate/evaluate";
 import type { Approval, Challenge, Plan, ToService, Welcome } from "../../gate/messages";
 import type { Operation } from "../../gate/operations";
-import type { Policy } from "../../gate/policy";
+import { type Policy, stricter } from "../../gate/policy";
 import { type OperationRecord, SENT_TIME, WAITING_TIME } from "../../gate/records";
 import { exportPublic, hashOf, newKeyPair, type Signed, sign, toBase64 } from "../../gate/sign";
-import { describe } from "./ask";
+import { askable, describe } from "./ask";
 import { historyDaysOf } from "./history";
 import {
 	approvalOf,
@@ -50,8 +51,9 @@ export type Reading = {
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
-/** Operations a workspace may have open at once. */
+/** Operations a workspace may have open at once, and one agent alone, so that it can't lock out the others. */
 const MAX_OPEN = 100;
+const MAX_OPEN_EACH = 25;
 const MAX_OPERATION = 1024 * 1024;
 /** How long what a look found is kept when nobody fetches it. */
 const OUTPUT_TIME = 10 * MINUTE;
@@ -61,7 +63,7 @@ const RUN_TIME = 60 * MINUTE;
 const SILENCE = 90 * 1000;
 /** How long a new connection has to prove which server it is, and how many may be trying at once. */
 const PROOF_TIME = 10 * 1000;
-const MAX_UNPROVEN = 5;
+const MAX_UNPROVEN = 20;
 /** A screen connects again after this, so that its session is checked again. */
 const SCREEN_TIME = 60 * MINUTE;
 const MAX_SCREENS = 200;
@@ -130,11 +132,17 @@ export class Gate extends DurableObject<Env> {
 		if (JSON.stringify(operation).length > MAX_OPERATION) {
 			return { ok: false, error: "That is too much for one operation" };
 		}
-		if (this.store.countUnsettled() >= MAX_OPEN) {
-			return {
-				ok: false,
-				error: `${MAX_OPEN} operations are open already. Decide some of them first`,
-			};
+		// An undo is a person's, and there is at most one for each change. It always has room.
+		if (operation.kind !== "undo") {
+			const open = this.store.countUnsettled(asker.id);
+			const full = open.all >= MAX_OPEN ? MAX_OPEN : open.own >= MAX_OPEN_EACH && MAX_OPEN_EACH;
+			if (full) {
+				const whose = full === MAX_OPEN ? "" : " of yours";
+				return {
+					ok: false,
+					error: `${full} operations${whose} are open already. Wait until some are decided`,
+				};
+			}
 		}
 		let summary = describe(operation);
 		if (operation.kind === "undo") {
@@ -225,7 +233,7 @@ export class Gate extends DurableObject<Env> {
 		if (before.state !== "waiting" || !before.plan_hash) return refuse(notWaiting(before));
 		const plan: Plan | null = before.plan && JSON.parse(before.plan);
 		if (plan?.decision.critical) {
-			return refuse(`This one takes a command on the server itself: airlock approve ${id}`);
+			return refuse(commandFor(id));
 		}
 		const opened = await openApproval(approval, {
 			publicKey,
@@ -235,6 +243,8 @@ export class Gate extends DurableObject<Env> {
 			now: this.clock(),
 		});
 		if (!opened.ok) return refuse(`That approval can't be used. ${opened.reason}`);
+		const problem = await this.forbidden(before, plan);
+		if (problem) return refuse(problem);
 		// An approval lasts minutes, so it can't wait for a server to come back.
 		if (!this.socketOf(before.server_id)) {
 			return refuse("The server is offline. Approve once it is back");
@@ -257,6 +267,20 @@ export class Gate extends DurableObject<Env> {
 		this.changed(id);
 		await this.sendPending(id);
 		return this.result(id);
+	}
+
+	/** What the service's rules say now, in case they became stricter since it was asked. */
+	private async forbidden(row: Row, plan: Plan | null) {
+		const known = await askable(this.env.DB, this.ctx.id.name ?? "", row.server_id);
+		if (!known) return "That server is gone";
+		const facts = { now: this.clock(), rows: plan?.rows ?? null };
+		// An undo is judged as the change it takes back, too, as the connector does.
+		const original = row.undoes && this.store.get(row.undoes);
+		const { outcome, critical, reason } = [row, ...(original ? [original] : [])]
+			.map(({ operation }) => evaluate(known.policy, JSON.parse(operation), facts))
+			.reduce(stricter);
+		if (outcome === "never") return `The rules don't allow this any more. ${reason}`;
+		return outcome === "approve" && critical ? commandFor(row.id) : null;
 	}
 
 	/** Says no to what waits, or takes back what the server hasn't answered yet. */
@@ -391,8 +415,10 @@ export class Gate extends DurableObject<Env> {
 			}
 			return !proven && other.readyState === WebSocket.OPEN;
 		});
-		if (unproven.length >= MAX_UNPROVEN) {
-			return Response.json({ error: "Too many connections at once" }, { status: 429 });
+		// The oldest goes, not this one: it may be the real one, which needs only a moment.
+		unproven.sort((a, b) => attachmentOf(a).since - attachmentOf(b).since);
+		for (const other of unproven.slice(0, Math.max(0, unproven.length + 1 - MAX_UNPROVEN))) {
+			close(other, CLOSE.refused, "Too many connections at once");
 		}
 		const challenge = randomText();
 		const publicKey = url.searchParams.get("publicKey") ?? "";
@@ -475,7 +501,11 @@ export class Gate extends DurableObject<Env> {
 		socket.send(signed);
 		await this.tellOnline();
 		await this.expire();
-		for (const row of this.store.pendingFor(server.id)) await this.sendPending(row.id);
+		const pending = this.store.pendingFor(server.id);
+		// The rules may have changed since it was asked.
+		const known =
+			pending.length > 0 && (await askable(this.env.DB, this.ctx.id.name ?? "", server.id));
+		for (const row of pending) await this.sendPending(row.id, known ? known.policy : undefined);
 		await this.saveServer(server.id);
 	}
 
@@ -529,10 +559,10 @@ export class Gate extends DurableObject<Env> {
 		});
 	}
 
-	private async sendPending(id: string) {
+	private async sendPending(id: string, policy?: Policy) {
 		const row = this.store.get(id);
 		if (!row?.pending) return;
-		const content = messageFor(row, row.pending);
+		const content = messageFor(row, row.pending, policy);
 		if (content) await this.send(row.server_id, content);
 	}
 
@@ -761,6 +791,9 @@ function dueAt(row: Row) {
 	return row.open ? row.updated_at + OUTPUT_TIME : null;
 }
 
+const commandFor = (id: string) =>
+	`This one takes a command on the server itself: airlock approve ${id}`;
+
 const ENDED: Partial<Record<OperationRecord["state"], string>> = {
 	sent: "The server hasn't answered yet",
 	approved: "It was approved already",
@@ -770,7 +803,11 @@ const ENDED: Partial<Record<OperationRecord["state"], string>> = {
 };
 const notWaiting = (row: Row) => ENDED[row.state] ?? "It isn't waiting any more";
 
-function messageFor(row: Row, pending: Pending): Parameters<typeof seal<"to-server">>[1] | null {
+function messageFor(
+	row: Row,
+	pending: Pending,
+	policy: Policy = row.policy ? JSON.parse(row.policy) : { version: 1, rules: [] },
+): Parameters<typeof seal<"to-server">>[1] | null {
 	if (pending === "denied") return { type: "denied", operationId: row.id };
 	if (pending === "approved") {
 		const approval = approvalOf(row);
@@ -780,7 +817,7 @@ function messageFor(row: Row, pending: Pending): Parameters<typeof seal<"to-serv
 		type: "ask",
 		operationId: row.id,
 		operation: JSON.parse(row.operation),
-		policy: row.policy ? JSON.parse(row.policy) : { version: 1, rules: [] },
+		policy,
 		askedBy: row.asked_by.slice(0, 200),
 	};
 }
