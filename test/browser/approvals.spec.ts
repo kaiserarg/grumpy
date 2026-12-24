@@ -210,10 +210,8 @@ test("someone finds a change, reads all of it, and approves exactly that", async
 	await page.goto(`/w/${ann.workspaceId}`);
 	await menu(page, "Approvals");
 	await expect(page.getByText("Nothing waits for you")).toBeVisible();
-	await inspect(page, "Approvals");
 	gate.change(record);
 	await expect(page.getByText("asked by Claude Code")).toBeVisible();
-	await inspect(page, "Approvals");
 	await page.getByRole("link", { name: "Change 37 rows in shop/public.orders" }).click();
 
 	await expect(page.getByRole("heading", { level: 2 })).toHaveText(record.summary);
@@ -221,7 +219,6 @@ test("someone finds a change, reads all of it, and approves exactly that", async
 	await expect(page.locator("del")).toHaveCount(37);
 	await expect(page.locator("ins")).toHaveCount(37);
 	await expect(page.locator("ins").first()).toHaveText("+After: cancelled");
-	await inspect(page, "Approval");
 	expect(gate.sent).toEqual([]);
 
 	await approve(page).click();
@@ -234,7 +231,24 @@ test("someone finds a change, reads all of it, and approves exactly that", async
 	gate.change({ ...record, state: "done", decidedBy: "Ann", updatedAt: Date.now() + 1000 });
 	await expect(page.getByText("Done. Approved by Ann.")).toBeVisible();
 	await expect(page.getByRole("button", { name: /^Undo/ })).toBeVisible();
-	await inspect(page, "Operation");
+});
+
+test("the list and each end of a change are readable by everyone", async ({ meet }) => {
+	const ann = await meet("Ann", { workspace: "Ann Co" });
+	const gate = await fakeGate(ann, [
+		await waiting("op_1", small),
+		{ ...(await waiting("op_2", small)), state: "done", decidedBy: "Ann" },
+	]);
+	await gate.pair();
+	await ann.page.goto(`/w/${ann.workspaceId}/approvals`);
+	await expect(ann.page.getByText("asked by Claude Code")).toBeVisible();
+	await inspect(ann.page, "Approvals");
+	await gate.open("op_1");
+	await expect(approve(ann.page)).toBeEnabled();
+	await inspect(ann.page, "Approval");
+	await gate.open("op_2");
+	await expect(ann.page.getByRole("button", { name: /^Undo/ })).toBeVisible();
+	await inspect(ann.page, "Operation");
 });
 
 test("opening a link, Enter and denying never approve", async ({ meet }) => {
@@ -371,43 +385,54 @@ test("a query that waits shows itself, and says that nothing changes", async ({ 
 	await inspect(ann.page, "Approval");
 });
 
-test("each reason why this browser can't approve says what to do", async ({ meet }) => {
+const blocked = async (page: Page, title: string) => {
+	await expect(page.getByRole("heading", { name: title })).toBeVisible();
+	await expect(approve(page)).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Deny" })).toBeEnabled();
+};
+const small = { preview: orders(3), rows: 3 };
+
+test("a browser that isn't paired or trusted says what to do, and goes on after that", async ({
+	meet,
+}) => {
 	const ann = await meet("Ann", { workspace: "Ann Co" });
 	const { page } = ann;
-	const critical = { outcome: "approve", critical: true, reason: "Money", ruleId: "r1" } as const;
-	const gate = await fakeGate(ann, [
-		await waiting("op_1"),
-		await waiting("op_2", { decision: critical }),
-	]);
-	const blocked = async (title: string) => {
-		await expect(page.getByRole("heading", { name: title })).toBeVisible();
-		await expect(approve(page)).toHaveCount(0);
-		await expect(page.getByRole("button", { name: "Deny" })).toBeEnabled();
-	};
+	const gate = await fakeGate(ann, [await waiting("op_1", small)]);
 	await gate.open("op_1");
-	await blocked("This browser can't approve yet");
+	await blocked(page, "This browser can't approve yet");
 	await expect(page.getByRole("link", { name: "Pair this browser" })).toBeVisible();
 
 	const publicKey = await gate.pair({ trusted: false });
 	await gate.open("op_1");
-	await blocked("The server doesn't trust this browser yet");
+	await blocked(page, "The server doesn't trust this browser yet");
 	await expect(page.getByText(`sudo airlock devices accept ${publicKey}`)).toBeVisible();
 	await inspect(page, "Approval");
 	// Accepted on the server, the page goes on by itself.
 	gate.trusted.push(...gate.paired);
 	await expect(approve(page)).toBeEnabled({ timeout: 15_000 });
+});
 
+test("a paused or offline server and a critical change can't be approved here", async ({
+	meet,
+}) => {
+	const ann = await meet("Ann", { workspace: "Ann Co" });
+	const { page } = ann;
+	const critical = { outcome: "approve", critical: true, reason: "Money", ruleId: "r1" } as const;
+	const gate = await fakeGate(ann, [
+		await waiting("op_1", small),
+		await waiting("op_2", { ...small, decision: critical }),
+	]);
+	await gate.pair();
 	gate.paused = true;
 	await gate.open("op_1");
-	await blocked("The server is paused");
+	await blocked(page, "The server is paused");
 	gate.paused = false;
 	gate.online = [];
 	await gate.open("op_1");
-	await blocked("The server is offline");
+	await blocked(page, "The server is offline");
 	gate.online = [SERVER];
-
 	await gate.open("op_2");
-	await blocked("Approve this on the server itself");
+	await blocked(page, "Approve this on the server itself");
 	await expect(page.getByText("sudo airlock approve op_2")).toBeVisible();
 	await inspect(page, "Approval");
 });
