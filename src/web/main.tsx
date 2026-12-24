@@ -13,6 +13,8 @@ import "./styles.css";
 // Each page is its own download. Import nothing else from a page here, or it lands in all of them.
 const AppFrame = page(() => import("./components/AppFrame"), "AppFrame");
 const Shell = page(() => import("./components/Shell"), "Shell");
+const Terms = page(() => import("./pages/Legal"), "Terms");
+const Privacy = page(() => import("./pages/Legal"), "Privacy");
 const Home = page(() => import("./pages/Home"), "Home");
 const SettingsLayout = page(() => import("./components/SettingsLayout"), "SettingsLayout");
 const NewWorkspace = page(() => import("./pages/NewWorkspace"), "NewWorkspace");
@@ -40,6 +42,8 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 						<Routes>
 							{/* Public pages */}
 							<Route path="/" element={<Start />} />
+							<Route path="/terms" element={<Terms />} />
+							<Route path="/privacy" element={<Privacy />} />
 							{/* Pages that need to know who is signed in */}
 							<Route element={<AppFrame />}>
 								<Route path="/login" element={<LogIn />} />

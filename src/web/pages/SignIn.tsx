@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ErrorNote, Loading, TextField } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { product } from "@/content";
 import { api } from "@/lib/api";
 import { fields, useAction, useApi } from "@/lib/hooks";
 import { useMe } from "@/lib/me";
@@ -12,7 +13,10 @@ import { useTitle } from "@/lib/page";
 export function Narrow({ title, children }: { title: string; children: ReactNode }) {
 	useTitle(title);
 	return (
-		<main className="flex min-h-svh items-center justify-center bg-muted p-4">
+		<main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-4 dark:bg-background">
+			<Link to="/" className="font-semibold tracking-tight">
+				{product.name}
+			</Link>
 			<Card className="w-full max-w-sm">
 				<CardHeader>
 					<CardTitle>
