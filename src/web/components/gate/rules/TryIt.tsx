@@ -179,6 +179,11 @@ export function TryIt({ policy, servers }: { policy: Policy; servers: Server[] }
 						<p className="wrap-anywhere text-muted-foreground">
 							{showHidden(why(decision, rules, server))}
 						</p>
+						{touchesRows(kind) && decision.outcome === "run" && (
+							<p className="text-muted-foreground">
+								If nothing else ran without asking on this table in the last hour.
+							</p>
+						)}
 						{!server && decision.outcome !== "never" && (
 							<p className="text-muted-foreground">A server's own file can still be stricter.</p>
 						)}

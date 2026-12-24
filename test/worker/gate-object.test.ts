@@ -412,6 +412,24 @@ describe("screens", () => {
 		expect(await line.next()).toBe("pong");
 	});
 
+	it("hear that a server went silent after someone approved", async () => {
+		const started = await start();
+		const { connector, gate, later, state } = started;
+		await connector.connect();
+		const change = await connector.propose();
+		const { next } = await watch(started);
+		expect(await next()).toEqual({ online: [connector.server.id] });
+		const phone = await newKeys();
+		const device = { publicKey: phone.publicKey, person: ANN };
+		await gate.approve(change.id, await connector.approval(change, phone), device);
+		expect(await next()).toMatchObject({ operation: { state: "approved" } });
+		const alarm = await runInDurableObject(gate, (_, { storage }) => storage.getAlarm());
+		expect(alarm).toBeLessThan(Date.now() + 2 * MINUTE);
+		await later(96_000);
+		expect(await next()).toEqual({ online: [] });
+		expect(await state(change.id)).toBe("approved");
+	});
+
 	it("close when the person is removed, and refuse other sites and strangers", async () => {
 		const started = await start();
 		const { owner, workspaceId, gate } = started;

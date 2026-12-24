@@ -64,6 +64,7 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO airlock_write;
 - Is there a table that agents shouldn't see, such as one with passwords or sessions? `REVOKE ALL ON sessions FROM airlock_read, airlock_write;`. This holds whatever the rules say.
 - Tables made later aren't open by themselves. Repeat the last three lines after adding one, and the `REVOKE` too.
 - For other schemas than `public`, repeat the four `GRANT` lines with their name.
+- Extensions such as `dblink`, `http` and `pg_net` let anyone who may read also reach other places, so a reading role that can use one is refused. Drop the extension if nothing needs it. Otherwise take it from everybody with `REVOKE EXECUTE ON FUNCTION ... FROM PUBLIC`, for each function that `airlock status` names, and grant it to the roles that do need it.
 - Never use the app's own user, or `postgres`, for reading. A reading role that can do more than read is refused.
 
 `sudo airlock status` tries both, and says what is wrong with them.
@@ -81,6 +82,20 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO airlock_write;
 	]
 }
 ```
+
+A change runs without asking only when a rule here and a rule in the app both let it:
+
+```json
+{
+	"id": "small-order-changes",
+	"outcome": "run",
+	"kinds": ["database.update"],
+	"tables": ["shop/public.orders"],
+	"maxRows": 50
+}
+```
+
+`maxRows` then holds for an hour and for each table, so an agent can't change a whole table 50 rows at a time. After that, changes wait for a person.
 
 `sudo airlock policy check` finds mistakes. The fields are in [`src/gate/policy.ts`](../src/gate/policy.ts).
 
@@ -100,7 +115,7 @@ A `critical` change can't be approved by phone. `sudo airlock approve ID` shows 
 | `/var/lib/airlock/local`     | Approvals given with `airlock approve`                        | root               |
 | `/opt/airlock`               | The program                                                   | root               |
 
-Restore points hold what was there before, secrets included. They stay on this server for 30 days.
+Restore points hold what was there before, secrets included. They stay on this server for 30 days. A change is refused when saving one would leave less than 512 MB free on the disk, or a twentieth of a small one.
 
 Logs: `journalctl -u airlock -u airlock-helper`. Every refusal has a line.
 

@@ -204,3 +204,19 @@ test("a lost connection is made again, and what was missed is shown", async ({ m
 	gate.tell(operation({ summary: "Live again" }));
 	await expect(item(page, "Live again")).toBeVisible();
 });
+
+test("text from an agent can't break a list or hide what it is", async ({ meet }) => {
+	const { page, home, gate } = await start(meet);
+	const long = `Delete /srv/${"very-long-name/".repeat(80)}`;
+	gate.operations = [
+		operation({ summary: long, askedBy: "A".repeat(80), createdAt: Date.now() - 1000 }),
+		operation({ summary: "Delete /srv/\u202Egpj.exe", state: "done" }),
+	];
+	for (const path of ["", "/history"]) {
+		await page.goto(home + path);
+		await expect(item(page, "very-long-name")).toBeVisible();
+		await expect(item(page, "‹U+202E›gpj.exe")).toBeVisible();
+		expect((await item(page, "very-long-name").boundingBox())?.height).toBeLessThan(200);
+		await inspect(page, path ? "History" : "Home");
+	}
+});

@@ -30,8 +30,9 @@ mkdir -p "$new/connector" "$new/src/shared"
 cp -R connector/src connector/install "$new/connector/"
 cp -R src/gate "$new/src/"
 cp src/shared/product.ts "$new/src/shared/"
-cp connector/install/package.json "$new/package.json"
-(cd "$new" && npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-package-lock)
+cp connector/install/package.json connector/install/package-lock.json "$new/"
+# Exactly the packages in the lock file, checked by their hashes, and none of their scripts.
+(cd "$new" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
 chown -R root:root "$new"
 chmod -R u=rwX,go=rX "$new"
 rm -rf /opt/airlock.old

@@ -99,13 +99,15 @@ test("rules are sentences, and say where the server is stricter", async ({ meet 
 	await form.getByLabel("Only in these tables (optional)").fill("shop/public.orders");
 	await form.getByRole("button", { name: "Add rule" }).click();
 
-	const sentence =
-		"Any change to up to 50 rows at a time in shop/public.orders runs without asking";
+	const sentence = "Any change to up to 50 rows an hour in shop/public.orders runs without asking";
 	const line = item(page, sentence);
 	await expect(line).toContainText("web-1 has a stricter file of its own");
 	await line.getByText("Allow it there too").click();
 	const copied = JSON.parse((await line.locator("code").textContent()) ?? "") as Rule;
 	expect(copied).toMatchObject({ outcome: "run", tables: ["shop/public.orders"], maxRows: 50 });
+	// Without the message about the new rule, whose colors would be measured while it fades.
+	await page.reload();
+	await line.getByText("Allow it there too").click();
 	await inspect(page, "Rules");
 
 	const answer = page.getByRole("main").getByRole("status").last();
@@ -156,6 +158,9 @@ test("a server can have rules of its own, and its file is only shown", async ({ 
 	const mine = page.getByRole("list", { name: "Rules for this server" });
 	await expect(mine).toContainText("Writing or deleting files in /srv/app/** runs without asking");
 	await expect(mine).toContainText("it still waits for approval there");
+	// Without the message about the new rule, whose colors would be measured while it fades.
+	await page.reload();
+	await expect(mine).toBeVisible();
 	await inspect(page, "web-1");
 
 	await page.goto(`/w/${workspaceId}/rules`);
