@@ -93,20 +93,23 @@ export function ruleSubject(rule: Omit<Rule, "id" | "outcome" | "critical">): st
 	if (unknown.length > 0) what = list([what, `“${unknown.join("”, “")}”`].filter(Boolean));
 	// With every kind, the limit on rows has no rows to stand beside.
 	if (everything && rule.maxRows !== undefined) what += ` that changes up to ${rule.maxRows} rows`;
-	const where = [
-		rule.paths && `in ${list(rule.paths)}`,
-		rule.tables && `in ${list(rule.tables.map(tableName))}`,
-		rule.containers &&
-			`in ${list(rule.containers.map((name) => (name === "*" ? "any container" : name)))}`,
-	]
-		.filter(Boolean)
-		.join(", ");
-	const when = rule.hours ? ` between ${hour(rule.hours.from)} and ${hour(rule.hours.to)} UTC` : "";
+	const { paths, tables, containers, hours } = rule;
+	const places = [
+		...(paths ?? []),
+		...(tables ?? []).map((name) => (/^\*(\/\*(\.\*)?)?$/.test(name) ? "any table" : name)),
+		...(containers ?? []).map((name) => (name === "*" ? "any container" : name)),
+	];
+	// A server's own file can have an empty list. Such a rule never applies.
+	const limited = paths || tables || containers;
+	const where = limited ? `in ${list(places) || "no place at all"}` : "";
+	// From an hour to the same hour is the whole day.
+	const when =
+		hours && hours.from !== hours.to
+			? ` between ${hour(hours.from)} and ${hour(hours.to)} UTC`
+			: "";
 	const text = `${what}${where && ` ${where}`}${when}`;
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
-
-const tableName = (table: string) => (/^\*(\/\*(\.\*)?)?$/.test(table) ? "any table" : table);
 
 /** What happens to it: the end of the sentence. */
 export const outcomeWords = ({ outcome, critical }: Pick<Rule, "outcome" | "critical">) =>
@@ -121,3 +124,14 @@ export const outcomeWords = ({ outcome, critical }: Pick<Rule, "outcome" | "crit
 /** A rule as one plain sentence: "Any change to up to 50 rows at a time in shop/public.orders runs without asking". */
 export const ruleSentence = (rule: Omit<Rule, "id">) =>
 	`${ruleSubject(rule)} ${outcomeWords(rule)}`;
+
+/**
+ * What a rule also does that its sentence doesn't say. A query can reach any table through a view, so a
+ * rule that keeps one table from being read holds back every query on its database.
+ */
+export function ruleNote(rule: Omit<Rule, "id">): string | undefined {
+	if (rule.outcome === "run" || !rule.tables || !kindsIn(rule).includes("database.read")) return;
+	const databases = [...new Set(rule.tables.map((table) => table.split("/")[0] ?? ""))];
+	const where = databases.includes("*") ? "any database" : `the database ${list(databases)}`;
+	return `A query can reach any table, so this holds for every query on ${where}.`;
+}
