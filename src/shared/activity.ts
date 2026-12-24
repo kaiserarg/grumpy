@@ -23,6 +23,7 @@ export type Actions = {
 	"server.renamed": { from: string; to: string };
 	"server.rules": { server: string; own: boolean };
 	"server.removed": { server: string };
+	"rules.changed": { rules: number };
 };
 export type Action = keyof Actions;
 
@@ -57,6 +58,8 @@ const SENTENCES: { [A in Action]: (details: Actions[A], whom: string) => string 
 	"server.rules": ({ server, own }) =>
 		own ? `changed the rules for “${server}”` : `made “${server}” follow the workspace's rules`,
 	"server.removed": ({ server }) => `removed the server “${server}”`,
+	"rules.changed": ({ rules }) =>
+		`changed what agents may do, now with ${rules} ${rules === 1 ? "rule" : "rules"}`,
 };
 
 const a = (role: Role) => (role === "member" ? "a member" : `an ${role}`);

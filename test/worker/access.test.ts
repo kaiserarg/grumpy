@@ -84,6 +84,8 @@ const ROUTES: Record<string, Access> = {
 	"POST /api/workspaces/:workspaceId/gate/servers/:id/code": "admin",
 	"PATCH /api/workspaces/:workspaceId/gate/servers/:id": "admin",
 	"DELETE /api/workspaces/:workspaceId/gate/servers/:id": "admin",
+	"GET /api/workspaces/:workspaceId/gate/policy": "member",
+	"PUT /api/workspaces/:workspaceId/gate/policy": "admin",
 };
 
 const ROLES = ["member", "admin", "owner"] as const;
