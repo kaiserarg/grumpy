@@ -1,7 +1,7 @@
 import { bindings, defineConfig, triggers } from "cf/config";
 
 // Settings the app runs without. They are declared only for `pnpm dev`, which reads them from
-// .dev.vars: a deploy refuses to go out while a declared one is missing. A deployed Worker
+// .dev.vars, and `pnpm e2e`: a deploy refuses to go out while a declared one is missing. A deployed Worker
 // gets whatever was set with `npx cf workers secrets update`, declared or not.
 const optional = {
 	/** Who may open /admin: email addresses with commas between them. */
@@ -40,7 +40,7 @@ export default defineConfig(({ mode }) => ({
 			SIGN_IN_LIMIT: bindings.rateLimit({ namespace: "1004", simple: { limit: 60, period: 60 } }),
 			// Changes by one signed-in person.
 			WRITE_LIMIT: bindings.rateLimit({ namespace: "1003", simple: { limit: 120, period: 60 } }),
-			...(mode === "development" ? optional : ({} as Partial<typeof optional>)),
+			...(mode !== "production" ? optional : ({} as Partial<typeof optional>)),
 			// Emails one signed-in person can make the app send.
 			MAIL_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 5, period: 60 } }),
 			// Downloads of everything a person or workspace has.

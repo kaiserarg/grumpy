@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { AxeBuilder } from "@axe-core/playwright";
 import { type Browser, test as base, expect, type Locator, type Page } from "playwright/test";
 
@@ -6,7 +8,10 @@ export const PASSWORD = "correct horse battery";
 
 /** Someone at their own browser. `problems` fills up with what a user should never cause. */
 export type Person = { page: Page; name: string; email: string; workspaceId: string };
-type Meet = (name: string, account?: { workspace: string } | { invite: string }) => Promise<Person>;
+export type Meet = (
+	name: string,
+	account?: { workspace: string } | { invite: string },
+) => Promise<Person>;
 
 /**
  * `meet("Ann")` opens a browser for Ann, signed out. `meet("Ann", { workspace: "Ann Co" })` also
@@ -64,6 +69,25 @@ export async function post(page: Page, path: string, data: object = {}) {
 	return response.json();
 }
 
+/** The newest message the app wants to send to this address. No provider is set up, so it waits. */
+export function latestEmail(to: string) {
+	const folder = `${process.env.E2E_STATE}/db/v3/d1/miniflare-D1DatabaseObject`;
+	const file = readdirSync(folder).find((name) => /^[0-9a-f]+\.sqlite$/.test(name));
+	const db = new DatabaseSync(`${folder}/${file}`, { readOnly: true });
+	try {
+		const select = "SELECT subject, text FROM outbox WHERE to_email = ? ORDER BY created_at DESC";
+		return db.prepare(select).get(to) as { subject: string; text: string } | undefined;
+	} finally {
+		db.close();
+	}
+}
+
+/** The link in a message, once it is there. */
+export async function linkFor(to: string, subject: string) {
+	await expect.poll(() => latestEmail(to)?.subject).toBe(subject);
+	return latestEmail(to)?.text.match(/https?:\S+/)?.[0] as string;
+}
+
 const address = () => `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 254) + 1).join(".")}`;
 
 async function open(browser: Browser, options: Parameters<Browser["newContext"]>[0]) {
@@ -111,10 +135,16 @@ export async function inspect(page: Page, heading: string | RegExp) {
 		return { scrolls: document.documentElement.scrollWidth > width, wide };
 	});
 	expect(scrolls ? wide : [], "The page is wider than the screen").toEqual([]);
-	for (const scheme of ["light", "dark"] as const) await accessible(page, scheme);
+	await accessible(page);
 }
 
-export async function accessible(page: Page, scheme: "light" | "dark") {
+/** Checks the accessibility rules in light and dark. Use it by itself for a dialog or menu that is open. */
+export async function accessible(page: Page) {
+	await rulesIn(page, "light");
+	await rulesIn(page, "dark");
+}
+
+async function rulesIn(page: Page, scheme: "light" | "dark") {
 	await page.emulateMedia({ colorScheme: scheme });
 	await page.evaluate(async (dark) => {
 		document.documentElement.classList.toggle("dark", dark);
@@ -122,7 +152,10 @@ export async function accessible(page: Page, scheme: "light" | "dark") {
 		await new Promise(requestAnimationFrame);
 		await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
 	}, scheme === "dark");
-	const { violations } = await new AxeBuilder({ page }).analyze();
+	const axe = new AxeBuilder({ page });
+	// Only colors differ in the dark.
+	if (scheme === "dark") axe.withRules("color-contrast");
+	const { violations } = await axe.analyze();
 	const found = violations.flatMap(({ id, help, nodes }) =>
 		nodes.map((node) => `${scheme}: ${id} (${help}) at ${node.target.join(" ")}\n${node.html}`),
 	);
@@ -130,4 +163,4 @@ export async function accessible(page: Page, scheme: "light" | "dark") {
 }
 
 export const item = (page: Page, name: string): Locator =>
-	page.getByRole("listitem").filter({ hasText: name });
+	page.getByRole("main").getByRole("listitem").filter({ hasText: name });

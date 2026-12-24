@@ -14,7 +14,7 @@
 		"check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
 		"deploy": "cf deploy",
 		"db:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local",
-		"e2e": "playwright test --config test/browser/playwright.config.ts"
+		"e2e": "NODE_OPTIONS=--disable-warning=ExperimentalWarning playwright test --config test/browser/playwright.config.ts"
 	},
 	"dependencies": {
 		"@fontsource-variable/geist": "^5.3.1",
