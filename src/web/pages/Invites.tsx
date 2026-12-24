@@ -73,7 +73,7 @@ export function Invites({ creating, onClose }: { creating: boolean; onClose: () 
 				</ul>
 			)}
 			<Dialog open={creating} onOpenChange={onClose}>
-				<DialogContent>
+				<DialogContent onCloseAutoFocus={() => document.getElementById("invite-people")?.focus()}>
 					<InviteForm path={path} canInviteAdmins={workspace.role === "owner"} onCreated={reload} />
 				</DialogContent>
 			</Dialog>
