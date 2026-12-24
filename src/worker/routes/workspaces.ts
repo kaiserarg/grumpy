@@ -11,7 +11,7 @@ import { type Member, type Role, workspaceInput } from "../../shared/schemas";
 import { record, recording } from "../activity";
 import { cancelBilling, moveInvoices, planOf } from "../billing";
 import { newId } from "../crypto";
-import { background, canSend, limitInvites, sendInvite } from "../email";
+import { background, canSend, limitInvites, sendInvite, sendMembership } from "../email";
 import { download, WORKSPACE } from "../export";
 import { type AppEnv, body, fail } from "../http";
 import { createInvite, dropInvitesBy } from "../invites";
@@ -78,10 +78,12 @@ workspaces.get("/:workspaceId/members", async (c) => {
 /** The other member in the path. */
 async function target(c: Context<AppEnv>) {
 	const member = await c.env.DB.prepare(
-		"SELECT user_id AS id, role FROM members WHERE workspace_id = ? AND user_id = ?",
+		`SELECT members.user_id AS id, members.role, users.email FROM members
+		 JOIN users ON users.id = members.user_id
+		 WHERE members.workspace_id = ? AND members.user_id = ?`,
 	)
 		.bind(c.var.workspaceId, c.req.param("userId") ?? "")
-		.first<{ id: string; role: Role }>();
+		.first<{ id: string; role: Role; email: string }>();
 	return member ?? fail(404, "That person isn't in this workspace");
 }
 
@@ -98,7 +100,10 @@ workspaces.patch("/:workspaceId/members/:userId", ownerOnly, async (c) => {
 			.bind(role, c.var.workspaceId, member.id),
 		dropInvitesBy(db, c.var.workspaceId, member.id),
 	]);
-	if (role !== member.role) await record(c, "member.role", { userId: member.id, role });
+	if (role !== member.role) {
+		await record(c, "member.role", { userId: member.id, role });
+		background(sendMembership(c, member.email, role));
+	}
 	return c.json({ ok: true });
 });
 
@@ -121,7 +126,10 @@ workspaces.delete("/:workspaceId/members/:userId", async (c) => {
 	]);
 	if (!removed?.meta.changes) return fail(409, "That person's role just changed. Try again.");
 	if (leaving) await record(c, "member.left", {});
-	else await record(c, "member.removed", { userId: member.id });
+	else {
+		await record(c, "member.removed", { userId: member.id });
+		background(sendMembership(c, member.email, "removed"));
+	}
 	return c.json({ ok: true });
 });
 
@@ -142,7 +150,10 @@ workspaces.put("/:workspaceId/owner", ownerOnly, async (c) => {
 	const owner = await c.env.DB.prepare("SELECT email FROM users WHERE id = ?")
 		.bind(userId)
 		.first<string>("email");
-	if (owner) background(moveInvoices(c.env, userId, c.var.user.email, owner));
+	if (owner) {
+		background(moveInvoices(c.env, userId, c.var.user.email, owner));
+		background(sendMembership(c, owner, "owner"));
+	}
 	return c.json({ ok: true });
 });
 

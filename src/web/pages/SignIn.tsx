@@ -3,32 +3,40 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-r
 import { ErrorNote, Loading, TextField } from "@/components/app";
 import { Heading } from "@/components/Heading";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { product } from "@/content";
 import { api, signOut } from "@/lib/api";
 import { fields, useAction, useApi } from "@/lib/hooks";
 import { useMe } from "@/lib/me";
 import { useTitle } from "@/lib/page";
+import { quietLink } from "@/lib/utils";
 import { returnPath } from "../../shared/paths";
 import type { SignIn } from "../../shared/two-step";
 
-/** A small card in the middle of an otherwise empty page, for signed-out screens. */
+/** One narrow column under the product's name, for signing in and other pages outside the app. */
 export function Narrow({ title, children }: { title: string; children: ReactNode }) {
 	useTitle(title);
 	return (
-		<main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-4 dark:bg-background">
-			<Link to="/" className="font-semibold tracking-tight">
-				{product.name}
-			</Link>
-			<Card className="w-full max-w-sm">
-				<CardHeader>
-					<CardTitle>
-						<Heading className="text-xl">{title}</Heading>
-					</CardTitle>
-				</CardHeader>
-				<CardContent>{children}</CardContent>
-			</Card>
-		</main>
+		<div className="mx-auto flex min-h-svh max-w-5xl flex-col px-4 md:px-8">
+			<header className="flex h-16 items-center">
+				<Link to="/" className={`${quietLink} truncate font-semibold tracking-tight`}>
+					{product.name}
+				</Link>
+			</header>
+			<main className="mx-auto w-full max-w-sm flex-1 py-12 md:py-24">
+				<Heading className="mb-8 text-2xl font-semibold tracking-tight text-balance">
+					{title}
+				</Heading>
+				{children}
+			</main>
+			<footer className="flex justify-center gap-6 py-6 text-sm text-muted-foreground">
+				<Link to="/terms" className={quietLink}>
+					Terms
+				</Link>
+				<Link to="/privacy" className={quietLink}>
+					Privacy
+				</Link>
+			</footer>
+		</div>
 	);
 }
 
@@ -192,7 +200,16 @@ export function Join() {
 		await reload();
 		navigate(`/w/${workspaceId}`);
 	});
-	if (error) return <Narrow title={error.message}>Ask for a new link.</Narrow>;
+	if (error) {
+		return (
+			<Narrow title={error.message}>
+				<p className="text-muted-foreground">Ask the person who sent it for a new link.</p>
+				<Button variant="outline" className="mt-6" asChild>
+					<Link to="/">{me ? "Open the app" : "Go to the start page"}</Link>
+				</Button>
+			</Narrow>
+		);
+	}
 	if (!data) {
 		return (
 			<div className="px-4">

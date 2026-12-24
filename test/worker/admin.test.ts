@@ -140,7 +140,10 @@ describe("reading", () => {
 			expect(data.plan).toBe(status === "canceled" ? "free" : "pro");
 			expect(data.paymentProblem).toBe(problem === 1);
 		}
-		expect((await boss.call<Overview>("GET", "/admin/overview")).data.paying).toBe(before + 1);
+		const { data: after } = await boss.call<Overview>("GET", "/admin/overview");
+		expect([after.paying, after.paymentProblems]).toEqual([before + 1, 1]);
+		const problems = await boss.call<List<AdminWorkspace>>("GET", "/admin/workspaces?show=problem");
+		expect(problems.data.items.map((w) => w.name)).toEqual(["Kit Co"]);
 	});
 
 	it("pages through long lists without gaps or repeats", async () => {
@@ -162,6 +165,27 @@ describe("reading", () => {
 		for (const bad of ["0", "-1", "1.5", "x"]) {
 			expect((await boss.call("GET", `/admin/people?page=${bad}`)).status).toBe(400);
 		}
+	});
+
+	it("points out messages that nobody has dealt with", async () => {
+		const { person } = await someone("Mia");
+		const open = async () =>
+			(await boss.call<Overview>("GET", "/admin/overview")).data.openMessages;
+		const before = await open();
+		await person.call("POST", "/support", { text: "Please help" });
+		expect(await open()).toBe(before + 1);
+		await env.DB.prepare("UPDATE support_messages SET done_at = 1").run();
+		expect(await open()).toBe(0);
+	});
+
+	it("points out failed emails, and lists only those", async () => {
+		await sendEmail(env, { to: "lost@example.com", subject: "Lost", text: "T" });
+		await env.DB.prepare(
+			"UPDATE outbox SET status = 'failed' WHERE to_email = 'lost@example.com'",
+		).run();
+		expect((await boss.call<Overview>("GET", "/admin/overview")).data.failedEmails).toBe(1);
+		const failed = await boss.call<List<Email>>("GET", "/admin/emails?show=failed");
+		expect(failed.data.items.map((email) => email.subject)).toEqual(["Lost"]);
 	});
 
 	it("shows the outbox, with the text only in an opened message", async () => {
