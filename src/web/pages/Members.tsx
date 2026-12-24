@@ -1,9 +1,11 @@
 import { MoreHorizontal } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { ErrorNote, Loading } from "@/components/app";
 import { Confirm } from "@/components/Confirm";
 import { SettingsPage } from "@/components/SettingsLayout";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +18,7 @@ import {
 import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import { useMe, useWorkspace } from "@/lib/me";
+import { type PlanId, planById } from "../../shared/plans";
 import type { Member } from "../../shared/schemas";
 import { Invites } from "./Invites";
 
@@ -23,7 +26,7 @@ export function Members() {
 	const workspace = useWorkspace();
 	const { me, reload: reloadMe } = useMe();
 	const path = `/workspaces/${workspace.id}`;
-	const { data, error, reload } = useApi<{ members: Member[] }>(`${path}/members`);
+	const { data, error, reload } = useApi<{ members: Member[]; plan: PlanId }>(`${path}/members`);
 	const [inviting, setInviting] = useState(false);
 	const [asking, setAsking] = useState<{ what: "remove" | "owner"; member: Member }>();
 	const isOwner = workspace.role === "owner";
@@ -43,6 +46,8 @@ export function Members() {
 		await Promise.all([reload(), reloadMe()]);
 		toast.success(`${member.name} is now the owner`);
 	};
+	const plan = planById(data?.plan);
+	const isFull = data !== undefined && data.members.length >= plan.limits.members;
 	const canChange = (member: Member) =>
 		member.id !== me?.user.id && (isOwner || (isAdmin && member.role === "member"));
 	return (
@@ -53,6 +58,19 @@ export function Members() {
 		>
 			<ErrorNote>{error?.message ?? setRole.error}</ErrorNote>
 			{!data && !error && <Loading />}
+			{isFull && isAdmin && (
+				<Alert>
+					<AlertTitle>No room for more people</AlertTitle>
+					<AlertDescription>
+						The {plan.name} plan allows {plan.limits.members} members.{" "}
+						{isOwner ? (
+							<Link to={`/w/${workspace.id}/settings/billing`}>See the other plans</Link>
+						) : (
+							"The workspace's owner can change the plan."
+						)}
+					</AlertDescription>
+				</Alert>
+			)}
 			{data && (
 				<ul aria-label="Members" className="divide-y rounded-lg border">
 					{data.members.map((member) => (

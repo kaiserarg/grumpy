@@ -5,16 +5,19 @@ import { type AppEnv, fail } from "./http";
 /** Only for routes outside `inWorkspace`, or before sign-in. `userId: null` means the app itself did it. */
 type Where = { workspaceId?: string; userId?: string | null };
 
+/** What is needed of a request. Work without one passes `{ env, var: {} }`, and says where in `Where`. */
+type Source = { env: Env; var: Partial<Pick<Context<AppEnv>["var"], "workspaceId" | "user">> };
+
 /** The statement that `record` runs. Put it in a `db.batch` to save a change and its line together. */
 export function recording<A extends Action>(
-	c: Context<AppEnv>,
+	c: Source,
 	action: A,
 	details: Actions[A],
 	{ workspaceId = c.var.workspaceId, userId = c.var.user?.id ?? null }: Where = {},
 ) {
 	return c.env.DB.prepare(
 		"INSERT INTO activity (workspace_id, user_id, action, details, created_at) VALUES (?, ?, ?, ?, ?)",
-	).bind(workspaceId, userId, action, JSON.stringify(details), Date.now());
+	).bind(workspaceId ?? null, userId, action, JSON.stringify(details), Date.now());
 }
 
 /**
@@ -22,7 +25,7 @@ export function recording<A extends Action>(
  * the change is already made, so the person shouldn't see an error for it.
  */
 export async function record<A extends Action>(
-	c: Context<AppEnv>,
+	c: Source,
 	action: A,
 	details: Actions[A],
 	where?: Where,

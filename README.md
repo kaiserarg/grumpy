@@ -1,6 +1,6 @@
 # App (working title: grumpy)
 
-A SaaS app on Cloudflare: a React app and an API in one Worker, with a D1 database. The base has accounts, workspaces with roles, and invite links. The party game that was here before is in the git history, up to `628add5`.
+A SaaS app on Cloudflare: a React app and an API in one Worker, with a D1 database. The base has accounts, workspaces with roles and invites, billing with Stripe, email, an activity log, data downloads, and a page for the business owner. There is no product in it yet. The party game that was here before is in the git history, up to `628add5`.
 
 ## Run it
 
@@ -25,6 +25,7 @@ pnpm dev                 # http://localhost:5173, with a database on your machin
 | `src/worker/session.ts`  | Sign-in, and the checks for workspace membership and admin rights    |
 | `src/shared/schemas.ts`  | What requests look like, used by the API and the forms               |
 | `src/web/pages/`         | One file per page. Routes are in `main.tsx`, the menu in `Shell.tsx` |
+| `src/web/settings.tsx`   | The settings and account pages, one line each                        |
 | `src/web/content.ts`     | The product's name and the public pages' words, all placeholders     |
 | `src/web/components/ui/` | shadcn components. Add more with `npx shadcn add NAME`               |
 | `migrations/`            | The database, one numbered file per change                           |
@@ -53,10 +54,71 @@ Billing is off, and says so, until Stripe's keys are set. Plans, prices and limi
 - **With a Stripe account.** Set `STRIPE_SECRET_KEY` to its test key. In Stripe, add a webhook to `https://YOUR-ADDRESS/api/stripe/webhook` with the events listed in `src/worker/routes/stripe.ts`, and set `STRIPE_WEBHOOK_SECRET` to its signing secret. On a deployed Worker, set both with `npx cf workers secrets update`.
 - **Real money.** With a live key the app refuses to start, unless `STRIPE_ALLOW_LIVE` is `yes`. Customers from test mode don't exist in live mode: empty `billing_customers` and `subscriptions` when you switch.
 
-## Before the first deploy
+## Go live
 
-1. Create the D1 database, and put its id in `cloudflare.config.ts` and in `db:local` in `package.json`.
-2. The live Worker still has the game's two Durable Object classes. Mark `Room` and `Directory` as deleted under `exports` in `cloudflare.config.ts`. This erases their data for good.
-3. Apply the migrations: `npx cf d1 migrations apply DATABASE_ID`.
+You need a Cloudflare account and `npx cf auth login`. If the repository is connected to Cloudflare, every push to `main` deploys, so finish steps 1 to 3 before you push.
 
-Every push to `main` deploys.
+1. **Create the database**: `npx cf d1 create --name app`. Put the id it prints in `cloudflare.config.ts` and in `db:local` in `package.json`, in place of the made-up one. It is `DATABASE_ID` below.
+2. **Delete the old game's storage.** The live Worker still has its two Durable Object classes, and a deploy is refused until the app says what happens to them. This erases their data for good. In `cloudflare.config.ts`, import `exports` from `cf/config`, and add this under `worker`. Take it out again after the first deploy.
+
+   ```ts
+   exports: {
+   	Room: exports.durableObject({ state: "deleted" }),
+   	Directory: exports.durableObject({ state: "deleted" }),
+   },
+   ```
+
+3. **Create the tables**: `npx cf d1 migrations apply DATABASE_ID`. Do this before every deploy that has a new file in `migrations/`. It skips the ones already applied.
+4. **Deploy**: `pnpm run deploy`. Add `--dry-run` to see what would go out.
+5. **Get into the business owner's page**, as described below.
+6. **Turn on billing**, as described above, with Stripe's test key first.
+7. **Replace the placeholders**: the name and public pages in `src/web/content.ts`, and the plans and prices in `src/shared/plans.ts`. The terms and privacy pages need a lawyer's text.
+
+What doesn't work until you set it up:
+
+| Without        | What happens                                                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Email          | Messages wait in the outbox. People can't reset a password by themselves; an admin can pass on the link from the outbox |
+| Stripe's keys  | Billing pages say that billing isn't set up. Everything else works                                                      |
+| `ADMIN_EMAILS` | Nobody can open `/admin`                                                                                                |
+| A paid plan    | See below                                                                                                               |
+
+### Email
+
+Cloudflare sends the email once you have a domain that uses Cloudflare's DNS:
+
+1. In the Cloudflare dashboard, open **Compute > Email Service > Email Sending**, choose **Onboard Domain** and pick the domain.
+2. Add these under `env` in `cloudflare.config.ts`, with an address at that domain, and deploy:
+
+   ```ts
+   EMAIL: bindings.sendEmail(),
+   EMAIL_FROM: bindings.text("hello@YOUR-DOMAIN"),
+   ```
+
+On the free plan, Cloudflare only sends to addresses that you verified in your account. For another provider, return its call from `mailer` in `src/worker/email.ts`.
+
+To serve the app at the domain too, add `domains: ["app.YOUR-DOMAIN"]` under `worker`. Change Stripe's webhook address with it.
+
+### Cloudflare's plans
+
+Move to Workers Paid, which starts at $5 a month, before real people sign up. The free plan allows 10 ms of computing per request, and checking a password takes about 46 ms. Cloudflare lets a few through and then answers with error 1102. The free plan also stops at 100,000 requests, 5 million database rows read and 100,000 rows written a day.
+
+## The business owner's page
+
+`/admin` shows numbers, people, workspaces, every email the app wrote, and a log of what admins did there. It opens for people whose address is in the `ADMIN_EMAILS` setting **and** who confirmed that address. Everyone else gets the not-found page. Typing an admin's address at sign-up isn't enough.
+
+No email can be sent yet, so confirm your own address with the link that the app stored:
+
+1. Set your address, with commas between several: `npx cf workers secrets update ADMIN_EMAILS --worker grumpy --type secret_text --text you@example.com`. On your machine, put `ADMIN_EMAILS=you@example.com` in `.dev.vars` and start `pnpm dev` again.
+2. Sign up with that address. Then ask for a new password with "Forgot password", even if you know yours. Don't skip this: if someone else signed up with your address first, it takes the account away from them.
+3. Read the link. Add `--local` for the database on your machine, while `pnpm dev` runs:
+
+   ```sh
+   npx cf d1 raw DATABASE_ID --sql "SELECT text FROM outbox WHERE to_email = 'you@example.com' AND subject = 'Reset your password' ORDER BY created_at DESC LIMIT 1"
+   ```
+
+4. Open it within the hour, choose a password and sign in. That confirms the address, and "Business admin" is in the menu.
+
+This is safe because only someone with access to the Cloudflare account can read that table. The next admins can get their link from you: open their message under Emails. Changing your email address takes the rights away until the new one is confirmed.
+
+Waiting messages hold working links, so an admin can get into any account while no email provider is set up. Each opened message is written to the admin log. Once a message is sent, its link is removed.
