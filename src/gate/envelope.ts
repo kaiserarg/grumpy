@@ -4,6 +4,8 @@ import {
 	APPROVAL_TIME,
 	type Approval,
 	CLOCK_SKEW,
+	type EnrollRequest,
+	type EnrollResponse,
 	type Envelope,
 	type Hello,
 	MAX_AGE,
@@ -20,7 +22,7 @@ import { type Purpose, type Signed, sign, verify } from "./sign.ts";
 /** Longer texts than this are refused before anything reads them. */
 export const MAX_MESSAGE = 8 * 1024 * 1024;
 
-const id = z.string().min(1).max(64);
+const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const time = z.number().int().min(0);
 const count = z.number().int().min(0);
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
@@ -176,6 +178,18 @@ export const welcomeSchema = z.strictObject({
 	challenge: z.string().min(16).max(128),
 	lastSeq: count,
 }) satisfies z.ZodType<Welcome>;
+
+const publicKey = z.string().min(80).max(100);
+export const enrollRequestSchema = z.object({
+	code: z.string().min(1).max(100),
+	publicKey,
+	hostname: z.string().max(255),
+}) satisfies z.ZodType<EnrollRequest>;
+export const enrollResponseSchema = z.object({
+	serverId: id,
+	workspaceKey: publicKey,
+	serverName: z.string().max(200),
+}) satisfies z.ZodType<EnrollResponse>;
 
 const SCHEMAS = { "to-server": toServerSchema, "to-service": toServiceSchema };
 type Messages = { "to-server": ToServer; "to-service": ToService };
