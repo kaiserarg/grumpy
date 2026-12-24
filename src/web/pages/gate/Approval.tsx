@@ -18,6 +18,7 @@ import { operationPath, showChange, useOnline, useOperation } from "@/lib/operat
 import { KINDS } from "../../../gate/operations";
 import type { Device, OperationRecord, Server } from "../../../gate/records";
 import { WAITING_TIME } from "../../../gate/records";
+import { acceptCommand } from "../../../shared/devices";
 
 /** One operation: everything it will do, and the decision. Opening it never decides anything. */
 export function Approval() {
@@ -253,6 +254,10 @@ function Decision({ record, folded }: { record: OperationRecord; folded: boolean
 	);
 }
 
+/** It is pasted into a root shell, so an id with anything but plain characters never gets there. */
+const approveCommand = (id: string) =>
+	`sudo airlock approve ${/^\w[\w-]*$/.test(id) ? id : "INVALID"}`;
+
 /** Whether this person can approve this here and now, and if not, what is missing. */
 function useWayToApprove({ id, serverId, serverName, plan }: OperationRecord): {
 	open: boolean;
@@ -271,12 +276,12 @@ function useWayToApprove({ id, serverId, serverName, plan }: OperationRecord): {
 
 	const server = servers.data?.servers.find((one) => one.id === serverId);
 	const isOnline = online ? online.includes(serverId) : server?.online;
-	const isPaired = own && devices.data?.devices.some((one) => one.key === own.key && one.mine);
+	const device = devices.data?.devices.find((one) => one.key === own?.key && one.mine);
 	const isTrusted = own && server?.about?.devices.includes(own.key);
 	const critical = plan?.decision.critical;
 	const loading = !servers.data || !devices.data || own === undefined;
 	const open =
-		!critical && !loading && !!isPaired && !!isTrusted && !!isOnline && !server?.about?.paused;
+		!critical && !loading && !!device && !!isTrusted && !!isOnline && !server?.about?.paused;
 
 	const again = useRef(() => {});
 	again.current = () => {
@@ -313,7 +318,7 @@ function useWayToApprove({ id, serverId, serverName, plan }: OperationRecord): {
 					<Exact className="font-medium">{serverName}</Exact> and run this. It shows the change
 					again and asks you there.
 				</p>
-				<CommandBlock label="On the server" command={`sudo airlock approve ${id}`} />
+				<CommandBlock label="On the server" command={approveCommand(id)} />
 			</>,
 		);
 	}
@@ -321,7 +326,7 @@ function useWayToApprove({ id, serverId, serverName, plan }: OperationRecord): {
 	if (failed) return { open: false, block: <ErrorNote>{failed}</ErrorNote> };
 	if (loading) return { open: false, block: <Loading /> };
 	if (!server) return no("This server was removed", <p>So this can't run any more.</p>);
-	if (!own || !isPaired) {
+	if (!device) {
 		return no(
 			"This browser can't approve yet",
 			<>
@@ -361,10 +366,7 @@ function useWayToApprove({ id, serverId, serverName, plan }: OperationRecord): {
 					Only someone on <Exact className="font-medium">{serverName}</Exact> can change that. Run
 					this there, and this page goes on by itself.
 				</p>
-				<CommandBlock
-					label="On the server"
-					command={`sudo airlock devices accept ${own.publicKey}`}
-				/>
+				<CommandBlock label="On the server" command={acceptCommand(device)} />
 			</>,
 		);
 	}

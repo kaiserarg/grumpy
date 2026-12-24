@@ -96,6 +96,7 @@ async function fakeGate({ page, workspaceId }: Person, records: OperationRecord[
 		trusted: [] as string[],
 		paired: [] as string[],
 		paused: false,
+		publicKey: "",
 		sent: [] as { path: string; body: { approval?: Signed<Approval> } | null }[],
 		/** Tells the page about a change, as the service does: without the plan. */
 		change: (_record: OperationRecord) => {},
@@ -124,6 +125,7 @@ async function fakeGate({ page, workspaceId }: Person, records: OperationRecord[
 				});
 				return publicKey;
 			}, `${workspaceId}/${user.id}`);
+			gate.publicKey = publicKey;
 			gate.paired.push(await keyId(publicKey));
 			if (trusted) gate.trusted.push(await keyId(publicKey));
 			return publicKey;
@@ -170,7 +172,7 @@ async function fakeGate({ page, workspaceId }: Person, records: OperationRecord[
 			const devices = gate.paired.map((key) => ({
 				id: key,
 				key,
-				publicKey: "",
+				publicKey: gate.publicKey,
 				name: "Phone",
 				person: "Ann",
 				mine: true,
@@ -324,6 +326,26 @@ test("hidden characters are named, and never pass unnoticed", async ({ meet }) =
 	await page.getByRole("checkbox", { name: /characters that can't be seen/ }).click();
 	await expect(approve(page)).toBeEnabled();
 	await inspect(page, "Approval");
+});
+
+test("what the server hid is pointed out, and accepted when it would be written", async ({
+	meet,
+}) => {
+	const ann = await meet("Ann", { workspace: "Ann Co" });
+	const hidden = "key = [hidden 1: looks like a password]\n";
+	const undo = { kind: "undo", operationId: "op_0" } as const;
+	const gate = await fakeGate(ann, [
+		await waiting("op_1", write(hidden, "key = none\n")),
+		await waiting("op_2", { ...write("key = none\n", hidden), operation: undo }),
+	]);
+	await gate.pair();
+	await gate.open("op_1");
+	await expect(ann.page.getByText("Contains hidden parts.")).toBeVisible();
+	await expect(approve(ann.page)).toBeEnabled();
+	await gate.open("op_2");
+	await expect(ann.page.getByText("Contains hidden parts.")).toBeVisible();
+	await expect(approve(ann.page)).toBeDisabled();
+	await inspect(ann.page, "Approval");
 });
 
 test("each reason why this browser can't approve says what to do", async ({ meet }) => {

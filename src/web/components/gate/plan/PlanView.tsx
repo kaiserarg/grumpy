@@ -5,7 +5,7 @@ import { Asked } from "./Asked";
 import { Diff } from "./Diff";
 import { Exact } from "./Exact";
 import { hasUnseen } from "./exact";
-import { amount, gapsIn } from "./gaps";
+import { amount, gapsIn, hidesSecrets } from "./gaps";
 import { diffLines } from "./lines";
 import { RowChanges } from "./RowChanges";
 
@@ -32,6 +32,12 @@ export function PlanView({ plan, onFolded }: { plan: Plan; onFolded?: (folded: b
 				<p className="text-sm">
 					<strong className="font-semibold">Contains characters that can't be seen.</strong> They
 					are shown by name, in small boxes.
+				</p>
+			)}
+			{hidesSecrets(plan) && (
+				<p className="text-sm">
+					<strong className="font-semibold">Contains hidden parts.</strong> The server replaced what
+					looked like a secret. It recognizes many, not all.
 				</p>
 			)}
 			{preview.type === "file" && <FileChange preview={preview} plan={plan} onFolded={onFolded} />}
