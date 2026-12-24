@@ -3,12 +3,14 @@ import { inviteInput, type Member, workspaceInput } from "../../shared/schemas";
 import { hashToken, newId, newToken } from "../crypto";
 import { type AppEnv, body, fail } from "../http";
 import { adminOnly, inWorkspace, signedIn } from "../session";
+import { activity } from "./activity";
 
 const INVITE_LIFETIME = 7 * 24 * 60 * 60 * 1000;
 
 export const workspaces = new Hono<AppEnv>();
 workspaces.use(signedIn);
 workspaces.use("/:workspaceId/*", inWorkspace);
+workspaces.route("/:workspaceId/activity", activity);
 
 workspaces.post("/", async (c) => {
 	const { name } = await body(c, workspaceInput);

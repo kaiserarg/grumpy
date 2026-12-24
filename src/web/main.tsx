@@ -3,12 +3,12 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { SettingsLayout, settingsRoutes } from "./components/SettingsLayout";
 import { Shell } from "./components/Shell";
 import { MeProvider } from "./lib/me";
 import { Home, Start } from "./pages/Home";
-import { Members } from "./pages/Members";
-import { Settings } from "./pages/Settings";
 import { Join, LogIn, SignUp } from "./pages/SignIn";
+import { ACCOUNT_SETTINGS, WORKSPACE_SETTINGS } from "./settings";
 import "./styles.css";
 
 createRoot(document.getElementById("root") as HTMLElement).render(
@@ -23,8 +23,17 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 						<Route path="/join/:token" element={<Join />} />
 						<Route path="/w/:workspaceId" element={<Shell />}>
 							<Route index element={<Home />} />
-							<Route path="members" element={<Members />} />
-							<Route path="settings" element={<Settings />} />
+							<Route
+								path="settings"
+								element={<SettingsLayout title="Settings" items={WORKSPACE_SETTINGS} />}
+							>
+								{settingsRoutes(WORKSPACE_SETTINGS)}
+							</Route>
+						</Route>
+						<Route path="/account" element={<Shell />}>
+							<Route element={<SettingsLayout title="Account" items={ACCOUNT_SETTINGS} />}>
+								{settingsRoutes(ACCOUNT_SETTINGS)}
+							</Route>
 						</Route>
 						<Route path="*" element={<Navigate to="/" replace />} />
 					</Routes>
