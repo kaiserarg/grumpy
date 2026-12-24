@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { loginInput, type Me, signupInput, type Workspace } from "../../shared/schemas";
 import { checkPassword, hashPassword, hashToken, newId } from "../crypto";
+import { background, canSend, sendConfirmation } from "../email";
 import { type AppEnv, body, fail } from "../http";
 import { endSession, signedIn, startSession } from "../session";
 
@@ -8,7 +9,8 @@ export const auth = new Hono<AppEnv>();
 
 auth.use("/signup", limit).use("/login", limit);
 
-async function limit(c: import("hono").Context<AppEnv>, next: () => Promise<void>) {
+/** Ten tries a minute from one address, for everything that guesses, or sends email. */
+export async function limit(c: import("hono").Context<AppEnv>, next: () => Promise<void>) {
 	const key = c.req.header("cf-connecting-ip") ?? "local";
 	const { success } = await c.env.AUTH_LIMIT.limit({ key });
 	if (!success) return fail(429, "Too many tries. Wait a minute and try again.");
@@ -52,6 +54,7 @@ auth.post("/signup", async (c) => {
 			.bind(workspaceId, userId, invite?.role ?? "owner", now),
 	);
 	await db.batch(statements);
+	background(sendConfirmation(c, { id: userId, email: input.email }));
 	await startSession(c, userId);
 	return c.json({ workspaceId }, 201);
 });
@@ -83,5 +86,10 @@ auth.get("/me", signedIn, async (c) => {
 	)
 		.bind(c.var.user.id)
 		.all<Workspace>();
-	return c.json<Me>({ user: c.var.user, workspaces: results });
+	const unconfirmed =
+		canSend(c.env) &&
+		(await c.env.DB.prepare("SELECT 1 FROM users WHERE id = ? AND confirmed_email IS NOT email")
+			.bind(c.var.user.id)
+			.first());
+	return c.json<Me>({ user: c.var.user, workspaces: results, confirmEmail: !!unconfirmed });
 });
