@@ -177,6 +177,11 @@ async function status() {
 	const { policy, problem } = await readPolicy(at.config);
 	const connector = await answers(join(settings.stateFolder, "lock.sock"));
 	const helper = await answers(at.socket);
+	const databases = await Promise.all(
+		Object.entries(settings.databases).map(
+			async ([name, { readUrl }]) => `  ${plain(name)}: ${plain(await readingRole(readUrl))}`,
+		),
+	);
 	say(
 		`Service:   ${plain(settings.service)}`,
 		`Server:    ${plain(settings.serverId)}`,
@@ -187,12 +192,10 @@ async function status() {
 			? `Rules:     nothing is allowed, because ${plain(problem)}`
 			: `Rules:     ${policy.rules.length} of this server's own (${(await policyHash(policy)).slice(0, 12)})`,
 		`Folders:   ${settings.folders.map(plain).join(", ") || "none"}`,
-		`Databases: ${Object.keys(settings.databases).map(plain).join(", ") || "none"}`,
+		`Databases:${databases.length ? "" : " none"}`,
+		...databases,
 		`Phones:    ${settings.devices.map(({ name }) => plain(name)).join(", ") || "none"}`,
 	);
-	for (const [name, { readUrl }] of Object.entries(settings.databases)) {
-		say(`  ${plain(name)}: ${plain(await readingRole(readUrl))}`);
-	}
 	const waiting: string[] = [];
 	for (const file of await readdir(join(settings.stateFolder, "journal")).catch(() => [])) {
 		if (!file.endsWith(".json")) continue;
