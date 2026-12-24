@@ -148,7 +148,7 @@ describe("the connection", () => {
 	});
 
 	test("says so when the rules on the server change, and allows nothing when they are broken", async () => {
-		const t = await enrolled({ ping: 20 });
+		const t = await enrolled({ about: 20 });
 		await t.start();
 		await until(() => expect(t.service.messages).toHaveLength(1));
 		await writeFile(t.at.policyFile, "{ broken");
