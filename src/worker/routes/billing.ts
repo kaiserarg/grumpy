@@ -2,7 +2,14 @@ import { type Context, Hono } from "hono";
 import { checkoutInput } from "../../shared/checkout";
 import { type Billing, type LimitName, type PlanId, planById } from "../../shared/plans";
 import { record } from "../activity";
-import { closeCheckout, openSubscription, planOf, syncSubscription } from "../billing";
+import {
+	closeCheckout,
+	forgetCustomer,
+	isGone,
+	openSubscription,
+	planOf,
+	syncSubscription,
+} from "../billing";
 import { type AppEnv, body, fail } from "../http";
 import { ownerOnly } from "../session";
 import {
@@ -31,6 +38,13 @@ const pageAddress = (c: Context<AppEnv>) =>
 
 /** Joined in workspaces.ts, after its checks that the person is a member. */
 export const billing = new Hono<AppEnv>();
+
+/** For requests that name the customer, and nothing else that could be missing at Stripe. */
+const startAgainIfGone = (c: Context<AppEnv>) => async (error: Error) => {
+	if (!isGone(error)) throw error;
+	await forgetCustomer(c.env, c.var.workspaceId);
+	return fail(409, "Stripe no longer knows this workspace's subscription. Choose a plan again.");
+};
 
 billing.get("/", async (c) => c.json<Billing>(await summary(c)));
 
@@ -105,7 +119,7 @@ billing.post("/checkout", async (c) => {
 		subscription_data: { metadata: { workspace_id: workspaceId } },
 		success_url: `${pageAddress(c)}?checkout=done`,
 		cancel_url: pageAddress(c),
-	});
+	}).catch(startAgainIfGone(c));
 	const { meta } = await env.DB.prepare(
 		"UPDATE billing_customers SET checkout_id = ? WHERE workspace_id = ? AND checkout_id IS ?",
 	)
@@ -136,7 +150,7 @@ billing.post("/portal", async (c) => {
 			env,
 			"GET",
 			`subscriptions/${current.id}`,
-		);
+		).catch(startAgainIfGone(c));
 		const item = subscription.items.data[0];
 		if (item?.price.id === price.id) return fail(409, "The workspace is already on that plan");
 		change = {
@@ -155,7 +169,7 @@ billing.post("/portal", async (c) => {
 		configuration: await portalConfiguration(env),
 		return_url: back,
 		...change,
-	});
+	}).catch(startAgainIfGone(c));
 	return c.json({ url: portal.url }, 201);
 });
 

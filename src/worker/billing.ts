@@ -62,7 +62,7 @@ export const openSubscription = (db: D1Database, workspaceId: string) =>
 		.bind(workspaceId, ...OVER)
 		.first<Subscription>();
 
-const isGone = (error: unknown) =>
+export const isGone = (error: unknown) =>
 	error instanceof StripeError && error.code === "resource_missing";
 
 /**
@@ -222,6 +222,20 @@ export async function closeCheckout(env: Env & Settings, checkoutId: string) {
 		return fail(409, "An earlier checkout is still open. Try again in a minute.");
 	}
 	if (checkout.subscription) await syncSubscription(env, checkout.subscription);
+}
+
+/**
+ * For a workspace whose customer isn't at Stripe any more: someone deleted it there, or the key is now
+ * another account's or a live one. Stops believing in what was paid there, so the owner can start again.
+ */
+export async function forgetCustomer(env: Env & Settings, workspaceId: string) {
+	const { results } = await env.DB.prepare("SELECT id FROM subscriptions WHERE workspace_id = ?")
+		.bind(workspaceId)
+		.all<{ id: string }>();
+	for (const { id } of results) await syncSubscription(env, id);
+	await env.DB.prepare("DELETE FROM billing_customers WHERE workspace_id = ?")
+		.bind(workspaceId)
+		.run();
 }
 
 /**
