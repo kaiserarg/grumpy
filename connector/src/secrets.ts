@@ -573,7 +573,7 @@ function columnsSent(operation: Operation) {
  * - Secrets are numbered, the same number for the same secret, so a change from one to another shows.
  */
 export function hideInPreview(preview: Preview, operation: Operation): Preview {
-	if (preview.type === "container") return preview;
+	if (preview.type !== "file" && preview.type !== "rows") return preview;
 	const numbers = new Map<string, number>();
 	const mark: Mark = (kind, secret) => {
 		const number = numbers.get(secret) ?? numbers.size + 1;

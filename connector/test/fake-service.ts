@@ -95,8 +95,9 @@ export async function fakeService(serverId: string) {
 		async send(
 			content: Parameters<typeof seal<"to-server">>[1],
 			as = keys,
-			seq: number = ++self.seq,
+			given?: number,
 		): Promise<string> {
+			const seq = given ?? ++self.seq;
 			const text = await seal("to-server", content, { serverId, seq, now: Date.now(), keys: as });
 			self.socket?.send(text);
 			return text;
