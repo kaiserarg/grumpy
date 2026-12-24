@@ -41,4 +41,6 @@ export type Me = {
 	workspaces: Workspace[];
 	/** True when they should be asked to confirm their email. Never while the app can't send email. */
 	confirmEmail: boolean;
+	/** True for the people who run the business, who can open /admin. */
+	admin: boolean;
 };

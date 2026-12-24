@@ -7,11 +7,12 @@ import { Person } from "./client";
  * Who may use each route. A new route needs a line here, or the first test fails.
  * - anyone: no session needed
  * - person: anyone signed in
+ * - business: the business's admins; to everyone else the address doesn't exist
  * - member, admin, owner: at least that role in the workspace in the path; strangers get 404
  *
  * The person in `:userId` is someone else. What people may do to themselves is tested with the route.
  */
-type Access = "anyone" | "person" | "member" | "admin" | "owner";
+type Access = "anyone" | "person" | "business" | "member" | "admin" | "owner";
 const ROUTES: Record<string, Access> = {
 	"POST /api/auth/signup": "anyone",
 	"POST /api/auth/login": "anyone",
@@ -35,6 +36,18 @@ const ROUTES: Record<string, Access> = {
 	"GET /api/account/sessions": "person",
 	"DELETE /api/account/sessions": "person",
 	"DELETE /api/account/sessions/:id": "person",
+	"GET /api/admin/overview": "business",
+	"GET /api/admin/people": "business",
+	"GET /api/admin/people/:id": "business",
+	"GET /api/admin/people/:id/activity": "business",
+	"POST /api/admin/people/:id/suspend": "business",
+	"POST /api/admin/people/:id/restore": "business",
+	"GET /api/admin/workspaces": "business",
+	"GET /api/admin/workspaces/:id": "business",
+	"GET /api/admin/workspaces/:id/activity": "business",
+	"GET /api/admin/emails": "business",
+	"GET /api/admin/emails/:id": "business",
+	"GET /api/admin/log": "business",
 	"POST /api/stripe/webhook": "anyone",
 	"GET /api/join/:token": "anyone",
 	"POST /api/join/:token": "person",
@@ -105,7 +118,21 @@ describe("access", () => {
 		for (const route of list) {
 			const { status } = await request(new Person(), route);
 			if (route.access === "anyone") expect([route.route, status]).not.toEqual([route.route, 401]);
-			else expect([route.route, status]).toEqual([route.route, 401]);
+			else {
+				const refusal = route.access === "business" ? 404 : 401;
+				expect([route.route, status]).toEqual([route.route, refusal]);
+			}
+		}
+	});
+
+	it("answers like an address that doesn't exist to all but the business's admins", async () => {
+		const person = new Person();
+		await person.signUp("Ann");
+		const missing = await person.call("GET", "/no-such-page");
+		for (const route of list.filter(({ access }) => access === "business")) {
+			for (const someone of [person, new Person()]) {
+				expect([route.route, await request(someone, route)]).toEqual([route.route, missing]);
+			}
 		}
 	});
 
@@ -150,6 +177,9 @@ describe("access", () => {
 			);
 			return all.map(({ results }) => results);
 		};
+		await env.DB.prepare(
+			"INSERT INTO outbox (id, to_email, subject, text, created_at, next_try_at, send_before) VALUES ('victims-email', 'v@example.com', 'S', 'T', 0, 0, 0)",
+		).run();
 		const { data } = await victim.call<{ user: { id: string } }>("GET", "/auth/me");
 		const one = (sql: string, id: string) => env.DB.prepare(sql).bind(id).first<string>("id");
 		/** Every parameter of a route that names something stored. A new one needs a line. */
@@ -158,6 +188,9 @@ describe("access", () => {
 			":userId": data.user.id,
 			":inviteId": await one("SELECT id FROM invites WHERE workspace_id = ?", victimsWorkspace),
 			"/account/sessions/:id": await one("SELECT id FROM sessions WHERE user_id = ?", data.user.id),
+			"/admin/people/:id": data.user.id,
+			"/admin/workspaces/:id": victimsWorkspace,
+			"/admin/emails/:id": "victims-email",
 		};
 		const before = await everything();
 		const targets = list.filter(
@@ -165,7 +198,9 @@ describe("access", () => {
 		);
 		for (const { method, path, route } of targets) {
 			if (path === "/join/:token") continue;
-			const address = path.replace(/:\w+/g, (name) => ids[name] ?? ids[path] ?? `no id: ${name}`);
+			// ":id" means something else in each place, so its line starts with the path up to it.
+			const place = path.replace(/:id.*/, ":id");
+			const address = path.replace(/:\w+/g, (name) => ids[name] ?? ids[place] ?? `no id: ${name}`);
 			expect(address).not.toContain("no id");
 			const body = method === "GET" ? undefined : { role: "admin" };
 			expect([route, (await attacker.call(method, address, body)).status]).toEqual([route, 404]);

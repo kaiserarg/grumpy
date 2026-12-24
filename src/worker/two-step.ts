@@ -82,7 +82,10 @@ export async function startHalfSignIn(db: D1Database, userId: string) {
 
 export const findHalfSignIn = async (db: D1Database, token: string) =>
 	db
-		.prepare("SELECT user_id FROM half_sign_ins WHERE id = ? AND expires_at > ?")
+		.prepare(
+			`SELECT user_id FROM half_sign_ins JOIN users ON users.id = user_id
+			 WHERE half_sign_ins.id = ? AND half_sign_ins.expires_at > ? AND suspended_at IS NULL`,
+		)
 		.bind(await hashToken(token), Date.now())
 		.first<string>("user_id");
 

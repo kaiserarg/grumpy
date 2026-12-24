@@ -144,6 +144,13 @@ describe("two-step sign-in", () => {
 		expect((await stolen.enter(await code(secret))).status).toBe(409);
 	});
 
+	it("doesn't let someone in who was suspended meanwhile", async () => {
+		const { email, secret } = await withTwoStep();
+		const { enter } = await secondStep(email);
+		await env.DB.prepare("UPDATE users SET suspended_at = 1 WHERE email = ?").bind(email).run();
+		expect((await enter(await code(secret))).status).toBe(409);
+	});
+
 	it("can't be set up again or turned off without the password", async () => {
 		const { person, email, secret } = await withTwoStep();
 		const right = { password: PASSWORD };

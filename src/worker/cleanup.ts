@@ -10,6 +10,7 @@ export const OLD = [
 	// Stripe can deliver an event again for 30 days.
 	{ table: "stripe_events", column: "handled_at", keep: 35 * DAY },
 	{ table: "outbox", column: "created_at", keep: 30 * DAY },
+	{ table: "admin_log", column: "created_at", keep: 365 * DAY },
 ];
 
 /** Runs once a day, from main.ts. */

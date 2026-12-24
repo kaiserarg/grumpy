@@ -16,7 +16,7 @@ export const PERSON: Part[] = [
 		name: "profile",
 		table: "users",
 		owner: "id",
-		columns: ["id", "name", "email", "confirmed_email", "created_at"],
+		columns: ["id", "name", "email", "confirmed_email", "created_at", "last_seen_at"],
 	},
 	{
 		name: "workspaces",
@@ -34,7 +34,7 @@ export const PERSON: Part[] = [
 		name: "invites",
 		table: "invites",
 		owner: "created_by",
-		columns: ["workspace_id", workspaceName, "role", "single_use", "expires_at"],
+		columns: ["workspace_id", workspaceName, "role", "single_use", "email", "expires_at"],
 	},
 	{
 		name: "emails_sent",
@@ -67,7 +67,7 @@ export const WORKSPACE: Part[] = [
 		name: "invites",
 		table: "invites",
 		owner: "workspace_id",
-		columns: ["created_by", "role", "single_use", "expires_at"],
+		columns: ["created_by", "role", "single_use", "email", "expires_at"],
 	},
 	{
 		name: "subscriptions",
