@@ -35,7 +35,7 @@ pnpm dev                 # http://localhost:5173, with a database on your machin
 
 Everything goes through `sendEmail` in `src/worker/email.ts`, which stores the message in the `outbox` table. Without a provider messages wait there, the app says so where it matters, and nobody is asked to confirm their address. Messages whose link has expired are never sent.
 
-To send with Cloudflare, once there is a domain: set the domain up for Email Sending, then add `EMAIL: bindings.sendEmail()` and `EMAIL_FROM` to `env` in `cloudflare.config.ts`. For another provider, return its function from `mailer` in the same file.
+"Go live" says how to set a provider up.
 
 An address counts as confirmed when `users.confirmed_email` equals `users.email`: the person used a link that was sent there, while signed in to that account, or reset their password with one.
 
