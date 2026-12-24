@@ -13,12 +13,14 @@ import "./styles.css";
 // Each page is its own download. Import nothing else from a page here, or it lands in all of them.
 const AppFrame = page(() => import("./components/AppFrame"), "AppFrame");
 const Shell = page(() => import("./components/Shell"), "Shell");
+const Pricing = page(() => import("./pages/Pricing"), "Pricing");
 const Terms = page(() => import("./pages/Legal"), "Terms");
 const Privacy = page(() => import("./pages/Legal"), "Privacy");
 const Contact = page(() => import("./pages/Contact"), "Contact");
 const Home = page(() => import("./pages/Home"), "Home");
 const SettingsLayout = page(() => import("./components/SettingsLayout"), "SettingsLayout");
 const NewWorkspace = page(() => import("./pages/NewWorkspace"), "NewWorkspace");
+const ToBilling = page(() => import("./pages/ToBilling"), "ToBilling");
 const LogIn = page(() => import("./pages/SignIn"), "LogIn");
 const SignUp = page(() => import("./pages/SignIn"), "SignUp");
 const Join = page(() => import("./pages/SignIn"), "Join");
@@ -43,6 +45,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 						<Routes>
 							{/* Public pages */}
 							<Route path="/" element={<Start />} />
+							<Route path="/pricing" element={<Pricing />} />
 							<Route path="/terms" element={<Terms />} />
 							<Route path="/privacy" element={<Privacy />} />
 							<Route path="/contact" element={<Contact />} />
@@ -54,6 +57,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 								<Route path="/reset/:token" element={<Reset />} />
 								<Route path="/confirm/:token" element={<Confirm />} />
 								<Route path="/join/:token" element={<Join />} />
+								<Route path="/billing" element={<ToBilling />} />
 								<Route path="/new" element={<NewWorkspace />} />
 								<Route path="/w/:workspaceId" element={<Shell />}>
 									<Route index element={<Home />} />

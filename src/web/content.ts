@@ -38,6 +38,14 @@ export const landing = {
 	closing: "Start with a workspace of your own.",
 };
 
+/** The plans themselves are in src/shared/plans.ts. */
+export const pricing = {
+	title: "Pricing",
+	intro: "You pay per workspace, not per person. Start free and change plan when you need to.",
+	/** Take this out once the real prices are decided. */
+	note: "These plans and prices are examples. The real ones haven't been decided.",
+};
+
 type Legal = { title: string; notice: string; sections: { title: string; text: string }[] };
 
 const notice =

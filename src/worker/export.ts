@@ -95,7 +95,7 @@ export const LEFT_OUT: Record<string, string> = {
 	"email_tokens.user_id": "Secret links that stop working within days",
 };
 
-/** D1 allows 50 queries in a request on the free plan, so this fits over 150,000 rows. */
+/** Small enough for memory, and for the 1,000 queries that the free plan allows in a request. */
 const PAGE = 5000;
 
 /** Times as text a person can read, and stored JSON as JSON. */
