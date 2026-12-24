@@ -95,6 +95,9 @@ const ROUTES: Record<string, Access> = {
 	"POST /api/workspaces/:workspaceId/gate/servers/:id/code": "admin",
 	"PATCH /api/workspaces/:workspaceId/gate/servers/:id": "admin",
 	"DELETE /api/workspaces/:workspaceId/gate/servers/:id": "admin",
+	"GET /api/workspaces/:workspaceId/gate/agents": "member",
+	"POST /api/workspaces/:workspaceId/gate/agents": "admin",
+	"DELETE /api/workspaces/:workspaceId/gate/agents/:id": "admin",
 	"GET /api/workspaces/:workspaceId/gate/policy": "member",
 	"GET /api/workspaces/:workspaceId/gate/report": "member",
 	"PUT /api/workspaces/:workspaceId/gate/policy": "admin",
@@ -213,6 +216,7 @@ describe("access", () => {
 				"devices",
 				"servers",
 				"enrollments",
+				"agent_tokens",
 			];
 			const all = await env.DB.batch(
 				tables.map((table) => env.DB.prepare(`SELECT * FROM ${table} ORDER BY rowid`)),
@@ -232,6 +236,7 @@ describe("access", () => {
 		const { data } = await victim.call<{ user: { id: string } }>("GET", "/auth/me");
 		await env.DB.prepare(
 			"INSERT INTO devices (id, workspace_id, user_id, name, public_key, key_id, created_at) VALUES ('victims-device', ?, ?, 'Phone', 'x', 'x', 0)",
+			"INSERT INTO agent_tokens (id, workspace_id, name, created_by, created_at) VALUES ('victims-agent', ?, 'A', ?, 0)",
 		)
 			.bind(victimsWorkspace, data.user.id)
 			.run();
@@ -243,6 +248,7 @@ describe("access", () => {
 			":userId": data.user.id,
 			":operationId": (await connector.ask({ kind: "host.info" })).id,
 			":inviteId": await one("SELECT id FROM invites WHERE workspace_id = ?", victimsWorkspace),
+			"/workspaces/:workspaceId/gate/agents/:id": "victims-agent",
 			"/account/sessions/:id": await one("SELECT id FROM sessions WHERE user_id = ?", data.user.id),
 			"/admin/people/:id": data.user.id,
 			"/admin/workspaces/:id": victimsWorkspace,
