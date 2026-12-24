@@ -67,7 +67,8 @@ const STRICTNESS: Record<Outcome, number> = { run: 0, approve: 1, never: 2 };
 const rank = ({ outcome, critical }: Decision) => STRICTNESS[outcome] + (critical ? 0.5 : 0);
 
 /** Something that a pattern covers: its stars become plain names. */
-const something = (pattern: string) => pattern.replaceAll("**", "example").replaceAll("*", "example");
+const something = (pattern: string) =>
+	pattern.replaceAll("**", "example").replaceAll("*", "example");
 
 const unique = <T>(values: T[]) => [...new Set(values)];
 
@@ -82,12 +83,15 @@ function examplesOf(rule: Rule, other: Policy): Example[] {
 	const rows = unique(
 		from.flatMap(({ maxRows }) => (maxRows === undefined ? [] : [maxRows, maxRows + 1])).concat(1),
 	).filter((count) => count > 0);
-	const hours = unique(from.flatMap((each) => (each.hours ? [each.hours.from, each.hours.to] : [])));
+	const hours = unique(
+		from.flatMap((each) => (each.hours ? [each.hours.from, each.hours.to] : [])),
+	);
 	const times = hours.length > 0 ? hours : [undefined];
 	const examples = kindsIn(rule).flatMap((kind): Example[] => {
 		if (kind.startsWith("file.")) return paths.map((path) => ({ kind, path }));
 		if (kind.startsWith("container.")) return containers.map((container) => ({ kind, container }));
-		if (touchesRows(kind)) return tables.flatMap((table) => rows.map((n) => ({ kind, table, rows: n })));
+		if (touchesRows(kind))
+			return tables.flatMap((table) => rows.map((n) => ({ kind, table, rows: n })));
 		if (kind.startsWith("database.")) return tables.map((table) => ({ kind, table }));
 		return [{ kind }];
 	});
