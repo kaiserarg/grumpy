@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote, TextField } from "@/components/app";
+import { Confirm } from "@/components/Confirm";
 import { SettingsPage } from "@/components/SettingsLayout";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { fields, useAction } from "@/lib/hooks";
 import { useMe, useWorkspace } from "@/lib/me";
@@ -40,6 +42,63 @@ export function Settings() {
 					</form>
 				</CardContent>
 			</Card>
+			<Leaving />
 		</SettingsPage>
+	);
+}
+
+/** The owner can delete the workspace; everyone else can leave it. */
+function Leaving() {
+	const workspace = useWorkspace();
+	const { me, reload } = useMe();
+	const [asking, setAsking] = useState(false);
+	const path = `/workspaces/${workspace.id}`;
+	const isOwner = workspace.role === "owner";
+	const leave = async ({ confirmName }: Record<string, string>) => {
+		if (isOwner) await api("DELETE", path, { name: confirmName });
+		else await api("DELETE", `${path}/members/${me?.user.id}`);
+		toast.success(isOwner ? `${workspace.name} was deleted` : `You left ${workspace.name}`);
+		// The workspace is gone from the list now, so the shell goes to another one.
+		await reload();
+	};
+	const title = isOwner ? "Delete workspace" : "Leave workspace";
+	return (
+		<Card className="max-w-lg">
+			<CardHeader>
+				<CardTitle>{title}</CardTitle>
+				<CardDescription>
+					{isOwner
+						? "Deletes the workspace and everything in it, for everyone. To leave without deleting it, make someone else the owner first."
+						: "You lose access until someone invites you again."}
+				</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<Button variant="destructive" onClick={() => setAsking(true)}>
+					{title}…
+				</Button>
+			</CardContent>
+			{asking && (
+				<Confirm
+					title={isOwner ? `Delete ${workspace.name}?` : `Leave ${workspace.name}?`}
+					description={
+						isOwner
+							? "Everyone loses access and everything in it is deleted. This can't be undone."
+							: "You lose access until someone invites you again."
+					}
+					action={title}
+					onConfirm={leave}
+					onClose={() => setAsking(false)}
+				>
+					{isOwner && (
+						<TextField
+							label={`Type “${workspace.name}” to confirm`}
+							name="confirmName"
+							autoComplete="off"
+							required
+						/>
+					)}
+				</Confirm>
+			)}
+		</Card>
 	);
 }
