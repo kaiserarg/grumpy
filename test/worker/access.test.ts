@@ -61,6 +61,7 @@ const ROUTES: Record<string, Access> = {
 	"GET /api/admin/problems": "business",
 	"GET /api/admin/problems/:id": "business",
 	"POST /api/admin/problems/:id/fixed": "business",
+	"GET /api/connector/connect": "anyone",
 	"GET /api/join/:token": "anyone",
 	"POST /api/join/:token": "person",
 	"POST /api/workspaces": "person",
@@ -74,15 +75,16 @@ const ROUTES: Record<string, Access> = {
 	"POST /api/workspaces/:workspaceId/invites": "admin",
 	"DELETE /api/workspaces/:workspaceId/invites/:inviteId": "admin",
 	"GET /api/workspaces/:workspaceId/export": "owner",
+	"GET /api/workspaces/:workspaceId/gate/operations": "member",
+	"GET /api/workspaces/:workspaceId/gate/operations/live": "member",
+	"GET /api/workspaces/:workspaceId/gate/operations/:operationId": "member",
 	"GET /api/workspaces/:workspaceId/billing": "member",
 	"POST /api/workspaces/:workspaceId/billing/checkout": "owner",
 	"POST /api/workspaces/:workspaceId/billing/portal": "owner",
 	"POST /api/workspaces/:workspaceId/billing/refresh": "owner",
 	"GET /api/workspaces/:workspaceId/activity": "admin",
-	"GET /api/workspaces/:workspaceId/gate/operations": "member",
-	"GET /api/workspaces/:workspaceId/gate/operations/live": "member",
-	"GET /api/workspaces/:workspaceId/gate/operations/:operationId": "member",
-	"GET /api/connector/connect": "anyone",
+	"GET /api/workspaces/:workspaceId/gate/policy": "member",
+	"PUT /api/workspaces/:workspaceId/gate/policy": "admin",
 };
 
 const ROLES = ["member", "admin", "owner"] as const;
