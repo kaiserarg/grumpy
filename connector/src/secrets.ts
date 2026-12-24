@@ -115,6 +115,29 @@ function nameKind(name: string): Kind | null {
 	return SECRET_NAME.test(name) ? "secret" : null;
 }
 
+/** A place to get it from, not the secret: `${NAME}`, but not `${NAME:-its default}`. */
+const ELSEWHERE =
+	/^(?:(?:Bearer |Basic )?\$\{[A-Za-z0-9_.()$ ]{1,80}\}|\$\{\{[^{}]*\}\}|\{\{[^{}]*\}\}|process\.env\.[A-Za-z0-9_]+)[,;]?$/i;
+/**
+ * The start of a value without quotes that is program code. Without this, agents could read little of a
+ * program that handles passwords, and never write such a file back.
+ */
+const CODE = new RegExp(
+	[
+		// A type.
+		"(?:string|number|boolean|unknown|any|str|bytes|String|Buffer|Uint8Array|CryptoKey)(?=[\\s,;)}|\\]>]|$)",
+		// A call: readPassword(...), await db.find(...
+		"(?:await |new |async )?[A-Za-z_$][A-Za-z0-9_$]{0,60}(?:\\??\\.[A-Za-z_$][A-Za-z0-9_$]{0,60}){0,5}\\((?:[^()]{0,200}\\)(?=[\\s,;).?!:\\]}]|$)|\\s*$)",
+		"(?:async )?\\([^()]{0,200}\\) =>",
+		// A field of something that programs usually call so.
+		"(?:this|self|req|request|res|input|body|env|ctx|context|config|options|props|settings|params|args|row|user)\\??\\.[A-Za-z_$][A-Za-z0-9_$.?]{0,80}(?=[\\s,;)}]|$)",
+		// A place in an SQL statement.
+		"(?:\\?|\\$\\d{1,2}|%s)(?=[\\s,;)]|$)",
+	]
+		.map((source) => `^(?:${source})`)
+		.join("|"),
+);
+
 function harmless(value: string, name: string, kind: Kind) {
 	if (
 		/^(?:true|false|null|nil|none|undefined|yes|no|string|text|[*x.•-]+|\[redacted\])?[,;]?$/i.test(
@@ -126,10 +149,7 @@ function harmless(value: string, name: string, kind: Kind) {
 	if (/tokens$/i.test(name) && /^\d[\d.]{0,11}(?:[\s,;]|$)/.test(value)) return true;
 	if (kind !== "password" && /^[\d.\s,[\]]{1,12}$/.test(value)) return true;
 	if (/^(?:old)?pwd$/i.test(name) && value.startsWith("/")) return true;
-	// A place to get it from, not the secret.
-	return /^(?:\$\{[A-Za-z0-9_]+\}|\$\{\{[^{}]*\}\}|\{\{[^{}]*\}\}|process\.env\.[A-Za-z0-9_]+)[,;]?$/.test(
-		value,
-	);
+	return ELSEWHERE.test(value);
 }
 
 const matchAt = (pattern: RegExp, text: string, at: number) => {
@@ -241,6 +261,13 @@ function findNamed(text: string, spans: Span[]) {
 				end = stop < 0 ? eol : start + stop;
 			}
 		}
+		// Settings files have no space after the sign, and programs do.
+		if (
+			!opening &&
+			/\s$/.test(separator[0]) &&
+			CODE.test(text.slice(start, Math.min(eol, start + 1000)))
+		)
+			continue;
 		if (end <= start || harmless(text.slice(start, end).trim(), name, kind)) continue;
 		spans.push({ start, end, kind });
 		words.lastIndex = end;

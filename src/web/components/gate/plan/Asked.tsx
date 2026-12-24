@@ -81,7 +81,9 @@ function factsOf(operation: Operation): [string, ReactNode][] {
 				["Request", KINDS[kind].label],
 				...Object.entries(fields).map(([name, value]): [string, ReactNode] => [
 					NAMES[name] ?? name,
-					<Text key={name}>{String(value)}</Text>,
+					<Exact key={name} keep={"\n\t"} className="font-mono text-[0.92em] whitespace-pre-wrap">
+						{String(value)}
+					</Exact>,
 				]),
 			];
 		}

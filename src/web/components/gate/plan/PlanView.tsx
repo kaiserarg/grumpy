@@ -43,6 +43,7 @@ export function PlanView({ plan, onFolded }: { plan: Plan; onFolded?: (folded: b
 			{preview.type === "file" && <FileChange preview={preview} plan={plan} onFolded={onFolded} />}
 			{preview.type === "rows" && <Rows preview={preview} onFolded={onFolded} />}
 			{preview.type === "container" && <Container preview={preview} onFolded={onFolded} />}
+			{preview.type === "look" && <Look onFolded={onFolded} />}
 			{gaps.length > 0 && (
 				<ul className="space-y-1 rounded-md border border-foreground/30 px-3 py-2 text-sm font-medium">
 					{gaps.map((gap) => (
@@ -140,5 +141,14 @@ function Container({ preview, onFolded }: Part<"container">) {
 				</span>
 			</p>
 		</section>
+	);
+}
+
+function Look({ onFolded }: Pick<Part<"look">, "onFolded">) {
+	useEffect(() => onFolded?.(false), [onFolded]);
+	return (
+		<p className="text-sm">
+			<strong className="font-semibold">Nothing changes.</strong> The agent gets to read the answer.
+		</p>
 	);
 }

@@ -274,6 +274,17 @@ describe("paths", () => {
 	});
 });
 
+describe("policySchema", () => {
+	it("refuses a misspelled limit, which would make a rule hold for everything", () => {
+		const parse = (rule: object) =>
+			policySchema.safeParse({ version: 1, rules: [{ id: "a", outcome: "run", ...rule }] }).success;
+		expect(parse({ paths: ["/srv/**"], hours: { from: 1, to: 2 } })).toBe(true);
+		expect(parse({ path: ["/srv/**"] })).toBe(false);
+		expect(parse({ kind: ["file.*"] })).toBe(false);
+		expect(parse({ hours: { from: 1, to: 2, zone: "CET" } })).toBe(false);
+	});
+});
+
 describe("policyProblems", () => {
 	it("is quiet about good rules and names each bad part", () => {
 		expect(
