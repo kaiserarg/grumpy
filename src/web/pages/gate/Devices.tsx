@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { encode } from "uqr";
 import { ErrorNote, Loading, TextField } from "@/components/app";
@@ -12,6 +13,7 @@ import { api } from "@/lib/api";
 import { forgetDevice, pairDevice, type ThisDevice, thisDevice } from "@/lib/device";
 import { fields, useAction, useApi } from "@/lib/hooks";
 import { useMe, useWorkspace } from "@/lib/me";
+import { operationPath } from "@/lib/operations";
 import type { Device, Server } from "../../../gate/records";
 import { acceptCommand, removeCommand } from "../../../shared/devices";
 
@@ -39,6 +41,8 @@ export function Devices() {
 	const servers = useApi<{ servers: Server[] }>(`/workspaces/${workspace.id}/gate/servers`);
 	const browser = useThisDevice(workspace.id, userId);
 	const [removing, setRemoving] = useState<Device>();
+	/** What someone was about to approve when they were sent here to pair. */
+	const waiting = useSearchParams()[0].get("approval");
 
 	const devices = list.data?.devices;
 	const enrolled = servers.data?.servers.filter((server) => server.about);
@@ -80,9 +84,16 @@ export function Devices() {
 				{devices &&
 					browser.here !== undefined &&
 					(paired ? (
-						<p>
-							Paired as <span className="font-medium wrap-anywhere">{paired.name}</span>.
-						</p>
+						<>
+							<p>
+								Paired as <span className="font-medium wrap-anywhere">{paired.name}</span>.
+							</p>
+							{waiting && (
+								<Button asChild variant="outline">
+									<Link to={operationPath(workspace.id, waiting)}>Back to the approval</Link>
+								</Button>
+							)}
+						</>
 					) : (
 						<PairForm
 							onPair={async (name) => {

@@ -29,6 +29,16 @@ const show = (row: Row, userId: string): Device => ({
 	mine: row.user_id === userId,
 	createdAt: row.created_at,
 });
+/** Someone who left and is invited again starts without devices. Use it like `dropInvitesBy`. */
+export const dropDevicesOf = (db: D1Database, workspaceId: string, userId: string) =>
+	db
+		.prepare(
+			`DELETE FROM devices WHERE workspace_id = ? AND user_id = ? AND NOT EXISTS (
+				SELECT 1 FROM members WHERE workspace_id = devices.workspace_id
+				AND user_id = devices.user_id)`,
+		)
+		.bind(workspaceId, userId);
+
 /** Only of people who are still in the workspace. */
 const SELECT = `SELECT devices.*, users.name AS person FROM devices
 	JOIN users ON users.id = devices.user_id
@@ -56,10 +66,12 @@ devices.post("/", async (c) => {
 		mine: true,
 		createdAt: Date.now(),
 	};
+	// Membership is checked again, so someone who is being removed right now leaves nothing behind.
 	const { meta } = await c.env.DB.prepare(
 		`INSERT INTO devices (id, workspace_id, user_id, name, public_key, key_id, created_at)
 		 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
 		 WHERE (SELECT COUNT(*) FROM devices WHERE workspace_id = ?2 AND user_id = ?3) < ?8
+		 AND EXISTS (SELECT 1 FROM members WHERE workspace_id = ?2 AND user_id = ?3)
 		 ON CONFLICT DO NOTHING`,
 	)
 		.bind(

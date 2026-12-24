@@ -10,7 +10,15 @@ import {
 	seal,
 } from "../../gate/envelope";
 import { evaluate } from "../../gate/evaluate";
-import type { Approval, Challenge, Plan, ToService, Welcome } from "../../gate/messages";
+import {
+	APPROVAL_TIME,
+	type Approval,
+	type Challenge,
+	CLOCK_SKEW,
+	type Plan,
+	type ToService,
+	type Welcome,
+} from "../../gate/messages";
 import type { Operation } from "../../gate/operations";
 import { type Policy, stricter } from "../../gate/policy";
 import { type OperationRecord, SENT_TIME, WAITING_TIME } from "../../gate/records";
@@ -73,7 +81,14 @@ const SCREEN_TIME = 60 * MINUTE;
 const MAX_SCREENS = 200;
 const MAX_WAIT = 25 * 1000;
 
-const CLOSE = { again: 4000, replaced: 4001, gone: 4002, refused: 4003, tooLong: 1009 };
+const CLOSE = {
+	again: 4000,
+	replaced: 4001,
+	gone: 4002,
+	refused: 4003,
+	clock: 4004,
+	tooLong: 1009,
+};
 
 type ServerSocket = {
 	type: "server";
@@ -246,7 +261,16 @@ export class Gate extends DurableObject<Env> {
 			planHash: before.plan_hash,
 			now: this.clock(),
 		});
-		if (!opened.ok) return refuse(`That approval can't be used. ${opened.reason}`);
+		if (!opened.ok) {
+			const age = this.clock() - approval.body.issuedAt;
+			// It is signed the moment someone presses the button, so either is most likely the device's clock.
+			if (age < -CLOCK_SKEW || age > APPROVAL_TIME) {
+				return refuse(
+					"This device's clock is wrong, or that was pressed long ago. Set the clock and approve again",
+				);
+			}
+			return refuse(`That approval can't be used. ${opened.reason}`);
+		}
 		const problem = await this.forbidden(before, plan);
 		if (problem) return refuse(problem);
 		// An approval lasts minutes, so it can't wait for a server to come back.
@@ -484,6 +508,16 @@ export class Gate extends DurableObject<Env> {
 			hello.body.challenge !== server.challenge
 		) {
 			return close(socket, CLOSE.refused, "That isn't this server's key");
+		}
+		// It would look connected, and then every message would be refused as too old or too new.
+		const off = Math.round((hello.body.now - this.clock()) / 1000);
+		if (Math.abs(off) * 1000 > CLOCK_SKEW) {
+			const how = `${Math.abs(off)} s ${off > 0 ? "ahead" : "behind"}`;
+			return close(
+				socket,
+				CLOSE.clock,
+				`This server's clock is ${how}. Set it, for example with NTP`,
+			);
 		}
 		const keys = await this.ownKeys();
 		// Continues above what the server has seen, or it would refuse everything as old.
