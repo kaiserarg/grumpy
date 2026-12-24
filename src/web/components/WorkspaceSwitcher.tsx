@@ -28,7 +28,8 @@ export function WorkspaceSwitcher({ current }: { current?: Workspace }) {
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
-				<SidebarMenuButton aria-label="Switch workspace">
+				<SidebarMenuButton>
+					<span className="sr-only">Switch workspace:</span>{" "}
 					<span className="flex-1 truncate font-semibold">{current.name}</span>
 					<ChevronsUpDown />
 				</SidebarMenuButton>
