@@ -19,5 +19,7 @@ export type Invite = {
 	role: "admin" | "member";
 	singleUse: boolean;
 	createdBy: string;
+	/** Where it was sent, if it was. */
+	email: string | null;
 	expiresAt: number;
 };

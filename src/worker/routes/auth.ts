@@ -20,12 +20,19 @@ async function limit(c: import("hono").Context<AppEnv>, next: () => Promise<void
 	await next();
 }
 
+const TAKEN = "That email already has an account";
+/** Two sign-ups with one email can both find it free. The database only takes the first. */
+const takenMeanwhile = (error: Error) => {
+	if (error.message.includes("UNIQUE constraint failed: users.email")) return fail(409, TAKEN);
+	throw error;
+};
+
 auth.post("/signup", async (c) => {
 	const input = await body(c, signupInput);
 	const db = c.env.DB;
 	const now = Date.now();
 	const taken = await db.prepare("SELECT 1 FROM users WHERE email = ?").bind(input.email).first();
-	if (taken) return fail(409, "That email already has an account");
+	if (taken) return fail(409, TAKEN);
 
 	const userId = newId();
 	const passwordHash = await hashPassword(input.password);
@@ -35,35 +42,39 @@ auth.post("/signup", async (c) => {
 	if (input.invite) {
 		const inviteId = await hashToken(input.invite);
 		// One batch, so of two people who sign up with a single-use invite, only one gets an account.
-		const [invites, account] = await db.batch<{ workspace_id: string; role: Role }>([
-			db
-				.prepare("SELECT workspace_id, role FROM invites WHERE id = ? AND expires_at > ?")
-				.bind(inviteId, now),
-			db
-				.prepare(
-					`${columns} SELECT ?, ?, ?, ?, ? FROM invites WHERE id = ? AND expires_at > ? AND ${INVITE_HAS_ROOM}`,
-				)
-				.bind(...values, inviteId, now),
-			...redeemInvite(db, inviteId, userId, now),
-		]);
+		const [invites, account] = await db
+			.batch<{ workspace_id: string; role: Role }>([
+				db
+					.prepare("SELECT workspace_id, role FROM invites WHERE id = ? AND expires_at > ?")
+					.bind(inviteId, now),
+				db
+					.prepare(
+						`${columns} SELECT ?, ?, ?, ?, ? FROM invites WHERE id = ? AND expires_at > ? AND ${INVITE_HAS_ROOM}`,
+					)
+					.bind(...values, inviteId, now),
+				...redeemInvite(db, inviteId, userId, now),
+			])
+			.catch(takenMeanwhile);
 		const invite = invites?.results[0];
 		if (!invite) return fail(400, "That invite has expired or was already used");
 		if (!account?.meta.changes) return fail(409, FULL);
 		workspaceId = invite.workspace_id;
 		await record(c, "member.joined", { role: invite.role }, { workspaceId, userId });
 	} else {
-		await db.batch([
-			db.prepare(`${columns} VALUES (?, ?, ?, ?, ?)`).bind(...values),
-			db
-				.prepare("INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, ?)")
-				.bind(workspaceId, input.workspace ?? `${input.name}'s workspace`, now),
-			db
-				.prepare(
-					"INSERT INTO members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)",
-				)
-				.bind(workspaceId, userId, now),
-			recording(c, "workspace.created", {}, { workspaceId, userId }),
-		]);
+		await db
+			.batch([
+				db.prepare(`${columns} VALUES (?, ?, ?, ?, ?)`).bind(...values),
+				db
+					.prepare("INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, ?)")
+					.bind(workspaceId, input.workspace ?? `${input.name}'s workspace`, now),
+				db
+					.prepare(
+						"INSERT INTO members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)",
+					)
+					.bind(workspaceId, userId, now),
+				recording(c, "workspace.created", {}, { workspaceId, userId }),
+			])
+			.catch(takenMeanwhile);
 	}
 	background(sendConfirmation(c, { id: userId, email: input.email }));
 	await startSession(c, userId);
