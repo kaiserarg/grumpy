@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
-import type { Rule } from "../../src/gate/policy";
-import { ruleSentence } from "../../src/gate/sentences";
+import type { Policy, Rule } from "../../src/gate/policy";
+import { ruleNote, ruleSentence } from "../../src/gate/sentences";
+import { stricterOnServer } from "../../src/shared/compare";
 import type { PolicyAnswer } from "../../src/shared/rules";
 import { Person } from "./client";
 
@@ -132,4 +133,38 @@ it("says each rule as a sentence", () => {
 	expect(says({ kinds: ["from.the.future"], outcome: "never" })).toBe(
 		"“from.the.future” is never allowed",
 	);
+});
+
+it("says that a query can't be held to one table", () => {
+	const keep = rule({ outcome: "never", tables: ["shop/public.customers"] });
+	expect(ruleNote({ ...keep, kinds: ["database.*"] })).toContain(
+		"every query on the database shop",
+	);
+	expect(ruleNote({ ...keep, kinds: ROWS })).toBeUndefined();
+	expect(ruleNote({ ...keep, kinds: ["database.*"], outcome: "run" })).toBeUndefined();
+});
+
+it("finds where a server's own file is stricter than a rule", () => {
+	const file = (...list: Rule[]): Policy => ({ version: 1, rules: list });
+	const waits = { outcome: "approve", everywhere: true };
+	expect(stricterOnServer(SMALL, file())).toEqual(waits);
+	expect(stricterOnServer(SMALL, file(SMALL))).toBeNull();
+	expect(stricterOnServer(SMALL, file({ ...SMALL, maxRows: 1000 }))).toBeNull();
+	expect(stricterOnServer(SMALL, file({ ...SMALL, maxRows: 20 }))).toEqual({
+		outcome: "approve",
+		everywhere: false,
+	});
+	const files = rule({ kinds: ["file.write"], paths: ["/srv/app/**"] });
+	const secret = rule({ id: "s", kinds: [], paths: ["/srv/app/secret/*"], outcome: "never" });
+	expect(stricterOnServer(files, file(files, secret))).toEqual({
+		outcome: "never",
+		everywhere: false,
+	});
+	const night = { ...files, hours: { from: 22, to: 6 } };
+	expect(stricterOnServer(files, file(night))).toEqual({ outcome: "approve", everywhere: false });
+	expect(stricterOnServer(night, file(files))).toBeNull();
+	const ask = { ...files, outcome: "approve" as const };
+	expect(stricterOnServer(ask, file())).toBeNull();
+	expect(stricterOnServer(ask, file({ ...ask, critical: true }))).toEqual(waits);
+	expect(stricterOnServer({ ...files, outcome: "never" }, file())).toBeNull();
 });

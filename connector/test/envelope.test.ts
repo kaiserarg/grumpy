@@ -121,11 +121,27 @@ describe("messages", () => {
 			[{ expiresAt: NOW }, "Its times don't fit"],
 			[{ v: 2 }, "Its version isn't known"],
 			[{ type: "run" }, "It isn't a message we know"],
+			[{ note: "x" }, "It has fields we don't know"],
+			[{ operation: { ...ask.operation, mode: "0777" } }, "It has fields we don't know"],
+			[{ operation: { kind: "file.read", path: "/a" } }, "It has fields we don't know"],
 			[{ operation: { kind: "shell", command: "id" } }, "It isn't a message we know"],
 		] as const) {
 			const message = await sign("to-server", { ...body, ...change }, service);
 			expect(await opened(message)).toEqual({ ok: false, reason });
 		}
+	});
+
+	it("are sent with every default written out", async () => {
+		const operation = { kind: "file.read", path: "/a" } as never;
+		const context = { serverId: "a", seq: 1, now: NOW, keys: service };
+		const policy = { version: 1 as const, rules: [] };
+		const text = await seal("to-server", { ...ask, policy, operation }, context);
+		expect(JSON.parse(text).body.operation).toMatchObject({ offset: 0, length: 65536 });
+		expect((await opened(text)).ok).toBe(true);
+		const shell = { kind: "shell", command: "id" } as never;
+		await expect(
+			seal("to-server", { ...ask, policy, operation: shell }, context),
+		).rejects.toThrow();
 	});
 
 	it("are refused when they came before", async () => {

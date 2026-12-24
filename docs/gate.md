@@ -40,6 +40,30 @@ Closing codes: 4000 connect again, 4001 replaced by a newer connection, 4002 the
 
 An operation that a server didn't answer in 10 minutes expires, as does one that no person decided on in 24 hours. What looks find is deleted once fetched, or after 10 minutes. Plans and contents go after 24 hours, and the history after the plan's days.
 
+## When a preview hides something
+
+- The connector hides secrets in a plan before it hashes it. The hash covers exactly what the person sees, markers included. `before` and `after` in the plan are hashes of the real content, so a hidden part that changes between approval and running stops the change, like any other.
+- Markers in a preview are numbered: `[hidden 1: looks like a password]`. The same number is the same secret, so replacing one by another shows. The person approves "this secret, which I can't see here", and knows it.
+- What the agent sent itself is never hidden in `after`. The service has it already, and a harmful line can't pose as a secret. In an undo, both sides come from the server, so both can have hidden parts.
+- A change whose new content holds a marker is refused. An agent that read a file with a hidden password and wrote it back would destroy the password.
+- What is recognized and what isn't: [secrets.md](secrets.md).
+
+## When a preview hides something
+
+- The connector hides secrets in a plan before it hashes it. The hash covers exactly what the person sees, markers included. `before` and `after` in the plan are hashes of the real content, so a hidden part that changes between approval and running stops the change, like any other.
+- Markers in a preview are numbered: `[hidden 1: looks like a password]`. The same number is the same secret, so replacing one by another shows. The person approves "this secret, which I can't see here", and knows it.
+- What the agent sent itself is never hidden in `after`. The service has it already, and a harmful line can't pose as a secret. In an undo, both sides come from the server, so both can have hidden parts.
+- A change whose new content holds a marker is refused. An agent that read a file with a hidden password and wrote it back would destroy the password.
+- What is recognized and what isn't: [secrets.md](secrets.md).
+
+## When a preview hides something
+
+- The connector hides secrets in a plan before it hashes it. The hash covers exactly what the person sees, markers included. `before` and `after` in the plan are hashes of the real content, so a hidden part that changes between approval and running stops the change, like any other.
+- Markers in a preview are numbered: `[hidden 1: looks like a password]`. The same number is the same secret, so replacing one by another shows. The person approves "this secret, which I can't see here", and knows it.
+- What the agent sent itself is never hidden in `after`. The service has it already, and a harmful line can't pose as a secret. In an undo, both sides come from the server, so both can have hidden parts.
+- A change whose new content holds a marker is refused. An agent that read a file with a hidden password and wrote it back would destroy the password.
+- What is recognized and what isn't: [secrets.md](secrets.md).
+
 ## Trying it
 
 `pnpm testbed` starts a throwaway Postgres on port 55432 (database `shop`, roles in `testbed/shop.sql`) and a harmless container. `pnpm test:docker` runs the tests that need them (`connector/test/*.docker.ts`). Tests may only touch containers with the label `airlock.testbed`, and never any other server.

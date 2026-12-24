@@ -49,13 +49,22 @@ export const isPaused = (at: Folders) => existsSync(at.pausedFile);
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 type LocalApproval = { v: 1; operationId: string; planHash: string; expiresAt: number };
 
-/** Writes a file so that it is whole or not there at all, also after a power cut. */
-export async function writeWhole(file: string, text: string, mode: number) {
+/**
+ * Writes a file so that it is whole or not there at all, also after a power cut. `owner` is set on the open
+ * file: by its path, someone who can write to the folder could put a link to another file there first.
+ */
+export async function writeWhole(
+	file: string,
+	text: string,
+	mode: number,
+	owner?: { uid: number; gid: number },
+) {
 	const temporary = `${file}.${crypto.randomUUID()}.tmp`;
 	try {
 		const handle = await open(temporary, "wx", mode);
 		try {
 			await handle.writeFile(text);
+			if (owner) await handle.chown(owner.uid, owner.gid);
 			await handle.chmod(mode);
 			await handle.sync();
 		} finally {

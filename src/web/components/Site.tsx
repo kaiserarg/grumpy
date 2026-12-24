@@ -51,6 +51,9 @@ export function Site({ title, children }: { title?: string; children: ReactNode 
 					aria-label="Small print"
 					className="order-last flex w-full gap-6 sm:order-none sm:w-auto"
 				>
+					<Link to="/limits" className={quietLink}>
+						Limits
+					</Link>
 					<Link to="/terms" className={quietLink}>
 						Terms
 					</Link>
