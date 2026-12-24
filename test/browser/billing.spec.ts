@@ -34,3 +34,16 @@ test("a stranger picks a plan before having an account", async ({ meet }) => {
 	await page.getByRole("button", { name: "Create account" }).click();
 	await expect(page.getByRole("button", { name: "Switch to Team" })).toBeVisible();
 });
+
+test("without Stripe's keys, the billing page says so and sells nothing", async ({ meet }) => {
+	const { page, workspaceId } = await meet("Ann", { workspace: "Ann Co" });
+	// The served app has the fake Stripe's keys, so this is the answer it gives without them.
+	await page.route("**/api/workspaces/*/billing", async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, json: { ...(await response.json()), configured: false } });
+	});
+	await page.goto(`/w/${workspaceId}/settings/billing`);
+	await expect(page.getByText("Billing isn't set up yet")).toBeVisible();
+	await expect(page.getByRole("button", { name: /Switch to|Manage billing/ })).toHaveCount(0);
+	await inspect(page, "Settings");
+});

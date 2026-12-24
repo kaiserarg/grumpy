@@ -18,6 +18,7 @@ STRIPE_API_URL=http://localhost:${E2E_STRIPE_PORT}
 `,
 );
 // Any mode but "production" lets the app read .dev.vars. The build is the same.
+process.env.VITE_CONFIG_NATIVE_IGNORE_WARNING = "true";
 await (await createBuilder({ logLevel: "warn", mode: "e2e" })).buildApp();
 const app = `http://localhost:${E2E_PORT}`;
 const stripe = spawn("node", ["test/stripe/server.ts", E2E_STRIPE_PORT, app], { stdio: "inherit" });
