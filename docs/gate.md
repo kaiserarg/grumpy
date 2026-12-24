@@ -82,4 +82,4 @@ Outside the app's session: `POST /api/connector/enroll`, `GET /api/connector/con
 
 `node connector/src/cli.ts COMMAND`, or `airlock COMMAND` once installed.
 
-`enroll URL CODE`, `run`, `helper`, `status`, `pause`, `resume`, `devices list`, `devices accept PUBLIC_KEY --name NAME`, `devices remove KEY`, `approve OPERATION_ID`, `policy check`. `AIRLOCK_CONFIG` and `AIRLOCK_STATE` name other folders than `/etc/airlock` and `/var/lib/airlock`, for trying it out.
+`enroll URL CODE`, `run`, `helper`, `status`, `pause`, `resume`, `folders list`, `folders add PATH`, `folders remove PATH`, `devices list`, `devices accept PUBLIC_KEY --name NAME`, `devices remove KEY`, `approve OPERATION_ID`, `policy check`. `AIRLOCK_CONFIG` and `AIRLOCK_STATE` name other folders than `/etc/airlock` and `/var/lib/airlock`, for trying it out.
