@@ -208,6 +208,11 @@ const NOTICES = {
 		text: (origin: string) =>
 			`Signing in to your account at ${origin} only needs your password again.\n\n${IF_YOU} choose a new password now: ${origin}/forgot`,
 	},
+	"two-step reset": {
+		subject: "We turned off your two-step sign-in",
+		text: (origin: string) =>
+			`Someone told us that you lost your phone, so signing in to your account at ${origin} only needs your password for now. You can turn two-step sign-in on again under Account > Security.\n\nIf that wasn't you, choose a new password now: ${origin}/forgot`,
+	},
 	"recovery codes": {
 		subject: "You have new recovery codes",
 		text: (origin: string) =>
