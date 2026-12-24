@@ -6,6 +6,8 @@ test("recover a forgotten password", async ({ meet }) => {
 	const { page } = elsewhere;
 	await page.goto("/login");
 	await page.getByRole("link", { name: "Forgot your password?" }).click();
+	// Both pages have an "Email" field, so wait until this one is there.
+	await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
 	await page.getByLabel("Email").fill(ann.email);
 	await page.getByRole("button", { name: "Get a link" }).click();
 	await inspect(page, /your (email|link)/);
