@@ -124,7 +124,9 @@ export type Preview =
 			/** Rows that aren't in `changes`. */
 			more: number;
 	  }
-	| { type: "container"; name: string; image: string; from: string; to: string };
+	| { type: "container"; name: string; image: string; from: string; to: string }
+	/** A look that a rule makes wait. Nothing changes, and the plan's operation says all there is. */
+	| { type: "look" };
 
 /** Signed by a person's phone. The connector checks it against the phones its own owner accepted. */
 export type Approval = {
