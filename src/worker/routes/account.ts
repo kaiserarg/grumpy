@@ -13,6 +13,7 @@ import { hashPassword } from "../crypto";
 import { background, sendConfirmation, sendNotice } from "../email";
 import { download, PERSON } from "../export";
 import { forgetGates, forgetPerson, STRANDED } from "../forget";
+import { closeScreens } from "../gate/screens";
 import { type AppEnv, body, fail, refuseOwnEmail } from "../http";
 import { clearSessionCookie, signedIn } from "../session";
 import { endHalfSignIns } from "../two-step";
@@ -63,6 +64,7 @@ account.put("/password", async (c) => {
 			c.var.user.id,
 		),
 	]);
+	closeScreens(c.env.DB, c.var.user.id);
 	background(sendNotice(c, c.var.user.email, "password"));
 	return c.json({ ok: true });
 });
@@ -93,6 +95,7 @@ account.get("/sessions", async (c) => {
 /** Signs out everywhere but here. */
 account.delete("/sessions", async (c) => {
 	await endOtherSessions(c).run();
+	closeScreens(c.env.DB, c.var.user.id);
 	return c.json({ ok: true });
 });
 
@@ -101,6 +104,7 @@ account.delete("/sessions/:id", async (c) => {
 		.bind(c.var.user.id, c.req.param("id"))
 		.run();
 	if (!meta.changes) return fail(404, "That device is already signed out");
+	closeScreens(c.env.DB, c.var.user.id);
 	return c.json({ ok: true });
 });
 

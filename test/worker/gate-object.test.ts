@@ -346,9 +346,16 @@ describe("screens", () => {
 	});
 });
 
+it("closes the screens of someone who signs out", async () => {
+	const started = await start();
+	const { line } = await watch(started);
+	await started.owner.call("POST", "/auth/logout");
+	expect((await line.end())?.code).toBe(4000);
+});
+
 describe("the list", () => {
 	it("filters, pages, and keeps plans for the single one", async () => {
-		const { connector, owner, workspaceId } = await start();
+		const { connector, gate, owner, workspaceId } = await start();
 		await connector.connect();
 		const change = await connector.propose();
 		const ids = [change.id];
@@ -365,6 +372,9 @@ describe("the list", () => {
 		expect(all).toEqual(ids.reverse());
 		const waiting = (await get("?state=waiting,approved")).data.operations;
 		expect(waiting).toMatchObject([{ id: change.id, plan: null }]);
+		const later = { since: Date.now() + MINUTE };
+		expect(await gate.list(later)).toEqual([]);
+		expect(await gate.list({ since: 0, until: later.since, limit: 1000 })).toHaveLength(55);
 		expect((await get("?agent=nobody")).data.operations).toEqual([]);
 		expect((await get("?serverId=nothing")).data.operations).toEqual([]);
 		expect((await get("?state=nonsense")).status).toBe(400);
