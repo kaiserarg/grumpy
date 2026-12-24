@@ -92,6 +92,9 @@ export const WORKSPACE: Part[] = [
 /** Data about people or workspaces that no download has, as `table.column`, with the reason. */
 export const LEFT_OUT: Record<string, string> = {
 	"billing_customers.workspace_id": "Only Stripe's ids. The payments themselves are at Stripe",
+	"two_step.user_id": "The secret that makes the codes",
+	"recovery_codes.user_id": "Hashes of the codes",
+	"half_sign_ins.user_id": "Sign-ins that wait for a code for ten minutes",
 	"email_tokens.user_id": "Secret links that stop working within days",
 };
 

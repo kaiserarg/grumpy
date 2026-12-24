@@ -49,7 +49,7 @@ export async function countTry(c: Context<AppEnv>, ...limits: Limit[]) {
 }
 
 /** Takes back one try, for one that turned out to be right. */
-async function forgiveTry(c: Context<AppEnv>, ...limits: Limit[]) {
+export async function forgiveTry(c: Context<AppEnv>, ...limits: Limit[]) {
 	await c.env.DB.batch(
 		await Promise.all(
 			limits.map(async ({ key }) =>
