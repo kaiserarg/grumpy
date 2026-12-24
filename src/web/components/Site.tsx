@@ -31,9 +31,6 @@ export function Site({ title, children }: { title?: string; children: ReactNode 
 					{product.name}
 				</Link>
 				<nav aria-label="Main" className="flex items-center gap-1">
-					<Button variant="ghost" asChild>
-						<Link to="/pricing">Pricing</Link>
-					</Button>
 					{/* Kept in place but unseen until it's known which buttons fit. */}
 					<div className={loading ? "invisible flex gap-1" : "flex gap-1"}>
 						{me ? (

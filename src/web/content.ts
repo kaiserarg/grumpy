@@ -38,11 +38,6 @@ export const landing = {
 	closing: "Start with a workspace of your own.",
 };
 
-export const pricing = {
-	title: "Pricing",
-	intro: "Plans are per workspace. Start free, and change plan when you need more room.",
-};
-
 type Legal = { title: string; notice: string; sections: { title: string; text: string }[] };
 
 const notice =
