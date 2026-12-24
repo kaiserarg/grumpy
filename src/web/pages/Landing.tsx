@@ -17,7 +17,7 @@ export function Landing() {
 						<Link to="/signup">Create an account</Link>
 					</Button>
 					<Button size="lg" variant="outline" asChild>
-						<Link to="/login">Sign in</Link>
+						<Link to="/pricing">See pricing</Link>
 					</Button>
 				</div>
 			</section>
