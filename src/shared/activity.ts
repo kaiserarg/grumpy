@@ -17,6 +17,12 @@ export type Actions = {
 	"invite.revoked": { role: Role };
 	"billing.plan": { plan: string };
 	"billing.failed": Record<string, never>;
+	"server.added": { server: string };
+	"server.code": { server: string };
+	"server.enrolled": { server: string };
+	"server.renamed": { from: string; to: string };
+	"server.rules": { server: string; own: boolean };
+	"server.removed": { server: string };
 	"rules.changed": { rules: number };
 };
 export type Action = keyof Actions;
@@ -45,6 +51,13 @@ const SENTENCES: { [A in Action]: (details: Actions[A], whom: string) => string 
 	"invite.revoked": ({ role }) => `cancelled an invite to join as ${a(role)}`,
 	"billing.plan": ({ plan }) => `changed the plan to ${plan}`,
 	"billing.failed": () => "couldn't collect a payment",
+	"server.added": ({ server }) => `added the server “${server}”`,
+	"server.code": ({ server }) => `made a new code to connect “${server}”`,
+	"server.enrolled": ({ server }) => `connected the server “${server}”`,
+	"server.renamed": ({ from, to }) => `renamed the server “${from}” to “${to}”`,
+	"server.rules": ({ server, own }) =>
+		own ? `changed the rules for “${server}”` : `made “${server}” follow the workspace's rules`,
+	"server.removed": ({ server }) => `removed the server “${server}”`,
 	"rules.changed": ({ rules }) =>
 		`changed what agents may do, now with ${rules} ${rules === 1 ? "rule" : "rules"}`,
 };

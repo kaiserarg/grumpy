@@ -13,6 +13,8 @@ import { cancelBilling, moveInvoices, planOf } from "../billing";
 import { newId } from "../crypto";
 import { background, canSend, limitInvites, sendInvite, sendMembership } from "../email";
 import { download, WORKSPACE } from "../export";
+import { forgetGates } from "../forget";
+import { gateOf } from "../gate/stub";
 import { type AppEnv, body, fail } from "../http";
 import { createInvite, dropInvitesBy } from "../invites";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
@@ -127,6 +129,7 @@ workspaces.delete("/:workspaceId/members/:userId", async (c) => {
 		dropInvitesBy(db, c.var.workspaceId, member.id),
 	]);
 	if (!removed?.meta.changes) return fail(409, "That person's role just changed. Try again.");
+	background(gateOf(c.var.workspaceId).dropPerson(member.id));
 	if (leaving) await record(c, "member.left", {});
 	else {
 		await record(c, "member.removed", { userId: member.id });
@@ -159,7 +162,7 @@ workspaces.put("/:workspaceId/owner", ownerOnly, async (c) => {
 	return c.json({ ok: true });
 });
 
-/** Everything of the workspace goes with it, through the tables' foreign keys. */
+/** Everything of the workspace goes with it: through the tables' foreign keys, and its Gate. */
 workspaces.delete("/:workspaceId", ownerOnly, async (c) => {
 	const { name } = await body(c, deleteWorkspaceInput);
 	const actual = await c.env.DB.prepare("SELECT name FROM workspaces WHERE id = ?")
@@ -168,6 +171,7 @@ workspaces.delete("/:workspaceId", ownerOnly, async (c) => {
 	if (actual !== name.trim()) return fail(400, "That isn't the workspace's name");
 	await cancelBilling(c, c.var.workspaceId);
 	await c.env.DB.prepare("DELETE FROM workspaces WHERE id = ?").bind(c.var.workspaceId).run();
+	await forgetGates(c.env, c.var.user.id, { deleted: [c.var.workspaceId], left: [] });
 	return c.json({ ok: true });
 });
 
