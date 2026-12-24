@@ -10,6 +10,7 @@ const PUBLIC: Record<string, string | RegExp> = {
 	"/login": "Sign in",
 	"/signup": "Create an account",
 	"/forgot": "Forgot your password?",
+	"/deleted": /./,
 	"/no/such/page": "Page not found",
 };
 /** Pages that a test of their own opens. */
