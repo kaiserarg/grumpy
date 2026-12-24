@@ -49,7 +49,7 @@ export const PLANS = [
 	/** The yearly price is a low one for the first customers, and is labeled so. */
 	foundingYear: boolean;
 	limits: Record<string, number>;
-	/** How far back history can be seen. Never delete by it: someone who upgrades again gets the rest back. */
+	/** How long history is kept. After a downgrade, what is older goes with the next cleaning. */
 	historyDays: number;
 	/** The monthly report to print for a client. */
 	report: boolean;

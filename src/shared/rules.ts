@@ -15,7 +15,7 @@ const SUBJECT_NAMES: Record<Subject, string> = {
 };
 /** Control, invisible and direction-changing characters: they could make a rule read as another. */
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u;
-const TABLE = /^[^/]+\/[^./]+\.[^/]+$/;
+const TABLE = /^[^/]+\/[^./]+\.[^./]+$/;
 const ROW_CHANGES = ["database.update", "database.delete", "database.insert"];
 
 const pathProblem = (path: string) =>

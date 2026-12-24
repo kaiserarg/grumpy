@@ -92,6 +92,7 @@ it("refuses rules that could be misread, and says why", async () => {
 		[[rule({ kinds: ["database.update"], paths: ["/srv/**"] })], /about files/],
 		[[rule({ paths: ["/srv/**"] })], /about files/],
 		[[rule({ kinds: ["database.update"], tables: ["orders"] })], /shop\/public\.orders/],
+		[[rule({ kinds: ["database.update"], tables: ["shop/public.a.b"] })], /shop\/public\.orders/],
 		[[rule({ kinds: ["database.*"], maxRows: 50 })], /changing rows/],
 		[[rule({ kinds: ROWS, maxRows: 0 })], /1 to 1000/],
 		[[rule({ kinds: ROWS, maxRows: 50, outcome: "never" })], /can't forbid/],
