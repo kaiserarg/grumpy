@@ -97,12 +97,13 @@ const AFTER: [Kind, RegExp][] = [
 			"dg",
 		),
 	],
+	["password", /\bidentified[ \t]{1,5}by[ \t]{1,5}['"]([^'"\n]+)/dgi],
 	["hash", /(\${1,2}(?:2[abxy]|5|6|y|7|apr1|argon2[a-z]{1,2})\${1,2}[^\s:"',]{20,})/dg],
 ];
 
-const PASSWORD_NAME = /passw(?:or)?d|passphrase|passcode|pwd$/i;
+const PASSWORD_NAME = /passw(?:or)?d|passphrase|passcode|pwd$|^requirepass$|^masterauth$/i;
 const SECRET_NAME =
-	/secret|token|credential|(?:^|[_.-])pass$|[a-z]Pass$|(?:api|access|private|encryption|signing|master|app|auth|session|cookie|jwt|service|account|storage|shared|hash|license)[_.-]?key/i;
+	/secret|token|credential|(?:^|[_.-])pass$|^_?auth$|[a-z]Pass$|(?:api|access|private|encryption|signing|master|app|auth|session|cookie|jwt|service|account|storage|shared|hash|license)[_.-]?key/i;
 const HEADER_NAME = /^(?:(?:proxy-)?authorization|(?:set-)?cookie)$/i;
 /** Names that talk about a secret without holding it. */
 const ABOUT =
@@ -160,7 +161,20 @@ const NAMED_VALUE =
 	/\\{0,4}["']?[ \t]{0,20},?\s{0,80}\\{0,4}["']?value\\{0,4}["']?[ \t]{0,20}[:=][ \t]{0,20}/iy;
 const BEFORE_QUOTE = /[ \t]{1,20}(?=['"])/y;
 const FLAG_VALUE = /[ \t]{1,20}(?=[^\s-])/y;
+/** define('NAME', 'value') */
+const NEXT_ARGUMENT = /["'][ \t]{0,20},[ \t]{0,20}(?=["'])/y;
+/** A setting without a sign in between, alone on its line. */
+const ALONE = /[ \t]{1,20}(?=[^\s]{1,500}[ \t]{0,20}(?:\r?\n|$))/y;
 const OPENING = /(\\{0,4})("""|'''|["'`])/y;
+
+/** Forms that say something only together with what is before the name. */
+function unmarked(text: string, start: number, end: number, kind: Kind) {
+	const before = text.slice(Math.max(0, start - 20), start);
+	if (/\([ \t]{0,5}["']$/.test(before)) return matchAt(NEXT_ARGUMENT, text, end);
+	const line = /(?:^|\n)[ \t]*((?:ENV|ARG)[ \t]+)?$/.exec(before);
+	if (!line || (before.length === 20 && !before.includes("\n"))) return null;
+	return line[1] || kind === "password" ? matchAt(ALONE, text, end) : null;
+}
 
 /** `password=...`, `"secret": "..."`, `--token ...` and the like. */
 function findNamed(text: string, spans: Span[]) {
@@ -176,7 +190,8 @@ function findNamed(text: string, spans: Span[]) {
 			matchAt(SEPARATOR, text, wordEnd) ??
 			matchAt(NAMED_VALUE, text, wordEnd) ??
 			(kind === "password" ? matchAt(BEFORE_QUOTE, text, wordEnd) : null) ??
-			(name.startsWith("--") ? matchAt(FLAG_VALUE, text, wordEnd) : null);
+			(name.startsWith("--") ? matchAt(FLAG_VALUE, text, wordEnd) : null) ??
+			unmarked(text, word.index, wordEnd, kind);
 		if (!separator) continue;
 		let start = wordEnd + separator[0].length;
 		if (matchAt(markerHere, text, start)) continue;
@@ -445,6 +460,13 @@ function find(text: string): Span[] {
 			const place = match.indices?.[1];
 			if (place) spans.push({ start: place[0], end: place[1], kind });
 		}
+	for (const match of text.matchAll(/<([A-Za-z0-9_.:-]{1,100})>([^<\n]{1,2000})<\//dg)) {
+		const [, name = "", value = ""] = match;
+		const kind = nameKind(name);
+		const place = match.indices?.[2];
+		if (kind && place && !harmless(value, name, kind) && !matchAt(markerHere, text, place[0]))
+			spans.push({ start: place[0], end: place[1], kind });
+	}
 	findAddresses(text, spans);
 	findNamed(text, spans);
 	if (text.includes("\n")) findWrapped(text, spans);
