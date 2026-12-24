@@ -5,6 +5,7 @@ import type { Preview } from "../../../src/gate/messages.ts";
 import type { Cell } from "../../../src/gate/operations.ts";
 import { hashOf } from "../../../src/gate/sign.ts";
 import { type Context, Refusal } from "../executor.ts";
+import { hasMarker, hideInPart } from "../secrets.ts";
 
 export const MAX_ROWS = 1000;
 /** Rows are held in memory and written to the restore point, so there is a limit to their size too. */
@@ -48,6 +49,17 @@ export const keyColumns = (table: Table) => table.key.map((index) => table.colum
 export const count = (rows: number) =>
 	`${rows.toLocaleString("en-US")} ${rows === 1 ? "row" : "rows"}`;
 export const toText = (value: Cell): Value => (value === null ? null : String(value));
+
+/** A value to write. One of our own markers in it means the agent copied a secret it was not shown. */
+export function toWrite(value: Cell, column: Column): Value {
+	const text = toText(value);
+	if (text !== null && hasMarker(text)) {
+		throw new Refusal(
+			`The value for ${column.name} holds a hidden secret's stand-in, which would replace the real one.`,
+		);
+	}
+	return text;
+}
 
 /** Collects values for a statement, and returns the place each one gets. */
 export function parameters() {
@@ -324,16 +336,19 @@ export const hashRows = (table: Table, rows: Shown[]) =>
 		),
 	});
 
+/** `sent` names the columns whose new value the agent gave. Those are never hidden from the person. */
 export function previewOf(
 	table: Table,
 	before: Row[] | null,
 	after: Shown[] | null,
+	sent = new Set<string>(),
 ): Extract<Preview, { type: "rows" }> {
 	const total = (before ?? after)!.length;
 	const shown = Math.min(total, PREVIEW_ROWS);
 	const cells = shown * table.columns.length * (before && after ? 2 : 1);
 	const longest = Math.max(40, Math.min(500, Math.floor(200_000 / cells)));
-	const cut = (row: Shown | undefined) => row?.map((value) => shorten(value, longest)) ?? null;
+	const cut = (row: Shown | undefined, sent?: Set<string>) =>
+		row?.map((value, i) => shorten(value, longest, !sent?.has(table.columns[i]!.name))) ?? null;
 	return {
 		type: "rows",
 		table: table.label,
@@ -341,17 +356,18 @@ export function previewOf(
 		key: keyColumns(table).map((column) => column.name),
 		changes: Array.from({ length: shown }, (_, index) => ({
 			before: cut(before?.[index]),
-			after: cut(after?.[index]),
+			after: cut(after?.[index], sent),
 		})),
 		more: total - shown,
 	};
 }
 
-function shorten(value: Shown[number], longest: number): Value {
+function shorten(value: Shown[number], longest: number, hide: boolean): Value {
 	if (value === AUTOMATIC) return "(filled in by the database)";
 	if (value === null || value.length <= longest) return value;
 	// The fingerprint shows that two long texts differ, even when the difference is in what was cut.
 	const fingerprint = createHash("sha256").update(value).digest("hex").slice(0, 8);
-	const start = value.slice(0, longest).replace(/[\uD800-\uDBFF]$/, "");
-	return `${start}… (${value.length.toLocaleString("en-US")} characters, fingerprint ${fingerprint})`;
+	// Secrets in whole values are hidden later. One that is cut in half wouldn't be recognized any more.
+	const start = hide ? hideInPart(value, 0, longest).text : value.slice(0, longest);
+	return `${start.replace(/[\uD800-\uDBFF]$/, "")}… (${value.length.toLocaleString("en-US")} characters, fingerprint ${fingerprint})`;
 }

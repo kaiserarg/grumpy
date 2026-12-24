@@ -611,3 +611,26 @@ test("long values are cut in the preview, and still show that they differ", asyn
 	expect(before![1]).toMatch(/^a{500}… \(5,001 characters, fingerprint [0-9a-f]{8}\)$/);
 	expect(after![1]).not.toBe(before![1]);
 });
+
+test("a secret that the preview cuts in half is hidden, and its stand-in is never written", async () => {
+	const context = await setup();
+	const secret = ["postgres://app:", "planted".repeat(8), "@db/shop"].join("");
+	const long = `${"a ".repeat(230)}${secret}${" b".repeat(200)}`;
+	await admin.query("UPDATE customers SET name = $1 WHERE id = 1", [long]);
+	const customer = {
+		database: "shop",
+		table: table("customers"),
+		where: [{ column: "id", is: "=" as const, value: 1 }],
+	};
+	const planned = await plan({ kind: "database.delete", ...customer }, context).catch(String);
+	expect(planned).toMatch(/foreign key/);
+	await admin.query("DELETE FROM orders");
+	const { changes } = rowsIn(await plan({ kind: "database.delete", ...customer }, context));
+	expect(changes[0]!.before![1]).not.toContain("planted");
+	expect(changes[0]!.before![1]).toContain("[hidden: looks like a password]");
+	const name = "x [hidden 1: looks like a password]";
+	const update: OperationInput = { kind: "database.update", ...customer, set: { name } };
+	expect(await refusal(plan(update, context))).toMatch(/stand-in/);
+	const insert: OperationInput = { ...add, rows: [{ state: name }] } as OperationInput;
+	expect(await refusal(plan(insert, context))).toMatch(/stand-in/);
+});

@@ -17,6 +17,7 @@ import {
 	type Row,
 	type Table,
 	toText,
+	toWrite,
 	transaction,
 } from "./safety.ts";
 import { planUndo, runUndo, type Saved } from "./undo.ts";
@@ -98,7 +99,7 @@ async function apply(database: Database, table: Table, operation: Changing, befo
 			if (keyColumns(table).includes(column)) {
 				throw new Refusal(`${name} is part of the primary key, which can't be changed.`);
 			}
-			return `${quote(name)} = ${add(toText(value), column)}`;
+			return `${quote(name)} = ${add(toWrite(value, column), column)}`;
 		});
 		if (set.length === 0) throw new Refusal("Set at least one column.");
 		sql = `UPDATE ONLY ${table.sql} SET ${set.join(", ")}`;
@@ -131,7 +132,12 @@ const plan = (operation: Changing, context: Context) =>
 		const verb = operation.kind === "database.update" ? "Change" : "Delete";
 		return {
 			summary: `${verb} ${count(before.length)} in ${table.label}`,
-			preview: previewOf(table, before, after),
+			preview: previewOf(
+				table,
+				before,
+				after,
+				new Set(operation.kind === "database.update" ? Object.keys(operation.set) : []),
+			),
 			before: await hashRows(table, before),
 			after: after && (await hashRows(table, after)),
 			rows: before.length,

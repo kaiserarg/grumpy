@@ -14,7 +14,7 @@ import {
 	type Row,
 	type Shown,
 	type Table,
-	toText,
+	toWrite,
 	transaction,
 } from "./safety.ts";
 import { planUndo, runUndo, type Saved } from "./undo.ts";
@@ -36,7 +36,7 @@ async function add(database: Database, table: Table, operation: Insert) {
 				`${unknown.name} is filled in by a function that could change something else. Give it a value.`,
 			);
 		}
-		const places = columns.map((column) => add(toText(given[column.name]!), column));
+		const places = columns.map((column) => add(toWrite(given[column.name]!, column), column));
 		const added = await database.query(
 			`INSERT INTO ${table.sql} (${columns.map((column) => quote(column.name)).join(", ")})
 			VALUES (${places.join(", ")}) RETURNING ${names(table.columns)}`,
@@ -61,7 +61,7 @@ export const databaseInsert: Change<"database.insert"> = {
 			const { rows, shown } = await add(database, table, operation);
 			return {
 				summary: `Add ${count(rows.length)} to ${table.label}`,
-				preview: previewOf(table, null, shown),
+				preview: previewOf(table, null, shown, new Set(operation.rows.flatMap(Object.keys))),
 				before: null,
 				after: await hashRows(table, shown),
 				rows: rows.length,
