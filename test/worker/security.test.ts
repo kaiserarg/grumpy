@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { cleanUp } from "../../src/worker/cleanup";
+import { cleanUp, OLD } from "../../src/worker/cleanup";
 import { Person } from "./client";
 
 const password = "correct horse battery";
@@ -162,6 +162,16 @@ describe("sign-in limits", () => {
 });
 
 describe("clean-up", () => {
+	it("knows every table with an expiry", async () => {
+		const { results } = await env.DB.prepare(
+			`SELECT tables.name FROM sqlite_schema AS tables, pragma_table_info(tables.name) AS columns
+			 WHERE tables.type = 'table' AND columns.name = 'expires_at'`,
+		).all<{ name: string }>();
+		const known = OLD.map(({ table }) => table);
+		expect(results.map(({ name }) => name).filter((name) => !known.includes(name))).toEqual([]);
+		expect(results.length).toBeGreaterThan(3);
+	});
+
 	it("deletes what has expired and keeps the rest", async () => {
 		const { person } = await account();
 		const { person: gone } = await account();
