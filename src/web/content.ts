@@ -5,6 +5,8 @@
 export const product = {
 	name: "Product",
 	description: "One sentence that says what the product does and who it is for.",
+	/** Where it lives, such as "https://example.com". Search engines get a sitemap once this is set. */
+	url: "",
 };
 
 export const landing = {
@@ -41,18 +43,26 @@ export const landing = {
 /** The plans themselves are in src/shared/plans.ts. */
 export const pricing = {
 	title: "Pricing",
+	/** For search results and link previews. */
+	description: "What each plan costs, and what is in it.",
 	intro: "You pay per workspace, not per person. Start free and change plan when you need to.",
 	/** Take this out once the real prices are decided. */
 	note: "These plans and prices are examples. The real ones haven't been decided.",
 };
 
-type Legal = { title: string; notice: string; sections: { title: string; text: string }[] };
+type Legal = {
+	title: string;
+	description: string;
+	notice: string;
+	sections: { title: string; text: string }[];
+};
 
 const notice =
 	"This is a placeholder, not a legal text. A lawyer must write the real one before the product is offered to anyone. Until then, nothing here is binding.";
 
 export const terms: Legal = {
 	title: "Terms of service",
+	description: `The rules for using ${product.name}.`,
 	notice,
 	sections: [
 		{ title: "The agreement", text: "Who provides the service, and who may use it." },
@@ -69,6 +79,7 @@ export const terms: Legal = {
 
 export const privacy: Legal = {
 	title: "Privacy",
+	description: `What ${product.name} does with personal data.`,
 	notice,
 	sections: [
 		{ title: "What is collected", text: "Each kind of personal data, and why it is needed." },
