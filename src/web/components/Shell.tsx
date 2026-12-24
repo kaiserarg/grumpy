@@ -30,6 +30,7 @@ import { Loading } from "./app";
 import { PageBoundary } from "./ErrorBoundary";
 import { NoAccess } from "./NoAccess";
 import { SignInFirst } from "./SignInFirst";
+import { SkipLink } from "./SkipLink";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 /** Add a page to the menu here, and its route in main.tsx. */
@@ -81,6 +82,7 @@ export function Shell() {
 	if (workspaceId && !workspace) return <NoAccess email={me.user.email} />;
 	return (
 		<SidebarProvider>
+			<SkipLink />
 			<CloseOnArrival pathname={pathname} />
 			<Sidebar role="navigation" aria-label="Main">
 				<SidebarHeader>
@@ -133,9 +135,15 @@ export function Shell() {
 					</SidebarMenu>
 				</SidebarFooter>
 			</Sidebar>
-			<SidebarInset>
+			<SidebarInset id="content" tabIndex={-1} className="outline-none">
 				<ConfirmEmailNote />
-				<PageBoundary fallback={<Loading />}>
+				<PageBoundary
+					fallback={
+						<div className="px-4 md:px-6">
+							<Loading />
+						</div>
+					}
+				>
 					{/* A new role loads the page afresh, with what it now shows and allows. */}
 					<Outlet key={workspace?.role} />
 				</PageBoundary>

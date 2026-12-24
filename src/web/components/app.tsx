@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTitle } from "@/lib/page";
+import { Heading } from "./Heading";
 
 /** A page inside the shell: its title, buttons on the right, and the content. */
 export function Page({
@@ -24,7 +25,7 @@ export function Page({
 		<>
 			<header className="flex min-h-14 items-center gap-2 border-b px-4">
 				<SidebarTrigger />
-				<h1 className="flex-1 truncate font-semibold">{title}</h1>
+				<Heading className="flex-1 truncate font-semibold">{title}</Heading>
 				{actions}
 			</header>
 			<div className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-6">{children}</div>
@@ -56,10 +57,14 @@ export function ErrorNote({ children }: { children?: ReactNode }) {
 	) : null;
 }
 
-/** Stands in for a list or page while it loads. */
+/** Stands in for a list or page while it loads. Unseen at first, so a quick answer doesn't flash. */
 export function Loading() {
 	return (
-		<div role="status" aria-label="Loading" className="space-y-3 p-4">
+		<div
+			role="status"
+			aria-label="Loading"
+			className="animate-in space-y-3 py-4 delay-200 duration-300 fill-mode-backwards fade-in"
+		>
 			<Skeleton className="h-6 w-1/3" />
 			<Skeleton className="h-20 w-full" />
 			<Skeleton className="h-20 w-full" />
