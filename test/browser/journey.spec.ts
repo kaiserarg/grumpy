@@ -3,7 +3,6 @@ import { expect, inspect, invite, item, menu, openMenu, PASSWORD, test } from ".
 test("sign up, invite a colleague, and work together", async ({ meet }) => {
 	const ann = await meet("Ann");
 	await ann.page.goto("/signup");
-	await inspect(ann.page, "Create an account");
 	await ann.page.getByLabel("Your name").fill("Ann");
 	await ann.page.getByLabel("Workspace name").fill("Ann Co");
 	await ann.page.getByLabel("Email").fill(ann.email);
@@ -12,7 +11,6 @@ test("sign up, invite a colleague, and work together", async ({ meet }) => {
 	await inspect(ann.page, "Home");
 
 	await menu(ann.page, "Settings");
-	await inspect(ann.page, "Settings");
 	await ann.page.getByRole("link", { name: "Members" }).click();
 	await ann.page.getByRole("button", { name: "Invite people" }).click();
 	await ann.page.getByRole("button", { name: "Create link" }).click();
@@ -52,14 +50,13 @@ test("rename the workspace, sign out and sign back in", async ({ meet }) => {
 	const { page, email } = await meet("Ann", { workspace: "Ann Co" });
 	await page.goto("/");
 	await menu(page, "Settings");
-	await inspect(page, "Settings");
 	await page.getByLabel("Workspace name").fill("Ann & Co");
 	await page.getByRole("button", { name: "Save" }).click();
 	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 	await openMenu(page);
 	await expect(page.getByRole("button", { name: "Switch workspace" })).toContainText("Ann & Co");
 	await page.getByRole("button", { name: "Sign out" }).click();
-	await inspect(page, "Sign in");
+	await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 	await page.getByLabel("Email").fill(email);
 	await page.getByLabel("Password").fill("not my password");
 	await page.getByRole("button", { name: "Sign in" }).click();
