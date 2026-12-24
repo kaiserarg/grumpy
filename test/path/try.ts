@@ -56,7 +56,7 @@ while (!signal.aborted) {
 		);
 		for (const { publicKey, name } of devices) {
 			if (accepted.has(publicKey)) continue;
-			await airlock("devices", "accept", publicKey, "--name", name);
+			await airlock("devices", "accept", publicKey, "--name", name, "--yes");
 			accepted.add(publicKey);
 			console.log(`Accepted "${name}" on the server`);
 		}
