@@ -20,6 +20,7 @@ import { planById } from "../../shared/plans";
 import { readActivity } from "../activity";
 import { isAdmin, isAdminEmail } from "../admins";
 import { background, sendNotice } from "../email";
+import { closeScreens } from "../gate/screens";
 import { type AppEnv, fail } from "../http";
 import { signedIn } from "../session";
 import { isTwoStepOn, turnOffTwoStep } from "../two-step";
@@ -175,6 +176,7 @@ admin.post("/people/:id/suspend", async (c) => {
 		db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(person.id),
 		logging(c, "person.suspended", person.id),
 	]);
+	closeScreens(db, person.id);
 	return c.json({ ok: true });
 });
 
