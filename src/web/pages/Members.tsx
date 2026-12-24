@@ -78,14 +78,14 @@ export function Members() {
 				</Alert>
 			)}
 			{data && (
-				<ul aria-label="Members" className="divide-y rounded-lg border">
+				<ul aria-label="Members" className="divide-y border-y">
 					{data.members.map((member) => (
-						<li key={member.id} className="flex min-h-15 items-center gap-3 p-3 text-sm">
+						<li key={member.id} className="flex min-h-15 items-center gap-3 py-3 text-sm">
 							<div className="min-w-0 flex-1">
-								<p className="truncate font-medium">
-									{member.name}
+								<p className="flex gap-1 font-medium">
+									<span className="truncate">{member.name}</span>
 									{member.id === me?.user.id && (
-										<span className="font-normal text-muted-foreground"> (you)</span>
+										<span className="font-normal text-muted-foreground">(you)</span>
 									)}
 								</p>
 								<p className="truncate text-muted-foreground">{member.email}</p>
