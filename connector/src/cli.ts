@@ -14,7 +14,6 @@ import { PROTECTED_PATHS } from "../../src/gate/policy.ts";
 import { hashOf, importPublic, keyId } from "../../src/gate/sign.ts";
 import { product } from "../../src/shared/product.ts";
 import { databaseProblems } from "./db/check.ts";
-import { checkReadingRole } from "./db/read.ts";
 import { enroll, writeSettings } from "./enroll.ts";
 import { Refusal } from "./executor.ts";
 import { fileExecutors } from "./files.ts";
@@ -170,27 +169,11 @@ const answers = (path: string) =>
 		);
 	});
 
-/** Whether a database can be read, or what to do about its reading role. */
-async function readingRole(readUrl: string) {
-	try {
-		const problems = await checkReadingRole(readUrl);
-		if (!problems.length) return "ready to read";
-		return `NOT read, because its reading role can do more than read. It ${problems.join("; it ")}`;
-	} catch (error) {
-		return error instanceof Error ? error.message : "Couldn't connect to the database";
-	}
-}
-
 async function status() {
 	const settings = await readSettings(at.config);
 	const { policy, problem } = await readPolicy(at.config);
 	const connector = await answers(join(settings.stateFolder, "lock.sock"));
 	const helper = await answers(at.socket);
-	const databases = await Promise.all(
-		Object.entries(settings.databases).map(
-			async ([name, { readUrl }]) => `  ${plain(name)}: ${plain(await readingRole(readUrl))}`,
-		),
-	);
 	say(
 		`Service:   ${plain(settings.service)}`,
 		`Server:    ${plain(settings.serverId)}`,
@@ -201,8 +184,7 @@ async function status() {
 			? `Rules:     nothing is allowed, because ${plain(problem)}`
 			: `Rules:     ${policy.rules.length} of this server's own (${(await policyHash(policy)).slice(0, 12)})`,
 		`Folders:   ${settings.folders.map(plain).join(", ") || "none"}`,
-		`Databases:${databases.length ? "" : " none"}`,
-		...databases,
+		`Databases: ${Object.keys(settings.databases).map(plain).join(", ") || "none"}`,
 		`Phones:    ${settings.devices.map(({ name }) => plain(name)).join(", ") || "none"}`,
 	);
 	const problems = await databaseProblems(settings.databases);
