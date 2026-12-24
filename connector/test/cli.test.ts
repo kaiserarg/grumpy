@@ -99,12 +99,25 @@ describe("the command", () => {
 		const { settings } = await enrolled();
 		const { publicKey } = await newKeys();
 		const short = await keyId(publicKey);
-		const accepted = await airlock("devices", "accept", publicKey, "--name", "Ada's phone");
+		const unsure = await airlock("devices", "accept", publicKey, "--name", "Ada's phone");
+		expect(unsure.code).toBe(1);
+		expect(unsure.out).toContain(grouped(short));
+		expect((await settings()).devices).toEqual([]);
+		const accepted = await airlock(
+			"devices",
+			"accept",
+			publicKey,
+			"--name",
+			"Ada's phone",
+			"--yes",
+		);
 		expect(accepted).toMatchObject({ code: 0, err: "" });
 		expect(accepted.out).toContain(grouped(short));
 		expect((await settings()).devices).toEqual([{ key: short, publicKey, name: "Ada's phone" }]);
-		expect((await airlock("devices", "accept", publicKey, "--name", "Again")).code).toBe(1);
-		expect((await airlock("devices", "accept", "nonsense", "--name", "Bad")).code).toBe(1);
+		expect((await airlock("devices", "accept", publicKey, "--name", "Again", "--yes")).code).toBe(
+			1,
+		);
+		expect((await airlock("devices", "accept", "nonsense", "--name", "Bad", "--yes")).code).toBe(1);
 		expect((await airlock("devices", "list")).out).toBe(`${grouped(short)}  Ada's phone\n`);
 		expect((await airlock("devices", "remove", grouped(short))).code).toBe(0);
 		expect((await settings()).devices).toEqual([]);

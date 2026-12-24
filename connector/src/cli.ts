@@ -31,7 +31,7 @@ Early preview: do not use on production until an outside security review.
   status                          what is set up, and what is running
   pause, resume                   stop everything at once, and go on
   devices list                    phones that may approve changes on this server
-  devices accept KEY --name NAME  accept a phone, with the key it shows
+  devices accept KEY --name NAME  accept a phone, once its key's short name matches
   devices remove KEY              stop trusting a phone, by its key or its short name
   approve ID [--plan HASH]        read a waiting operation and approve it here, on the server
   policy check                    look for mistakes in this server's rules
@@ -204,7 +204,18 @@ async function pause(on: boolean) {
 	}
 }
 
-async function devices([action, given]: string[], name: string | undefined) {
+/** Goes on only if a person types `word`. Scripts have to say so with a flag instead. */
+async function confirm(question: string, word: string, flag: string) {
+	if (!process.stdin.isTTY) {
+		throw new Problem(`Nobody is here to answer. Read this first, then add ${flag}`);
+	}
+	const ask = createInterface({ input: process.stdin, output: process.stdout });
+	const answer = await ask.question(`\n${question}`);
+	ask.close();
+	if (answer.trim().toLowerCase() !== word) throw new Problem("Nothing was changed");
+}
+
+async function devices([action, given]: string[], name: string | undefined, yes: boolean) {
 	const listing = action === "list";
 	if (!listing && ((action !== "accept" && action !== "remove") || !given)) {
 		throw wrong("Use: devices list, devices accept KEY --name NAME, or devices remove KEY");
@@ -226,13 +237,11 @@ async function devices([action, given]: string[], name: string | undefined) {
 			throw new Problem("This server already accepts that phone");
 		}
 		const device = { key, publicKey: given, name: name.trim() };
+		say(`"${plain(device.name)}" has the key ${grouped(key)}`);
+		// The key came through the website, so only the phone itself can say that it's the right one.
+		if (!yes) await confirm("Does the phone itself show the same? Type yes: ", "yes", "--yes");
 		await writeSettings(at, { ...settings, devices: [...settings.devices, device] });
-		return say(
-			`Accepted "${plain(device.name)}".`,
-			`Its key is ${grouped(key)}`,
-			"Compare that with what the phone shows. If it differs, remove it at once:",
-			`  airlock devices remove ${key}`,
-		);
+		return say("Accepted. It can approve changes on this server from now on.");
 	}
 	const short = given.replaceAll(/\s/g, "");
 	const kept = settings.devices.filter(
@@ -267,13 +276,7 @@ async function approve([operationId]: string[], expected: string | undefined) {
 		if (expected !== planHash)
 			throw new Problem("The plan isn't the one you named. Nothing was approved");
 	} else {
-		if (!process.stdin.isTTY) {
-			throw new Problem("Nobody is here to answer. Read the plan, then add --plan and its hash");
-		}
-		const ask = createInterface({ input: process.stdin, output: process.stdout });
-		const answer = await ask.question("\nType approve to let it happen: ");
-		ask.close();
-		if (answer.trim() !== "approve") throw new Problem("Nothing was approved");
+		await confirm("Type approve to let it happen: ", "approve", "--plan and the hash");
 	}
 	await approveLocally(at, { operationId, planHash, now: Date.now() });
 	say("Approved for five minutes. The connector starts it within a second or two.");
@@ -308,7 +311,7 @@ async function main() {
 	if (command === "helper") return helper();
 	if (command === "status") return status();
 	if (command === "pause" || command === "resume") return pause(command === "pause");
-	if (command === "devices") return devices(rest, values.name);
+	if (command === "devices") return devices(rest, values.name, values.yes ?? false);
 	if (command === "approve") return approve(rest, values.plan);
 	if (command === "policy" && rest[0] === "check") return policyCheck();
 	throw wrong(command ? `There is no command "${plain(command)}"` : "Say what to do");
@@ -324,6 +327,7 @@ const parse = () =>
 			"in-process": { type: "boolean" },
 			name: { type: "string" },
 			plan: { type: "string" },
+			yes: { type: "boolean" },
 		},
 	});
 

@@ -41,7 +41,7 @@ sudo airlock status
 sudo airlock devices accept KEY --name "My phone"
 ```
 
-The app shows the phone's key. Compare the short name that the command prints with the one on the phone.
+The app shows the whole command. It prints the key's short name and asks whether the phone shows the same: look at the phone itself, not at the app on another screen.
 
 ## Your rules
 
