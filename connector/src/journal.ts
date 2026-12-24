@@ -7,6 +7,9 @@ import { isSafeId, syncFolder } from "./restore.ts";
 
 export type Ask = Extract<ToServer, { type: "ask" }>;
 
+/** `table` is canonical text of the database, schema and name. */
+export type Unasked = { table: string; rows: number; at: number };
+
 /** What this server knows of one operation. */
 export type Entry = {
 	v: 1;
@@ -28,6 +31,8 @@ export type Entry = {
 	nonce: string | null;
 	answer: Answer | null;
 	answerId: string | null;
+	/** Set when a rule let it change rows without asking anybody. Rules limit how many an hour. */
+	unasked?: Unasked;
 	/** The service has the answer. */
 	received: boolean;
 	updatedAt: number;

@@ -165,7 +165,11 @@ export function RuleForm({
 							step={1}
 							value={draft.maxRows}
 							onChange={(e) => change({ maxRows: e.target.value })}
-							hint="For each change. An agent can ask for several changes, one after another."
+							hint={
+								draft.outcome === "run"
+									? "An hour, in each table. After that, changes wait for a person."
+									: "For each change."
+							}
 						/>
 					)}
 					{draft.outcome === "approve" && (

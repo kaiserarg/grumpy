@@ -1,3 +1,4 @@
+import { KINDS } from "../../gate/operations";
 import type { OperationRecord, OperationState } from "../../gate/records";
 
 /** Lists of operations, kept right while changes and pages arrive in any order. Newest first. */
@@ -5,14 +6,20 @@ export type OperationFilter = {
 	/** Empty or left out means all. */
 	states?: OperationState[];
 	serverId?: string;
+	/** Without what only looks, which is most of what agents do. */
+	changes?: boolean;
 	/** An agent's token. The service filters by `id`; changes that arrive live are told apart by `name`. */
 	agent?: { id: string; name: string };
 };
 export type OperationsPage = { operations: OperationRecord[]; more: boolean };
 
-export function matches(operation: OperationRecord, { states, serverId, agent }: OperationFilter) {
+export function matches(
+	operation: OperationRecord,
+	{ states, serverId, changes, agent }: OperationFilter,
+) {
 	return (
 		(!states?.length || states.includes(operation.state)) &&
+		(!changes || KINDS[operation.operation.kind].changes) &&
 		(!serverId || operation.serverId === serverId) &&
 		// An undo is asked for by a person, who may have the same name as an agent.
 		(!agent || (operation.askedBy === agent.name && operation.operation.kind !== "undo"))

@@ -31,6 +31,14 @@ const ONLY_IF: Partial<Record<Kind, string>> = {
 /** What can be undone and what can't, before anyone approves. */
 export function Risk({ plan }: { plan: Plan }) {
 	const { kind } = plan.operation;
+	if (kind === "undo") {
+		return (
+			<p className="text-sm">
+				<strong className="font-semibold">This takes back an earlier change.</strong>{" "}
+				{NOT_UNDONE.undo} There is no undo for an undo.
+			</p>
+		);
+	}
 	return (
 		<div className="space-y-1.5 text-sm">
 			<Point word={plan.undoable ? "Can be undone." : "Can't be undone."}>

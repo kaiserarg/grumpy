@@ -30,6 +30,8 @@ const query = z.object({
 		.pipe(z.array(z.enum(STATES, "There is no such state")).optional()),
 	serverId: id,
 	agent: id,
+	/** "1" leaves out what only looks. */
+	changes: z.literal("1").optional(),
 	before: id,
 });
 
@@ -40,12 +42,13 @@ const shownSince = async (c: Context<AppEnv>) =>
 operations.get("/", async (c) => {
 	const parsed = query.safeParse(c.req.query());
 	if (!parsed.success) return fail(400, parsed.error.issues[0]?.message ?? "Invalid request");
-	const { state: states, serverId, agent: askerId, before } = parsed.data;
+	const { state: states, serverId, agent: askerId, changes, before } = parsed.data;
 	const since = await shownSince(c);
 	const found = await gateOf(c.var.workspaceId).list({
 		states,
 		serverId,
 		askerId,
+		changes: changes === "1",
 		before,
 		since,
 		limit: PAGE + 1,

@@ -157,7 +157,7 @@ function Connected({
 			>
 				{about.databases.length === 0 ? (
 					<p className="text-muted-foreground">
-						None set up. They are added on the server, in <Mono>/etc/airlock/connector.json</Mono>.
+						None set up. On the server: <Mono>sudo airlock databases add NAME</Mono>
 					</p>
 				) : (
 					<ul aria-label="Databases" className="space-y-1">
@@ -358,7 +358,7 @@ function Remove({ server }: { server: ServerRecord }) {
 			{server.enrolledAt && (
 				<p>
 					This doesn't delete anything on the server. To take the connector off it too, run{" "}
-					<Mono>sudo /opt/airlock/connector/install/uninstall.sh</Mono> there.
+					<Mono>sudo /opt/airlock/connector/install/uninstall.sh</Mono> there. Restore points stay.
 				</p>
 			)}
 			<Button variant="destructive" onClick={() => setAsking(true)}>
