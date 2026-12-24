@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ErrorNote, Loading, Page } from "@/components/app";
-import { Exact } from "@/components/gate/plan/Exact";
 import { gapsIn, hasUnseen, PlanView, Risk } from "@/components/gate/plan";
+import { Asked } from "@/components/gate/plan/Asked";
+import { Exact } from "@/components/gate/plan/Exact";
 import { UndoButton } from "@/components/gate/UndoButton";
 import { CommandBlock, ServerDot, StateBadge, TimeLeft } from "@/components/gate/ui";
-import { Asked } from "@/components/gate/plan/Asked";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,9 +15,9 @@ import { signApproval, type ThisDevice, thisDevice } from "@/lib/device";
 import { useAction, useApi } from "@/lib/hooks";
 import { useMe, useWorkspace } from "@/lib/me";
 import { operationPath, showChange, useOnline, useOperation } from "@/lib/operations";
+import { KINDS } from "../../../gate/operations";
 import type { Device, OperationRecord, Server } from "../../../gate/records";
 import { WAITING_TIME } from "../../../gate/records";
-import { KINDS } from "../../../gate/operations";
 
 /** One operation: everything it will do, and the decision. Opening it never decides anything. */
 export function Approval() {
@@ -29,7 +29,10 @@ function Operation({ id }: { id: string }) {
 	const { data, error } = useOperation(id);
 	const summary = data?.plan?.summary ?? data?.summary;
 	return (
-		<Page title={data?.state === "waiting" ? "Approval" : "Operation"} tabTitle={summary ?? "Approval"}>
+		<Page
+			title={data?.state === "waiting" ? "Approval" : "Operation"}
+			tabTitle={summary ?? "Approval"}
+		>
 			<ErrorNote>{error?.message}</ErrorNote>
 			{!data && !error && <Loading />}
 			{data && <Detail latest={data} />}
@@ -45,11 +48,14 @@ function Detail({ latest }: { latest: OperationRecord }) {
 	const [read, setRead] = useState(latest);
 	const [openedDecided] = useState(latest.state !== "waiting" && latest.state !== "sent");
 	const replaced = !!read.planHash && !!latest.planHash && read.planHash !== latest.planHash;
-	const shown = replaced || (read.plan && !latest.plan) ? { ...latest, plan: read.plan, planHash: read.planHash } : latest;
+	const shown =
+		replaced || (read.plan && !latest.plan)
+			? { ...latest, plan: read.plan, planHash: read.planHash }
+			: latest;
 	useEffect(() => {
 		if (!replaced && latest.plan) setRead(latest);
 	}, [replaced, latest]);
-	const { plan, state, serverName, askedBy, createdAt, operation } = shown;
+	const { plan, state, serverName, askedBy, createdAt } = shown;
 	const outcome = <Outcome record={shown} />;
 	return (
 		<article className="mx-auto max-w-3xl space-y-6">
@@ -269,7 +275,8 @@ function useWayToApprove({ id, serverId, serverName, plan }: OperationRecord): {
 	const isTrusted = own && server?.about?.devices.includes(own.key);
 	const critical = plan?.decision.critical;
 	const loading = !servers.data || !devices.data || own === undefined;
-	const open = !critical && !loading && !!isPaired && !!isTrusted && !!isOnline && !server?.about?.paused;
+	const open =
+		!critical && !loading && !!isPaired && !!isTrusted && !!isOnline && !server?.about?.paused;
 
 	const again = useRef(() => {});
 	again.current = () => {
@@ -389,7 +396,8 @@ function Outcome({ record }: { record: OperationRecord }) {
 		),
 		done: (
 			<>
-				<strong>Done.</strong> {decidedBy ? <>Approved{by}.</> : "A rule let it run without asking."}
+				<strong>Done.</strong>{" "}
+				{decidedBy ? <>Approved{by}.</> : "A rule let it run without asking."}
 			</>
 		),
 		denied: (

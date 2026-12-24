@@ -21,10 +21,13 @@ const STEP = 2000;
 export function PlanView({ plan, onFolded }: { plan: Plan; onFolded?: (folded: boolean) => void }) {
 	const { preview, operation } = plan;
 	const gaps = gapsIn(plan);
+	// A file's path stands above its lines, unless the server found another one than was asked for.
+	const namesItself =
+		preview.type === "file" && "path" in operation && operation.path === preview.path;
 	const unseen = useMemo(() => hasUnseen([preview, operation]), [preview, operation]);
 	return (
 		<div className="space-y-5">
-			<Asked operation={operation} />
+			{!namesItself && <Asked operation={operation} />}
 			{unseen && (
 				<p className="text-sm">
 					<strong className="font-semibold">Contains characters that can't be seen.</strong> They

@@ -17,11 +17,7 @@ export function Exact({
 	return (
 		<span dir="ltr" className={cn("wrap-anywhere [unicode-bidi:bidi-override]", className)}>
 			{reveal(children, keep).map((part, index) =>
-				part.hidden ? (
-					<Unseen key={index}>{part.text}</Unseen>
-				) : (
-					part.text
-				),
+				part.hidden ? <Unseen key={index}>{part.text}</Unseen> : part.text,
 			)}
 		</span>
 	);

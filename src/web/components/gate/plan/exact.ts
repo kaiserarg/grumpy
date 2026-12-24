@@ -3,7 +3,7 @@
  * characters, odd spaces, and fillers that look like nothing. An agent could hide text with them.
  */
 const UNSEEN =
-	/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cs}\p{Cn}\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\uffa0\u{e0100}-\u{e01ef}]|\u034f|[\ufe00-\ufe0f]|(?! )\p{Zs}/u;
+	/[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cs}\p{Cn}\u2800]|(?! )\p{Zs}/u;
 
 const NAMES: Record<string, string> = { "\r": "CR", "\t": "TAB", "\n": "LF", "\u00a0": "NBSP" };
 

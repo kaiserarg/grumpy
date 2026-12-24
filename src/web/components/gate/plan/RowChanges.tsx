@@ -59,9 +59,9 @@ function RowCard({ change, preview: { columns, key } }: { change: Change; previe
 				<span className="shrink-0 text-xs">{WORDS[kind]}</span>
 			</p>
 			<dl className="divide-y text-sm">
-				{[...first, ...rest].map(({ column, at, changed }) => (
+				{(kind === "changed" ? first : rest).map(({ column, at }) => (
 					<div key={column} className="grid grid-cols-[minmax(5rem,2fr)_5fr] gap-3 px-3 py-1.5">
-						<dt className={cn("text-xs leading-5", !changed && "text-muted-foreground")}>
+						<dt className="text-xs leading-5">
 							<Exact>{column}</Exact>
 						</dt>
 						<dd className="min-w-0 font-mono text-[0.8125rem]">
@@ -70,6 +70,19 @@ function RowCard({ change, preview: { columns, key } }: { change: Change; previe
 					</div>
 				))}
 			</dl>
+			{kind === "changed" && rest.length > 0 && (
+				<p className="flex flex-wrap gap-x-3 border-t px-3 py-1.5 text-xs text-muted-foreground">
+					Stays:
+					{rest.map(({ column, at }) => (
+						<span key={column} className="min-w-0">
+							<Exact>{column}</Exact>{" "}
+							<span className="font-mono text-foreground">
+								<Value>{cells?.[at]}</Value>
+							</span>
+						</span>
+					))}
+				</p>
+			)}
 			{kind === "changed" && !first.length && (
 				<p className="border-t px-3 py-2 text-xs">Every value shown stays the same.</p>
 			)}
