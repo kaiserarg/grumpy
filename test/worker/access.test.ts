@@ -236,6 +236,10 @@ describe("access", () => {
 		const { data } = await victim.call<{ user: { id: string } }>("GET", "/auth/me");
 		await env.DB.prepare(
 			"INSERT INTO devices (id, workspace_id, user_id, name, public_key, key_id, created_at) VALUES ('victims-device', ?, ?, 'Phone', 'x', 'x', 0)",
+		)
+			.bind(victimsWorkspace, data.user.id)
+			.run();
+		await env.DB.prepare(
 			"INSERT INTO agent_tokens (id, workspace_id, name, created_by, created_at) VALUES ('victims-agent', ?, 'A', ?, 0)",
 		)
 			.bind(victimsWorkspace, data.user.id)
