@@ -15,12 +15,16 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import { useMe, useWorkspace } from "@/lib/me";
 import { type PlanId, planById } from "../../shared/plans";
 import type { Member } from "../../shared/schemas";
 import { Invites } from "./Invites";
+
+/** How many people fit in the list before finding one takes a search. */
+const SEARCH_FROM = 10;
 
 export function Members() {
 	const workspace = useWorkspace();
@@ -29,6 +33,7 @@ export function Members() {
 	const { data, error, reload } = useApi<{ members: Member[]; plan: PlanId }>(`${path}/members`);
 	const [inviting, setInviting] = useState(false);
 	const [asking, setAsking] = useState<{ what: "remove" | "owner"; member: Member }>();
+	const [query, setQuery] = useState("");
 	const isOwner = workspace.role === "owner";
 	const isAdmin = workspace.role !== "member";
 	const setRole = useAction(async (member: Member, role: "admin" | "member") => {
@@ -48,6 +53,10 @@ export function Members() {
 	};
 	const plan = planById(data?.plan);
 	const isFull = data !== undefined && data.members.length >= plan.limits.members;
+	const search = query.trim().toLowerCase();
+	const shown = data?.members.filter((member) =>
+		`${member.name} ${member.email}`.toLowerCase().includes(search),
+	);
 	const canChange = (member: Member) =>
 		member.id !== me?.user.id && (isOwner || (isAdmin && member.role === "member"));
 	return (
@@ -77,9 +86,28 @@ export function Members() {
 					</AlertDescription>
 				</Alert>
 			)}
-			{data && (
+			{data && data.members.length > SEARCH_FROM && (
+				<div className="space-y-2">
+					<Input
+						type="search"
+						aria-label="Search members"
+						placeholder="Search by name or email"
+						value={query}
+						onChange={(e) => setQuery(e.target.value)}
+					/>
+					<p role="status" className="text-sm text-muted-foreground">
+						{search ? `${shown?.length} of ${data.members.length}` : data.members.length} members
+					</p>
+				</div>
+			)}
+			{data && shown?.length === 0 && (
+				<p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+					Nobody here is called “{query.trim()}”.
+				</p>
+			)}
+			{shown && shown.length > 0 && (
 				<ul aria-label="Members" className="divide-y rounded-lg border">
-					{data.members.map((member) => (
+					{shown.map((member) => (
 						<li key={member.id} className="flex min-h-15 items-center gap-3 p-3 text-sm">
 							<div className="min-w-0 flex-1">
 								<p className="truncate font-medium">

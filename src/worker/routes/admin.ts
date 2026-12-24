@@ -85,7 +85,10 @@ admin.get("/overview", async (c) => {
 				`SELECT (SELECT count(*) FROM users) AS people,
 				        (SELECT count(*) FROM workspaces) AS workspaces,
 				        (SELECT count(*) FROM users WHERE last_seen_at > ?) AS active,
-				        (SELECT count(*) FROM workspace_plans WHERE status != 'trialing') AS paying`,
+				        (SELECT count(*) FROM workspace_plans WHERE status != 'trialing') AS paying,
+				        (SELECT count(*) FROM support_messages WHERE done_at IS NULL) AS openMessages,
+				        (SELECT count(*) FROM outbox WHERE status = 'failed') AS failedEmails,
+				        (SELECT count(*) FROM workspace_plans WHERE payment_problem) AS paymentProblems`,
 			)
 			.bind(now - 7 * DAY),
 		db
@@ -194,10 +197,13 @@ admin.get("/workspaces", async (c) => {
 	const { items, more } = await list<WorkspaceRow>(
 		c,
 		`SELECT ${WORKSPACE} FROM workspaces
-		 WHERE ?1 = '' OR instr(lower(name), ?2) OR instr(name, ?1) OR id = ?1
+		 WHERE (?1 = '' OR instr(lower(name), ?2) OR instr(name, ?1) OR id = ?1)
+		 AND (?3 != 'problem' OR
+		      id IN (SELECT workspace_id FROM workspace_plans WHERE payment_problem))
 		 ORDER BY created_at DESC, id`,
 		text,
 		lower,
+		c.req.query("show") ?? "",
 	);
 	return c.json<List<AdminWorkspace>>({ items: items.map(toWorkspace), more });
 });
@@ -232,7 +238,13 @@ admin.get("/workspaces/:id/activity", async (c) => {
 const EMAIL = 'id, to_email AS "to", subject, status, created_at AS createdAt';
 
 admin.get("/emails", async (c) =>
-	c.json(await list<Email>(c, `SELECT ${EMAIL} FROM outbox ORDER BY created_at DESC, id`)),
+	c.json(
+		await list<Email>(
+			c,
+			`SELECT ${EMAIL} FROM outbox WHERE ?1 IN ('', status) ORDER BY created_at DESC, id`,
+			c.req.query("show") ?? "",
+		),
+	),
 );
 
 /** The text is only here, and not in the list, because it can hold a link that signs someone in. */
