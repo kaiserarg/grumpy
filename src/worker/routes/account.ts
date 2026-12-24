@@ -11,6 +11,7 @@ import { cancelBilling, moveInvoices } from "../billing";
 import { checkPassword, hashPassword } from "../crypto";
 import { background, sendConfirmation, sendNotice } from "../email";
 import { download, PERSON } from "../export";
+import { forgetPerson, STRANDED } from "../forget";
 import { type AppEnv, body, fail } from "../http";
 import { passwordTry } from "../limit";
 import { clearSessionCookie, signedIn } from "../session";
@@ -107,15 +108,6 @@ account.delete("/sessions/:id", async (c) => {
 	return c.json({ ok: true });
 });
 
-/** Workspaces that would be left without an owner if the person (?1) went. */
-const STRANDED = `
-	SELECT workspaces.name FROM members me
-	JOIN workspaces ON workspaces.id = me.workspace_id
-	WHERE me.user_id = ?1 AND me.role = 'owner'
-	AND EXISTS (SELECT 1 FROM members m WHERE m.workspace_id = me.workspace_id AND m.user_id != ?1)
-	AND NOT EXISTS (SELECT 1 FROM members m
-		WHERE m.workspace_id = me.workspace_id AND m.user_id != ?1 AND m.role = 'owner')`;
-
 /** Deletes the person, and the workspaces that nobody else is in. */
 account.delete("/", async (c) => {
 	const { password } = await body(c, deleteAccountInput);
@@ -132,7 +124,7 @@ account.delete("/", async (c) => {
 		.all<{ id: string }>();
 	for (const { id } of alone) await cancelBilling(c, id);
 	// One transaction, and each step checks again, so someone joining meanwhile can't be stranded.
-	const [stranded, , , deleted] = await db.batch<{ name: string }>([
+	const results = await db.batch<{ name: string }>([
 		db.prepare(`${STRANDED} ORDER BY workspaces.name`).bind(userId),
 		db
 			.prepare(
@@ -149,10 +141,11 @@ account.delete("/", async (c) => {
 				 WHERE user_id = ?1 AND NOT EXISTS (${STRANDED})`,
 			)
 			.bind(userId, Date.now()),
+		...forgetPerson(db, userId),
 		db.prepare(`DELETE FROM users WHERE id = ?1 AND NOT EXISTS (${STRANDED})`).bind(userId),
 	]);
-	if (!deleted?.meta.changes) {
-		const names = (stranded?.results ?? []).map((w) => w.name).join(", ");
+	if (!results.at(-1)?.meta.changes) {
+		const names = (results[0]?.results ?? []).map((w) => w.name).join(", ");
 		return fail(
 			409,
 			`You are the only owner of ${names}. Make someone else an owner, or remove the other members, first.`,
