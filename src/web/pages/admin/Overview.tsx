@@ -1,7 +1,6 @@
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { ErrorNote, Loading } from "@/components/app";
 import { SettingsPage } from "@/components/SettingsLayout";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import {
 	Table,
@@ -31,10 +30,10 @@ export function Overview() {
 			{!data && !error && <Loading />}
 			{data && (
 				<>
-					<dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+					<dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y py-5 lg:flex lg:gap-0 lg:divide-x">
 						<Figure name="People" value={data.people} />
 						<Figure name="Workspaces" value={data.workspaces} />
-						<Figure name="Active in the last 7 days" value={data.active} />
+						<Figure name="Active in 7 days" value={data.active} />
 						<Figure name="Paying workspaces" value={data.paying} />
 					</dl>
 					<Trouble numbers={data} />
@@ -47,7 +46,7 @@ export function Overview() {
 
 function Figure({ name, value }: { name: string; value: number }) {
 	return (
-		<div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4">
+		<div className="flex flex-col justify-between gap-1 lg:flex-1 lg:px-6 lg:first:pl-0 lg:last:pr-0">
 			<dt className="text-sm text-muted-foreground">{name}</dt>
 			<dd className="text-2xl font-semibold">{number.format(value)}</dd>
 		</div>
@@ -111,72 +110,72 @@ const count = (n: number, one: string, many: string) =>
 function SignUps({ days }: { days: Numbers["signups"] }) {
 	const total = days.reduce((sum, { count }) => sum + count, 0);
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>Sign-ups per day</CardTitle>
-				<CardDescription>
+		<section aria-labelledby="sign-ups" className="space-y-4">
+			<div className="space-y-1">
+				<h3 id="sign-ups" className="font-medium">
+					Sign-ups per day
+				</h3>
+				<p className="text-sm text-muted-foreground">
 					{number.format(total)} in the last 30 days. Days start at midnight UTC.
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="space-y-4">
-				<ChartContainer
-					config={{ count: { label: "Sign-ups", color: "var(--chart-2)" } }}
-					className="aspect-auto h-52 w-full"
-				>
-					<BarChart data={days} margin={{ left: 0, right: 0 }} barCategoryGap={2}>
-						<CartesianGrid vertical={false} />
-						<XAxis
-							dataKey="day"
-							tickFormatter={dayName}
-							tickLine={false}
-							axisLine={false}
-							minTickGap={32}
-						/>
-						<YAxis
-							allowDecimals={false}
-							tickLine={false}
-							axisLine={false}
-							width={36}
-							tickFormatter={(value: number) => number.format(value)}
-						/>
-						<ChartTooltip
-							content={
-								<ChartTooltipContent
-									labelFormatter={(_, payload) => dayName(payload[0]?.payload.day)}
-								/>
-							}
-						/>
-						<Bar
-							dataKey="count"
-							fill="var(--color-count)"
-							radius={[4, 4, 0, 0]}
-							maxBarSize={24}
-							isAnimationActive={false}
-						/>
-					</BarChart>
-				</ChartContainer>
-				<details className="text-sm">
-					<summary className="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-						Show as a table
-					</summary>
-					<Table className="mt-2">
-						<TableHeader>
-							<TableRow>
-								<TableHead>Day</TableHead>
-								<TableHead className="text-right">Sign-ups</TableHead>
+				</p>
+			</div>
+			<ChartContainer
+				config={{ count: { label: "Sign-ups", color: "var(--chart-2)" } }}
+				className="aspect-auto h-52 w-full"
+			>
+				<BarChart data={days} margin={{ left: 0, right: 0 }} barCategoryGap={2}>
+					<CartesianGrid vertical={false} />
+					<XAxis
+						dataKey="day"
+						tickFormatter={dayName}
+						tickLine={false}
+						axisLine={false}
+						minTickGap={32}
+					/>
+					<YAxis
+						allowDecimals={false}
+						tickLine={false}
+						axisLine={false}
+						width={36}
+						tickFormatter={(value: number) => number.format(value)}
+					/>
+					<ChartTooltip
+						content={
+							<ChartTooltipContent
+								labelFormatter={(_, payload) => dayName(payload[0]?.payload.day)}
+							/>
+						}
+					/>
+					<Bar
+						dataKey="count"
+						fill="var(--color-count)"
+						radius={[4, 4, 0, 0]}
+						maxBarSize={24}
+						isAnimationActive={false}
+					/>
+				</BarChart>
+			</ChartContainer>
+			<details className="text-sm">
+				<summary className="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+					Show as a table
+				</summary>
+				<Table className="mt-2">
+					<TableHeader>
+						<TableRow>
+							<TableHead>Day</TableHead>
+							<TableHead className="text-right">Sign-ups</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{days.toReversed().map(({ day, count }) => (
+							<TableRow key={day}>
+								<TableCell>{dayName(day)}</TableCell>
+								<TableCell className="text-right tabular-nums">{number.format(count)}</TableCell>
 							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{days.toReversed().map(({ day, count }) => (
-								<TableRow key={day}>
-									<TableCell>{dayName(day)}</TableCell>
-									<TableCell className="text-right tabular-nums">{number.format(count)}</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</details>
-			</CardContent>
-		</Card>
+						))}
+					</TableBody>
+				</Table>
+			</details>
+		</section>
 	);
 }
