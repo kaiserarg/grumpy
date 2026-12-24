@@ -194,6 +194,7 @@ export async function startStage({
 			workspaceId,
 			serverId: server.id,
 			token,
+			folder,
 			site,
 			bareServer,
 			gate,
@@ -246,7 +247,7 @@ async function startPostgres(atEnd: (cleanup: Cleanup) => Promise<void>) {
 }
 
 /** Calls the app's API as one signed-in person. */
-function apiAt(url: string) {
+export function apiAt(url: string) {
 	let cookie = "";
 	return async <T>(method: string, path: string, body?: object): Promise<T> => {
 		const response = await fetch(`${url}/api${path}`, {

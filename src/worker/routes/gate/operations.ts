@@ -1,6 +1,7 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { OperationState } from "../../../gate/records";
+import { historyDaysOf } from "../../gate/history";
 import { screenSocket } from "../../gate/object";
 import { gateOf } from "../../gate/stub";
 import { type AppEnv, fail } from "../../http";
@@ -32,15 +33,21 @@ const query = z.object({
 	before: id,
 });
 
+/** From when on the workspace's plan shows its history. */
+const shownSince = async (c: Context<AppEnv>) =>
+	Date.now() - (await historyDaysOf(c.env.DB, c.var.workspaceId)) * 24 * 60 * 60 * 1000;
+
 operations.get("/", async (c) => {
 	const parsed = query.safeParse(c.req.query());
 	if (!parsed.success) return fail(400, parsed.error.issues[0]?.message ?? "Invalid request");
 	const { state: states, serverId, agent: askerId, before } = parsed.data;
+	const since = await shownSince(c);
 	const found = await gateOf(c.var.workspaceId).list({
 		states,
 		serverId,
 		askerId,
 		before,
+		since,
 		limit: PAGE + 1,
 	});
 	return c.json({ operations: found.slice(0, PAGE), more: found.length > PAGE });
@@ -59,6 +66,11 @@ operations.get("/live", async (c) => {
 });
 
 operations.get("/:operationId", async (c) => {
-	const operation = await gateOf(c.var.workspaceId).get(c.req.param("operationId"));
-	return operation ? c.json({ operation }) : fail(404, "That operation is gone, or never was");
+	const [operation, since] = await Promise.all([
+		gateOf(c.var.workspaceId).get(c.req.param("operationId")),
+		shownSince(c),
+	]);
+	return operation && operation.createdAt >= since
+		? c.json({ operation })
+		: fail(404, "That operation is gone, or never was");
 });

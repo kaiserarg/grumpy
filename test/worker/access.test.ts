@@ -99,6 +99,7 @@ const ROUTES: Record<string, Access> = {
 	"POST /api/workspaces/:workspaceId/gate/agents": "admin",
 	"DELETE /api/workspaces/:workspaceId/gate/agents/:id": "admin",
 	"GET /api/workspaces/:workspaceId/gate/policy": "member",
+	"GET /api/workspaces/:workspaceId/gate/report": "member",
 	"PUT /api/workspaces/:workspaceId/gate/policy": "admin",
 };
 

@@ -15,6 +15,14 @@ getent group airlock >/dev/null || groupadd --system airlock
 id airlock >/dev/null 2>&1 ||
 	useradd --system --gid airlock --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin airlock
 
+# The system starts it with a short PATH and without /root, where tools such as nvm put Node.
+runuser -u airlock -- env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin node -e '
+const [a, b] = process.versions.node.split(".").map(Number);
+process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1)' 2>/dev/null || {
+	echo "The user airlock can't start Node.js 22.18 or newer. Install it for the whole server, in /usr/bin or /usr/local/bin" >&2
+	exit 1
+}
+
 # Prepared beside the old one, then swapped, so a failed download leaves what was there.
 new=/opt/airlock.new
 rm -rf "$new"
