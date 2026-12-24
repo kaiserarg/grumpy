@@ -1,25 +1,25 @@
 import type { Condition, OperationOf } from "../../../src/gate/operations.ts";
 import { type Change, type Context, type Draft, Refusal } from "../executor.ts";
 import {
-	type Database,
-	MAX_ROWS,
-	type Row,
-	type Table,
 	checkSize,
 	columnOf,
 	count,
+	type Database,
 	hashRows,
 	keyColumns,
 	keyOf,
+	MAX_ROWS,
 	names,
 	open,
 	parameters,
 	previewOf,
 	quote,
+	type Row,
+	type Table,
 	toText,
 	transaction,
 } from "./safety.ts";
-import { type Saved, planUndo, runUndo } from "./undo.ts";
+import { planUndo, runUndo, type Saved } from "./undo.ts";
 
 type Changing = OperationOf<"database.update"> | OperationOf<"database.delete">;
 
@@ -112,7 +112,9 @@ async function apply(database: Database, table: Table, operation: Changing, befo
 	const byKey = new Map(changed.map((row) => [keyOf(table, row), row]));
 	const after = before.map((row) => byKey.get(keyOf(table, row)));
 	if (changed.length !== before.length || after.some((row) => !row)) {
-		throw new Refusal("The database changed other rows than the ones it showed. Nothing was saved.");
+		throw new Refusal(
+			"The database changed other rows than the ones it showed. Nothing was saved.",
+		);
 	}
 	return operation.kind === "database.update" ? (after as Row[]) : null;
 }
@@ -139,7 +141,8 @@ const plan = (operation: Changing, context: Context) =>
 
 const run: Change<Changing["kind"]>["run"] = (operation, planned, context) =>
 	transaction(operation.database, context, true, async (database) => {
-		if (planned.rows === null || planned.before === null) throw new Refusal("The plan is incomplete.");
+		if (planned.rows === null || planned.before === null)
+			throw new Refusal("The plan is incomplete.");
 		const table = await open(database, operation.database, operation.table);
 		const before = await matching(database, table, operation, planned.rows);
 		if ((await hashRows(table, before)) !== planned.before) {

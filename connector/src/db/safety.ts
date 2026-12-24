@@ -45,7 +45,8 @@ export type Database = {
 export const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 export const names = (columns: Column[]) => columns.map((column) => quote(column.name)).join(", ");
 export const keyColumns = (table: Table) => table.key.map((index) => table.columns[index]!);
-export const count = (rows: number) => `${rows.toLocaleString("en-US")} ${rows === 1 ? "row" : "rows"}`;
+export const count = (rows: number) =>
+	`${rows.toLocaleString("en-US")} ${rows === 1 ? "row" : "rows"}`;
 export const toText = (value: Cell): Value => (value === null ? null : String(value));
 
 /** Collects values for a statement, and returns the place each one gets. */
@@ -133,7 +134,8 @@ async function save(client: pg.Client) {
 		command = (await Promise.race([client.query("COMMIT"), late])).command;
 	} catch (error) {
 		// A broken constraint or a clash with someone else is a clear no. Anything else could be either.
-		if (error instanceof pg.DatabaseError && /^(23|40001|40002|40P01)/.test(error.code ?? "")) throw error;
+		if (error instanceof pg.DatabaseError && /^(23|40001|40002|40P01)/.test(error.code ?? ""))
+			throw error;
 		throw new OutcomeUnknown(
 			"The database did not confirm the change, so it may or may not have happened. It was not tried again. Look at the rows before asking for anything else.",
 		);
@@ -151,13 +153,14 @@ function explain(error: unknown, aborted: boolean): unknown {
 		const code = (error as { code?: unknown } | null)?.code;
 		const lost =
 			(error instanceof Error && /^(Connection terminated|timeout expired)/.test(error.message)) ||
-			(typeof code === "string" &&
-				/^(ECONN|EPIPE|ENOTFOUND|EAI_|ETIMEDOUT|EHOST|ENET)/.test(code));
+			(typeof code === "string" && /^(ECONN|EPIPE|ENOTFOUND|EAI_|ETIMEDOUT|EHOST|ENET)/.test(code));
 		return lost ? new Error("The database can't be reached. Nothing was changed.") : error;
 	}
 	const code = error.code ?? "";
 	if (code.startsWith("28") || code === "3D000") {
-		return new Error("The database did not accept the connection. Check its address in the settings.");
+		return new Error(
+			"The database did not accept the connection. Check its address in the settings.",
+		);
 	}
 	if (code === "40001" || code === "40P01") {
 		return new Refusal(
@@ -167,7 +170,8 @@ function explain(error: unknown, aborted: boolean): unknown {
 	if (code === "55P03") {
 		return new Refusal("Someone else is holding these rows. Nothing was changed. Try again later.");
 	}
-	if (code === "57014") return new Refusal("This took too long, so it was stopped. Nothing was changed.");
+	if (code === "57014")
+		return new Refusal("This took too long, so it was stopped. Nothing was changed.");
 	if (code === "42P01" || code === "3F000") return new Refusal("There is no such table.");
 	if (code === "42501") {
 		return new Refusal(`The database doesn't allow this for Airlock's user: ${error.message}.`);
@@ -200,7 +204,9 @@ export async function open(database: Database, where: string, table: TableName):
 	)[0]!;
 	if (Number(version) < 120_000) throw new Refusal("Changes need Postgres 12 or newer.");
 	if (encoding === "SQL_ASCII") {
-		throw new Refusal("This database doesn't say how its text is encoded, so it can't be restored exactly.");
+		throw new Refusal(
+			"This database doesn't say how its text is encoded, so it can't be restored exactly.",
+		);
 	}
 
 	const found = await database.query(
@@ -234,7 +240,8 @@ export async function open(database: Database, where: string, table: TableName):
 	if (cascades) {
 		throw refuse(`changing it can change or delete rows in ${cascades}, through a foreign key`);
 	}
-	if (checks === "t") throw refuse("one of its checks calls a function that could change something");
+	if (checks === "t")
+		throw refuse("one of its checks calls a function that could change something");
 
 	const attributes = await database.query(
 		`SELECT a.attname, format_type(a.atttypid, -1), a.attidentity, a.attgenerated <> '',
@@ -270,7 +277,9 @@ const LENGTHS = /^(numeric|varying|character|bpchar|bit|zone|time|timestamp|inte
 function fillOf(expression: string | null): Column["fill"] {
 	if (expression === null) return "fixed";
 	const code = expression.replace(/E?'(?:[^'\\]|''|\\.)*'/g, "''");
-	const calls = [...code.matchAll(/((?:[\w$]+|"(?:[^"]|"")*")(?:\.(?:[\w$]+|"(?:[^"]|"")*"))*)\s*\(/g)]
+	const calls = [
+		...code.matchAll(/((?:[\w$]+|"(?:[^"]|"")*")(?:\.(?:[\w$]+|"(?:[^"]|"")*"))*)\s*\(/g),
+	]
 		.map((match) => match[1]!)
 		.filter((name) => !LENGTHS.test(name));
 	if (calls.some((name) => !HARMLESS.test(name))) return "unknown";
@@ -310,7 +319,9 @@ export const hashRows = (table: Table, rows: Shown[]) =>
 		table: table.label,
 		columns: table.columns.map(({ name, type }) => [name, type]),
 		key: table.key,
-		rows: rows.map((row) => row.map((value) => (value === AUTOMATIC ? { automatic: true } : value))),
+		rows: rows.map((row) =>
+			row.map((value) => (value === AUTOMATIC ? { automatic: true } : value)),
+		),
 	});
 
 export function previewOf(

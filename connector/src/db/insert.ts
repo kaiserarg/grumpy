@@ -2,22 +2,22 @@ import type { OperationOf } from "../../../src/gate/operations.ts";
 import { type Change, Refusal } from "../executor.ts";
 import {
 	AUTOMATIC,
-	type Database,
-	type Row,
-	type Shown,
-	type Table,
 	columnOf,
 	count,
+	type Database,
 	hashRows,
 	names,
 	open,
 	parameters,
 	previewOf,
 	quote,
+	type Row,
+	type Shown,
+	type Table,
 	toText,
 	transaction,
 } from "./safety.ts";
-import { type Saved, planUndo, runUndo } from "./undo.ts";
+import { planUndo, runUndo, type Saved } from "./undo.ts";
 
 type Insert = OperationOf<"database.insert">;
 

@@ -2,10 +2,8 @@ import { z } from "zod";
 import type { Plan } from "../../../src/gate/messages.ts";
 import { type Context, type Draft, Refusal } from "../executor.ts";
 import {
-	type Database,
-	type Row,
-	type Table,
 	count,
+	type Database,
 	hashRows,
 	keyColumns,
 	keyOf,
@@ -14,6 +12,8 @@ import {
 	parameters,
 	previewOf,
 	quote,
+	type Row,
+	type Table,
 	transaction,
 } from "./safety.ts";
 

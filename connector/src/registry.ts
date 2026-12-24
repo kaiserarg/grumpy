@@ -1,5 +1,7 @@
 import type { Output, Plan } from "../../src/gate/messages.ts";
 import type { Kind, Operation } from "../../src/gate/operations.ts";
+import { databaseDelete, databaseUpdate } from "./db/change.ts";
+import { databaseInsert } from "./db/insert.ts";
 import { type Change, type Context, type Draft, type Look, Refusal } from "./executor.ts";
 
 type LookKind = Extract<
@@ -16,7 +18,11 @@ type ChangeKind = Exclude<Kind, LookKind | "undo">;
 export type Executors = { [K in LookKind]?: Look<K> } & { [K in ChangeKind]?: Change<K> };
 
 /** Every operation this server can do. Each package adds one line here, and nothing else in this file. */
-export const executors: Executors = {};
+export const executors: Executors = {
+	"database.update": databaseUpdate,
+	"database.delete": databaseDelete,
+	"database.insert": databaseInsert,
+};
 
 /**
  * Does operations of any kind. There are two: `runnerFor` does them here, and the helper's client passes
