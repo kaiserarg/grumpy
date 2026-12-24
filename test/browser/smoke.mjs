@@ -30,7 +30,8 @@ await owner.getByRole("heading", { name: "Home" }).waitFor();
 
 await owner.getByRole("link", { name: "Settings" }).click();
 await owner.getByRole("link", { name: "Members" }).click();
-await owner.getByRole("button", { name: "Create invite link" }).click();
+await owner.getByRole("button", { name: "Invite people" }).click();
+await owner.getByRole("button", { name: "Create link" }).click();
 const link = await owner.getByRole("textbox", { name: "Invite link" }).inputValue();
 
 await owner.keyboard.press("Escape");
