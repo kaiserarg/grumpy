@@ -531,6 +531,26 @@ describe("answers", () => {
 		expect(gate.asked.length).toBe(2);
 	});
 
+	it("count rows, and give each its own line", async () => {
+		const { token } = await setUp();
+		const rows = [["1", null]];
+		const output = {
+			type: "rows",
+			columns: ["id", "note"],
+			rows,
+			truncated: false,
+			hidden: 0,
+		} as const;
+		gate.next = { state: "done", answer: { state: "done", output, undoable: false, plan: null } };
+		const { text } = await call(token, "database_read", {
+			server: "web",
+			database: "shop",
+			sql: "SELECT 1",
+		});
+		expect(text).toMatch(/^1 row\. /);
+		expect(fence(text)?.[2]).toBe('["id","note"]\n["1",null]');
+	});
+
 	it("never hand over the rows of a plan", async () => {
 		const { token } = await setUp();
 		gate.next = {
