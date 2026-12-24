@@ -1,5 +1,5 @@
 import type { Answer, Approval } from "../../gate/messages";
-import type { Operation } from "../../gate/operations";
+import { KINDS, type Kind, type Operation } from "../../gate/operations";
 import type { Policy } from "../../gate/policy";
 import { type OperationRecord, type OperationState, WAITING_TIME } from "../../gate/records";
 import type { Signed } from "../../gate/sign";
@@ -104,9 +104,13 @@ export function toRecord(row: Row, slim = false): OperationRecord {
 	};
 }
 
+const CHANGES = JSON.stringify(Object.keys(KINDS).filter((kind) => KINDS[kind as Kind].changes));
+
 export type Filter = {
 	askerId?: string;
 	serverId?: string;
+	/** Leaves out what only looks, which is most of what agents do. */
+	changes?: boolean;
 	states?: OperationState[];
 	/** Only older than this operation. */
 	before?: string;
@@ -155,7 +159,7 @@ export class Store {
 	get = (id: string): Row | null =>
 		this.rows("SELECT * FROM operations WHERE id = ?", id)[0] ?? null;
 
-	list({ askerId, serverId, states, before, since, until, limit = 50 }: Filter) {
+	list({ askerId, serverId, changes, states, before, since, until, limit = 50 }: Filter) {
 		const where: string[] = [];
 		const values: SqlStorageValue[] = [];
 		const add = (sql: string, ...more: SqlStorageValue[]) => {
@@ -165,6 +169,7 @@ export class Store {
 		if (askerId) add("asker_id = ?", askerId);
 		if (serverId) add("server_id = ?", serverId);
 		if (states) add("state IN (SELECT value FROM json_each(?))", JSON.stringify(states));
+		if (changes) add("operation ->> 'kind' IN (SELECT value FROM json_each(?))", CHANGES);
 		if (since !== undefined) add("created_at >= ?", since);
 		if (until !== undefined) add("created_at < ?", until);
 		if (before) {

@@ -52,9 +52,11 @@ test("setup shows how far it really is, then goes away", async ({ meet }) => {
 	// The agent's first question arrives while the page is open.
 	gate.agents = [agent("t1", "Claude Code", Date.now())];
 	gate.servers = [server({ about: about(["phone-key"]) })];
-	gate.tell(operation({ summary: "List /srv/app", state: "done" }));
+	const look = { kind: "file.list" as const, path: "/srv/app" };
+	gate.tell(operation({ summary: "List /srv/app", operation: look, state: "done" }));
 	await expect(setup).toHaveCount(0);
-	await expect(item(page, "List /srv/app")).toBeVisible();
+	await expect(page.getByText("No changes yet")).toBeVisible();
+	await expect(item(page, "List /srv/app")).toHaveCount(0);
 });
 
 test("home shows what waits, live, and which servers are there", async ({ meet }) => {
@@ -81,9 +83,7 @@ test("home shows what waits, live, and which servers are there", async ({ meet }
 	await inspect(page, "Home");
 	gate.tell({ ...asked, state: "denied", decidedBy: "Ann", updatedAt: Date.now() + 1 });
 	await expect(waiting).toHaveCount(0);
-	await expect(page.getByRole("region", { name: "Last operations" })).toContainText(
-		"Denied by Ann.",
-	);
+	await expect(page.getByRole("region", { name: "Last changes" })).toContainText("Denied by Ann.");
 });
 
 test("history has filters, pages and an empty state", async ({ meet }) => {
@@ -100,6 +100,7 @@ test("history has filters, pages and an empty state", async ({ meet }) => {
 		operation({
 			id: `op${n}`,
 			summary: `Read file number ${n};`,
+			operation: { kind: "file.read", path: `/srv/${n}`, offset: 0, length: 10 },
 			state: "done",
 			createdAt: now - n * 3_600_000,
 			updatedAt: now - n * 3_600_000,
@@ -127,6 +128,9 @@ test("history has filters, pages and an empty state", async ({ meet }) => {
 	await expect(rows).toHaveCount(60);
 	await expect(page.getByRole("button", { name: "Show older" })).toHaveCount(0);
 
+	await page.getByLabel("Show", { exact: true }).selectOption("Only changes");
+	await expect(page.getByText("Nothing matches")).toBeVisible();
+	await page.getByLabel("Show", { exact: true }).selectOption("Everything");
 	await page.getByLabel("Agent", { exact: true }).selectOption("Codex");
 	await expect(rows).toHaveCount(1);
 	await page.getByLabel("Server", { exact: true }).selectOption("web-1");

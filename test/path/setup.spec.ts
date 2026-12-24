@@ -104,7 +104,7 @@ test("from sign-up to a first approved change, following Home's three steps", as
 	const after = await agent.call("file_read", { server: "shop-1", path });
 	expect(after.text).toContain("retries = 3");
 	await goHome();
-	await expect(page.getByRole("region", { name: "Last operations" })).toContainText("Approved by");
+	await expect(page.getByRole("region", { name: "Last changes" })).toContainText("Approved by");
 	await expect(setup).toHaveCount(0);
 	await shot("9-home");
 	await agent.close();

@@ -447,6 +447,10 @@ describe("the list", () => {
 		expect((await get("?agent=nobody")).data.operations).toEqual([]);
 		expect((await get("?serverId=nothing")).data.operations).toEqual([]);
 		expect((await get("?state=nonsense")).status).toBe(400);
+		expect((await get("?changes=1")).data).toMatchObject({
+			operations: [{ id: change.id }],
+			more: false,
+		});
 		const path = `/workspaces/${workspaceId}/gate/operations/${change.id}`;
 		expect((await owner.call("GET", path)).data).toMatchObject({
 			operation: { plan: change.plan },
