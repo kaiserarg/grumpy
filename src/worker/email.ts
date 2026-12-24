@@ -1,5 +1,6 @@
 import { waitUntil } from "cloudflare:workers";
 import type { Context } from "hono";
+import { product } from "../shared/product";
 import { adminEmails } from "./admins";
 import { hashToken, newId, newToken } from "./crypto";
 import { type AppEnv, fail } from "./http";
@@ -17,7 +18,8 @@ export type Mailer = (message: Message) => Promise<unknown>;
 /** The email provider, once it is set up: Cloudflare's, with an `EMAIL` binding and `EMAIL_FROM`. */
 function mailer(env: Env): Mailer | undefined {
 	const { EMAIL, EMAIL_FROM } = env as Env & { EMAIL?: SendEmail; EMAIL_FROM?: string };
-	if (EMAIL && EMAIL_FROM) return (message) => EMAIL.send({ from: EMAIL_FROM, ...message });
+	const from = { name: product.name, email: EMAIL_FROM ?? "" };
+	if (EMAIL && EMAIL_FROM) return (message) => EMAIL.send({ from, ...message });
 }
 
 export const canSend = (env: Env) => mailer(env) !== undefined;
@@ -72,7 +74,8 @@ export async function deliver(env: Env, send = mailer(env)) {
 		.bind(now, 5 * MINUTE, now, BATCH)
 		.all<{ id: string; to_email: string; subject: string; text: string; attempts: number }>();
 	const outcomes = results.map(async ({ id, to_email, subject, text, attempts }) => {
-		const error = await send({ to: to_email, subject, text }).then(
+		const signed = `${text}\n\n${product.name}`;
+		const error = await send({ to: to_email, subject, text: signed }).then(
 			() => null,
 			(e: Error) => e.message || "Unknown error",
 		);

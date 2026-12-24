@@ -4,13 +4,13 @@ import { toast } from "sonner";
 import { ActivityList } from "@/components/ActivityList";
 import { ErrorNote, Loading } from "@/components/app";
 import { Confirm } from "@/components/Confirm";
-import { SettingsPage } from "@/components/SettingsLayout";
+import { SettingsPage, SettingsSection } from "@/components/SettingsLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import type { Person, PersonDetails } from "../../../shared/admin";
-import { Fact, Facts, PagedList, Part, RowLink, SearchField, When } from "./parts";
+import { Fact, Facts, PagedList, RowLink, SearchField, When } from "./parts";
 
 export function People() {
 	return (
@@ -35,6 +35,9 @@ export function People() {
 		</SettingsPage>
 	);
 }
+
+/** The button that suspends, and the one that takes its place. */
+const TOGGLE = "suspend-or-restore";
 
 export function PersonPage() {
 	const { id } = useParams();
@@ -63,12 +66,17 @@ export function PersonPage() {
 			description={<span className="wrap-anywhere">{person.email}</span>}
 			actions={
 				person.suspendedAt ? (
-					<Button variant="outline" disabled={restore.busy} onClick={() => restore.run()}>
+					<Button
+						id={TOGGLE}
+						variant="outline"
+						disabled={restore.busy}
+						onClick={() => restore.run()}
+					>
 						Restore
 					</Button>
 				) : (
 					!person.admin && (
-						<Button variant="destructive" onClick={() => setAsking("suspend")}>
+						<Button id={TOGGLE} variant="destructive" onClick={() => setAsking("suspend")}>
 							Suspend
 						</Button>
 					)
@@ -108,7 +116,7 @@ export function PersonPage() {
 					{person.lastSeenAt ? <When at={person.lastSeenAt} time /> : "Never"}
 				</Fact>
 			</Facts>
-			<Part title="Workspaces">
+			<SettingsSection title="Workspaces">
 				{person.workspaces.length ? (
 					<ul className="divide-y">
 						{person.workspaces.map((workspace) => (
@@ -124,10 +132,10 @@ export function PersonPage() {
 				) : (
 					<p className="text-sm text-muted-foreground">Not in any workspace.</p>
 				)}
-			</Part>
-			<Part title="Recent activity">
+			</SettingsSection>
+			<SettingsSection title="Recent activity">
 				<ActivityList path={`/admin/people/${id}/activity`} showWorkspace />
-			</Part>
+			</SettingsSection>
 			{asking === "suspend" && (
 				<Confirm
 					title={`Suspend ${person.name}?`}
@@ -135,6 +143,7 @@ export function PersonPage() {
 					action="Suspend"
 					onConfirm={suspend}
 					onClose={() => setAsking(undefined)}
+					returnTo={TOGGLE}
 				/>
 			)}
 			{asking === "two-step" && (
@@ -144,6 +153,7 @@ export function PersonPage() {
 					action="Turn off"
 					onConfirm={turnOffTwoStep}
 					onClose={() => setAsking(undefined)}
+					returnTo={TOGGLE}
 				/>
 			)}
 		</SettingsPage>

@@ -105,7 +105,7 @@ Move to Workers Paid, which starts at $5 a month, before real people sign up. Th
 
 ## The business owner's page
 
-`/admin` shows numbers, people, workspaces, every email the app wrote, and a log of what admins did there. It opens for people whose address is in the `ADMIN_EMAILS` setting **and** who confirmed that address. Everyone else gets the not-found page. Typing an admin's address at sign-up isn't enough.
+`/admin` shows numbers, people, workspaces, every email the app wrote, what people wrote on `/contact`, and a log of what admins did there. It opens for people whose address is in the `ADMIN_EMAILS` setting **and** who confirmed that address. Everyone else gets the not-found page. Typing an admin's address at sign-up isn't enough.
 
 No email can be sent yet, so confirm your own address with the link that the app stored:
 
