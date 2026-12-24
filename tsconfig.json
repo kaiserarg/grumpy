@@ -20,6 +20,7 @@
 		"cloudflare.config.ts",
 		"src/worker",
 		"src/shared",
-		"test/worker"
+		"test/worker",
+		"test/stripe/fake.ts"
 	]
 }
