@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { useApi } from "@/lib/hooks";
 import type { Overview as Numbers } from "../../../shared/admin";
+import { RowLink } from "./parts";
 
 const number = new Intl.NumberFormat("en");
 const dayFormat = new Intl.DateTimeFormat("en", {
@@ -36,6 +37,7 @@ export function Overview() {
 						<Figure name="Active in the last 7 days" value={data.active} />
 						<Figure name="Paying workspaces" value={data.paying} />
 					</dl>
+					<Trouble numbers={data} />
 					<SignUps days={data.signups} />
 				</>
 			)}
@@ -51,6 +53,42 @@ function Figure({ name, value }: { name: string; value: number }) {
 		</div>
 	);
 }
+
+/** Only there when something is wrong, so it stays worth reading. */
+function Trouble({ numbers }: { numbers: Numbers }) {
+	const { failedEmails, paymentProblems } = numbers;
+	if (!failedEmails && !paymentProblems) return null;
+	return (
+		<section aria-labelledby="trouble" className="space-y-1">
+			<h3 id="trouble" className="font-medium">
+				Needs attention
+			</h3>
+			<ul className="divide-y">
+				{failedEmails > 0 && (
+					<li>
+						<RowLink
+							to="/admin/emails?show=failed"
+							title={count(failedEmails, "email", "emails")}
+							detail="Couldn't be sent in the last 30 days"
+						/>
+					</li>
+				)}
+				{paymentProblems > 0 && (
+					<li>
+						<RowLink
+							to="/admin/workspaces?show=problem"
+							title={count(paymentProblems, "workspace", "workspaces")}
+							detail="A payment failed or needs the customer to act"
+						/>
+					</li>
+				)}
+			</ul>
+		</section>
+	);
+}
+
+const count = (n: number, one: string, many: string) =>
+	`${number.format(n)} ${n === 1 ? one : many}`;
 
 function SignUps({ days }: { days: Numbers["signups"] }) {
 	const total = days.reduce((sum, { count }) => sum + count, 0);
