@@ -135,7 +135,13 @@ export function Join() {
 		navigate(`/w/${workspaceId}`);
 	});
 	if (error) return <Narrow title={error.message}>Ask for a new link.</Narrow>;
-	if (!data) return <Loading />;
+	if (!data) {
+		return (
+			<div className="px-4">
+				<Loading />
+			</div>
+		);
+	}
 	if (!me) return <SignUp invite={token} workspace={data.workspace} />;
 	return (
 		<Narrow title={`Join ${data.workspace}`}>
