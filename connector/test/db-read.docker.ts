@@ -215,6 +215,9 @@ test("refuses while the role can use an extension that opens other connections",
 	await admin(name, "CREATE EXTENSION dblink");
 	try {
 		await expect(read("SELECT 1")).rejects.toThrow(/can run dblink\w*, which reaches outside/);
+		// What the README says to do when something else needs it.
+		await admin(name, "REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC");
+		expect((await read("SELECT 1")).rows).toEqual([["1"]]);
 	} finally {
 		await admin(name, "DROP EXTENSION dblink");
 	}
