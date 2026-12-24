@@ -8,6 +8,7 @@ import {
 	type Session,
 } from "../../shared/account";
 import { checkPassword, hashPassword } from "../crypto";
+import { background, sendConfirmation, sendEmail } from "../email";
 import { type AppEnv, body, fail } from "../http";
 import { clearSessionCookie, signedIn } from "../session";
 
@@ -38,8 +39,24 @@ account.put("/email", async (c) => {
 		.bind(email, c.var.user.id)
 		.run();
 	if (!meta.changes) return fail(409, "That email already has an account");
+	if (email !== c.var.user.email) background(tellBothAddresses(c, email));
 	return c.json({ ok: true });
 });
+
+async function tellBothAddresses(c: Context<AppEnv>, email: string) {
+	const { id, email: old } = c.var.user;
+	await sendConfirmation(c, { id, email });
+	// Only an address this person proved is theirs, so nobody can use this to write to strangers.
+	const row = await c.env.DB.prepare("SELECT 1 FROM users WHERE id = ? AND confirmed_email = ?")
+		.bind(id, old)
+		.first();
+	if (!row) return;
+	await sendEmail(c.env, {
+		to: old,
+		subject: "Your email address was changed",
+		text: `Your account now uses ${email} instead of this address. If that wasn't you, contact the people who run ${new URL(c.req.url).host} right away.`,
+	});
+}
 
 account.put("/password", async (c) => {
 	const input = await body(c, passwordInput);
@@ -50,6 +67,9 @@ account.put("/password", async (c) => {
 			c.var.user.id,
 		),
 		endOtherSessions(c),
+		c.env.DB.prepare("DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'reset'").bind(
+			c.var.user.id,
+		),
 	]);
 	return c.json({ ok: true });
 });

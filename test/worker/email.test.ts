@@ -82,6 +82,14 @@ describe("password reset", () => {
 		expect(await reset(link)).toBe(400);
 	});
 
+	it("ends when the password is changed while signed in", async () => {
+		const { person, email } = await signedUp();
+		await person.call("POST", "/auth/forgot", { email });
+		const input = { token: await token(email, "Reset"), password: "a brand new password" };
+		await person.call("PUT", "/account/password", { current: PASSWORD, password: PASSWORD });
+		expect((await person.call("POST", "/auth/reset", input)).status).toBe(400);
+	});
+
 	it("sends one address no more than three an hour, without saying so", async () => {
 		const { email } = await signedUp();
 		for (let i = 0; i < 5; i++) {
@@ -115,6 +123,23 @@ describe("confirming an email address", () => {
 		const changed = newEmail();
 		await env.DB.prepare("UPDATE users SET email = ? WHERE email = ?").bind(changed, email).run();
 		expect(await confirmed(changed)).toBe(false);
+	});
+
+	it("starts over when the address changes, and tells a confirmed old address", async () => {
+		const { person, email } = await signedUp();
+		const [next, last] = [newEmail(), newEmail()];
+		const change = (to: string) =>
+			person.call("PUT", "/account/email", { email: to, password: PASSWORD });
+		const old = await token(email, "Confirm");
+		expect((await change(next)).status).toBe(200);
+		expect((await person.call("POST", "/auth/confirm", { token: old })).status).toBe(400);
+		const link = { token: await token(next, "Confirm") };
+		expect((await person.call("POST", "/auth/confirm", link)).status).toBe(200);
+		expect((await change(last)).status).toBe(200);
+		await vi.waitFor(async () =>
+			expect((await outbox(next)).at(-1)?.subject).toBe("Your email address was changed"),
+		);
+		expect(await outbox(email)).toHaveLength(1);
 	});
 
 	it("sends the link again, a few times", async () => {
