@@ -161,20 +161,30 @@ async function rulesIn(page: Page, scheme: "light" | "dark") {
 	expect.soft(found, `Accessibility of ${page.url()}`).toEqual([]);
 }
 
-/** Waits until colors and positions have stopped changing. */
-function settle(page: Page) {
-	return page.evaluate(async () => {
+/** Waits until colors and positions have stopped changing, but not for ever. */
+async function settle(page: Page) {
+	const stillMoving = await page.evaluate(async () => {
+		const deadline = performance.now() + 5000;
+		const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 		for (;;) {
-			await new Promise(requestAnimationFrame);
+			await pause(20);
 			const moving = document.getAnimations().filter((animation) => {
 				// Something that pulses for ever has no end to wait for.
 				const end = animation.effect?.getComputedTiming().endTime;
 				return animation.playState === "running" && end !== Number.POSITIVE_INFINITY;
 			});
-			if (!moving.length) return;
-			await Promise.allSettled(moving.map((animation) => animation.finished));
+			if (!moving.length) return [];
+			if (performance.now() > deadline) {
+				return moving.map(({ effect, currentTime, startTime }) => {
+					const { target } = effect as KeyframeEffect;
+					return `${target?.outerHTML.slice(0, 200)} at ${currentTime} from ${startTime}`;
+				});
+			}
+			// `finished` alone isn't enough: Chromium sometimes never settles it.
+			await Promise.race([Promise.allSettled(moving.map((each) => each.finished)), pause(500)]);
 		}
 	});
+	if (stillMoving.length) console.warn("Still moving after 5 seconds:", stillMoving);
 }
 
 async function violations(page: Page, scheme: "light" | "dark") {
