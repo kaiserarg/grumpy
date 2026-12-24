@@ -95,6 +95,7 @@ export const planSchema = z.strictObject({
 			from: z.string(),
 			to: z.string(),
 		}),
+		z.strictObject({ type: z.literal("look") }),
 	]),
 	before: z.string().nullable(),
 	after: z.string().nullable(),
