@@ -19,8 +19,10 @@ import {
 } from "node:fs";
 import { z } from "zod";
 import type { Output, Plan } from "../../src/gate/messages.ts";
+import { normalizePath } from "../../src/gate/paths.ts";
 import { hashOf } from "../../src/gate/sign.ts";
 import { type Change, type Context, type Draft, type Look, Refusal } from "./executor.ts";
+import { hasMarker, hideInPart } from "./secrets.ts";
 
 /**
  * Files, without ever following a link. Every folder is opened from the one above it, starting at `/`,
@@ -31,7 +33,8 @@ import { type Change, type Context, type Draft, type Look, Refusal } from "./exe
 /** The largest file that can be changed, in bytes. People read all of it before approving. */
 export const MAX_FILE = 200 * 1024;
 const MAX_ENTRIES = 1000;
-/** How far a read is widened to reach the start and end of a line. */
+/** How much around a part is read too: to show whole lines, and to recognize a secret that is cut in half. */
+const AROUND = 32 * 1024;
 const WIDEN = 8 * 1024;
 const NEW_FILE_MODE = 0o644;
 
@@ -78,18 +81,12 @@ function lstatOrNull(path: string) {
 	}
 }
 
-/** Only the plain spelling of a path, so that the rules, the person and the disk all mean the same file. */
-function parts(path: string) {
-	const names = path === "/" ? [] : path.slice(1).split("/");
-	if (
-		!path.startsWith("/") ||
-		path.includes("\0") ||
-		!path.isWellFormed() ||
-		names.some((name) => name === "" || name === "." || name === "..")
-	) {
-		throw new Refusal("Use the full, plain path, without “.”, “..”, “//” or a slash at the end");
-	}
-	return names;
+/** The one spelling that the rules use too, so that they, the person and the disk all mean the same file. */
+function plainPath(path: string) {
+	const plain = normalizePath(path);
+	if (plain === null)
+		throw new Refusal("Use the full path, without “.”, “..”, “//” or line breaks");
+	return plain;
 }
 
 const isWithin = (path: string, folder: string) =>
@@ -98,7 +95,6 @@ const trimSlash = (folder: string) => folder.replace(/(?<=.)\/+$/, "");
 
 /** The allowed folder this path is in. Decided on the text alone, so nothing outside is even looked at. */
 function allowedFolder(path: string, { settings }: Context) {
-	parts(path);
 	if (isWithin(path, trimSlash(settings.stateFolder))) {
 		throw new Refusal("The connector's own files can't be used");
 	}
@@ -127,7 +123,7 @@ function openFolder(path: string, checkedTo: string, trust: Trust) {
 	try {
 		let here = "/";
 		checkOwner(fstatSync(folder), here, trust);
-		for (const name of parts(path)) {
+		for (const name of path.split("/").filter(Boolean)) {
 			here = here === "/" ? `/${name}` : `${here}/${name}`;
 			let next: number;
 			try {
@@ -359,6 +355,11 @@ export function fileExecutors(trust: Trust = ROOT_ONLY): {
 		if (content.includes("\0") || !content.isWellFormed()) {
 			throw new Refusal("Only text can be written");
 		}
+		if (hasMarker(content)) {
+			throw new Refusal(
+				"The new content has “[hidden: ...]” where a secret was, and would replace the secret with it",
+			);
+		}
 		if (Buffer.byteLength(content) > MAX_FILE) {
 			throw new Refusal("The new content is larger than 200 KB");
 		}
@@ -400,7 +401,8 @@ export function fileExecutors(trust: Trust = ROOT_ONLY): {
 	};
 
 	return {
-		"file.list": async ({ path }, context) => {
+		"file.list": async (operation, context) => {
+			const path = plainPath(operation.path);
 			const allowed = allowedFolder(path, context);
 			const folder = openFolder(path, allowed, trust);
 			try {
@@ -409,7 +411,8 @@ export function fileExecutors(trust: Trust = ROOT_ONLY): {
 				closeSync(folder);
 			}
 		},
-		"file.read": async ({ path, offset, length }, context) => {
+		"file.read": async ({ offset, length, ...operation }, context) => {
+			const path = plainPath(operation.path);
 			const allowed = allowedFolder(path, context);
 			return withParent(path, allowed, trust, (folder, name) => {
 				const open = openPlain(folder, name, path);
@@ -422,21 +425,28 @@ export function fileExecutors(trust: Trust = ROOT_ONLY): {
 			});
 		},
 		"file.write": {
-			async plan({ path, content }, context) {
+			async plan({ content, ...operation }, context) {
+				const path = plainPath(operation.path);
 				const { current, parent } = readNow(path, context);
 				const after = written(content, path)(current, parent);
 				return draft(path, `${current ? "Change" : "Create"} ${path}`, current, after, true);
 			},
-			run: ({ path, content }, plan, context) =>
-				run("file.write", path, written(content, path), plan, context),
+			run: async ({ content, ...operation }, plan, context) => {
+				const path = plainPath(operation.path);
+				await run("file.write", path, written(content, path), plan, context);
+			},
 			...undo,
 		},
 		"file.delete": {
-			async plan({ path }, context) {
+			async plan(operation, context) {
+				const path = plainPath(operation.path);
 				const { current } = readNow(path, context);
 				return draft(path, `Delete ${path}`, current, removed(path)(current), true);
 			},
-			run: ({ path }, plan, context) => run("file.delete", path, removed(path), plan, context),
+			run: async (operation, plan, context) => {
+				const path = plainPath(operation.path);
+				await run("file.delete", path, removed(path), plan, context);
+			},
 			...undo,
 		},
 	};
@@ -492,29 +502,26 @@ function list(folder: number): Output {
 }
 
 /**
- * Part of a file. It is widened to whole lines, and to the start of a private key, because a key cut in
- * half would get past the code that hides secrets.
+ * Part of a file, widened to whole lines. Secrets are looked for in more than the part, because an agent
+ * that starts reading in the middle of a key would otherwise get the half that doesn't look like one.
  */
 function read(file: number, size: number, path: string, offset: number, length: number): Output {
 	const wanted = Math.min(offset < 0 ? Math.max(0, size + offset) : offset, size);
-	const from = Math.max(0, wanted - WIDEN);
-	// latin1 keeps one character for each byte, so positions in it are positions in the file.
+	const from = Math.max(0, wanted - AROUND);
 	const until = wanted - from + length;
-	// One byte more than can be shown, to see whether a character goes on.
-	const bytes = readBytes(file, from, until + WIDEN + 1);
-	const raw = bytes.toString("latin1");
+	const bytes = readBytes(file, from, until + AROUND);
 
+	// Without a line break nearby, the part stays as it was asked for.
 	let start = wanted - from;
 	if (start > 0) {
-		// If no line starts nearby, this is as far back as was read.
-		start = raw.lastIndexOf("\n", start - 1) + 1;
-		const key = raw.lastIndexOf("-----BEGIN", start);
-		if (key >= 0 && !raw.slice(key, start).includes("-----END")) start = key;
+		const line = bytes.lastIndexOf(10, start - 1) + 1;
+		if ((line > 0 || from === 0) && start - line <= WIDEN) start = line;
 	}
-	let end = Math.min(until, raw.length);
-	if (end < raw.length && raw[end - 1] !== "\n") {
-		const line = raw.indexOf("\n", end);
-		end = line < 0 ? Math.min(raw.length, until + WIDEN) : line + 1;
+	let end = Math.min(until, bytes.length);
+	if (end < bytes.length && bytes[end - 1] !== 10) {
+		const line = bytes.indexOf(10, end);
+		const lineEnd = line < 0 ? bytes.length : line + 1;
+		if (lineEnd - end <= WIDEN) end = lineEnd;
 	}
 	// Never begin or end within one character's bytes.
 	const isInside = (index: number) => ((bytes[index] ?? 0) & 0xc0) === 0x80;
@@ -523,10 +530,12 @@ function read(file: number, size: number, path: string, offset: number, length: 
 
 	const part = bytes.subarray(start, end);
 	if (part.includes(0)) throw new Refusal(`${path} is not text`);
+	const before = bytes.subarray(0, start).toString("utf8");
+	const shown = part.toString("utf8");
+	const all = before + shown + bytes.subarray(end).toString("utf8");
 	return {
 		type: "text",
-		text: part.toString("utf8"),
+		...hideInPart(all, before.length, before.length + shown.length),
 		truncated: from + start > 0 || from + end < size,
-		hidden: 0,
 	};
 }
