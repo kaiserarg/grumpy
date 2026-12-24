@@ -20,6 +20,9 @@ import {
 } from "@/components/ui/sidebar";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
+import { Loading } from "./app";
+import { PageBoundary } from "./ErrorBoundary";
+import { ThemeSelect } from "./ThemeSelect";
 
 /** Add a page to the menu here, and its route in main.tsx. */
 const MENU = [
@@ -78,6 +81,7 @@ export function Shell() {
 					</SidebarGroup>
 				</SidebarContent>
 				<SidebarFooter>
+					<ThemeSelect />
 					<p className="truncate px-2 text-xs text-muted-foreground">{me.user.email}</p>
 					<SidebarMenuButton onClick={signOut}>
 						<LogOut />
@@ -86,7 +90,9 @@ export function Shell() {
 				</SidebarFooter>
 			</Sidebar>
 			<SidebarInset>
-				<Outlet />
+				<PageBoundary fallback={<Loading />}>
+					<Outlet />
+				</PageBoundary>
 			</SidebarInset>
 		</SidebarProvider>
 	);
