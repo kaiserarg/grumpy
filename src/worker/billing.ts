@@ -44,13 +44,29 @@ export async function limit(
 	return (await planOf(c.env.DB, workspaceId)).limits[name];
 }
 
-/** SQL that is true while a workspace has fewer members than its plan allows. `id` is SQL for its id. */
-export const hasRoom = (
-	id: string,
-) => `(SELECT count(*) FROM members AS m WHERE m.workspace_id = ${id}) <
-	CASE (SELECT plan FROM workspace_plans AS p WHERE p.workspace_id = ${id})
-	${PAID_PLANS.map((plan) => `WHEN '${plan.id}' THEN ${plan.limits.members}`).join(" ")}
-	ELSE ${FREE.limits.members} END`;
+/** SQL for how many of something a workspace's plan allows. `id` is SQL for its id. */
+const allowed = (id: string, name: LimitName) =>
+	`(CASE (SELECT plan FROM workspace_plans AS p WHERE p.workspace_id = ${id})
+	${PAID_PLANS.map((plan) => `WHEN '${plan.id}' THEN ${plan.limits[name]}`).join(" ")}
+	ELSE ${FREE.limits[name]} END)`;
+
+/** SQL that is true while a workspace has fewer of something than its plan allows. `id` is SQL for its id. */
+export const hasRoom = (id: string, name: LimitName = "members") =>
+	`(SELECT count(*) FROM ${name} AS m WHERE m.workspace_id = ${id}) < ${allowed(id, name)}`;
+
+/**
+ * The servers that agents may ask, which is all of them unless the plan went down: then the ones added
+ * first. The others stay in the list. Undo works on every server, whatever the plan.
+ */
+export async function serversInPlan(db: D1Database, workspaceId: string) {
+	const { results } = await db
+		.prepare(
+			`SELECT id FROM servers WHERE workspace_id = ?1 ORDER BY created_at, id LIMIT ${allowed("?1", "servers")}`,
+		)
+		.bind(workspaceId)
+		.all<{ id: string }>();
+	return new Set(results.map(({ id }) => id));
+}
 
 /** The subscription Stripe may still charge for, if there is one. */
 export const openSubscription = (db: D1Database, workspaceId: string) =>

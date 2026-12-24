@@ -4,6 +4,7 @@ import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { Role, User } from "../shared/schemas";
 import { hashToken, newToken } from "./crypto";
+import { closeScreens } from "./gate/screens";
 import { type AppEnv, fail } from "./http";
 
 const DAY = 24 * 60 * 60;
@@ -47,9 +48,10 @@ const personSeen = (c: Context<AppEnv>, userId: string, now: number) =>
 export async function endSession(c: Context<AppEnv>) {
 	const token = readCookie(c);
 	if (token) {
-		await c.env.DB.prepare("DELETE FROM sessions WHERE id = ?")
+		const personId = await c.env.DB.prepare("DELETE FROM sessions WHERE id = ? RETURNING user_id")
 			.bind(await hashToken(token))
-			.run();
+			.first<string>("user_id");
+		if (personId) closeScreens(c.env.DB, personId);
 	}
 	clearSessionCookie(c);
 }

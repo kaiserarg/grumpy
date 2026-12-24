@@ -23,6 +23,7 @@ import {
 
 /** Counts what each limit in plans.ts is about. */
 const USAGE: Record<LimitName, string> = {
+	servers: "SELECT count(*) AS count FROM servers WHERE workspace_id = ?",
 	members: "SELECT count(*) AS count FROM members WHERE workspace_id = ?",
 };
 

@@ -12,7 +12,8 @@ import { confirmPassword } from "../confirm-password";
 import { hashPassword } from "../crypto";
 import { background, sendConfirmation, sendNotice } from "../email";
 import { download, PERSON } from "../export";
-import { forgetPerson, STRANDED } from "../forget";
+import { forgetGates, forgetPerson, STRANDED } from "../forget";
+import { closeScreens } from "../gate/screens";
 import { type AppEnv, body, fail, refuseOwnEmail } from "../http";
 import { clearSessionCookie, signedIn } from "../session";
 import { endHalfSignIns } from "../two-step";
@@ -63,6 +64,7 @@ account.put("/password", async (c) => {
 			c.var.user.id,
 		),
 	]);
+	closeScreens(c.env.DB, c.var.user.id);
 	background(sendNotice(c, c.var.user.email, "password"));
 	return c.json({ ok: true });
 });
@@ -93,6 +95,7 @@ account.get("/sessions", async (c) => {
 /** Signs out everywhere but here. */
 account.delete("/sessions", async (c) => {
 	await endOtherSessions(c).run();
+	closeScreens(c.env.DB, c.var.user.id);
 	return c.json({ ok: true });
 });
 
@@ -101,6 +104,7 @@ account.delete("/sessions/:id", async (c) => {
 		.bind(c.var.user.id, c.req.param("id"))
 		.run();
 	if (!meta.changes) return fail(404, "That device is already signed out");
+	closeScreens(c.env.DB, c.var.user.id);
 	return c.json({ ok: true });
 });
 
@@ -115,6 +119,16 @@ account.delete("/", async (c) => {
 			`SELECT workspace_id AS id FROM members me WHERE user_id = ?1 AND NOT EXISTS (${STRANDED})
 			 AND NOT EXISTS (SELECT 1 FROM members m
 				WHERE m.workspace_id = me.workspace_id AND m.user_id != ?1)`,
+		)
+		.bind(userId)
+		.all<{ id: string }>();
+	// Also workspaces they left or were removed from: their name is still in the history there.
+	const { results: all } = await db
+		.prepare(
+			`SELECT workspace_id AS id FROM members WHERE user_id = ?1
+			 UNION SELECT workspace_id FROM activity WHERE user_id = ?1
+			 UNION SELECT workspace_id FROM activity
+				WHERE action = 'member.removed' AND details ->> 'userId' = ?1`,
 		)
 		.bind(userId)
 		.all<{ id: string }>();
@@ -147,6 +161,9 @@ account.delete("/", async (c) => {
 			`You are the only owner of ${names}. Make someone else an owner, or remove the other members, first.`,
 		);
 	}
+	const deleted = alone.map(({ id }) => id);
+	const left = all.map(({ id }) => id).filter((id) => !deleted.includes(id));
+	await forgetGates(c.env, userId, { deleted, left });
 	clearSessionCookie(c);
 	return c.json({ ok: true });
 });
