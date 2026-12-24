@@ -19,6 +19,7 @@ export type Actions = {
 	"agent.revoked": { name: string };
 	"billing.plan": { plan: string };
 	"billing.failed": Record<string, never>;
+	"rules.changed": { rules: number };
 };
 export type Action = keyof Actions;
 
@@ -48,6 +49,8 @@ const SENTENCES: { [A in Action]: (details: Actions[A], whom: string) => string 
 	"agent.revoked": ({ name }) => `revoked the token of the agent “${name}”`,
 	"billing.plan": ({ plan }) => `changed the plan to ${plan}`,
 	"billing.failed": () => "couldn't collect a payment",
+	"rules.changed": ({ rules }) =>
+		`changed what agents may do, now with ${rules} ${rules === 1 ? "rule" : "rules"}`,
 };
 
 const a = (role: Role) => (role === "member" ? "a member" : `an ${role}`);
