@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { NavLink, Outlet, useLocation, useParams, useResolvedPath } from "react-router";
 import { Loading, Page } from "@/components/app";
+import { Heading } from "@/components/Heading";
 import { useMe } from "@/lib/me";
 import { cn } from "@/lib/utils";
 import type { SettingsItem } from "../settings";
@@ -64,7 +65,9 @@ export function SettingsPage({
 		<section aria-label={title} className="space-y-6">
 			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div className="space-y-1">
-					<h2 className="text-lg font-semibold">{title}</h2>
+					<Heading as="h2" className="text-lg font-semibold">
+						{title}
+					</Heading>
 					{description && <p className="text-sm text-muted-foreground">{description}</p>}
 				</div>
 				{actions}
