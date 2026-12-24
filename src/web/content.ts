@@ -45,7 +45,7 @@ export const landing = {
 				how: "Runs by itself, unless a rule says no.",
 				undo: "",
 			},
-			{ what: "Write or delete a file", how: "Waits for you.", undo: "Can be undone." },
+			{ what: "Write, edit or delete a file", how: "Waits for you.", undo: "Can be undone." },
 			{ what: "Change or delete rows", how: "Waits for you.", undo: "Can be undone." },
 			{ what: "Add rows", how: "Waits for you.", undo: "Can be undone." },
 			{ what: "Start or stop a container", how: "Waits for you.", undo: "Can be undone." },
