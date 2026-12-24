@@ -19,17 +19,19 @@ pnpm dev                 # http://localhost:5173, with a database on your machin
 
 ## Where things are
 
-| Folder                   | What's in it                                                         |
-| ------------------------ | -------------------------------------------------------------------- |
-| `src/worker/routes/`     | The API, one file per subject, joined in `src/worker/index.ts`       |
-| `src/worker/session.ts`  | Sign-in, and the checks for workspace membership and admin rights    |
-| `src/shared/schemas.ts`  | What requests look like, used by the API and the forms               |
-| `src/web/pages/`         | One file per page. Routes are in `main.tsx`, the menu in `Shell.tsx` |
-| `src/web/settings.tsx`   | The settings and account pages, one line each                        |
-| `src/web/content.ts`     | The product's name and the public pages' words, all placeholders     |
-| `src/web/components/ui/` | shadcn components. Add more with `npx shadcn add NAME`               |
-| `migrations/`            | The database, one numbered file per change                           |
-| `claudeagensh/`          | The team setup for parallel agents. Doesn't depend on the app        |
+| Folder                   | What's in it                                                        |
+| ------------------------ | ------------------------------------------------------------------- |
+| `src/worker/routes/`     | The API, one file per subject, joined in `src/worker/index.ts`      |
+| `src/worker/session.ts`  | Sign-in, and the checks for workspace membership and admin rights   |
+| `src/shared/schemas.ts`  | What requests look like, used by the API and the forms              |
+| `src/web/pages/`         | One file per page. Routes are in `App.tsx`, the menu in `Shell.tsx` |
+| `src/web/settings.tsx`   | The settings and account pages, one line each                       |
+| `src/web/public.tsx`     | The public pages, which are built into ready-made HTML              |
+| `src/web/content.ts`     | The public pages' words, all placeholders                           |
+| `src/shared/product.ts`  | The product's name, description and web address                     |
+| `src/web/components/ui/` | shadcn components. Add more with `npx shadcn add NAME`              |
+| `migrations/`            | The database, one numbered file per change                          |
+| `claudeagensh/`          | The team setup for parallel agents. Doesn't depend on the app       |
 
 ## Email
 
@@ -58,7 +60,7 @@ Billing is off, and says so, until Stripe's keys are set. Plans, prices and limi
 
 You need a Cloudflare account and `npx cf auth login`. If the repository is connected to Cloudflare, every push to `main` deploys, so finish steps 1 to 3 before you push.
 
-1. **Create the database**: `npx cf d1 create --name app`. Put the id it prints in `cloudflare.config.ts` and in `db:local` in `package.json`, in place of the made-up one. It is `DATABASE_ID` below.
+1. **Create the database**: `npx cf d1 create --name app`. The id isn't a secret. Put it in `cloudflare.config.ts` and in `db:local` in `package.json`, in place of the made-up one. It is `DATABASE_ID` below.
 2. **Delete the old game's storage.** The live Worker still has its two Durable Object classes, and a deploy is refused until the app says what happens to them. This erases their data for good. In `cloudflare.config.ts`, import `exports` from `cf/config`, and add this under `worker`. Take it out again after the first deploy.
 
    ```ts
@@ -72,7 +74,7 @@ You need a Cloudflare account and `npx cf auth login`. If the repository is conn
 4. **Deploy**: `pnpm run deploy`. Add `--dry-run` to see what would go out.
 5. **Get into the business owner's page**, as described below.
 6. **Turn on billing**, as described above, with Stripe's test key first.
-7. **Replace the placeholders**: the name and public pages in `src/web/content.ts`, and the plans and prices in `src/shared/plans.ts`. The terms and privacy pages need a lawyer's text.
+7. **Replace the placeholders**: the name and web address in `src/shared/product.ts`, the public pages' words in `src/web/content.ts`, and the plans and prices in `src/shared/plans.ts`. The terms and privacy pages need a lawyer's text. Search engines get a sitemap once the web address is set.
 
 What doesn't work until you set it up:
 
@@ -97,7 +99,7 @@ Cloudflare sends the email once you have a domain that uses Cloudflare's DNS:
 
 On the free plan, Cloudflare only sends to addresses that you verified in your account. For another provider, return its call from `mailer` in `src/worker/email.ts`.
 
-To serve the app at the domain too, add `domains: ["app.YOUR-DOMAIN"]` under `worker`. Change Stripe's webhook address with it.
+To serve the app at the domain too, add `domains: ["app.YOUR-DOMAIN"]` under `worker`. Change Stripe's webhook address with it, and `url` in `src/shared/product.ts`.
 
 ### Cloudflare's plans
 
