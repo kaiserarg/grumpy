@@ -148,7 +148,7 @@ export function RowLink({
 	return (
 		<Link
 			to={to}
-			className="flex min-h-14 items-center gap-3 rounded-md px-2 py-2 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+			className="-mx-2 flex min-h-14 items-center gap-3 rounded-md px-2 py-2 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
 		>
 			<span className="grid min-w-0 flex-1 gap-0.5">
 				<span className="truncate font-medium">{title}</span>
