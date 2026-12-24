@@ -87,7 +87,7 @@ recovery.post("/confirm", signedIn, async (c) => {
 recovery.post("/confirm/send", signedIn, async (c) => {
 	const { success } = await c.env.MAIL_LIMIT.limit({ key: c.var.user.id });
 	if (!success || !(await sendConfirmation(c, c.var.user))) {
-		return fail(429, "We've sent a few already. Look in your spam folder, or try in an hour.");
+		return fail(429, "We've sent a few already. Look in your spam folder, or try again later.");
 	}
 	return c.json({ canSend: canSend(c.env) });
 });

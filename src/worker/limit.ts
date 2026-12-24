@@ -24,11 +24,11 @@ export function address(c: Context<AppEnv>) {
 type Limit = { key: string; max: number; minutes: number };
 
 /**
- * Counts one try against each limit. Answers 429 when any of them is used up. A try that one limit
+ * Counts one try against each limit, and gives the minutes to wait when any of them is used up, or 0. A try that one limit
  * refuses doesn't count for the ones after it, so put the limit on one visitor before the limit
  * that everyone shares: then one visitor can't use that up.
  */
-export async function countTry(c: Context<AppEnv>, ...limits: Limit[]) {
+export async function minutesToWait(c: Context<AppEnv>, ...limits: Limit[]): Promise<number> {
 	const now = Date.now();
 	const keys = await Promise.all(limits.map(({ key }) => hashToken(key)));
 	const rows = await c.env.DB.batch<{ count: number; expires_at: number }>(
@@ -50,9 +50,16 @@ export async function countTry(c: Context<AppEnv>, ...limits: Limit[]) {
 		const row = rows[i]?.results[0];
 		return row && row.count > max ? Math.ceil((row.expires_at - now) / MINUTE) : 0;
 	});
-	const wait = Math.max(...waits);
-	if (wait === 1) fail(429, "Too many tries. Wait a minute and try again.");
-	if (wait) fail(429, `Too many tries. Wait ${wait} minutes and try again.`);
+	return Math.max(...waits);
+}
+
+/** Counts one try, like `minutesToWait`. Answers 429 when a limit is used up. */
+export async function countTry(c: Context<AppEnv>, ...limits: Limit[]) {
+	const wait = await minutesToWait(c, ...limits);
+	if (!wait) return;
+	const hours = Math.round(wait / 60);
+	const time = wait === 1 ? "a minute" : wait < 90 ? `${wait} minutes` : `${hours} hours`;
+	fail(429, `Too many tries. Wait ${time} and try again.`);
 }
 
 /** Takes back one try, for one that turned out to be right. */

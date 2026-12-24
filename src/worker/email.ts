@@ -5,10 +5,13 @@ import type { Role } from "../shared/schemas";
 import { adminEmails } from "./admins";
 import { hashToken, newId, newToken } from "./crypto";
 import { type AppEnv, fail } from "./http";
+import { address, minutesToWait } from "./limit";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+/** In minutes, as limits take it. */
+const A_DAY = DAY / MINUTE;
 const MAX_ATTEMPTS = 5;
 const BATCH = 20;
 
@@ -120,6 +123,9 @@ async function makeLink(c: Context<AppEnv>, purpose: Purpose, person: Person) {
 
 /** False when they have asked too often. Call it after sign-up, and after an email address changes. */
 export async function sendConfirmation(c: Context<AppEnv>, person: Person) {
+	// Also when a stranger signs up with this address, deletes the account and starts over.
+	const limit = { key: `confirm:to:${person.email}`, max: 5, minutes: A_DAY };
+	if (await minutesToWait(c, limit)) return false;
 	const link = await makeLink(c, "confirm", person);
 	if (!link) return false;
 	await sendEmail(c.env, {
@@ -145,20 +151,20 @@ export async function sendReset(c: Context<AppEnv>, email: string) {
 	});
 }
 
-/** Keeps people from using invites to flood strangers: 50 a day by one person, 3 a day to one address. */
+/**
+ * Keeps people from using invites to flood strangers: 50 a day by one person, 100 from one network
+ * address, and 3 to one email address. Counted apart from the outbox, which forgets deleted accounts.
+ */
 export async function limitInvites(c: Context<AppEnv>, to: string) {
 	const { success } = await c.env.MAIL_LIMIT.limit({ key: c.var.user.id });
 	if (!success) return fail(429, "Too many emails at once. Wait a minute and try again.");
-	const since = Date.now() - DAY;
-	const sent = await c.env.DB.prepare(
-		`SELECT (SELECT count(*) FROM outbox WHERE sent_by = ?1 AND created_at > ?3) AS byPerson,
-		 (SELECT count(*) FROM outbox WHERE to_email = ?2 AND sent_by IS NOT NULL AND created_at > ?3) AS toAddress`,
-	)
-		.bind(c.var.user.id, to, since)
-		.first<{ byPerson: number; toAddress: number }>();
-	if (sent && (sent.byPerson >= 50 || sent.toAddress >= 3)) {
-		return fail(429, "Enough invites were emailed today. Copy the link instead.");
-	}
+	const wait = await minutesToWait(
+		c,
+		{ key: `invite:by:${c.var.user.id}`, max: 50, minutes: A_DAY },
+		{ key: `invite:from:${address(c)}`, max: 100, minutes: A_DAY },
+		{ key: `invite:to:${to}`, max: 3, minutes: A_DAY },
+	);
+	if (wait) return fail(429, "Enough invites were emailed today. Copy the link instead.");
 }
 
 /** Use inside a workspace. */
