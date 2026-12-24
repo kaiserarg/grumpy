@@ -35,7 +35,7 @@ pnpm dev                 # http://localhost:5173, with a database on your machin
 
 Everything goes through `sendEmail` in `src/worker/email.ts`, which stores the message in the `outbox` table. Without a provider messages wait there, the app says so where it matters, and nobody is asked to confirm their address. Messages whose link has expired are never sent.
 
-To send with Cloudflare, once there is a domain: set the domain up for Email Sending, then add `EMAIL: bindings.sendEmail()` and `EMAIL_FROM` to `env` in `cloudflare.config.ts`. For another provider, return its function from `mailer` in the same file.
+"Go live" says how to set a provider up.
 
 An address counts as confirmed when `users.confirmed_email` equals `users.email`: the person used a link that was sent there, while signed in to that account, or reset their password with one.
 
@@ -122,3 +122,15 @@ No email can be sent yet, so confirm your own address with the link that the app
 This is safe because only someone with access to the Cloudflare account can read that table. The next admins can get their link from you: open their message under Emails. Changing your email address takes the rights away until the new one is confirmed.
 
 Waiting messages hold working links, so an admin can get into any account while no email provider is set up. Each opened message is written to the admin log. Once a message is sent, its link is removed.
+
+## When something goes wrong
+
+- **See errors.** Every error in the API is written to the Worker's log. In the Cloudflare dashboard, open the Worker and its Observability tab, or watch live with `npx cf observability tail --worker grumpy`. Failed emails and their reasons are under Emails on the business owner's page.
+- **Undo a deploy.** In the dashboard, open the Worker, then Deployments, and choose Rollback on the last version that worked. Revert the change in git as well, or the next push brings it back. A rollback doesn't undo migrations, so write them so that the version before still works: add columns first, and remove old ones in a later deploy. The first version after the party game can't be rolled back to the game.
+- **Restore the database.** D1 keeps every moment of the last 30 days, or 7 on the free plan. This replaces everything written since that time, so note the time you do it, in case you want to go back:
+
+  ```sh
+  npx cf d1 time-travel restore DATABASE_ID --timestamp 2026-12-31T08:00:00Z
+  ```
+
+  Afterwards the app has forgotten what Stripe told it since then. In Stripe's dashboard, send the webhook events from that time again. Check by hand any workspace that paid for the first time in between, because the app no longer knows its Stripe customer.
