@@ -610,6 +610,24 @@ describe("what is kept", () => {
 		});
 	});
 
+	it("deletes both texts of a change to a part of a file", async () => {
+		const { connector, gate, later } = await start();
+		await connector.connect();
+		const edit = {
+			kind: "file.edit",
+			path: "/srv/a",
+			find: "OLD-LINE",
+			replace: "NEW-LINE",
+		} as const;
+		const { id } = await connector.ask(edit);
+		await connector.next("ask");
+		await connector.answer(id, { ...DONE, plan: connector.plan(id, edit) } as typeof DONE);
+		expect(await stored(gate)).toContain("OLD-LINE");
+		await later(DAY + MINUTE);
+		expect(await stored(gate)).not.toMatch(/OLD-LINE|NEW-LINE/);
+		expect((await gate.get(id))?.operation).toMatchObject({ path: "/srv/a" });
+	});
+
 	it("says so when a server never told how an approved change ended", async () => {
 		const { connector, gate, later } = await start();
 		await connector.connect();

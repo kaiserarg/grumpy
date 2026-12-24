@@ -1,4 +1,4 @@
-import { chmodSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connectAgent, type Speaks } from "./agent";
 import {
@@ -83,5 +83,37 @@ test("a file changes after a press on a phone, and undo puts its bytes and mode 
 	await undoFromHistory(phone, stage, operationId);
 	await approve(phone, /shop\.conf/);
 	expect(state()).toEqual(untouched);
+	await agent.close();
+});
+
+test("an agent changes a file that holds a password, and neither it nor the phone sees the password", async ({
+	stage,
+	phone,
+}) => {
+	const path = join(stage.site, "worker.env");
+	const untouched = "WORKERS=1\nDB_PASSWORD=correct-horse-9\n";
+	writeFileSync(path, untouched, { mode: 0o600 });
+	const agent = await connectAgent(stage.url, stage.token);
+
+	const read = await agent.call("file_read", { server: "web-1", path });
+	expect(read.text).toContain("WORKERS=1");
+	expect(read.text).not.toContain("horse");
+	const operationId = await ask(agent, "file_edit", {
+		server: "web-1",
+		path,
+		find: "WORKERS=1",
+		replace: "WORKERS=4",
+	});
+	expect(readFileSync(path, "utf8")).toBe(untouched);
+
+	await openFromInbox(phone, stage, operationId);
+	await expect(phone.getByText("[hidden 1: looks like a password]")).toBeVisible();
+	await expect(phone.getByText("correct-horse")).toHaveCount(0);
+	await approve(phone, /^Change part of .*worker\.env/);
+	expect(readFileSync(path, "utf8")).toBe(untouched.replace("WORKERS=1", "WORKERS=4"));
+
+	await undoFromHistory(phone, stage, operationId);
+	await approve(phone, /worker\.env/);
+	expect(readFileSync(path, "utf8")).toBe(untouched);
 	await agent.close();
 });

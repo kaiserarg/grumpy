@@ -17,10 +17,11 @@ import { forgetGates } from "../forget";
 import { gateOf } from "../gate/stub";
 import { type AppEnv, body, fail } from "../http";
 import { createInvite, dropInvitesBy } from "../invites";
-import { dropAgentsBy } from "../mcp/tokens";
+import { dropAgentsBy, endAgents } from "../mcp/tokens";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
 import { activity } from "./activity";
 import { billing } from "./billing";
+import { dropAlertsOf } from "./gate/alerts";
 import { dropDevicesOf } from "./gate/devices";
 import { gate } from "./gate/index";
 
@@ -98,7 +99,7 @@ workspaces.patch("/:workspaceId/members/:userId", ownerOnly, async (c) => {
 	const member = await target(c);
 	if (member.role === "owner") return fail(400, "Hand ownership to someone else first");
 	const db = c.env.DB;
-	await db.batch([
+	const [, , agents] = await db.batch<{ id: string }>([
 		db
 			.prepare(
 				"UPDATE members SET role = ? WHERE workspace_id = ? AND user_id = ? AND role != 'owner'",
@@ -107,6 +108,7 @@ workspaces.patch("/:workspaceId/members/:userId", ownerOnly, async (c) => {
 		dropInvitesBy(db, c.var.workspaceId, member.id),
 		dropAgentsBy(db, c.var.workspaceId, member.id),
 	]);
+	await endAgents(db, c.var.workspaceId, agents?.results.map(({ id }) => id) ?? []);
 	if (role !== member.role) {
 		await record(c, "member.role", { userId: member.id, role });
 		background(sendMembership(c, member.email, role));
@@ -125,15 +127,17 @@ workspaces.delete("/:workspaceId/members/:userId", async (c) => {
 	if (member.role === "owner") return fail(400, "Hand ownership to someone else first");
 	const db = c.env.DB;
 	// The role is checked again, in case it changed since it was read.
-	const [removed] = await db.batch([
+	const [removed, , agents] = await db.batch<{ id: string }>([
 		db
 			.prepare("DELETE FROM members WHERE workspace_id = ? AND user_id = ? AND role = ?")
 			.bind(c.var.workspaceId, member.id, member.role),
 		dropInvitesBy(db, c.var.workspaceId, member.id),
 		dropAgentsBy(db, c.var.workspaceId, member.id),
 		dropDevicesOf(db, c.var.workspaceId, member.id),
+		dropAlertsOf(db, c.var.workspaceId, member.id),
 	]);
 	if (!removed?.meta.changes) return fail(409, "That person's role just changed. Try again.");
+	await endAgents(db, c.var.workspaceId, agents?.results.map(({ id }) => id) ?? []);
 	background(gateOf(c.var.workspaceId).dropPerson(member.id));
 	if (leaving) await record(c, "member.left", {});
 	else {
