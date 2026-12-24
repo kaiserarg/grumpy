@@ -1,34 +1,44 @@
 /**
  * Every plan the app sells. All other code, and Stripe's own products and prices, follow from this list.
  *
- * PLACEHOLDER descriptions, prices and limits: decide the real ones before selling anything.
+ * The prices are first guesses and nobody has paid them yet: test mode only.
  * Prices are in cents. A plan's id is stored with its subscriptions, so don't change it once in use.
  * For a new limit, add it to every plan and check it in the API with `limit(c, "NAME")`.
+ * What keeps people safe, such as approvals, restore points and undo, is never a reason to pay.
  */
 export const PLANS = [
 	{
 		id: "free",
 		name: "Free",
-		description: "To try it out",
+		description: "For one server of your own",
 		monthly: 0,
 		yearly: 0,
-		limits: { members: 10 },
+		foundingYear: false,
+		limits: { servers: 1, members: 10 },
+		historyDays: 7,
+		report: false,
 	},
 	{
-		id: "pro",
-		name: "Pro",
-		description: "For small teams",
-		monthly: 1900,
-		yearly: 19000,
-		limits: { members: 50 },
+		id: "solo",
+		name: "Solo",
+		description: "For a developer with a few servers",
+		monthly: 2900,
+		yearly: 19900,
+		foundingYear: false,
+		limits: { servers: 3, members: 20 },
+		historyDays: 90,
+		report: false,
 	},
 	{
-		id: "team",
-		name: "Team",
-		description: "For larger teams",
-		monthly: 4900,
-		yearly: 49000,
-		limits: { members: 200 },
+		id: "agency",
+		name: "Agency",
+		description: "For running your clients' servers",
+		monthly: 7900,
+		yearly: 24900,
+		foundingYear: true,
+		limits: { servers: 10, members: 50 },
+		historyDays: 365,
+		report: true,
 	},
 ] as const satisfies {
 	id: string;
@@ -36,7 +46,13 @@ export const PLANS = [
 	description: string;
 	monthly: number;
 	yearly: number;
+	/** The yearly price is a low one for the first customers, and is labeled so. */
+	foundingYear: boolean;
 	limits: Record<string, number>;
+	/** How far back history can be seen. Never delete by it: someone who upgrades again gets the rest back. */
+	historyDays: number;
+	/** The monthly report to print for a client. */
+	report: boolean;
 }[];
 
 export const CURRENCY = "usd";
@@ -55,6 +71,9 @@ export const planById = (id: string | null | undefined): Plan =>
 export const priceOf = (plan: Plan, interval: Interval) =>
 	interval === "year" ? plan.yearly : plan.monthly;
 
+/** How many days back a workspace on this plan sees its history. */
+export const historyDays = (plan: PlanId) => planById(plan).historyDays;
+
 /** "$19", or "$19.50" when there are cents. */
 export const formatPrice = (cents: number) =>
 	new Intl.NumberFormat("en-US", {
@@ -63,9 +82,21 @@ export const formatPrice = (cents: number) =>
 		minimumFractionDigits: cents % 100 ? 2 : 0,
 	}).format(cents / 100);
 
-/** How each limit reads in a list of what a plan includes. */
-export const LIMIT_LABELS: Record<LimitName, (count: number) => string> = {
-	members: (count) => `Up to ${count} members`,
+/** What a plan includes, as a list to read. */
+export const includes = ({ limits, historyDays, report }: Plan) => [
+	limits.servers === 1 ? "1 server" : `${limits.servers} servers`,
+	`${limits.members} members`,
+	historyDays === 365 ? "1 year of history" : `${historyDays} days of history`,
+	...(report ? ["Monthly report for each client"] : []),
+];
+
+/** The limits, in the order they are shown, with what being over one means. */
+export const LIMITS: Record<LimitName, { label: string; over: string }> = {
+	servers: {
+		label: "Servers",
+		over: "Agents can only use the ones you added first. The others stay in your list, and can still be undone on.",
+	},
+	members: { label: "Members", over: "Everyone stays, but nobody new can join." },
 };
 
 export type Billing = {
