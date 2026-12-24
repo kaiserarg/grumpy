@@ -9,7 +9,7 @@ export TEAM_HOME="${TEAM_HOME:-$HOME/swarm}"
 source_repo="$(cd "${1:?Usage: up.sh REPOSITORY [AGENTS]}" && pwd)"
 agents="${2:-16}"
 here="$(cd "$(dirname "$0")" && pwd)"
-umask 077
+mkdir -p -m 700 "${TEAM_HOME}"
 mkdir -p "$TEAM_HOME"/{ids,board/lifecycle,board/acp,state,locks,agents}
 cd "$TEAM_HOME"
 
@@ -21,6 +21,7 @@ if [ ! -f secrets.env ]; then
 	for name in GITEA_ADMIN_PASSWORD MATTERMOST_ADMIN_PASSWORD MYSQL_ROOT_PASSWORD MYSQL_PASSWORD SECRET_SERVICE_INTERNAL_AUTH; do
 		echo "$name=Aa1$(openssl rand -hex 16)"
 	done > secrets.env
+	chmod 600 secrets.env
 fi
 set -a
 . ./secrets.env

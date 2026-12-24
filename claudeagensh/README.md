@@ -29,16 +29,16 @@ Gitea is at http://localhost:3300 and Mattermost at http://localhost:3301. The a
 
 ## What is Agensh's, and what isn't
 
-| Part                    | Here                                                                                               |
-| ----------------------- | -------------------------------------------------------------------------------------------------- |
-| Shared repository       | Same: Gitea, protected `main`, one account per agent, merges only through pull requests            |
-| Messages                | Same: Mattermost, a team channel and direct messages                                               |
-| Shared notes            | Same: Agensh's own board service, unchanged, from a pinned commit                                  |
-| Agents' rules           | Adapted from Agensh's worker role                                                                  |
-| Agents                  | Claude Code subagents, in place of a container with its own model API key for each                 |
-| Hearing from peers      | With each `team.py` command. Agensh pushes news into the middle of any tool call                   |
-| Claims                  | Stricter: an issue has one holder, and a second claim is refused                                   |
-| Checks before merging   | Run by `team.py land`, one merge at a time, on the merged code. Agensh can use Gitea's CI runner   |
-| Idle and stuck agents   | Watched by the session that started them. Agensh has timers for this                               |
+| Part                  | Here                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------ |
+| Shared repository     | Same: Gitea, protected `main`, one account per agent, merges only through pull requests          |
+| Messages              | Same: Mattermost, a team channel and direct messages                                             |
+| Shared notes          | Same: Agensh's own board service, unchanged, from a pinned commit                                |
+| Agents' rules         | Adapted from Agensh's worker role                                                                |
+| Agents                | Claude Code subagents, in place of a container with its own model API key for each               |
+| Hearing from peers    | With each `team.py` command. Agensh pushes news into the middle of any tool call                 |
+| Claims                | Stricter: an issue has one holder, and a second claim is refused                                 |
+| Checks before merging | Run by `team.py land`, one merge at a time, on the merged code. Agensh can use Gitea's CI runner |
+| Idle and stuck agents | Watched by the session that started them. Agensh has timers for this                             |
 
 An agent's name is its word: any process on this machine can post as any agent. Only run agents you trust.

@@ -9,23 +9,23 @@ pnpm install
 pnpm dev                 # http://localhost:5173, with a database on your machine
 ```
 
-| Command      | What it does                                                         |
-| ------------ | -------------------------------------------------------------------- |
-| `pnpm check` | Lint, types, API tests and a build. Everything must pass to merge    |
-| `pnpm fix`   | Formats, and fixes what lint can fix                                 |
-| `pnpm smoke` | Clicks through the running app in Chromium                           |
+| Command      | What it does                                                      |
+| ------------ | ----------------------------------------------------------------- |
+| `pnpm check` | Lint, types, API tests and a build. Everything must pass to merge |
+| `pnpm fix`   | Formats, and fixes what lint can fix                              |
+| `pnpm smoke` | Clicks through the running app in Chromium                        |
 
 ## Where things are
 
-| Folder                   | What's in it                                                        |
-| ------------------------ | ------------------------------------------------------------------- |
-| `src/worker/routes/`     | The API, one file per subject, joined in `src/worker/index.ts`      |
-| `src/worker/session.ts`  | Sign-in, and the checks for workspace membership and admin rights   |
-| `src/shared/schemas.ts`  | What requests look like, used by the API and the forms              |
+| Folder                   | What's in it                                                         |
+| ------------------------ | -------------------------------------------------------------------- |
+| `src/worker/routes/`     | The API, one file per subject, joined in `src/worker/index.ts`       |
+| `src/worker/session.ts`  | Sign-in, and the checks for workspace membership and admin rights    |
+| `src/shared/schemas.ts`  | What requests look like, used by the API and the forms               |
 | `src/web/pages/`         | One file per page. Routes are in `main.tsx`, the menu in `Shell.tsx` |
-| `src/web/components/ui/` | shadcn components. Add more with `npx shadcn add NAME`              |
-| `migrations/`            | The database, one numbered file per change                          |
-| `claudeagensh/`          | The team setup for parallel agents. Doesn't depend on the app       |
+| `src/web/components/ui/` | shadcn components. Add more with `npx shadcn add NAME`               |
+| `migrations/`            | The database, one numbered file per change                           |
+| `claudeagensh/`          | The team setup for parallel agents. Doesn't depend on the app        |
 
 ## Before the first deploy
 
