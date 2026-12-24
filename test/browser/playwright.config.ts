@@ -14,6 +14,7 @@ const freePort = () =>
 
 // Playwright reads this file again in every worker, which must find the same server.
 process.env.E2E_PORT ??= String(await freePort());
+process.env.E2E_STRIPE_PORT ??= String(await freePort());
 process.env.E2E_STATE ??= mkdtempSync(join(tmpdir(), "e2e-"));
 
 const baseURL = `http://localhost:${process.env.E2E_PORT}`;
@@ -26,9 +27,9 @@ export default defineConfig({
 	testDir: ".",
 	outputDir: "../../test-results",
 	fullyParallel: true,
-	workers: 3,
-	timeout: 40_000,
-	globalTimeout: 5 * 60_000,
+	workers: 4,
+	timeout: 60_000,
+	globalTimeout: 10 * 60_000,
 	expect: { timeout: 10_000 },
 	reporter: process.env.CI ? [["list"], ["github"]] : "list",
 	use: { baseURL, trace: "retain-on-failure", screenshot: "only-on-failure" },

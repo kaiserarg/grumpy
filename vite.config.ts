@@ -11,7 +11,7 @@ const productInHtml: Plugin = {
 	transformIndexHtml: (html) => html.replace("%PRODUCT_NAME%", product.name),
 };
 
-/** `pnpm e2e` keeps its database apart from the one `pnpm dev` uses. */
+/** `pnpm e2e` keeps its database and .dev.vars apart from the ones `pnpm dev` uses. */
 const state = process.env.E2E_STATE;
 
 export default defineConfig({
@@ -22,5 +22,6 @@ export default defineConfig({
 		productInHtml,
 		publicPages,
 	],
+	envDir: state,
 	resolve: { alias: { "@": new URL("./src/web", import.meta.url).pathname } },
 });

@@ -122,7 +122,8 @@
 		@apply border-border outline-ring/50;
 	}
 	body {
-		@apply bg-background text-foreground;
+		/* Names and addresses can be one very long word. */
+		@apply bg-background text-foreground wrap-break-word;
 	}
 	html {
 		@apply font-sans;
