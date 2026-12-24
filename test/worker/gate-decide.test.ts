@@ -163,6 +163,41 @@ describe("approving", () => {
 		await connector.next("approved");
 	});
 
+	it("follows rules that became stricter while it waited, for an undo as for the change", async () => {
+		const setRules = (rule: object) =>
+			env.DB.prepare("UPDATE servers SET policy = ? WHERE id = ?")
+				.bind(JSON.stringify({ version: 1, rules: [rule] }), connector.server.id)
+				.run();
+		const rule = { id: "r", kinds: [], paths: ["/srv/**"], critical: false };
+		const change = await connector.propose();
+		await approve(owner, change.id, await connector.approval(change, phone));
+		await connector.next("approved");
+		await connector.answer(change.id, DONE);
+		const { data } = await owner.call<Answer>("POST", at(change.id, "undo"));
+		const undo = { kind: "undo", operationId: change.id } as const;
+		await connector.next("ask");
+		const plan = connector.plan(data.operation.id, undo);
+		const planHash = await hashOf(plan);
+		await connector.answer(plan.operationId, { state: "waiting", plan, planHash });
+
+		const waiting = [await connector.propose(), { id: plan.operationId, planHash }];
+		for (const one of waiting) {
+			const approval = await connector.approval(one, phone);
+			await setRules({ ...rule, outcome: "never" });
+			expect((await approve(owner, one.id, approval)).status).toBe(409);
+			await setRules({ ...rule, outcome: "approve", critical: true });
+			const critical = await approve(owner, one.id, approval);
+			expect([critical.status, critical.data.error]).toEqual([
+				409,
+				expect.stringContaining(`airlock approve ${one.id}`),
+			]);
+			expect(await stateOf(one.id)).toBe("waiting");
+			await setRules({ ...rule, outcome: "approve" });
+			expect((await approve(owner, one.id, approval)).status).toBe(200);
+			await connector.next("approved");
+		}
+	});
+
 	it("never happens by opening something", async () => {
 		const proposed = await connector.propose();
 		await owner.call("GET", at(proposed.id));
