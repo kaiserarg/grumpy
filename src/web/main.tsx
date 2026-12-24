@@ -2,8 +2,11 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { App } from "./App";
 import { isPrebuilt, root } from "./lib/prebuilt";
+import { watchForProblems } from "./lib/problems";
 import { PUBLIC_PAGES } from "./public";
 import "./styles.css";
+
+watchForProblems();
 
 const app = (
 	<BrowserRouter>
