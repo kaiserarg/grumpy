@@ -1,5 +1,5 @@
 import type { Json } from "./canonical.ts";
-import { KINDS, type Kind, type Operation } from "./operations.ts";
+import { KINDS, type Kind, type Operation, type OperationOf } from "./operations.ts";
 import { isPathPattern, matchesName, matchesPath, normalizePath } from "./paths.ts";
 import {
 	type Decision,
@@ -121,8 +121,8 @@ const byDefault = (kind: Kind): Decision =>
  * none matches, looking runs and changes wait. Some things hold whatever the rules say: protected paths and
  * paths with two readings never, over MAX_ROWS never, and undo always waits for a person.
  *
- * The policy must have been through `policySchema`. For undo, the caller looks up what is being undone:
- * from here only its id is known, so rules about paths, tables and containers can't apply to it.
+ * The policy must have been through `policySchema`. For undo use `joinUndo`: from here only the id of what
+ * is undone is known, so rules about paths, tables and containers can't apply to it.
  */
 export const evaluate: Evaluate = (policy, operation, facts) => {
 	const { kind } = operation;
@@ -132,7 +132,7 @@ export const evaluate: Evaluate = (policy, operation, facts) => {
 	if (path !== null) {
 		const clean = normalizePath(path);
 		if (clean === null) {
-			return never('Write the full path without "..", ".", "//" or control characters');
+			return never('Write the full path without "..", ".", "//" or hidden characters');
 		}
 		if (PROTECTED_PATHS.some((pattern) => matchesPath(pattern, clean))) {
 			return never(`${clean} is protected. No rule and no approval opens it`);
@@ -181,6 +181,22 @@ export const join = (
 	facts: Facts,
 ): Decision =>
 	strictest(evaluate(serverPolicy, operation, facts), evaluate(servicePolicy, operation, facts));
+
+/**
+ * `join` for an undo, given the operation it takes back. What is never allowed or critical for that one is
+ * so for undoing it too, because undoing changes the same thing. It always waits for a person.
+ */
+export const joinUndo = (
+	serverPolicy: Policy,
+	servicePolicy: Policy,
+	undo: OperationOf<"undo">,
+	original: Operation,
+	facts: Facts,
+): Decision =>
+	strictest(
+		join(serverPolicy, servicePolicy, undo, facts),
+		join(serverPolicy, servicePolicy, original, facts),
+	);
 
 /** Hash of the server's own file, or with a second policy of the two joined, as a plan has it. */
 export const policyHash = (serverPolicy: Policy, servicePolicy?: Policy) => {

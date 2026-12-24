@@ -131,14 +131,16 @@ describe("reading", () => {
 			["canceled", 0],
 		] as const) {
 			const { workspace } = await someone("Kit");
-			await env.DB.prepare("INSERT INTO subscriptions VALUES (?, ?, 'pro', 'month', ?, 0, 0, ?, 0)")
+			await env.DB.prepare(
+				"INSERT INTO subscriptions VALUES (?, ?, 'solo', 'month', ?, 0, 0, ?, 0)",
+			)
 				.bind(`sub-${workspace}`, workspace, status, problem)
 				.run();
 			const { data } = await boss.call<AdminWorkspaceDetails>(
 				"GET",
 				`/admin/workspaces/${workspace}`,
 			);
-			expect(data.plan).toBe(status === "canceled" ? "free" : "pro");
+			expect(data.plan).toBe(status === "canceled" ? "free" : "solo");
 			expect(data.paymentProblem).toBe(problem === 1);
 		}
 		const { data: after } = await boss.call<Overview>("GET", "/admin/overview");

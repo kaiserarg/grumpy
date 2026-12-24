@@ -1,10 +1,10 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityPage } from "../../src/shared/activity";
-import { type Billing, PLANS } from "../../src/shared/plans";
+import { type Billing, historyDays, includes, PLANS } from "../../src/shared/plans";
 import type { Me } from "../../src/shared/schemas";
 import app from "../../src/worker";
-import { refreshOverdue } from "../../src/worker/billing";
+import { hasRoom, refreshOverdue, serversInPlan } from "../../src/worker/billing";
 import type { Settings } from "../../src/worker/http";
 import { encodeForm, refuseLiveKey } from "../../src/worker/stripe";
 import {
@@ -63,10 +63,10 @@ async function setUp(name = "Ann") {
 		id,
 		path,
 		state: async () => (await call(owner, "GET", path)).data as Billing,
-		checkout: (plan = "pro", interval = "month") =>
+		checkout: (plan = "solo", interval = "month") =>
 			call(owner, "POST", `${path}/checkout`, { plan, interval }),
 		/** Checks out, pays, and delivers the webhook. */
-		subscribe: async (plan = "pro") => {
+		subscribe: async (plan = "solo") => {
 			const { data } = await call(owner, "POST", `${path}/checkout`, { plan, interval: "month" });
 			const subscription = stripe.pay(data.url.split("/").at(-1));
 			const event = await stripe.event("customer.subscription.created", subscription);
@@ -97,9 +97,9 @@ describe("without Stripe keys", () => {
 			configured: false,
 			plan: "free",
 			subscribed: false,
-			usage: { members: 1 },
+			usage: { members: 1, servers: 0 },
 		});
-		const wanted = { plan: "pro", interval: "month" };
+		const wanted = { plan: "solo", interval: "month" };
 		const refused = await owner.call("POST", `${path}/checkout`, wanted);
 		expect(refused).toMatchObject({ status: 409, data: { error: "Billing isn't set up yet" } });
 		const event = await stripe.event("invoice.paid", {});
@@ -114,7 +114,7 @@ describe("who can do what", () => {
 		const member = await memberOf(owner, id, "member");
 		const stranger = new Person();
 		await stranger.signUp("Dan");
-		const wanted = { plan: "pro", interval: "month" };
+		const wanted = { plan: "solo", interval: "month" };
 		for (const action of ["checkout", "portal", "refresh"]) {
 			const post = (who: Person) => call(who, "POST", `${path}/${action}`, wanted);
 			expect((await post(new Person())).status).toBe(401);
@@ -131,7 +131,7 @@ describe("who can do what", () => {
 describe("checkout", () => {
 	it("sells the price in plans.ts, and the webhook turns the plan on", async () => {
 		const { owner, id, path, state, checkout, log } = await setUp();
-		const { status, data } = await checkout("team", "year");
+		const { status, data } = await checkout("agency", "year");
 		expect(status).toBe(201);
 		const session = stripe.get(data.url.split("/").at(-1));
 		const price = stripe.get(session.line_items[0].price);
@@ -146,7 +146,7 @@ describe("checkout", () => {
 		const subscription = stripe.pay(session.id);
 		await webhook(await stripe.event("checkout.session.completed", session));
 		expect(await state()).toMatchObject({
-			plan: "team",
+			plan: "agency",
 			interval: "year",
 			status: "active",
 			subscribed: true,
@@ -154,7 +154,7 @@ describe("checkout", () => {
 			endsAt: null,
 			renewsAt: subscription.items.data[0].current_period_end * 1000,
 		});
-		expect(await log()).toContain("changed the plan to Team");
+		expect(await log()).toContain("changed the plan to Agency");
 		expect((await checkout()).status).toBe(409);
 		expect((await call(owner, "POST", `${path}/portal`)).data.url).toContain("/portal/");
 	});
@@ -163,7 +163,7 @@ describe("checkout", () => {
 		const { checkout } = await setUp();
 		expect((await checkout("free")).status).toBe(400);
 		expect((await checkout("gold")).status).toBe(400);
-		expect((await checkout("pro", "day")).status).toBe(400);
+		expect((await checkout("solo", "day")).status).toBe(400);
 	});
 
 	it("reuses products and prices, and makes a new price when the amount changed", async () => {
@@ -171,7 +171,7 @@ describe("checkout", () => {
 		await (await setUp()).checkout();
 		const made = () => stripe.requests.filter((r) => r.method === "POST" && r.path === "prices");
 		expect(made()).toHaveLength(1);
-		const old = [...stripe.objects.values()].find((o) => o.lookup_key === "pro_month");
+		const old = [...stripe.objects.values()].find((o) => o.lookup_key === "solo_month");
 		Object.assign(old ?? {}, { unit_amount: 1 });
 		await (await setUp()).checkout();
 		expect(made()).toHaveLength(2);
@@ -181,12 +181,12 @@ describe("checkout", () => {
 	it("leaves only one page to pay on", async () => {
 		const { state, checkout } = await setUp();
 		const first = (await checkout()).data.url.split("/").at(-1);
-		const second = (await checkout("team")).data.url.split("/").at(-1);
+		const second = (await checkout("agency")).data.url.split("/").at(-1);
 		expect(stripe.get(first).status).toBe("expired");
 		// Paid, but the webhook hasn't come: the next try finds out instead of selling it again.
 		stripe.pay(second);
 		expect((await checkout()).status).toBe(409);
-		expect((await state()).plan).toBe("team");
+		expect((await state()).plan).toBe("agency");
 	});
 
 	it("leaves one page open when two tabs ask at once", async () => {
@@ -204,9 +204,9 @@ describe("checkout", () => {
 		const { owner, path, checkout, log } = await setUp();
 		stripe.pay((await checkout()).data.url.split("/").at(-1));
 		const { data } = await call(owner, "POST", `${path}/refresh`);
-		expect(data).toMatchObject({ plan: "pro", subscribed: true });
+		expect(data).toMatchObject({ plan: "solo", subscribed: true });
 		await call(owner, "POST", `${path}/refresh`);
-		expect((await log()).filter((line) => line.includes("Pro"))).toHaveLength(1);
+		expect((await log()).filter((line) => line.includes("Solo"))).toHaveLength(1);
 	});
 
 	it("says so when Stripe is down, and changes nothing", async () => {
@@ -225,15 +225,15 @@ describe("portal", () => {
 		const { owner, path, state, subscribe } = await setUp();
 		const portal = (body?: object) => call(owner, "POST", `${path}/portal`, body);
 		expect((await portal()).status).toBe(409);
-		const subscription = await subscribe("pro");
-		expect((await portal({ plan: "pro", interval: "month" })).status).toBe(409);
-		const { status, data } = await portal({ plan: "team", interval: "year" });
+		const subscription = await subscribe("solo");
+		expect((await portal({ plan: "solo", interval: "month" })).status).toBe(409);
+		const { status, data } = await portal({ plan: "agency", interval: "year" });
 		expect(status).toBe(201);
 		const session = stripe.get(data.url.split("/").at(-1));
 		const { price } = session.flow_data.subscription_update_confirm.items[0];
 		stripe.setPrice(subscription.id, price);
 		await webhook(await stripe.event("customer.subscription.updated", subscription));
-		expect(await state()).toMatchObject({ plan: "team", interval: "year" });
+		expect(await state()).toMatchObject({ plan: "agency", interval: "year" });
 		// The portal's settings are made once.
 		await portal();
 		const made = stripe.requests.filter(
@@ -289,7 +289,7 @@ describe("webhook", () => {
 			{ ...good, headers: headers((await sign(good.body)).replace("v1=", "v0=")) },
 		];
 		for (const init of bad) expect((await webhook(init)).status).toBe(400);
-		expect((await state()).plan).toBe("pro");
+		expect((await state()).plan).toBe("solo");
 		// While a secret is being replaced, there are two signatures, and one is ours.
 		const [time, ours] = (await sign(good.body)).split(",");
 		const two = headers(`${time},v1=${"a".repeat(64)},${ours},secret=x`);
@@ -322,7 +322,7 @@ describe("webhook", () => {
 			.bind("Payment failed%")
 			.all<{ text: string }>();
 		expect(results.filter((m) => m.text.includes(`/w/${id}/settings/billing`))).toHaveLength(1);
-		expect(await state()).toMatchObject({ plan: "pro", paymentProblem: true, status: "past_due" });
+		expect(await state()).toMatchObject({ plan: "solo", paymentProblem: true, status: "past_due" });
 	});
 
 	it("ends in the right state when events come out of order", async () => {
@@ -393,13 +393,13 @@ describe("webhook", () => {
 		};
 		const end = subscription.items.data[0].current_period_end;
 		expect(await update({ cancel_at_period_end: true })).toMatchObject({
-			plan: "pro",
+			plan: "solo",
 			endsAt: end * 1000,
 		});
 		expect(await update({ cancel_at: end - 5 })).toMatchObject({ endsAt: (end - 5) * 1000 });
 		const problem = { requires_attention: { reason: "failed_invoice_finalization" } };
 		expect(await update({ collection_details: problem })).toMatchObject({
-			plan: "pro",
+			plan: "solo",
 			paymentProblem: true,
 		});
 		// Stripe gave up collecting: no plan, but still something to manage and pay.
@@ -434,14 +434,14 @@ describe("keeping up", () => {
 		for (const { id } of [first, second, third]) await pastDue(id);
 		stripe.down = true;
 		await refreshOverdue(settings);
-		expect((await ended.state()).plan).toBe("pro");
+		expect((await ended.state()).plan).toBe("solo");
 		stripe.down = false;
 		await refreshOverdue(settings);
 		expect((await ended.state()).plan).toBe("free");
 		expect(await ended.log()).toContain("changed the plan to Free");
 		expect(await deleted.state()).toMatchObject({ plan: "free", subscribed: false });
 		const { plan, renewsAt } = await renewed.state();
-		expect(plan).toBe("pro");
+		expect(plan).toBe("solo");
 		expect(renewsAt).toBeGreaterThan(Date.now());
 	});
 
@@ -497,9 +497,57 @@ describe("member limit", () => {
 		const inside = people[joins.findIndex((j) => j.status === 200)];
 		expect((await inside?.call("POST", `/join/${data.token}`))?.status).toBe(200);
 
-		await subscribe("pro");
+		await subscribe("solo");
 		expect((await signUp()).status).toBe(201);
 		expect((await owner.call("POST", invites, many)).status).toBe(201);
+	});
+});
+
+describe("server limit", () => {
+	const add = (workspaceId: string, name: string, at: number) =>
+		env.DB.prepare(
+			`INSERT INTO servers (id, workspace_id, name, created_at)
+			 SELECT ?2, ?1, ?2, ?3 WHERE ${hasRoom("?1", "servers")}`,
+		)
+			.bind(workspaceId, name, at)
+			.run()
+			.then(({ meta }) => meta.changes === 1);
+
+	it("makes room with an upgrade, and after a downgrade agents keep only the first ones", async () => {
+		const [{ id, state, subscribe }, other] = [await setUp(), await setUp()];
+		expect(await add(id, `${id}-1`, 30)).toBe(true);
+		expect(await add(id, `${id}-2`, 20)).toBe(false);
+		// Another workspace's servers don't count.
+		expect(await add(other.id, `${other.id}-1`, 1)).toBe(true);
+
+		const subscription = await subscribe("solo");
+		const added = await Promise.all([20, 10, 40].map((at) => add(id, `${id}-${at}`, at)));
+		expect(added.filter(Boolean)).toHaveLength(2);
+		expect(await serversInPlan(env.DB, id)).toHaveProperty("size", 3);
+
+		subscription.status = "canceled";
+		await webhook(await stripe.event("customer.subscription.deleted", subscription));
+		// All are still there, and one can be asked.
+		expect(await state()).toMatchObject({ plan: "free", usage: { servers: 3 } });
+		expect([...(await serversInPlan(env.DB, id))]).toEqual([`${id}-10`]);
+		expect(await add(id, `${id}-5`, 50)).toBe(false);
+	});
+});
+
+describe("plans", () => {
+	it("cost less by the year, and never give less for more money", () => {
+		for (const [i, plan] of PLANS.entries()) {
+			expect(plan.yearly).toBeLessThanOrEqual(12 * plan.monthly);
+			const cheaper = PLANS[i - 1];
+			if (!cheaper) continue;
+			expect(plan.monthly).toBeGreaterThan(cheaper.monthly);
+			expect(plan.yearly).toBeGreaterThan(cheaper.yearly);
+			expect(plan.limits.servers).toBeGreaterThan(cheaper.limits.servers);
+			expect(plan.limits.members).toBeGreaterThanOrEqual(cheaper.limits.members);
+			expect(plan.historyDays).toBeGreaterThan(cheaper.historyDays);
+		}
+		expect(includes(PLANS[0])).toEqual(["1 server", "10 members", "7 days of history"]);
+		expect(historyDays("free")).toBe(7);
 	});
 });
 

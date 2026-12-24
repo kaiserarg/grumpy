@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluate, join, policyHash, policyProblems } from "../../src/gate/evaluate.ts";
+import { evaluate, join, joinUndo, policyHash, policyProblems } from "../../src/gate/evaluate.ts";
 import { type OperationInput, operationSchema } from "../../src/gate/operations.ts";
 import { matchesName, matchesPath, normalizePath } from "../../src/gate/paths.ts";
 import { PROTECTED_PATHS, policySchema, type ruleSchema } from "../../src/gate/policy.ts";
@@ -113,6 +113,23 @@ describe("rules", () => {
 		expect(outcome(policy({ outcome: "run" }), undo, facts())).toBe("approve");
 		expect(outcome(policy({ outcome: "never", kinds: ["undo"] }), undo, facts())).toBe("never");
 	});
+	it("undo is judged as what it undoes, too", () => {
+		const undo = operationSchema.parse({ kind: "undo", operationId: "op1" });
+		if (undo.kind !== "undo") throw new Error("Not an undo");
+		const undoing = (rules: typeof NONE) => [
+			joinUndo(rules, NONE, undo, update("users"), facts(3)),
+			joinUndo(NONE, rules, undo, update("users"), facts(3)),
+		];
+		const users = { tables: ["shop/public.users"] };
+		for (const decision of undoing(policy({ outcome: "never", ...users }))) {
+			expect(decision.outcome).toBe("never");
+		}
+		for (const decision of undoing(policy({ outcome: "approve", critical: true, ...users }))) {
+			expect(decision).toMatchObject({ outcome: "approve", critical: true });
+		}
+		const open = policy({ outcome: "run" });
+		expect(joinUndo(open, open, undo, update("users"), facts(3)).outcome).toBe("approve");
+	});
 	it("an insert's rows count before anyone counts them", () => {
 		const rules = policy({ outcome: "run", maxRows: 1 });
 		const insert = (count: number) =>
@@ -178,6 +195,8 @@ describe("paths", () => {
 			"/srv//a",
 			"/srv/a//",
 			"/srv/a\n",
+			"/srv/\u202etxt.a",
+			"/srv/a\u200b",
 		]) {
 			expect(normalizePath(path), path).toBeNull();
 			expect(outcome(open, read(path), facts()), path).toBe("never");
@@ -201,6 +220,7 @@ describe("paths", () => {
 			"/home/ann/.ssh/id_ed25519",
 			"/var/lib/postgresql/.ssh/id",
 			"/etc/crontab",
+			"/etc/ld.so.conf.d/x",
 			"/etc/cron.d/job",
 			"/etc/cron.d/",
 			"/proc/1/environ",
