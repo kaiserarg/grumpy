@@ -61,6 +61,16 @@ export const operationSchema = z.discriminatedUnion("kind", [
 		sql: z.string().min(1).max(20_000),
 	}),
 	z.object({ kind: z.literal("file.write"), path, content: z.string().max(200_000) }),
+	/**
+	 * Replaces one piece of a file, found by its exact text. The rest stays, also the parts that were hidden
+	 * from the agent. Rules that name `file.write` cover it too.
+	 */
+	z.object({
+		kind: z.literal("file.edit"),
+		path,
+		find: z.string().min(1).max(50_000),
+		replace: z.string().max(200_000),
+	}),
 	z.object({ kind: z.literal("file.delete"), path }),
 	z.object({ kind: z.literal("container.start"), container }),
 	z.object({ kind: z.literal("container.stop"), container }),
@@ -105,6 +115,7 @@ export const KINDS: Record<
 	"database.schema": { label: "Look at tables", changes: false, undo: false, helper: false },
 	"database.read": { label: "Read rows", changes: false, undo: false, helper: false },
 	"file.write": { label: "Write a file", changes: true, undo: true, helper: true },
+	"file.edit": { label: "Change part of a file", changes: true, undo: true, helper: true },
 	"file.delete": { label: "Delete a file", changes: true, undo: true, helper: true },
 	"container.start": { label: "Start a container", changes: true, undo: true, helper: true },
 	"container.stop": { label: "Stop a container", changes: true, undo: true, helper: true },

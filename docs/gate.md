@@ -20,7 +20,7 @@ Undo is a new operation of kind `undo`. It goes the same way, with a plan and an
 
 - The types in `src/gate/` are the agreement between all parts. `operations.ts`: what can be asked. `policy.ts`: rules. `messages.ts`: between service and connector. `records.ts`: the app's API. `sign.ts` and `canonical.ts`: signatures and hashes. A change to one of these needs a message to everyone who uses it.
 - `src/gate/` runs in browsers, Workers and Node. Import with `.ts` inside `src/gate/` and `connector/`, because Node runs the connector straight from its source. Use only types that can be erased: no enums, no parameter properties.
-- Approving needs a signed-in member and a device's signature. An agent's token is never enough, and no link approves by being opened.
+- Approving needs a signed-in member and a device's signature. An agent's token is never enough, and no link approves by being opened. An alert on a phone (`src/worker/alerts.ts`, `public/sw.js`) is only such a link.
 - `critical` operations can't be approved by phone. They need `airlock approve ID` on the server.
 - The connector runs as its own user. The helper runs as root, listens on a local socket, and checks signature, policy and approval again by itself before it does one of the typed operations. Only the helper touches files and Docker.
 - No shell anywhere. Programs are started by full path with a list of arguments.
@@ -34,7 +34,7 @@ Undo is a new operation of kind `undo`. It goes the same way, with a plan and an
 - The connector hides secrets in a plan before it hashes it. The hash covers exactly what the person sees, markers included. `before` and `after` in the plan are hashes of the real content, so a hidden part that changes between approval and running stops the change, like any other.
 - Markers in a preview are numbered: `[hidden 1: looks like a password]`. The same number is the same secret, so replacing one by another shows. The person approves "this secret, which I can't see here", and knows it.
 - What the agent sent itself is never hidden in `after`. The service has it already, and a harmful line can't pose as a secret. In an undo, both sides come from the server, so both can have hidden parts.
-- A change whose new content holds a marker is refused. An agent that read a file with a hidden password and wrote it back would destroy the password.
+- A change whose new content holds a marker is refused. An agent that read a file with a hidden password and wrote it back would destroy the password. It uses `file.edit` instead, which leaves the rest of the file as it is: [files.md](files.md).
 - What is recognized and what isn't: [secrets.md](secrets.md).
 
 ## A connector's connection
@@ -64,6 +64,8 @@ Under `/api/workspaces/:workspaceId/gate`, for members unless it says otherwise.
 | `PATCH /servers/:id` `{ name?, policy? }`, `DELETE /servers/:id` | Admin                                                                             |
 | `GET /devices`, `POST /devices` `{ name, publicKey }`            | `{ devices: Device[] }`, and `{ device }` for one's own                           |
 | `DELETE /devices/:id`                                            | One's own, or any for an admin                                                    |
+| `GET /alerts`, `PUT /alerts` `{ endpoint, p256dh, auth }`        | `{ publicKey, ids }` and `{ id }`. Browsers that hear when a change waits         |
+| `POST /alerts/:id/test`, `DELETE /alerts/:id`                    | One's own                                                                         |
 | `GET /agents`                                                    | `{ agents: AgentToken[] }`                                                        |
 | `POST /agents` `{ name, serverIds }`                             | Admin. `{ agent, token }`. The token starts with `alk_`, and is shown once        |
 | `DELETE /agents/:id`                                             | Admin                                                                             |

@@ -6,8 +6,9 @@ export const SUBJECTS = ["file", "database", "container", "host"] as const;
 export type Subject = (typeof SUBJECTS)[number];
 
 const ALL_KINDS = Object.keys(KINDS) as Kind[];
+/** What people choose from. Changing part of a file isn't there, because it goes with writing. */
 export const kindsOf = (subject: Subject) =>
-	ALL_KINDS.filter((kind) => kind.startsWith(`${subject}.`));
+	ALL_KINDS.filter((kind) => kind.startsWith(`${subject}.`) && kind !== "file.edit");
 
 /** The kinds a rule names, with families such as "file.*" written out. Empty means all. */
 export function kindsIn(rule: Pick<Rule, "kinds">): Kind[] {
@@ -26,6 +27,7 @@ const DOING: Record<Kind, [verb: string, thing: string]> = {
 	"file.list": ["listing", "folders"],
 	"file.read": ["reading", "files"],
 	"file.write": ["writing", "files"],
+	"file.edit": ["changing parts of", "files"],
 	"file.delete": ["deleting", "files"],
 	"container.list": ["listing", "containers"],
 	"container.inspect": ["looking at", "containers"],
@@ -61,7 +63,7 @@ const upTo = ({ maxRows, outcome }: Pick<Rule, "maxRows"> & { outcome?: Outcome 
 function actions(kinds: Kind[], maxRows: string | undefined) {
 	const rows = maxRows ?? "rows";
 	const said: string[] = [];
-	let left = kinds;
+	let left = kinds.includes("file.write") ? kinds.filter((kind) => kind !== "file.edit") : kinds;
 	const say = (words: string, about: Kind[]) => {
 		said.push(words);
 		left = left.filter((kind) => !about.includes(kind));
