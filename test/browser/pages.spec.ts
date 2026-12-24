@@ -10,11 +10,20 @@ const PUBLIC: Record<string, string | RegExp> = {
 	"/login": "Sign in",
 	"/signup": "Create an account",
 	"/forgot": "Forgot your password?",
-	"/deleted": /./,
+	"/deleted": "Your account is deleted",
 	"/no/such/page": "Page not found",
 };
 /** Pages that a test of their own opens. */
-const ELSEWHERE = ["/new", "/billing", "/account", "/join/", "/reset/", "/confirm/", "/w/"];
+const ELSEWHERE = [
+	"/new",
+	"/billing",
+	"/account",
+	"/join/",
+	"/reset/",
+	"/confirm/",
+	"/w/",
+	"/admin",
+];
 
 test("every page is in one of the lists above", () => {
 	const routes = readFileSync("src/web/main.tsx", "utf8").matchAll(/path="(\/[^":*]*)/g);
