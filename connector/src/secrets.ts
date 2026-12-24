@@ -24,6 +24,7 @@ const marker = (kind: Kind, number?: number) =>
 	`[hidden${number ? ` ${number}` : ""}: looks like ${LABELS[kind]}]`;
 const MARKER = `\\[hidden(?: \\d{1,6})?: looks like (?:${Object.values(LABELS).join("|")})\\]`;
 const anyMarker = new RegExp(MARKER);
+const wholeMarker = new RegExp(`^${MARKER}$`);
 const markerHere = new RegExp(MARKER, "y");
 
 /**
@@ -531,7 +532,7 @@ function secretCell(columns: string[], row: (string | null)[], index: number): K
 function hideRow(columns: string[], row: (string | null)[], mark: Mark, sent?: Set<string>) {
 	let hidden = 0;
 	const cells = row.map((cell, i) => {
-		if (cell === null || sent?.has(columns[i] ?? "")) return cell;
+		if (cell === null || sent?.has(columns[i] ?? "") || wholeMarker.test(cell)) return cell;
 		const kind = secretCell(columns, row, i);
 		if (kind) {
 			hidden++;
@@ -573,7 +574,7 @@ function columnsSent(operation: Operation) {
  * - Secrets are numbered, the same number for the same secret, so a change from one to another shows.
  */
 export function hideInPreview(preview: Preview, operation: Operation): Preview {
-	if (preview.type === "container") return preview;
+	if (preview.type !== "file" && preview.type !== "rows") return preview;
 	const numbers = new Map<string, number>();
 	const mark: Mark = (kind, secret) => {
 		const number = numbers.get(secret) ?? numbers.size + 1;

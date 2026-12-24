@@ -255,6 +255,7 @@ it("rows: by column, by the name beside it, and inside text", () => {
 		truncated: false,
 		hidden: 0,
 	});
+	expect(hideInOutput(output), "hiding twice changes nothing").toEqual(output);
 	expect(output).toMatchObject({
 		hidden: 3,
 		rows: [
