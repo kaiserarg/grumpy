@@ -2,6 +2,7 @@ import { House, LogOut, Settings, SunMoon, UserRound } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect } from "react";
 import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
+import { ConfirmEmailNote } from "@/components/ConfirmEmailNote";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -134,6 +135,7 @@ export function Shell() {
 				</SidebarFooter>
 			</Sidebar>
 			<SidebarInset>
+				<ConfirmEmailNote />
 				<PageBoundary fallback={<Loading />}>
 					<Outlet />
 				</PageBoundary>

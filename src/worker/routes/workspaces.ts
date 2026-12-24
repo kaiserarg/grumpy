@@ -3,6 +3,7 @@ import {
 	deleteWorkspaceInput,
 	type Invite,
 	inviteInput,
+	type NewInvite,
 	ownerInput,
 	roleInput,
 } from "../../shared/members";
@@ -10,6 +11,7 @@ import { type Member, type Role, workspaceInput } from "../../shared/schemas";
 import { record, recording } from "../activity";
 import { cancelBilling } from "../billing";
 import { newId } from "../crypto";
+import { canSend, limitInvites, sendInvite } from "../email";
 import { download, WORKSPACE } from "../export";
 import { type AppEnv, body, fail } from "../http";
 import { createInvite, dropInvitesBy } from "../invites";
@@ -165,10 +167,11 @@ workspaces.get("/:workspaceId/invites", adminOnly, async (c) => {
 
 /** The token is shown once; share it as /join/<token>. It works for anyone who has it, for 7 days. */
 workspaces.post("/:workspaceId/invites", adminOnly, async (c) => {
-	const { role, singleUse } = await body(c, inviteInput);
+	const { role, singleUse, email } = await body(c, inviteInput);
 	if (role === "admin" && c.var.role !== "owner") {
 		return fail(403, "Only the owner can invite admins");
 	}
+	if (email) await limitInvites(c, email);
 	const token = await createInvite(c.env.DB, {
 		workspaceId: c.var.workspaceId,
 		createdBy: c.var.user.id,
@@ -176,7 +179,8 @@ workspaces.post("/:workspaceId/invites", adminOnly, async (c) => {
 		singleUse,
 	});
 	await record(c, "invite.created", { role });
-	return c.json({ token }, 201);
+	if (email) await sendInvite(c, email, token);
+	return c.json<NewInvite>({ token, emailed: !!email && canSend(c.env) }, 201);
 });
 
 workspaces.delete("/:workspaceId/invites/:inviteId", adminOnly, async (c) => {

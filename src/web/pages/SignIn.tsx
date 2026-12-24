@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ErrorNote, Loading, TextField } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { product } from "@/content";
 import { api } from "@/lib/api";
 import { fields, useAction, useApi } from "@/lib/hooks";
 import { useMe } from "@/lib/me";
@@ -12,7 +13,10 @@ import { useTitle } from "@/lib/page";
 export function Narrow({ title, children }: { title: string; children: ReactNode }) {
 	useTitle(title);
 	return (
-		<main className="flex min-h-svh items-center justify-center bg-muted p-4">
+		<main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-4 dark:bg-background">
+			<Link to="/" className="font-semibold tracking-tight">
+				{product.name}
+			</Link>
 			<Card className="w-full max-w-sm">
 				<CardHeader>
 					<CardTitle>
@@ -25,13 +29,16 @@ export function Narrow({ title, children }: { title: string; children: ReactNode
 	);
 }
 
+/** `?next=/path` says where to go afterwards. */
 export function LogIn() {
 	const { reload } = useMe();
 	const navigate = useNavigate();
+	const next = useSearchParams()[0].get("next") ?? "";
 	const { run, busy, error } = useAction(async (input: object) => {
 		await api("POST", "/auth/login", input);
 		await reload();
-		navigate("/");
+		// Only to a page of this app: "//other.site" would leave it.
+		navigate(/^\/(?![/\\])/.test(next) ? next : "/");
 	});
 	return (
 		<Narrow title="Sign in">
@@ -50,6 +57,11 @@ export function LogIn() {
 				</Button>
 			</form>
 			<p className="mt-4 text-sm text-muted-foreground">
+				<Link to="/forgot" className="underline">
+					Forgot your password?
+				</Link>
+			</p>
+			<p className="mt-2 text-sm text-muted-foreground">
 				New here?{" "}
 				<Link to="/signup" className="underline">
 					Create an account
@@ -92,10 +104,9 @@ export function SignUp({ invite, workspace }: { invite?: string; workspace?: str
 			</form>
 			<p className="mt-4 text-sm text-muted-foreground">
 				Have an account?{" "}
-				<Link to="/login" className="underline">
+				<Link to={invite ? `/login?next=/join/${invite}` : "/login"} className="underline">
 					Sign in
 				</Link>
-				{invite && " and open the invite link again"}
 			</p>
 		</Narrow>
 	);

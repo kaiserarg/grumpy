@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 
 // Settings the app runs without. They are declared only for `pnpm dev`, which reads them from
 // .dev.vars: a deploy refuses to go out while a declared one is missing. A deployed Worker
@@ -18,17 +18,28 @@ export default defineConfig(({ mode }) => ({
 		name: "grumpy",
 		compatibilityDate: "2026-12-01",
 		compatibilityFlags: ["nodejs_compat"],
-		entrypoint: "src/worker/index.ts",
+		entrypoint: "src/worker/main.ts",
 		observability: { enabled: true, traces: { enabled: true } },
 		assets: {
 			notFoundHandling: "single-page-application",
 			runWorkerFirst: ["/api/*"],
 		},
+		triggers: [
+			triggers.scheduled({ schedule: "*/10 * * * *" }),
+			// The daily clean-up. src/worker/main.ts compares with this text.
+			triggers.scheduled({ schedule: "17 4 * * *" }),
+		],
 		env: {
 			// A made-up id, for local use only. Replace it here and in package.json's db:local
 			// when the real database is created.
 			DB: bindings.d1({ id: "00000000-0000-4000-8000-000000000001", name: "app" }),
+			// Asking for links by email, from one address.
 			AUTH_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
+			// Signing in and up, from one address, which may be a whole office. Wrong passwords have
+			// their own limits, in src/worker/limit.ts.
+			SIGN_IN_LIMIT: bindings.rateLimit({ namespace: "1004", simple: { limit: 60, period: 60 } }),
+			// Changes by one signed-in person.
+			WRITE_LIMIT: bindings.rateLimit({ namespace: "1003", simple: { limit: 120, period: 60 } }),
 			...(mode === "development" ? optional : ({} as Partial<typeof optional>)),
 			// Emails one signed-in person can make the app send.
 			MAIL_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 5, period: 60 } }),
