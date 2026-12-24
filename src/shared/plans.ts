@@ -23,7 +23,7 @@ export const PLANS = [
 		name: "Solo",
 		description: "For a developer with a few servers",
 		monthly: 2900,
-		yearly: 29000,
+		yearly: 19900,
 		foundingYear: false,
 		limits: { servers: 3, members: 20 },
 		historyDays: 90,

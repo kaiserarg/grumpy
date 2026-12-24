@@ -541,6 +541,7 @@ describe("plans", () => {
 			const cheaper = PLANS[i - 1];
 			if (!cheaper) continue;
 			expect(plan.monthly).toBeGreaterThan(cheaper.monthly);
+			expect(plan.yearly).toBeGreaterThan(cheaper.yearly);
 			expect(plan.limits.servers).toBeGreaterThan(cheaper.limits.servers);
 			expect(plan.limits.members).toBeGreaterThanOrEqual(cheaper.limits.members);
 			expect(plan.historyDays).toBeGreaterThan(cheaper.historyDays);

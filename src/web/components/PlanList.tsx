@@ -79,5 +79,7 @@ function priceNote(plan: Plan, interval: Interval) {
 	}
 	const saved = 12 * plan.monthly - plan.yearly;
 	if (saved <= 0) return null;
-	return `${plan.foundingYear ? "Founding year: " : ""}${formatPrice(saved)} less than paying monthly`;
+	return plan.foundingYear
+		? `Founding year, saves ${formatPrice(saved)}`
+		: `${formatPrice(saved)} less than paying monthly`;
 }
