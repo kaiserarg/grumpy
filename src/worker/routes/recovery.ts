@@ -1,0 +1,55 @@
+import { Hono } from "hono";
+import { confirmInput, forgotInput, resetInput } from "../../shared/email";
+import { hashPassword } from "../crypto";
+import { background, canSend, sendConfirmation, sendReset, useLink } from "../email";
+import { type AppEnv, body, fail } from "../http";
+import { signedIn } from "../session";
+import { limit } from "./auth";
+
+/** Password reset and email confirmation, under /auth. */
+export const recovery = new Hono<AppEnv>();
+
+recovery.use("/forgot", limit).use("/reset", limit).use("/confirm", limit);
+
+/** The answer and its timing are the same whether or not the email has an account. */
+recovery.post("/forgot", async (c) => {
+	const { email } = await body(c, forgotInput);
+	background(sendReset(c, email));
+	return c.json({ canSend: canSend(c.env) });
+});
+
+recovery.post("/reset", async (c) => {
+	const { token, password } = await body(c, resetInput);
+	const hash = await hashPassword(password);
+	const db = c.env.DB;
+	const person = await useLink(db, "reset", token);
+	if (!person) return fail(400, "That link has expired or was already used");
+	await db.batch([
+		// Whoever has the link reads that mailbox, so the address is confirmed too.
+		db
+			.prepare("UPDATE users SET password_hash = ?, confirmed_email = ? WHERE id = ?")
+			.bind(hash, person.email, person.id),
+		db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(person.id),
+		db.prepare("DELETE FROM email_tokens WHERE user_id = ?").bind(person.id),
+	]);
+	return c.json({ ok: true });
+});
+
+/** Works only when signed in to that account, so nobody can get a mailbox's owner to confirm theirs. */
+recovery.post("/confirm", signedIn, async (c) => {
+	const { token } = await body(c, confirmInput);
+	const person = await useLink(c.env.DB, "confirm", token, c.var.user.id);
+	if (!person) return fail(400, "That link has expired, or is for another account");
+	await c.env.DB.prepare("UPDATE users SET confirmed_email = ? WHERE id = ?")
+		.bind(person.email, person.id)
+		.run();
+	return c.json({ ok: true });
+});
+
+recovery.post("/confirm/send", signedIn, async (c) => {
+	const { success } = await c.env.MAIL_LIMIT.limit({ key: c.var.user.id });
+	if (!success || !(await sendConfirmation(c, c.var.user))) {
+		return fail(429, "We've sent a few already. Look in your spam folder, or try in an hour.");
+	}
+	return c.json({ canSend: canSend(c.env) });
+});
