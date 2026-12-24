@@ -34,7 +34,6 @@ export default defineConfig(({ mode }) => ({
 		// The game's two classes are still live. The README says what to do before the first deploy.
 		exports: { Gate: exports.durableObject({ storage: "sqlite" }) },
 		env: {
-			GATE: bindings.durableObject({ worker: "self", exportName: "Gate" }),
 			ASSETS: bindings.assets(),
 			// A made-up id, for local use only. Replace it here and in package.json's db:local
 			// when the real database is created.

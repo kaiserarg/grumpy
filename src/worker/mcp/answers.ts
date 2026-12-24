@@ -23,8 +23,7 @@ export function untrusted(text: string) {
 	].join("\n");
 }
 
-function output(result: Output) {
-	if (result.type === "nothing") return "Done. There is nothing to show.";
+function output(result: Exclude<Output, { type: "nothing" }>) {
 	const notes = [
 		result.truncated && "This is only a part: the rest was too much to send.",
 		result.hidden > 0 &&
@@ -74,7 +73,7 @@ export function describe(record: OperationRecord, link: string): ToolResult {
 				const undone = record.undoneBy ? "\nIt has been undone since." : "";
 				return says(`Done. The change was made. ${undo}${undone}\nOperation: ${id}${summary}`);
 			}
-			return answer?.state === "done"
+			return answer?.state === "done" && answer.output.type !== "nothing"
 				? says(output(answer.output))
 				: says(
 						"Done. Its output was already handed over and isn't kept. Ask again if you need it.",

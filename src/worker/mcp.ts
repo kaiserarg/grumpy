@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { gateOf } from "./gate/stub";
 import type { AppEnv } from "./http";
-import { doorOf } from "./mcp/door";
 import {
 	CACHE,
 	discovery,
@@ -79,7 +79,7 @@ mcp.post("*", async (c) => {
 		if (message.id === undefined) return c.body(null, 202);
 		const result = await answer(message, modern, {
 			db: c.env.DB,
-			gate: doorOf(c.env, agent.workspaceId),
+			gate: gateOf(agent.workspaceId),
 			agent,
 			origin: new URL(c.req.url).origin,
 		});

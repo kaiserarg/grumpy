@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { ServerInfo } from "../../gate/messages";
 import { KINDS, type Kind, type Operation, operationSchema } from "../../gate/operations";
-import type { Policy } from "../../gate/policy";
+import { ruleSentence } from "../../gate/sentences";
 import { askable } from "../gate/ask";
+import type { gateOf } from "../gate/stub";
 import { describe, refuses, says, type ToolResult, untrusted } from "./answers";
-import type { Door } from "./door";
 import type { Agent } from "./tokens";
 
 /** How long a call may wait. Agents give up on a tool after about a minute, some sooner. */
@@ -12,7 +12,7 @@ const WAIT = 20_000;
 
 export type Asking = {
 	db: D1Database;
-	gate: Door;
+	gate: ReturnType<typeof gateOf>;
 	agent: Agent;
 	/** The app's address, for links. */
 	origin: string;
@@ -133,13 +133,13 @@ async function result({ gate, agent, origin }: Asking, id: string, settled: bool
 	return describe(record, `${origin}/w/${agent.workspaceId}/approvals/${record.id}`);
 }
 
-type ServerRow = { id: string; name: string; about: string | null; enrolled_at: number | null };
+type ServerRow = { id: string; name: string; about: string | null; ready: number };
 
 /** Only servers of the token's workspace, and only the ones it was made for. */
 async function serversOf({ db, agent }: Asking) {
 	const { results } = await db
 		.prepare(
-			`SELECT id, name, about, enrolled_at FROM servers
+			`SELECT id, name, about, public_key IS NOT NULL AS ready FROM servers
 			 WHERE workspace_id = ?1 AND (?2 IS NULL OR id IN (SELECT value FROM json_each(?2)))
 			 ORDER BY name, id`,
 		)
@@ -160,7 +160,7 @@ async function findServer(asking: Asking, wanted: string) {
 	if (found.id !== wanted && byName.length > 1) {
 		return { problem: "Several servers have that name. Use the id from list_servers." };
 	}
-	if (!found.enrolled_at) {
+	if (!found.ready) {
 		return { problem: NOT_READY };
 	}
 	return found;
@@ -171,18 +171,18 @@ async function listServers(asking: Asking) {
 	if (servers.length === 0) return says("There are no servers you may use yet.");
 	const online = new Set(await asking.gate.online());
 	const list = await Promise.all(
-		servers.map(async ({ id, name, about, enrolled_at }) => {
+		servers.map(async ({ id, name, about, ready }) => {
 			const rules = await askable(asking.db, asking.agent.workspaceId, id);
 			const info = about ? (JSON.parse(about) as ServerInfo) : null;
 			return {
 				id,
 				name,
-				state: !enrolled_at ? "not set up yet" : online.has(id) ? "online" : "offline",
+				state: !ready ? "not set up yet" : online.has(id) ? "online" : "offline",
 				...(info?.paused ? { paused: true } : {}),
 				databases: info?.databases ?? [],
 				rules: {
-					onTheServer: info ? inWords(info.policy) : [],
-					inTheApp: rules ? inWords(rules.policy) : [],
+					onTheServer: info ? info.policy.rules.map(ruleSentence) : [],
+					inTheApp: rules ? rules.policy.rules.map(ruleSentence) : [],
 				},
 			};
 		}),
@@ -191,21 +191,6 @@ async function listServers(asking: Asking) {
 		`What no rule mentions: looking is allowed, and every change waits for a person. Both lists of rules hold, and the stricter one wins. Some system files are never allowed.\n${untrusted(JSON.stringify(list, null, "\t"))}`,
 	);
 }
-
-const OUTCOMES = { run: "runs without asking", approve: "waits for a person", never: "never runs" };
-
-const inWords = ({ rules }: Policy) =>
-	rules.map((rule) => {
-		const only = [
-			rule.paths && `paths ${rule.paths.join(", ")}`,
-			rule.tables && `tables ${rule.tables.join(", ")}`,
-			rule.containers && `containers ${rule.containers.join(", ")}`,
-			rule.maxRows !== undefined && `up to ${rule.maxRows} rows`,
-			rule.hours && `from ${rule.hours.from}:00 to ${rule.hours.to}:00 UTC`,
-		].filter(Boolean);
-		const what = rule.kinds.length ? rule.kinds.join(", ") : "everything";
-		return `${what}${only.length ? ` (${only.join("; ")})` : ""}: ${OUTCOMES[rule.outcome]}`;
-	});
 
 /**
  * JSON Schema without what some clients can't take: patterns, limits on names, and the largest whole

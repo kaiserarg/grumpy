@@ -1,23 +1,26 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Answer } from "../../src/gate/messages";
 import { KINDS, type Operation } from "../../src/gate/operations";
 import type { OperationRecord, OperationState } from "../../src/gate/records";
+import { Gate } from "../../src/worker/gate/object";
 import type { AppEnv } from "../../src/worker/http";
 import { mcp } from "../../src/worker/mcp";
-import type { Door } from "../../src/worker/mcp/door";
 import { Person } from "./client";
 
+type Ask = Parameters<Gate["ask"]>[0];
+type Wait = [id: string, ms: number, options: { askerId: string; take: boolean; settled: boolean }];
+
 /** Stands in for a workspace's Gate and the server behind it. */
-class FakeGate implements Door {
-	asked: Parameters<Door["ask"]>[0][] = [];
-	waits: Parameters<Door["wait"]>[] = [];
+class FakeGate {
+	asked: Ask[] = [];
+	waits: Wait[] = [];
 	records = new Map<string, OperationRecord & { askerId: string }>();
 	/** What the server does with whatever is asked. */
 	next: { state: OperationState } & Partial<OperationRecord> = { state: "sent" };
 
-	async ask(ask: Parameters<Door["ask"]>[0]) {
+	async ask(ask: Ask) {
 		this.asked.push(ask);
 		const id = crypto.randomUUID();
 		const record = {
@@ -42,7 +45,7 @@ class FakeGate implements Door {
 		this.records.set(id, record);
 		return { ok: true as const, record };
 	}
-	async wait(...args: Parameters<Door["wait"]>) {
+	async wait(...args: Wait) {
 		this.waits.push(args);
 		const record = this.records.get(args[0]);
 		return record?.askerId === args[2].askerId ? record : null;
@@ -56,6 +59,10 @@ class FakeGate implements Door {
 let gate: FakeGate;
 beforeEach(() => {
 	gate = new FakeGate();
+	// mcp-gate.test.ts uses the real one.
+	vi.spyOn(Gate.prototype, "ask").mockImplementation((...args) => gate.ask(...args));
+	vi.spyOn(Gate.prototype, "wait").mockImplementation((...args) => gate.wait(...(args as Wait)));
+	vi.spyOn(Gate.prototype, "online").mockImplementation(() => gate.online());
 });
 
 type Reply = {
@@ -77,8 +84,7 @@ async function send(token: string, body: unknown, headers: Record<string, string
 		body: typeof body === "string" ? body : JSON.stringify(body),
 		...init,
 	});
-	const bindings = { ...env, GATE: { getByName: () => gate } } as unknown as AppEnv["Bindings"];
-	const response = await mcp.fetch(request, bindings, context);
+	const response = await mcp.fetch(request, env as AppEnv["Bindings"], context);
 	await waitOnExecutionContext(context);
 	const text = await response.text();
 	return {
@@ -124,12 +130,12 @@ const call = async (token: string, name: string, args: object = {}) => {
 async function setUp(all = false) {
 	const owner = new Person();
 	const workspace = await owner.signUp("Owner");
-	const add = async (name: string, enrolled: number | null = 1) => {
+	const add = async (name: string, key: string | null = "x") => {
 		const id = crypto.randomUUID();
 		await env.DB.prepare(
-			"INSERT INTO servers (id, workspace_id, name, created_at, enrolled_at) VALUES (?, ?, ?, 0, ?)",
+			"INSERT INTO servers (id, workspace_id, name, created_at, public_key) VALUES (?, ?, ?, 0, ?)",
 		)
-			.bind(id, workspace, name, enrolled)
+			.bind(id, workspace, name, key)
 			.run();
 		return id;
 	};

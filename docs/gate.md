@@ -29,6 +29,17 @@ Undo is a new operation of kind `undo`. It goes the same way, with a plan and an
 - Secrets are hidden in `connector/src/secrets.ts`, before anything leaves the server. Best effort: say so wherever it is mentioned.
 - `Date.now()` stands still between events on Cloudflare. Use alarms, set at least a second ahead, and never loop on time. Don't store heartbeats or log lines.
 
+## A connector's connection
+
+1. The connector opens `/api/connector/connect?server=ID`. The service sends a `Challenge`.
+2. The connector sends its `Hello`, signed for the purpose `hello`. The service answers with a `Welcome`, signed for `to-server`. A connection that doesn't get this far in ten seconds is closed, and until then it doesn't disturb the one that did.
+3. The connector sends `about`, and answers that weren't `received` yet. The service sends everything the server still has to know: `ask`, `approved` and `denied`, with new ids and numbers. Both sides know an operation by its id, so nothing runs twice.
+4. The connector sends the text `ping` every 30 seconds and gets `pong`. After 90 seconds of silence it counts as offline.
+
+Closing codes: 4000 connect again, 4001 replaced by a newer connection, 4002 the server or workspace was removed, 4003 wrong key, 1009 too long.
+
+An operation that a server didn't answer in 10 minutes expires, as does one that no person decided on in 24 hours. What looks find is deleted once fetched, or after 10 minutes. Plans and contents go after 24 hours, and the history after the plan's days.
+
 ## Trying it
 
 `pnpm testbed` starts a throwaway Postgres on port 55432 (database `shop`, roles in `testbed/shop.sql`) and a harmless container. `pnpm test:docker` runs the tests that need them (`connector/test/*.docker.ts`). Tests may only touch containers with the label `airlock.testbed`, and never any other server.
@@ -49,11 +60,13 @@ Under `/api/workspaces/:workspaceId/gate`, for members unless it says otherwise.
 | `POST /agents` `{ name, serverIds }`                             | Admin. `{ agent, token }`. The token starts with `alk_`, and is shown once        |
 | `DELETE /agents/:id`                                             | Admin                                                                             |
 | `GET /policy`, `PUT /policy`                                     | `{ policy: Policy }`. Changing it is for admins                                   |
-| `GET /operations?state=&serverId=&before=`                       | `{ operations: OperationRecord[], more: boolean }`, 50 at a time                  |
+| `GET /operations?state=&serverId=&agent=&before=`                | `{ operations: OperationRecord[], more: boolean }`, 50 at a time, without plans   |
 | `GET /operations/:id`                                            | `{ operation: OperationRecord }`                                                  |
 | `POST /operations/:id/approve` `{ approval }`                    | `{ operation }`                                                                   |
 | `POST /operations/:id/deny`, `POST /operations/:id/undo`         | `{ operation }`. For undo, the new one                                            |
 | `GET /operations/live`                                           | WebSocket. Sends `{ operation }` whenever one changes, and `{ online: string[] }` |
+
+The list and the live connection leave out plans and what looks found, because those can be large: load the one operation for them. `state` takes several with commas. The live connection answers the text `ping` with `pong`, and closes with 4000 when the page should connect again.
 
 Outside the app's session: `POST /api/connector/enroll`, `GET /api/connector/connect?server=ID` (WebSocket), and `/mcp` (Bearer token).
 
