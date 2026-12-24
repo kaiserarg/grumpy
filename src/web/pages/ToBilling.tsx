@@ -10,5 +10,7 @@ export function ToBilling() {
 		return <Navigate to={`/signup?next=${encodeURIComponent(pathname + search)}`} replace />;
 	}
 	const workspace = lastWorkspace(me);
-	return <Navigate to={workspace ? `/w/${workspace.id}/settings/billing${search}` : "/new"} replace />;
+	return (
+		<Navigate to={workspace ? `/w/${workspace.id}/settings/billing${search}` : "/new"} replace />
+	);
 }
