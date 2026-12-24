@@ -1,4 +1,6 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -60,7 +62,7 @@ async function enrolled(waits: Partial<Waits> = {}) {
 		cleanup.push(connector.stop);
 		return connector;
 	};
-	return { service, at, phone, files, log, lines, start };
+	return { service, root, at, phone, files, log, lines, start };
 }
 const ask = (operationId: string, operation: Operation) =>
 	({ type: "ask", operationId, operation, policy: rules(), askedBy: "Agent" }) as const;
@@ -109,6 +111,45 @@ describe("the connection", () => {
 		expect(new Set(done.map(({ answerId }) => answerId)).size).toBe(1);
 		expect(done.every(({ answer }) => answer.state === "done")).toBe(true);
 		expect(t.log.runs).toBe(1);
+	});
+
+	test("30: killed in the middle of a change, the next process reports it and doesn't run it", async () => {
+		const t = await enrolled();
+		const marks = join(t.root, "marks");
+		const child = new URL("./crash-child.ts", import.meta.url).pathname;
+		const start = () => {
+			const running = spawn(process.execPath, [child, marks, t.root], { stdio: "ignore" });
+			const kill = async () => {
+				if (running.exitCode !== null || running.signalCode !== null) return;
+				const gone = once(running, "exit");
+				running.kill("SIGKILL");
+				await gone;
+			};
+			cleanup.push(kill);
+			return kill;
+		};
+		const kill = start();
+		await until(() => expect(t.service.messages).toHaveLength(1));
+		await t.service.send(ask("op1", write));
+		await until(() => expect(t.service.answers()).toHaveLength(1));
+		const waiting = t.service.answers()[0]?.answer;
+		if (waiting?.state !== "waiting") throw new Error("It should wait");
+		const approval = await approvalOf(waiting.plan, t.phone, Date.now());
+		const approved = { type: "approved", operationId: "op1", approval } as const;
+		await t.service.send(approved);
+		await vi.waitFor(async () => expect(await readFile(marks, "utf8")).toBe("ran\n"), 10_000);
+		await kill();
+
+		start();
+		await until(() => expect(t.service.answers()).toHaveLength(2));
+		expect(t.service.answers()[1]?.answer).toMatchObject({
+			state: "failed",
+			message: expect.stringMatching(/may have happened/),
+		});
+		// The service missed the answer and passes on the approval once more.
+		await t.service.send(approved);
+		await until(() => expect(t.service.answers()).toHaveLength(3));
+		expect(await readFile(marks, "utf8")).toBe("ran\n");
 	});
 
 	test("a repeated, forged or misaddressed message is dropped, and the next one still works", async () => {
