@@ -23,7 +23,8 @@ export function ActivityList({ path, showWorkspace }: { path: string; showWorksp
 }
 
 function Pages({ path, showWorkspace }: { path: string; showWorkspace?: boolean }) {
-	const { data: first, error } = useApi<ActivityPage>(path);
+	// Not refreshed: a newer first page would leave a gap before the older ones.
+	const { data: first, error } = useApi<ActivityPage>(path, { refresh: false });
 	const [older, setOlder] = useState<ActivityPage[]>([]);
 	const next = (older.at(-1) ?? first)?.next;
 	const more = useAction(async () => {

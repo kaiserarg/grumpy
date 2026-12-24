@@ -161,7 +161,7 @@ workspaces.delete("/:workspaceId", ownerOnly, async (c) => {
 /** The id is the token's hash, so the list can't be used to join. */
 workspaces.get("/:workspaceId/invites", adminOnly, async (c) => {
 	const { results } = await c.env.DB.prepare(
-		`SELECT invites.id, invites.role, invites.single_use AS singleUse, users.name AS createdBy,
+		`SELECT invites.id, invites.role, invites.single_use AS singleUse, users.name AS createdBy, invites.email,
 		 invites.expires_at AS expiresAt FROM invites JOIN users ON users.id = invites.created_by
 		 WHERE invites.workspace_id = ? AND invites.expires_at > ? ORDER BY invites.expires_at DESC`,
 	)
@@ -182,10 +182,12 @@ workspaces.post("/:workspaceId/invites", adminOnly, async (c) => {
 		createdBy: c.var.user.id,
 		role,
 		singleUse,
+		email,
 	});
-	await record(c, "invite.created", { role });
+	const emailed = !!email && canSend(c.env);
+	await record(c, "invite.created", emailed ? { role, emailed } : { role });
 	if (email) await sendInvite(c, email, token);
-	return c.json<NewInvite>({ token, emailed: !!email && canSend(c.env) }, 201);
+	return c.json<NewInvite>({ token, emailed }, 201);
 });
 
 workspaces.delete("/:workspaceId/invites/:inviteId", adminOnly, async (c) => {

@@ -52,12 +52,26 @@ export type Email = {
 };
 export type EmailDetails = Email & { text: string; error: string | null; sentAt: number | null };
 
+export type SupportMessage = {
+	id: string;
+	email: string;
+	/** Who was signed in while writing it. Without one, the email may not be the writer's. */
+	userId: string | null;
+	/** Its first words in the list, and all of it on its own page. */
+	text: string;
+	createdAt: number;
+	doneAt: number | null;
+};
+
 export const ADMIN_ACTIONS = {
 	"people.searched": "searched people for",
 	"workspaces.searched": "searched workspaces for",
 	"person.viewed": "looked at",
 	"workspace.viewed": "looked at the workspace",
 	"email.viewed": "read the email",
+	"message.viewed": "read the message from",
+	"message.done": "marked as done the message from",
+	"message.reopened": "reopened the message from",
 	"person.suspended": "suspended",
 	"person.restored": "restored",
 };

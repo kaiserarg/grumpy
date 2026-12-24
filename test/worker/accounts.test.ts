@@ -30,6 +30,13 @@ describe("accounts", () => {
 		expect((await new Person().call("POST", "/auth/signup", short)).status).toBe(400);
 	});
 
+	it("gives one account when an email signs up twice at once", async () => {
+		const input = { name: "Di", email: "di@example.com", password: "correct horse battery" };
+		const tries = [1, 2, 3].map(() => new Person().call("POST", "/auth/signup", input));
+		const statuses = (await Promise.all(tries)).map((answer) => answer.status);
+		expect(statuses.sort()).toEqual([201, 409, 409]);
+	});
+
 	it("limits sign-in tries", async () => {
 		const guesser = new Person();
 		const guess = { email: "nobody@example.com", password: "guess" };

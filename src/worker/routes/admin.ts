@@ -12,6 +12,7 @@ import type {
 	Overview,
 	Person,
 	PersonDetails,
+	SupportMessage,
 } from "../../shared/admin";
 import { planById } from "../../shared/plans";
 import { readActivity } from "../activity";
@@ -257,6 +258,44 @@ admin.get("/emails/:id", async (c) => {
 	return c.json<EmailDetails>(email);
 });
 
+const MESSAGE = "id, email, user_id AS userId, created_at AS createdAt, done_at AS doneAt";
+
+/** The ones still to be answered first. */
+admin.get("/messages", async (c) =>
+	c.json(
+		await list<SupportMessage>(
+			c,
+			`SELECT ${MESSAGE}, substr(text, 1, 200) AS text FROM support_messages
+			 ORDER BY done_at IS NOT NULL, created_at DESC, id`,
+		),
+	),
+);
+
+const findMessage = async (c: Context<AppEnv>) =>
+	(await c.env.DB.prepare(`SELECT ${MESSAGE}, text FROM support_messages WHERE id = ?`)
+		.bind(c.req.param("id"))
+		.first<SupportMessage>()) ?? fail(404, "That message isn't here any more");
+
+admin.get("/messages/:id", async (c) => {
+	const message = await findMessage(c);
+	await logView(c, "message.viewed", message.id);
+	return c.json<SupportMessage>(message);
+});
+
+async function setDone(c: Context<AppEnv>, action: "message.done" | "message.reopened") {
+	const { id } = await findMessage(c);
+	await c.env.DB.batch([
+		c.env.DB.prepare("UPDATE support_messages SET done_at = ? WHERE id = ?").bind(
+			action === "message.done" ? Date.now() : null,
+			id,
+		),
+		logging(c, action, id),
+	]);
+	return c.json({ ok: true });
+}
+admin.post("/messages/:id/done", (c) => setDone(c, "message.done"));
+admin.post("/messages/:id/reopen", (c) => setDone(c, "message.reopened"));
+
 admin.get("/log", async (c) =>
 	c.json(
 		await list<AdminLogLine>(
@@ -269,6 +308,8 @@ admin.get("/log", async (c) =>
 			            coalesce((SELECT name || ' (' || email || ')' FROM users WHERE id = target), 'a deleted account')
 			          WHEN action LIKE 'workspace.%' THEN
 			            coalesce((SELECT name FROM workspaces WHERE id = target), 'a deleted workspace')
+			          WHEN action LIKE 'message.%' THEN
+			            coalesce((SELECT email FROM support_messages WHERE id = target), 'a deleted account')
 			          ELSE
 			            coalesce((SELECT '“' || subject || '” to ' || to_email FROM outbox WHERE id = target), 'a deleted email')
 			        END AS target

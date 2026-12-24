@@ -35,8 +35,12 @@ export function Forgot() {
 					</p>
 					<p className="text-muted-foreground">
 						{asked.canSend
-							? "Nothing there? Look in your spam folder."
-							: "This app can't send email yet, so ask the person who runs it for the link."}
+							? "Nothing there? Look in your spam folder, or "
+							: "This app can't send email yet, so "}
+						<Link to="/contact" className="underline">
+							ask us for help
+						</Link>
+						.
 					</p>
 				</div>
 				<BackToSignIn />

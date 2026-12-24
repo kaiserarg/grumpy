@@ -7,7 +7,15 @@ export class ApiError extends Error {
 	}
 }
 
-export const SIGNED_OUT = "signed-out";
+/** Sent when an answer doesn't fit what the page thinks this person may do, so MeProvider asks again. */
+export const ACCESS_CHANGED = "access-changed";
+
+function saysAccessChanged(status: number, path: string) {
+	// The session ended. These two answer 401 normally.
+	if (status === 401) return path !== "/auth/me" && path !== "/auth/login";
+	// The workspace is gone, or their role in it changed.
+	return (status === 403 || status === 404) && path.startsWith("/workspaces/");
+}
 
 const offline = () => {
 	throw new ApiError(0, "Can't reach the server. Check your connection.");
@@ -20,10 +28,7 @@ async function request(method: string, path: string, body?: unknown) {
 		body: body === undefined ? undefined : JSON.stringify(body),
 	}).catch(offline);
 	if (response.ok) return response;
-	// The session ended, so MeProvider asks again who is signed in. These two answer 401 normally.
-	if (response.status === 401 && path !== "/auth/me" && path !== "/auth/login") {
-		window.dispatchEvent(new Event(SIGNED_OUT));
-	}
+	if (saysAccessChanged(response.status, path)) window.dispatchEvent(new Event(ACCESS_CHANGED));
 	const data = await response.json().catch(() => ({}));
 	throw new ApiError(response.status, data.error ?? "Something went wrong");
 }
@@ -38,4 +43,10 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 export async function apiFile(path: string) {
 	const response = await request("GET", path);
 	return response.blob().catch(offline);
+}
+
+/** Signs out and opens `path` with a full load, so nothing of this person is left for whoever signs in next. */
+export async function signOut(path = "/login") {
+	await api("POST", "/auth/logout");
+	location.assign(path);
 }
