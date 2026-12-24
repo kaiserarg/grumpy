@@ -15,6 +15,8 @@ import { createInvite, dropInvitesBy } from "../invites";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
 import { activity } from "./activity";
 
+const MAX_OWNED = 20;
+
 export const workspaces = new Hono<AppEnv>();
 workspaces.use(signedIn);
 workspaces.use("/:workspaceId/*", inWorkspace);
@@ -22,6 +24,12 @@ workspaces.route("/:workspaceId/activity", activity);
 
 workspaces.post("/", async (c) => {
 	const { name } = await body(c, workspaceInput);
+	const owned = await c.env.DB.prepare(
+		"SELECT COUNT(*) AS count FROM members WHERE user_id = ? AND role = 'owner'",
+	)
+		.bind(c.var.user.id)
+		.first<number>("count");
+	if ((owned ?? 0) >= MAX_OWNED) return fail(409, `You can own at most ${MAX_OWNED} workspaces`);
 	const id = newId();
 	const now = Date.now();
 	await c.env.DB.batch([
