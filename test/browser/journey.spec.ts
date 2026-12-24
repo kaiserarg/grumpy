@@ -55,7 +55,7 @@ test("rename the workspace, sign out and sign back in", async ({ meet }) => {
 	await inspect(page, "Settings");
 	await page.getByLabel("Workspace name").fill("Ann & Co");
 	await page.getByRole("button", { name: "Save" }).click();
-	await expect(page.getByText("Saved")).toBeVisible();
+	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 	await openMenu(page);
 	await expect(page.getByRole("button", { name: "Switch workspace" })).toContainText("Ann & Co");
 	await page.getByRole("button", { name: "Sign out" }).click();
