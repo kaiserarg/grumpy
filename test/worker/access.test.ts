@@ -21,6 +21,7 @@ const ROUTES: Record<string, Access> = {
 	"GET /api/auth/me": "person",
 	"POST /api/auth/forgot": "anyone",
 	"POST /api/auth/reset": "anyone",
+	"POST /api/auth/reset/check": "anyone",
 	"POST /api/auth/confirm": "person",
 	"POST /api/auth/confirm/send": "person",
 	"PATCH /api/account": "person",

@@ -225,7 +225,10 @@ export async function sendNotice(c: Context<AppEnv>, to: string, what: Notice) {
 /** The address a link that still works was sent to. Doesn't use it up. */
 export const linkEmail = async (db: D1Database, purpose: Purpose, token: string) =>
 	db
-		.prepare("SELECT email FROM email_tokens WHERE id = ? AND purpose = ? AND expires_at > ?")
+		.prepare(
+			`SELECT email FROM email_tokens JOIN users USING (email)
+			 WHERE email_tokens.id = ? AND purpose = ? AND expires_at > ? AND users.id = user_id`,
+		)
 		.bind(await hashToken(token), purpose, Date.now())
 		.first<string>("email");
 
