@@ -1,9 +1,10 @@
-import { type ReactNode, useEffect } from "react";
-import { Link, useLocation } from "react-router";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { product } from "@/content";
 import { useMe } from "@/lib/me";
 import { useTitle } from "@/lib/page";
+import { SkipLink } from "./SkipLink";
 import { ThemeSelect } from "./ThemeSelect";
 
 const link =
@@ -12,20 +13,10 @@ const link =
 /** The frame around the public pages: name, pricing and sign-in on top, the small print below. */
 export function Site({ title, children }: { title?: string; children: ReactNode }) {
 	const { me, loading } = useMe();
-	const { pathname } = useLocation();
 	useTitle(title);
-	// A new page starts at its top.
-	useEffect(() => {
-		scrollTo(0, 0);
-	}, [pathname]);
 	return (
 		<div className="mx-auto flex min-h-svh max-w-5xl flex-col px-4 md:px-8">
-			<a
-				href="#content"
-				className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
-			>
-				Skip to content
-			</a>
+			<SkipLink />
 			<header className="flex h-16 items-center justify-between gap-4">
 				<Link to="/" className={`${link} truncate font-semibold tracking-tight`}>
 					{product.name}

@@ -1,4 +1,4 @@
-import { House, LogOut, Settings, SunMoon, UserRound } from "lucide-react";
+import { ChartNoAxesColumn, House, LogOut, Settings, SunMoon, UserRound } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect } from "react";
 import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
@@ -29,6 +29,7 @@ import { lastWorkspace, rememberWorkspace } from "@/lib/workspace";
 import { Loading } from "./app";
 import { PageBoundary } from "./ErrorBoundary";
 import { SignInFirst } from "./SignInFirst";
+import { SkipLink } from "./SkipLink";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 /** Add a page to the menu here, and its route in main.tsx. */
@@ -84,6 +85,7 @@ export function Shell() {
 	};
 	return (
 		<SidebarProvider>
+			<SkipLink />
 			<CloseOnArrival pathname={pathname} />
 			<Sidebar role="navigation" aria-label="Main">
 				<SidebarHeader>
@@ -115,6 +117,16 @@ export function Shell() {
 				</SidebarContent>
 				<SidebarFooter>
 					<SidebarMenu>
+						{me.admin && (
+							<SidebarMenuItem>
+								<SidebarMenuButton asChild isActive={isWithin(pathname, "/admin")}>
+									<Link to="/admin">
+										<ChartNoAxesColumn />
+										<span>Business admin</span>
+									</Link>
+								</SidebarMenuButton>
+							</SidebarMenuItem>
+						)}
 						<SidebarMenuItem>
 							<SidebarMenuButton asChild size="lg" isActive={isWithin(pathname, "/account")}>
 								<Link to="/account">
@@ -136,9 +148,15 @@ export function Shell() {
 					</SidebarMenu>
 				</SidebarFooter>
 			</Sidebar>
-			<SidebarInset>
+			<SidebarInset id="content" tabIndex={-1} className="outline-none">
 				<ConfirmEmailNote />
-				<PageBoundary fallback={<Loading />}>
+				<PageBoundary
+					fallback={
+						<div className="px-4 md:px-6">
+							<Loading />
+						</div>
+					}
+				>
 					<Outlet />
 				</PageBoundary>
 			</SidebarInset>

@@ -2,6 +2,7 @@ import { ThemeProvider } from "next-themes";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router";
+import { ADMIN_PAGES, adminRoutes } from "./admin";
 import { PageBoundary } from "./components/ErrorBoundary";
 import { Deleted, NotFound } from "./components/Message";
 import { MeProvider } from "./lib/me";
@@ -13,6 +14,7 @@ import "./styles.css";
 // Each page is its own download. Import nothing else from a page here, or it lands in all of them.
 const AppFrame = page(() => import("./components/AppFrame"), "AppFrame");
 const Shell = page(() => import("./components/Shell"), "Shell");
+const AdminShell = page(() => import("./components/AdminShell"), "AdminShell");
 const Pricing = page(() => import("./pages/Pricing"), "Pricing");
 const Terms = page(() => import("./pages/Legal"), "Terms");
 const Privacy = page(() => import("./pages/Legal"), "Privacy");
@@ -65,6 +67,11 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 										element={<SettingsLayout title="Settings" items={WORKSPACE_SETTINGS} />}
 									>
 										{settingsRoutes(WORKSPACE_SETTINGS)}
+									</Route>
+								</Route>
+								<Route path="/admin" element={<AdminShell />}>
+									<Route element={<SettingsLayout title="Business admin" items={ADMIN_PAGES} />}>
+										{adminRoutes}
 									</Route>
 								</Route>
 								<Route path="/account" element={<Shell />}>

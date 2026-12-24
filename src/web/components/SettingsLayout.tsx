@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation, useParams, useResolvedPath } from "react-router";
 import { Loading, Page } from "@/components/app";
+import { Heading } from "@/components/Heading";
 import { useMe } from "@/lib/me";
 import { cn } from "@/lib/utils";
 import type { SettingsItem } from "../settings";
@@ -71,12 +72,42 @@ export function SettingsPage({
 		<section aria-label={title} className="space-y-6">
 			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div className="space-y-1">
-					<h2 className="text-lg font-semibold">{title}</h2>
+					<Heading as="h2" className="text-lg font-semibold">
+						{title}
+					</Heading>
 					{description && <p className="text-sm text-muted-foreground">{description}</p>}
 				</div>
 				{actions}
 			</div>
 			{children}
+		</section>
+	);
+}
+
+/** One subject on a settings page. A thin line sets it apart from the one above. */
+export function SettingsSection({
+	title,
+	description,
+	action,
+	children,
+}: {
+	title: ReactNode;
+	description?: ReactNode;
+	action?: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<section className="grid gap-x-10 gap-y-5 border-t pt-6 pb-4 lg:grid-cols-[14rem_1fr]">
+			<div className="space-y-1.5">
+				<h3 className="text-sm font-medium">{title}</h3>
+				{description && (
+					<div className="text-sm text-pretty wrap-anywhere text-muted-foreground">
+						{description}
+					</div>
+				)}
+				{action && <div className="pt-2">{action}</div>}
+			</div>
+			<div className="min-w-0 space-y-4 text-sm">{children}</div>
 		</section>
 	);
 }
