@@ -1,19 +1,10 @@
 import { formatDistanceToNow } from "date-fns";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ErrorNote, Loading, TextField } from "@/components/app";
+import { Confirm } from "@/components/Confirm";
+import { DownloadCard } from "@/components/DownloadCard";
 import { SettingsPage } from "@/components/SettingsLayout";
-import {
-	AlertDialog,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,6 +26,12 @@ export function Profile() {
 		<SettingsPage title="Profile">
 			<NameCard key={`name ${me?.user.name}`} />
 			<EmailCard key={`email ${me?.user.email}`} />
+			<DownloadCard
+				title="Your data"
+				description="A JSON file with your profile, workspaces, devices, invites and activity."
+				path="/account/export"
+				file="my-data.json"
+			/>
 			<DeleteCard />
 		</SettingsPage>
 	);
@@ -109,14 +106,12 @@ function EmailCard() {
 }
 
 function DeleteCard() {
-	const { reload } = useMe();
-	const navigate = useNavigate();
-	const { run, busy, error, clear } = useAction(async (input: object) => {
+	const [asking, setAsking] = useState(false);
+	const remove = async (input: object) => {
 		await api("DELETE", "/account", input);
-		await reload();
-		navigate("/", { replace: true });
-		toast.success("Your account is deleted");
-	});
+		// A full load, so nothing of the account is left in the page.
+		location.assign("/");
+	};
 	return (
 		<Card>
 			<CardHeader>
@@ -126,36 +121,27 @@ function DeleteCard() {
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
-				<AlertDialog onOpenChange={clear}>
-					<AlertDialogTrigger asChild>
-						<Button variant="destructive">Delete account</Button>
-					</AlertDialogTrigger>
-					<AlertDialogContent>
-						<form onSubmit={(e) => run(fields(e))} className="space-y-4">
-							<AlertDialogHeader>
-								<AlertDialogTitle>Delete your account?</AlertDialogTitle>
-								<AlertDialogDescription>
-									Your account and the workspaces only you are in will be gone for good.
-								</AlertDialogDescription>
-							</AlertDialogHeader>
-							<TextField
-								label="Password"
-								name="password"
-								type="password"
-								autoComplete="current-password"
-								required
-							/>
-							<ErrorNote>{error}</ErrorNote>
-							<AlertDialogFooter>
-								<AlertDialogCancel type="button">Cancel</AlertDialogCancel>
-								<Button type="submit" variant="destructive" disabled={busy}>
-									Delete for good
-								</Button>
-							</AlertDialogFooter>
-						</form>
-					</AlertDialogContent>
-				</AlertDialog>
+				<Button variant="destructive" onClick={() => setAsking(true)}>
+					Delete account…
+				</Button>
 			</CardContent>
+			{asking && (
+				<Confirm
+					title="Delete your account?"
+					description="Your account and the workspaces only you are in will be gone for good."
+					action="Delete account"
+					onConfirm={remove}
+					onClose={() => setAsking(false)}
+				>
+					<TextField
+						label="Password"
+						name="password"
+						type="password"
+						autoComplete="current-password"
+						required
+					/>
+				</Confirm>
+			)}
 		</Card>
 	);
 }

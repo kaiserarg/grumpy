@@ -67,7 +67,7 @@ const isWithin = (pathname: string, page: string) =>
 export function Shell() {
 	const { workspaceId } = useParams();
 	const { pathname } = useLocation();
-	const { me, reload } = useMe();
+	const { me } = useMe();
 	const navigate = useNavigate();
 	useEffect(() => {
 		if (workspaceId) localStorage.setItem(LAST_WORKSPACE, workspaceId);
@@ -79,9 +79,8 @@ export function Shell() {
 	if (workspaceId && !workspace) return <Navigate to="/" replace />;
 	const signOut = async () => {
 		await api("POST", "/auth/logout");
-		await reload();
-		// Whoever signs in next starts afresh, not on this page.
-		navigate("/login", { replace: true });
+		// A full load, so nothing of this person is left for whoever signs in next.
+		location.assign("/login");
 	};
 	return (
 		<SidebarProvider>
