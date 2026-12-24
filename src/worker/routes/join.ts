@@ -1,9 +1,14 @@
 import { Hono } from "hono";
+import type { Role } from "../../shared/schemas";
+import { record } from "../activity";
 import { hashToken } from "../crypto";
 import { type AppEnv, fail } from "../http";
+import { redeemInvite } from "../invites";
 import { signedIn } from "../session";
 
-type Invite = { workspace_id: string; name: string; role: string };
+const EXPIRED = "That invite has expired or was already used";
+
+type Invite = { workspace_id: string; name: string; role: Role };
 
 const find = async (db: D1Database, token: string) =>
 	(await db
@@ -13,7 +18,7 @@ const find = async (db: D1Database, token: string) =>
 			 WHERE invites.id = ? AND invites.expires_at > ?`,
 		)
 		.bind(await hashToken(token), Date.now())
-		.first<Invite>()) ?? fail(404, "That invite has expired");
+		.first<Invite>()) ?? fail(404, EXPIRED);
 
 export const join = new Hono<AppEnv>();
 
@@ -23,12 +28,21 @@ join.get("/:token", async (c) => {
 });
 
 join.post("/:token", signedIn, async (c) => {
-	const invite = await find(c.env.DB, c.req.param("token"));
-	await c.env.DB.prepare(
-		`INSERT INTO members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)
-		 ON CONFLICT DO NOTHING`,
-	)
-		.bind(invite.workspace_id, c.var.user.id, invite.role, Date.now())
-		.run();
-	return c.json({ workspaceId: invite.workspace_id });
+	const db = c.env.DB;
+	const token = c.req.param("token");
+	const { workspace_id: workspaceId, role } = await find(db, token);
+	const [joined] = await db.batch(
+		redeemInvite(db, await hashToken(token), c.var.user.id, Date.now()),
+	);
+	if (joined?.meta.changes) {
+		await record(c, "member.joined", { role }, { workspaceId });
+		return c.json({ workspaceId });
+	}
+	// Already a member, or someone else used the invite up since it was found.
+	const member = await db
+		.prepare("SELECT 1 FROM members WHERE workspace_id = ? AND user_id = ?")
+		.bind(workspaceId, c.var.user.id)
+		.first();
+	if (!member) return fail(404, EXPIRED);
+	return c.json({ workspaceId });
 });
