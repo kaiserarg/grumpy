@@ -6,7 +6,7 @@ export function Log() {
 	return (
 		<SettingsPage
 			title="Admin log"
-			description="Everything that admins did and looked at on these pages."
+			description="Everything that admins did and looked at on these pages, for a year."
 		>
 			<PagedList<AdminLogLine> path="/admin/log" label="Admin log" empty="Nothing yet">
 				{(line) => (

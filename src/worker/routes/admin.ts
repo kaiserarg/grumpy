@@ -29,7 +29,7 @@ const adminsOnly = createMiddleware<AppEnv>(async (c, next) => {
 	try {
 		await signedIn(c, async () => {});
 	} catch (error) {
-		if (error instanceof HTTPException) return c.notFound();
+		if (error instanceof HTTPException && error.status === 401) return c.notFound();
 		throw error;
 	}
 	if (!(await isAdmin(c.env, c.var.user))) return c.notFound();

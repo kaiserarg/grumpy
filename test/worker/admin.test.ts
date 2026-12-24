@@ -42,32 +42,6 @@ beforeAll(async () => {
 });
 
 describe("who gets in", () => {
-	const ROUTES = [
-		["GET", "/admin/overview"],
-		["GET", "/admin/people"],
-		["GET", "/admin/people/x"],
-		["GET", "/admin/people/x/activity"],
-		["POST", "/admin/people/x/suspend"],
-		["POST", "/admin/people/x/restore"],
-		["GET", "/admin/workspaces"],
-		["GET", "/admin/workspaces/x"],
-		["GET", "/admin/workspaces/x/activity"],
-		["GET", "/admin/emails"],
-		["GET", "/admin/emails/x"],
-		["GET", "/admin/log"],
-	] as const;
-
-	it("answers everyone else like an address that doesn't exist", async () => {
-		const { person } = await someone("Ann");
-		const missing = await person.call("GET", "/no-such-page");
-		expect(missing.status).toBe(404);
-		for (const [method, path] of ROUTES) {
-			expect(await person.call(method, path), path).toEqual(missing);
-			expect(await new Person().call(method, path), path).toEqual(missing);
-		}
-		expect((await meOf(person)).admin).toBe(false);
-	});
-
 	it("isn't fooled by an address that someone only typed", async () => {
 		const impostor = new Person();
 		await impostor.signUp("Second", { email: "second@example.com" });

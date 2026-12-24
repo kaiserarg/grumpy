@@ -2,6 +2,7 @@ import { ChartNoAxesColumn, House, LogOut, Settings, SunMoon, UserRound } from "
 import { useTheme } from "next-themes";
 import { useEffect } from "react";
 import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
+import { ConfirmEmailNote } from "@/components/ConfirmEmailNote";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -82,7 +83,7 @@ export function Shell() {
 	return (
 		<SidebarProvider>
 			<CloseOnArrival pathname={pathname} />
-			<Sidebar>
+			<Sidebar role="navigation" aria-label="Main">
 				<SidebarHeader>
 					<WorkspaceSwitcher current={workspace} />
 				</SidebarHeader>
@@ -124,8 +125,8 @@ export function Shell() {
 						)}
 						<SidebarMenuItem>
 							<SidebarMenuButton asChild size="lg" isActive={isWithin(pathname, "/account")}>
-								<Link to="/account" aria-label="Account">
-									<UserRound />
+								<Link to="/account">
+									<span className="sr-only">Account:</span> <UserRound />
 									<span className="grid">
 										<span className="truncate font-medium">{me.user.name}</span>
 										<span className="truncate text-xs text-muted-foreground">{me.user.email}</span>
@@ -144,6 +145,7 @@ export function Shell() {
 				</SidebarFooter>
 			</Sidebar>
 			<SidebarInset>
+				<ConfirmEmailNote />
 				<PageBoundary fallback={<Loading />}>
 					<Outlet />
 				</PageBoundary>

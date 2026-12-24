@@ -4,6 +4,7 @@
 		"includes": [
 			"**",
 			"!dist",
+			"!test-results",
 			"!.wrangler",
 			"!.cloudflare",
 			"!src/web/components/ui",

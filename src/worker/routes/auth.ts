@@ -6,16 +6,16 @@ import { checkPassword, hashPassword, hashToken, newId } from "../crypto";
 import { background, canSend, sendConfirmation } from "../email";
 import { type AppEnv, body, fail } from "../http";
 import { FULL, INVITE_HAS_ROOM, redeemInvite } from "../invites";
+import { address, passwordTry } from "../limit";
 import { endSession, signedIn, startSession } from "../session";
 
 export const auth = new Hono<AppEnv>();
 
 auth.use("/signup", limit).use("/login", limit);
 
-/** Ten tries a minute from one address, for everything that guesses, or sends email. */
-export async function limit(c: import("hono").Context<AppEnv>, next: () => Promise<void>) {
-	const key = c.req.header("cf-connecting-ip") ?? "local";
-	const { success } = await c.env.AUTH_LIMIT.limit({ key });
+/** Stops floods from one address. */
+async function limit(c: import("hono").Context<AppEnv>, next: () => Promise<void>) {
+	const { success } = await c.env.SIGN_IN_LIMIT.limit({ key: address(c) });
 	if (!success) return fail(429, "Too many tries. Wait a minute and try again.");
 	await next();
 }
@@ -72,6 +72,7 @@ auth.post("/signup", async (c) => {
 
 auth.post("/login", async (c) => {
 	const input = await body(c, loginInput);
+	const attempt = await passwordTry(c, input.email);
 	const user = await c.env.DB.prepare(
 		"SELECT id, password_hash, suspended_at FROM users WHERE email = ?",
 	)
@@ -82,6 +83,7 @@ auth.post("/login", async (c) => {
 		? await checkPassword(input.password, user.password_hash)
 		: !(await hashPassword(input.password));
 	if (!user || !valid) return fail(401, "Wrong email or password");
+	await attempt.right();
 	if (user.suspended_at) return fail(403, "This account is suspended");
 	await startSession(c, user.id);
 	return c.json({ ok: true });
