@@ -1,49 +1,77 @@
-import { StrictMode } from "react";
+import { ThemeProvider } from "next-themes";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { SettingsLayout, settingsRoutes } from "./components/SettingsLayout";
-import { Shell } from "./components/Shell";
+import { BrowserRouter, Route, Routes } from "react-router";
+import { PageBoundary } from "./components/ErrorBoundary";
+import { NotFound } from "./components/Message";
 import { MeProvider } from "./lib/me";
-import { Home, Start } from "./pages/Home";
-import { Confirm, Forgot, Reset } from "./pages/Recovery";
-import { Join, LogIn, SignUp } from "./pages/SignIn";
-import { ACCOUNT_SETTINGS, WORKSPACE_SETTINGS } from "./settings";
+import { page } from "./lib/page";
+import { Start } from "./pages/Start";
+import { ACCOUNT_SETTINGS, settingsRoutes, WORKSPACE_SETTINGS } from "./settings";
 import "./styles.css";
+
+// Each page is its own download. Import nothing else from a page here, or it lands in all of them.
+const AppFrame = page(() => import("./components/AppFrame"), "AppFrame");
+const Shell = page(() => import("./components/Shell"), "Shell");
+const Home = page(() => import("./pages/Home"), "Home");
+const SettingsLayout = page(() => import("./components/SettingsLayout"), "SettingsLayout");
+const NewWorkspace = page(() => import("./pages/NewWorkspace"), "NewWorkspace");
+const LogIn = page(() => import("./pages/SignIn"), "LogIn");
+const SignUp = page(() => import("./pages/SignIn"), "SignUp");
+const Join = page(() => import("./pages/SignIn"), "Join");
+const Forgot = page(() => import("./pages/Recovery"), "Forgot");
+const Reset = page(() => import("./pages/Recovery"), "Reset");
+const Confirm = page(() => import("./pages/Recovery"), "Confirm");
+const Toaster = lazy(() =>
+	import("./components/ui/sonner").then((file) => ({ default: file.Toaster })),
+);
 
 createRoot(document.getElementById("root") as HTMLElement).render(
 	<StrictMode>
-		<TooltipProvider>
+		<ThemeProvider
+			attribute="class"
+			disableTransitionOnChange
+			// public/theme.js already did this script's work, so keep the browser from running it.
+			scriptProps={{ type: "application/json" }}
+		>
 			<BrowserRouter>
 				<MeProvider>
-					<Routes>
-						<Route path="/" element={<Start />} />
-						<Route path="/login" element={<LogIn />} />
-						<Route path="/signup" element={<SignUp />} />
-						<Route path="/forgot" element={<Forgot />} />
-						<Route path="/reset/:token" element={<Reset />} />
-						<Route path="/confirm/:token" element={<Confirm />} />
-						<Route path="/join/:token" element={<Join />} />
-						<Route path="/w/:workspaceId" element={<Shell />}>
-							<Route index element={<Home />} />
-							<Route
-								path="settings"
-								element={<SettingsLayout title="Settings" items={WORKSPACE_SETTINGS} />}
-							>
-								{settingsRoutes(WORKSPACE_SETTINGS)}
+					<PageBoundary>
+						<Routes>
+							{/* Public pages */}
+							<Route path="/" element={<Start />} />
+							{/* Pages that need to know who is signed in */}
+							<Route element={<AppFrame />}>
+								<Route path="/login" element={<LogIn />} />
+								<Route path="/signup" element={<SignUp />} />
+								<Route path="/forgot" element={<Forgot />} />
+								<Route path="/reset/:token" element={<Reset />} />
+								<Route path="/confirm/:token" element={<Confirm />} />
+								<Route path="/join/:token" element={<Join />} />
+								<Route path="/new" element={<NewWorkspace />} />
+								<Route path="/w/:workspaceId" element={<Shell />}>
+									<Route index element={<Home />} />
+									<Route
+										path="settings"
+										element={<SettingsLayout title="Settings" items={WORKSPACE_SETTINGS} />}
+									>
+										{settingsRoutes(WORKSPACE_SETTINGS)}
+									</Route>
+								</Route>
+								<Route path="/account" element={<Shell />}>
+									<Route element={<SettingsLayout title="Account" items={ACCOUNT_SETTINGS} />}>
+										{settingsRoutes(ACCOUNT_SETTINGS)}
+									</Route>
+								</Route>
 							</Route>
-						</Route>
-						<Route path="/account" element={<Shell />}>
-							<Route element={<SettingsLayout title="Account" items={ACCOUNT_SETTINGS} />}>
-								{settingsRoutes(ACCOUNT_SETTINGS)}
-							</Route>
-						</Route>
-						<Route path="*" element={<Navigate to="/" replace />} />
-					</Routes>
+							<Route path="*" element={<NotFound />} />
+						</Routes>
+					</PageBoundary>
 				</MeProvider>
 			</BrowserRouter>
-			<Toaster />
-		</TooltipProvider>
+			<Suspense>
+				<Toaster />
+			</Suspense>
+		</ThemeProvider>
 	</StrictMode>,
 );
