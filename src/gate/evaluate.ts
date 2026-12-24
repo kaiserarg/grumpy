@@ -132,7 +132,7 @@ export const evaluate: Evaluate = (policy, operation, facts) => {
 	if (path !== null) {
 		const clean = normalizePath(path);
 		if (clean === null) {
-			return never('Write the full path without "..", ".", "//" or control characters');
+			return never('Write the full path without "..", ".", "//" or hidden characters');
 		}
 		if (PROTECTED_PATHS.some((pattern) => matchesPath(pattern, clean))) {
 			return never(`${clean} is protected. No rule and no approval opens it`);

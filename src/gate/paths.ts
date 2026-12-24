@@ -3,17 +3,19 @@
  * as `*a*a*a*b` would let whoever writes it hang the server.
  */
 
-/** Control characters: they mean nothing good in a path, and could change how it looks on a screen. */
-// biome-ignore lint/suspicious/noControlCharactersInRegex: finding them is the point
-const CONTROL = /[\u0000-\u001f\u007f]/;
+/**
+ * Characters nobody sees, or that turn text around: control and format characters, line separators and
+ * the Hangul fillers. In a path they mean nothing good, and could make one look like another on a screen.
+ */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u;
 
 /**
- * The one way to write a path, or null when it has more than one reading: `..`, `.`, `//`, control
+ * The one way to write a path, or null when it has more than one reading: `..`, `.`, `//`, hidden
  * characters or half a character. A single slash at the end is dropped. It knows nothing of symlinks:
  * whoever opens the file must refuse those.
  */
 export function normalizePath(path: string): string | null {
-	if (!path.startsWith("/") || CONTROL.test(path) || !path.isWellFormed()) return null;
+	if (!path.startsWith("/") || HIDDEN.test(path) || !path.isWellFormed()) return null;
 	if (path === "/") return path;
 	const clean = path.endsWith("/") ? path.slice(0, -1) : path;
 	const parts = clean.split("/").slice(1);
