@@ -1,12 +1,9 @@
+export { product } from "../shared/product";
+
 /**
  * Every word on the public pages. The product isn't chosen yet, so most of this is a placeholder:
  * replace it here and nowhere else. Keep it true: no invented customers, quotes or numbers.
  */
-export const product = {
-	name: "Product",
-	description: "One sentence that says what the product does and who it is for.",
-};
-
 export const landing = {
 	headline: "Say what the product does in one plain line.",
 	promise:
