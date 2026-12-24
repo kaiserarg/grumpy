@@ -95,7 +95,7 @@ export const limits: {
 		},
 		{
 			title: "Changes you approve",
-			text: "You see exactly what will change, not what will follow from it. A correct-looking edit can still break your app. Rules that let changes run without asking make that your decision in advance.",
+			text: "You see exactly what will change, not what will follow from it. A correct-looking edit can still break your app. Rules that let changes run without asking make that your decision in advance. A limit such as 50 rows counts for each change, so an agent can make many in a row.",
 		},
 		{
 			title: "What undo can't bring back",
@@ -111,11 +111,11 @@ export const limits: {
 		},
 		{
 			title: "A hacked website",
-			text: "Your server checks your phone's signature itself, so somebody who steals our database can't approve anything. Somebody who changes this website could still show you one thing and have you sign another. Mark what matters most as critical: that can only be approved on the server.",
+			text: "Your server checks your phone's signature itself, so somebody who steals our database can't approve anything. Somebody who changes this website could still show you one thing and have you sign another. Mark what matters most as critical: that can only be approved on the server. If you lose a phone, remove it in the app and on the server.",
 		},
 		{
 			title: "Our own program on your server",
-			text: "Part of it runs as root, because files and Docker need that. A mistake in it could harm the server. The code is open to read, and nobody outside has reviewed it yet.",
+			text: "Part of it runs as root, because files and Docker need that. A mistake in it could harm the server. Its settings hold the database passwords, so give those roles as few rights as you can. The code is open to read, and nobody outside has reviewed it yet.",
 		},
 	],
 };
