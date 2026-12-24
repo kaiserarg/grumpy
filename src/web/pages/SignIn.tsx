@@ -4,7 +4,7 @@ import { ErrorNote, Loading, TextField } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { product } from "@/content";
-import { api } from "@/lib/api";
+import { api, signOut } from "@/lib/api";
 import { fields, useAction, useApi } from "@/lib/hooks";
 import { useMe } from "@/lib/me";
 import { useTitle } from "@/lib/page";
@@ -143,6 +143,16 @@ export function Join() {
 			<Button onClick={() => join.run()} disabled={join.busy}>
 				Join as {me.user.name}
 			</Button>
+			<p className="mt-4 text-sm text-muted-foreground">
+				You're signed in as <span className="break-all">{me.user.email}</span>.{" "}
+				<Button
+					variant="link"
+					className="h-auto p-0 text-muted-foreground underline"
+					onClick={() => signOut(location.pathname)}
+				>
+					Use another account
+				</Button>
+			</p>
 		</Narrow>
 	);
 }

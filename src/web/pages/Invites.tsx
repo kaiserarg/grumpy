@@ -51,18 +51,23 @@ export function Invites({ creating, onClose }: { creating: boolean; onClose: () 
 							<li key={invite.id} className="flex items-center gap-3 p-3">
 								<div className="min-w-0 flex-1 text-sm">
 									<p className="flex flex-wrap items-center gap-2 font-medium">
-										{invite.singleUse ? "For one person" : "For anyone with the link"}
+										<span className="min-w-0 break-all">{invite.email ?? "Invite link"}</span>
 										<Badge variant="secondary">{invite.role}</Badge>
 									</p>
 									<p className="wrap-break-word text-muted-foreground">
-										Made by {invite.createdBy}, expires {expires}
+										{invite.singleUse ? "Works once" : "Works for several people"}. Made by{" "}
+										{invite.createdBy}, expires {expires}.
 									</p>
 								</div>
 								<Button
 									variant="outline"
 									size="sm"
 									disabled={revoke.busy}
-									aria-label={`Revoke the ${invite.role} invite made by ${invite.createdBy}`}
+									aria-label={
+										invite.email
+											? `Revoke the invite to ${invite.email}`
+											: `Revoke the ${invite.role} link made by ${invite.createdBy}`
+									}
 									onClick={() => revoke.run(invite.id)}
 								>
 									Revoke

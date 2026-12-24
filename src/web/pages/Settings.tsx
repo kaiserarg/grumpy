@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ErrorNote, TextField } from "@/components/app";
 import { Confirm } from "@/components/Confirm";
@@ -60,6 +61,7 @@ export function Settings() {
 function Leaving() {
 	const workspace = useWorkspace();
 	const { me, reload } = useMe();
+	const navigate = useNavigate();
 	const [asking, setAsking] = useState(false);
 	const path = `/workspaces/${workspace.id}`;
 	const isOwner = workspace.role === "owner";
@@ -67,8 +69,8 @@ function Leaving() {
 		if (isOwner) await api("DELETE", path, { name: confirmName });
 		else await api("DELETE", `${path}/members/${me?.user.id}`);
 		toast.success(isOwner ? `${workspace.name} was deleted` : `You left ${workspace.name}`);
-		// The workspace is gone from the list now, so the shell goes to another one.
 		await reload();
+		navigate("/", { replace: true });
 	};
 	const title = isOwner ? "Delete workspace" : "Leave workspace";
 	return (

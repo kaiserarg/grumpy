@@ -175,6 +175,15 @@ describe("invites", () => {
 		expect(await invites(t.owner.person, t.path)).toHaveLength(2);
 	});
 
+	it("say where they were sent, only to admins", async () => {
+		const t = await team();
+		const email = "Zed@example.com";
+		await invite(t.owner.person, t.path, { role: "member", email });
+		await invite(t.owner.person, t.path, { role: "member" });
+		const list = await invites(t.admin.person, t.path);
+		expect(list.map((i) => i.email).sort()).toEqual([null, "zed@example.com"].sort());
+	});
+
 	it("stop working when revoked", async () => {
 		const t = await team();
 		const token = await invite(t.owner.person, t.path, { role: "member", singleUse: false });
