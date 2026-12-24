@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ActivityPage } from "../../src/shared/activity";
 import type { Invite } from "../../src/shared/members";
 import type { Me, Member } from "../../src/shared/schemas";
 import { Person } from "./client";
@@ -231,4 +232,34 @@ describe("invites", () => {
 		await t.admin2.person.call("DELETE", `${t.path}/members/${t.admin2.id}`);
 		expect((await invites(t.owner.person, t.path)).map((i) => i.createdBy)).toEqual(["Owner"]);
 	});
+});
+
+it("records every change in the activity log", async () => {
+	const t = await team();
+	const act = async (by: Person, method: string, path: string, input?: object) =>
+		expect((await by.call(method, `${t.path}${path}`, input)).status).toBeLessThan(300);
+	const token = await invite(t.owner.person, t.path, { role: "member" });
+	await act(t.owner.person, "PATCH", "/settings", { name: "New Co" });
+	await act(t.owner.person, "PATCH", "/settings", { name: "New Co" });
+	await t.stranger.person.call("POST", `/join/${token}`);
+	await t.member.person.call("POST", `/join/${token}`);
+	await act(t.owner.person, "PATCH", `/members/${t.member.id}`, { role: "admin" });
+	await act(t.member2.person, "DELETE", `/members/${t.member2.id}`);
+	await act(t.owner.person, "DELETE", `/members/${t.admin2.id}`);
+	await invite(t.owner.person, t.path, { role: "admin" });
+	const [open] = await invites(t.owner.person, t.path);
+	await act(t.owner.person, "DELETE", `/invites/${open?.id}`);
+	await act(t.owner.person, "PUT", "/owner", { userId: t.admin.id });
+	const { data } = await t.owner.person.call<ActivityPage>("GET", `${t.path}/activity`);
+	expect(data.activity.slice(0, 9).map((line) => `${line.who} ${line.what}`)).toEqual([
+		"Owner made Admin the owner",
+		"Owner cancelled an invite to join as an admin",
+		"Owner created a link to join as an admin",
+		"Owner removed Admin2",
+		"Member2 left the workspace",
+		"Owner made Member an admin",
+		"Stranger joined as a member",
+		"Owner renamed the workspace from “Team Co” to “New Co”",
+		"Owner created a link to join as a member",
+	]);
 });

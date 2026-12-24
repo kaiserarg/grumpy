@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { loginInput, type Me, signupInput, type Workspace } from "../../shared/schemas";
+import { loginInput, type Me, type Role, signupInput, type Workspace } from "../../shared/schemas";
+import { record, recording } from "../activity";
 import { checkPassword, hashPassword, hashToken, newId } from "../crypto";
 import { type AppEnv, body, fail } from "../http";
 import { redeemInvite } from "../invites";
@@ -31,9 +32,9 @@ auth.post("/signup", async (c) => {
 	if (input.invite) {
 		const inviteId = await hashToken(input.invite);
 		// One batch, so of two people who sign up with a single-use invite, only one gets an account.
-		const [invites] = await db.batch<{ workspace_id: string }>([
+		const [invites] = await db.batch<{ workspace_id: string; role: Role }>([
 			db
-				.prepare("SELECT workspace_id FROM invites WHERE id = ? AND expires_at > ?")
+				.prepare("SELECT workspace_id, role FROM invites WHERE id = ? AND expires_at > ?")
 				.bind(inviteId, now),
 			db
 				.prepare(`${columns} SELECT ?, ?, ?, ?, ? FROM invites WHERE id = ? AND expires_at > ?`)
@@ -43,6 +44,7 @@ auth.post("/signup", async (c) => {
 		const invite = invites?.results[0];
 		if (!invite) return fail(400, "That invite has expired or was already used");
 		workspaceId = invite.workspace_id;
+		await record(c, "member.joined", { role: invite.role }, { workspaceId, userId });
 	} else {
 		await db.batch([
 			db.prepare(`${columns} VALUES (?, ?, ?, ?, ?)`).bind(...values),
@@ -54,6 +56,7 @@ auth.post("/signup", async (c) => {
 					"INSERT INTO members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)",
 				)
 				.bind(workspaceId, userId, now),
+			recording(c, "workspace.created", {}, { workspaceId, userId }),
 		]);
 	}
 	await startSession(c, userId);

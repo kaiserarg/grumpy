@@ -7,14 +7,17 @@ import {
 	roleInput,
 } from "../../shared/members";
 import { type Member, type Role, workspaceInput } from "../../shared/schemas";
+import { record, recording } from "../activity";
 import { newId } from "../crypto";
 import { type AppEnv, body, fail } from "../http";
 import { createInvite, dropInvitesBy } from "../invites";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
+import { activity } from "./activity";
 
 export const workspaces = new Hono<AppEnv>();
 workspaces.use(signedIn);
 workspaces.use("/:workspaceId/*", inWorkspace);
+workspaces.route("/:workspaceId/activity", activity);
 
 workspaces.post("/", async (c) => {
 	const { name } = await body(c, workspaceInput);
@@ -29,15 +32,20 @@ workspaces.post("/", async (c) => {
 		c.env.DB.prepare(
 			"INSERT INTO members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)",
 		).bind(id, c.var.user.id, now),
+		recording(c, "workspace.created", {}, { workspaceId: id }),
 	]);
 	return c.json({ id }, 201);
 });
 
 workspaces.patch("/:workspaceId/settings", adminOnly, async (c) => {
 	const { name } = await body(c, workspaceInput);
+	const old = await c.env.DB.prepare("SELECT name FROM workspaces WHERE id = ?")
+		.bind(c.var.workspaceId)
+		.first<string>("name");
 	await c.env.DB.prepare("UPDATE workspaces SET name = ? WHERE id = ?")
 		.bind(name, c.var.workspaceId)
 		.run();
+	if (old !== null && old !== name) await record(c, "workspace.renamed", { from: old, to: name });
 	return c.json({ ok: true });
 });
 
@@ -75,6 +83,7 @@ workspaces.patch("/:workspaceId/members/:userId", ownerOnly, async (c) => {
 			.bind(role, c.var.workspaceId, member.id),
 		dropInvitesBy(db, c.var.workspaceId, member.id),
 	]);
+	if (role !== member.role) await record(c, "member.role", { userId: member.id, role });
 	return c.json({ ok: true });
 });
 
@@ -96,6 +105,8 @@ workspaces.delete("/:workspaceId/members/:userId", async (c) => {
 		dropInvitesBy(db, c.var.workspaceId, member.id),
 	]);
 	if (!removed?.meta.changes) return fail(409, "That person's role just changed. Try again.");
+	if (leaving) await record(c, "member.left", {});
+	else await record(c, "member.removed", { userId: member.id });
 	return c.json({ ok: true });
 });
 
@@ -112,6 +123,7 @@ workspaces.put("/:workspaceId/owner", ownerOnly, async (c) => {
 		.bind(userId, c.var.workspaceId, c.var.user.id)
 		.run();
 	if (!meta.changes) return fail(404, "That person isn't in this workspace");
+	await record(c, "workspace.owner", { userId });
 	return c.json({ ok: true });
 });
 
@@ -149,13 +161,17 @@ workspaces.post("/:workspaceId/invites", adminOnly, async (c) => {
 		role,
 		singleUse,
 	});
+	await record(c, "invite.created", { role });
 	return c.json({ token }, 201);
 });
 
 workspaces.delete("/:workspaceId/invites/:inviteId", adminOnly, async (c) => {
-	const { meta } = await c.env.DB.prepare("DELETE FROM invites WHERE id = ? AND workspace_id = ?")
+	const invite = await c.env.DB.prepare(
+		"DELETE FROM invites WHERE id = ? AND workspace_id = ? RETURNING role",
+	)
 		.bind(c.req.param("inviteId"), c.var.workspaceId)
-		.run();
-	if (!meta.changes) return fail(404, "That invite is gone already");
+		.first<{ role: Role }>();
+	if (!invite) return fail(404, "That invite is gone already");
+	await record(c, "invite.revoked", invite);
 	return c.json({ ok: true });
 });
