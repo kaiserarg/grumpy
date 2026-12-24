@@ -73,6 +73,8 @@ const OUTPUT_TIME = 10 * MINUTE;
 const RUN_TIME = 60 * MINUTE;
 /** A connector pings every 30 seconds. After this long without one it counts as gone. */
 const SILENCE = 90 * 1000;
+/** Someone who just approved is watching, so screens hear by then if the server went silent. */
+const SILENCE_CHECK = SILENCE + 5000;
 /** How long a new connection has to prove which server it is, and how many may be trying at once. */
 const PROOF_TIME = 10 * 1000;
 const MAX_UNPROVEN = 20;
@@ -291,7 +293,7 @@ export class Gate extends DurableObject<Env> {
 			pending: "approved",
 			updated_at: now,
 		});
-		await this.wakeBy(now + RUN_TIME);
+		await this.wakeBy(now + SILENCE_CHECK);
 		this.changed(id);
 		await this.sendPending(id);
 		return this.result(id);
@@ -768,6 +770,7 @@ export class Gate extends DurableObject<Env> {
 
 	override async alarm() {
 		await this.expire();
+		await this.tellOnline();
 		const now = this.clock();
 		this.store.clearContents(now);
 		this.store.deleteBefore(now - HISTORY_TIME);
@@ -805,10 +808,15 @@ export class Gate extends DurableObject<Env> {
 	}
 
 	private nextDue() {
-		const times = this.store.open().map((row) => dueAt(row) ?? Number.POSITIVE_INFINITY);
+		const now = this.clock();
+		const times = this.store.open().map((row) => {
+			const check = row.updated_at + SILENCE_CHECK;
+			if (row.state === "approved" && check > now) return check;
+			return dueAt(row) ?? Number.POSITIVE_INFINITY;
+		});
 		const full = this.store.oldest(true);
 		// What is still open at a day old is asked about again when its own time comes.
-		if (full !== null) times.push(Math.max(full + WAITING_TIME, this.clock() + 10 * MINUTE));
+		if (full !== null) times.push(Math.max(full + WAITING_TIME, now + 10 * MINUTE));
 		return Math.min(...times);
 	}
 }

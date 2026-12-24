@@ -38,6 +38,8 @@ Databases and Docker go into `/etc/airlock/connector.json`:
 "dockerSocket": "/var/run/docker.sock"
 ```
 
+Make the two database roles yourself, with the SQL [below](#the-databases-two-roles). Your app's own role won't do.
+
 Folders have to belong to root, and so does every folder above them. [How files are changed](../docs/files.md) says why.
 
 ```sh
@@ -65,6 +67,7 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO airlock_write;
 - Is there a table that agents shouldn't see, such as one with passwords or sessions? `REVOKE ALL ON sessions FROM airlock_read, airlock_write;`. This holds whatever the rules say.
 - Tables made later aren't open by themselves. Repeat the last three lines after adding one, and the `REVOKE` too.
 - For other schemas than `public`, repeat the four `GRANT` lines with their name.
+- Extensions such as `dblink`, `http` and `pg_net` let anyone who may read also reach other places, so a reading role that can use one is refused. Drop the extension if nothing needs it. Otherwise take it from everybody with `REVOKE EXECUTE ON FUNCTION ... FROM PUBLIC`, for each function that `airlock status` names, and grant it to the roles that do need it.
 - Never use the app's own user, or `postgres`, for reading. A reading role that can do more than read is refused.
 
 `sudo airlock status` tries both, and says what is wrong with them.

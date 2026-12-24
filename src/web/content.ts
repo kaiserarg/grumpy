@@ -99,7 +99,7 @@ export const limits: {
 		},
 		{
 			title: "What undo can't bring back",
-			text: "Undo puts back files and rows, and starts or stops a container again. It doesn't take back emails, payments or anything your app did in between. If somebody changed the same file or rows since, it does nothing. Restore points are on the same server, so they are lost with it. They are no backup: keep your own, somewhere else.",
+			text: "Undo puts back files and rows, and starts or stops a container again. It doesn't take back emails, payments or anything your app did in between. If somebody changed the same file or rows since, it does nothing. Restore points stay on the same server for 30 days, so they are lost with it. They are no backup: keep your own, somewhere else.",
 		},
 		{
 			title: "What an agent can read",
@@ -111,11 +111,11 @@ export const limits: {
 		},
 		{
 			title: "A hacked website",
-			text: "Your server checks your phone's signature itself, so somebody who steals our database can't approve anything. Somebody who changes this website could still show you one thing and have you sign another. Mark what matters most as critical: that can only be approved on the server.",
+			text: "Your server checks your phone's signature itself, so somebody who steals our database can't approve anything. Somebody who changes this website could still show you one thing and have you sign another. Mark what matters most as critical: that can only be approved on the server. If you lose a phone, remove it in the app and on the server.",
 		},
 		{
 			title: "Our own program on your server",
-			text: "Part of it runs as root, because files and Docker need that. A mistake in it could harm the server. The code is open to read, and nobody outside has reviewed it yet.",
+			text: "Part of it runs as root, because files and Docker need that. A mistake in it could harm the server. Its settings hold the database passwords, so give those roles as few rights as you can. The code is open to read, and nobody outside has reviewed it yet.",
 		},
 	],
 };

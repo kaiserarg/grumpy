@@ -266,6 +266,8 @@ test("opening a link, Enter and denying never approve", async ({ meet }) => {
 	await expect(ann.page.getByText("Denied by Ann.")).toBeVisible();
 	await expect(approve(ann.page)).toHaveCount(0);
 	expect(gate.sent.map(({ path }) => path)).toEqual(["/operations/op_1/deny"]);
+	await ann.page.getByRole("link", { name: "All approvals" }).click();
+	await expect(ann.page.getByText("Nothing waits for you")).toBeVisible();
 });
 
 test("rows that aren't shown are counted, and have to be accepted first", async ({ meet }) => {

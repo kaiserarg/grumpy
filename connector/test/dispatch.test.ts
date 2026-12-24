@@ -154,6 +154,33 @@ describe("asking", () => {
 		expect(await t.ask("op3", read)).toMatchObject({ state: "failed" });
 	});
 
+	test("a flood of questions runs a few at a time, and doesn't hold up an approval", async () => {
+		let now = 0;
+		let most = 0;
+		const gate = Promise.withResolvers<void>();
+		const local: Runner = {
+			look: async () => {
+				most = Math.max(most, ++now);
+				await gate.promise;
+				now--;
+				return { type: "nothing" };
+			},
+			plan: vi.fn(),
+			run: vi.fn(),
+		};
+		const t = await testDispatch({ local });
+		await t.ask("change", write);
+		const plan = t.plan();
+		const schema: Operation = { kind: "database.schema", database: "shop" };
+		const asked = Array.from({ length: 20 }, (_, index) => t.ask(`look${index}`, schema));
+		await vi.waitFor(() => expect(now).toBe(4));
+		expect((await t.approve(plan))?.state).toBe("done");
+		gate.resolve();
+		await Promise.all(asked);
+		expect(most).toBe(4);
+		expect(t.sent.filter(({ answer }) => answer.state === "done")).toHaveLength(21);
+	});
+
 	test("a look that hangs is given up on", async () => {
 		const never = () => new Promise<never>(() => {});
 		const helper: Runner = { look: never, plan: never, run: never };

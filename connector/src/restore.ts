@@ -1,5 +1,5 @@
 import { link, mkdir, open, readdir, readFile, stat, statfs, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Kind } from "../../src/gate/operations.ts";
 import { Refusal, type RestorePoints } from "./executor.ts";
 
@@ -45,30 +45,21 @@ export function restorePointsIn(
 	return {
 		save: async (operationId, kind, data) => {
 			const file = fileOf(operationId);
-			await mkdir(folder, { recursive: true, mode: 0o700 });
 			const text = JSON.stringify({ v: 1, kind, data });
-			const bytes = Buffer.byteLength(text);
-			const { free, size } = await disk(folder);
-			if (bytes > TINY && free - bytes < Math.min(KEEP_FREE, size / 20)) {
-				throw new Refusal(
-					"The server's disk is almost full, so there is no room to save a restore point. Nothing was changed",
-				);
-			}
-			const temporary = `${file}.${crypto.randomUUID()}.tmp`;
 			try {
-				const handle = await open(temporary, "wx", 0o600);
-				try {
-					await handle.writeFile(text);
-					await handle.sync();
-				} finally {
-					await handle.close();
+				await mkdir(folder, { recursive: true, mode: 0o700 });
+				const bytes = Buffer.byteLength(text);
+				const { free, size } = await disk(folder);
+				if (bytes > TINY && free - bytes < Math.min(KEEP_FREE, size / 20)) {
+					throw new Refusal("The disk is almost full, so nothing was changed");
 				}
-				// A link never replaces a file, so a restore point can't be overwritten by a later one.
-				await link(temporary, file);
-			} finally {
-				await unlink(temporary).catch(() => {});
+				await writeOnce(file, text);
+			} catch (error) {
+				if (error instanceof Refusal) throw error;
+				// Every executor saves before it changes anything, so this means that nothing happened.
+				const why = (error as NodeJS.ErrnoException).code === "ENOSPC" ? "The disk is full" : "";
+				throw new Refusal(`${why || "The restore point can't be saved"}, so nothing was changed`);
 			}
-			await syncFolder(folder);
 		},
 		load: async (operationId) => {
 			let text: string;
@@ -82,6 +73,25 @@ export function restorePointsIn(
 			return { kind, data };
 		},
 	};
+}
+
+/** Whole and on disk, or not at all. Never replaces a file, so a restore point can't be lost to a later one. */
+async function writeOnce(file: string, text: string) {
+	await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+	const temporary = `${file}.${crypto.randomUUID()}.tmp`;
+	try {
+		const handle = await open(temporary, "wx", 0o600);
+		try {
+			await handle.writeFile(text);
+			await handle.sync();
+		} finally {
+			await handle.close();
+		}
+		await link(temporary, file);
+	} finally {
+		await unlink(temporary).catch(() => {});
+	}
+	await syncFolder(dirname(file));
 }
 
 /** Deletes restore points from before a time. Their operations can't be undone any more. */
