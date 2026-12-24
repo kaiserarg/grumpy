@@ -51,7 +51,10 @@ export const isConfigured = (env: Settings) =>
 
 /** Real money needs a decision: a live key stops the app from starting unless STRIPE_ALLOW_LIVE is "yes". */
 export function refuseLiveKey(env: Settings) {
-	if (/^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY?.trim() ?? "") && env.STRIPE_ALLOW_LIVE !== "yes") {
+	if (
+		/^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY?.trim() ?? "") &&
+		env.STRIPE_ALLOW_LIVE !== "yes"
+	) {
 		throw new Error(
 			'STRIPE_SECRET_KEY is a live key. Use a test key, or set STRIPE_ALLOW_LIVE to "yes" to charge real cards.',
 		);
@@ -192,7 +195,9 @@ export async function isFromStripe(payload: ArrayBuffer, header: string, secret:
 	// There are several v1 signatures while the secret is being replaced. One must match.
 	for (const [name, value] of parts) {
 		if (name !== "v1" || !/^[0-9a-f]{64}$/i.test(value)) continue;
-		const signature = Uint8Array.from(value.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
+		const signature = Uint8Array.from(value.match(/../g) ?? [], (pair) =>
+			Number.parseInt(pair, 16),
+		);
 		if (await crypto.subtle.verify("HMAC", key, signature, signed)) return true;
 	}
 	return false;

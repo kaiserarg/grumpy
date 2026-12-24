@@ -1,0 +1,196 @@
+import type { Context } from "hono";
+import { type LimitName, PLANS, type PlanId, planById } from "../shared/plans";
+import { type AppEnv, fail, type Settings } from "./http";
+import {
+	isConfigured,
+	type StripeCheckout,
+	StripeError,
+	type StripeSubscription,
+	stripe,
+} from "./stripe";
+
+/** In these states a subscription is over for good. In any other, Stripe may still charge for it. */
+const OVER = ["canceled", "incomplete_expired"];
+export const isOver = (status: string) => OVER.includes(status);
+
+export type Subscription = {
+	id: string;
+	plan: string;
+	interval: "month" | "year";
+	status: string;
+	renews_at: number | null;
+	ends_at: number | null;
+	payment_problem: number;
+};
+
+const PLAN = "SELECT plan FROM workspace_plans WHERE workspace_id = ?";
+
+/** The plan a workspace has now. */
+export async function planOf(db: D1Database, workspaceId: string) {
+	return planById(await db.prepare(PLAN).bind(workspaceId).first<string>("plan"));
+}
+
+/**
+ * How many of something the workspace's plan allows. Outside `inWorkspace`, pass the workspace's id.
+ * To hold under load, compare in the same statement that adds:
+ * `INSERT ... SELECT ... WHERE (SELECT count(*) ...) < ?`.
+ */
+export async function limit(
+	c: Context<AppEnv>,
+	name: LimitName,
+	workspaceId: string = c.var.workspaceId,
+): Promise<number> {
+	return (await planOf(c.env.DB, workspaceId)).limits[name];
+}
+
+/** The subscription Stripe may still charge for, if there is one. */
+export const openSubscription = (db: D1Database, workspaceId: string) =>
+	db
+		.prepare(
+			`SELECT * FROM subscriptions WHERE workspace_id = ? AND status NOT IN (${OVER.map(() => "?")})
+			 ORDER BY status IN ('active', 'trialing', 'past_due') DESC, asked_at DESC LIMIT 1`,
+		)
+		.bind(workspaceId, ...OVER)
+		.first<Subscription>();
+
+const isGone = (error: unknown) =>
+	error instanceof StripeError && error.code === "resource_missing";
+
+/**
+ * Asks Stripe for the subscription and stores the answer. Events can arrive late, twice or out of
+ * order, so what they say is never stored: they only tell us to ask.
+ *
+ * With an `eventId`, `first` says whether this is the first time that event was handled.
+ */
+export async function syncSubscription(env: Env & Settings, id: string, eventId?: string) {
+	const askedAt = Date.now();
+	const db = env.DB;
+	const subscription = await stripe<StripeSubscription>(env, "GET", `subscriptions/${id}`).catch(
+		(error) => {
+			if (isGone(error)) return null;
+			throw error;
+		},
+	);
+	const owner = subscription
+		? await db
+				.prepare("SELECT workspace_id FROM billing_customers WHERE customer_id = ?")
+				.bind(subscription.customer)
+				.first<string>("workspace_id")
+		: null;
+	const seen = db
+		.prepare("INSERT INTO stripe_events (id, handled_at) VALUES (?, ?) ON CONFLICT DO NOTHING")
+		.bind(eventId ?? null, askedAt);
+	// No owner: the workspace was deleted, or the subscription isn't this app's.
+	if (!subscription || !owner) {
+		if (eventId) await seen.run();
+		return null;
+	}
+
+	const item = subscription.items.data[0];
+	const plan = item?.price.metadata.plan ?? "";
+	if (!PLANS.some((p) => p.id === plan)) {
+		console.error(JSON.stringify({ message: "Subscription has an unknown plan", id, plan }));
+	}
+	const renews = item ? item.current_period_end * 1000 : null;
+	const ends = subscription.cancel_at
+		? subscription.cancel_at * 1000
+		: subscription.cancel_at_period_end
+			? renews
+			: null;
+	const problem =
+		["past_due", "unpaid", "incomplete"].includes(subscription.status) ||
+		subscription.collection_details?.requires_attention;
+	const save = db
+		.prepare(
+			`INSERT INTO subscriptions
+			 (id, workspace_id, plan, interval, status, renews_at, ends_at, payment_problem, asked_at)
+			 SELECT ?, id, ?, ?, ?, ?, ?, ?, ? FROM workspaces WHERE id = ?
+			 ON CONFLICT (id) DO UPDATE SET plan = excluded.plan, interval = excluded.interval,
+			 status = excluded.status, renews_at = excluded.renews_at, ends_at = excluded.ends_at,
+			 payment_problem = excluded.payment_problem, asked_at = excluded.asked_at
+			 WHERE excluded.asked_at >= subscriptions.asked_at`,
+		)
+		.bind(
+			id,
+			plan,
+			item?.price.recurring?.interval ?? "month",
+			subscription.status,
+			renews,
+			ends,
+			problem ? 1 : 0,
+			askedAt,
+			owner,
+		);
+	// One transaction, so that of two calls at once only one sees the plan change.
+	const readPlan = db.prepare(PLAN).bind(owner);
+	const results = await db.batch<{ plan: string }>([
+		readPlan,
+		save,
+		readPlan,
+		...(eventId ? [seen] : []),
+	]);
+	const before = planById(results[0]?.results[0]?.plan);
+	const after = planById(results[2]?.results[0]?.plan);
+	return {
+		workspaceId: owner,
+		first: eventId ? results[3]?.meta.changes === 1 : true,
+		changedTo: before.id === after.id ? null : (after.id as PlanId),
+	};
+}
+
+/**
+ * Closes the Checkout page a workspace opened before, so it can't be paid any more.
+ * If it was already paid, stores the subscription.
+ */
+export async function closeCheckout(env: Env & Settings, checkoutId: string) {
+	let checkout: StripeCheckout;
+	try {
+		const path = `checkout/sessions/${checkoutId}`;
+		checkout = await stripe<StripeCheckout>(env, "GET", path);
+		if (checkout.status === "open") {
+			// It can be paid between these two calls. Then this fails, and the look after it shows why.
+			checkout = await stripe<StripeCheckout>(env, "POST", `${path}/expire`).catch(() =>
+				stripe<StripeCheckout>(env, "GET", path),
+			);
+		}
+	} catch (error) {
+		if (isGone(error)) return;
+		throw error;
+	}
+	if (checkout.status === "open") {
+		return fail(409, "An earlier checkout is still open. Try again in a minute.");
+	}
+	if (checkout.subscription) await syncSubscription(env, checkout.subscription);
+}
+
+/**
+ * Stops everything Stripe would still charge a workspace for, at once. Call this before deleting the
+ * workspace. It throws when Stripe can't be reached, and then the workspace must not be deleted.
+ */
+export async function cancelBilling(c: Context<AppEnv>, workspaceId: string) {
+	const { env } = c;
+	const customer = await env.DB.prepare(
+		"SELECT checkout_id FROM billing_customers WHERE workspace_id = ?",
+	)
+		.bind(workspaceId)
+		.first<{ checkout_id: string | null }>();
+	if (!customer) return;
+	if (!isConfigured(env)) {
+		if (await openSubscription(env.DB, workspaceId)) {
+			return fail(409, "This workspace has a subscription, but billing isn't set up. Contact us.");
+		}
+		return;
+	}
+	if (customer.checkout_id) await closeCheckout(env, customer.checkout_id);
+	const { results } = await env.DB.prepare(
+		`SELECT id FROM subscriptions WHERE workspace_id = ? AND status NOT IN (${OVER.map(() => "?")})`,
+	)
+		.bind(workspaceId, ...OVER)
+		.all<{ id: string }>();
+	for (const { id } of results) {
+		await stripe(env, "DELETE", `subscriptions/${id}`).catch((error) => {
+			if (!isGone(error)) throw error;
+		});
+		await syncSubscription(env, id);
+	}
+}
