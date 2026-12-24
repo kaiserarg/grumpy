@@ -1,4 +1,4 @@
-import { House, LogOut, Settings, SunMoon, UserRound } from "lucide-react";
+import { ChartNoAxesColumn, House, LogOut, Settings, SunMoon, UserRound } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect } from "react";
 import { Link, Outlet, useLocation, useParams } from "react-router";
@@ -114,6 +114,16 @@ export function Shell() {
 				</SidebarContent>
 				<SidebarFooter>
 					<SidebarMenu>
+						{me.admin && (
+							<SidebarMenuItem>
+								<SidebarMenuButton asChild isActive={isWithin(pathname, "/admin")}>
+									<Link to="/admin">
+										<ChartNoAxesColumn />
+										<span>Business admin</span>
+									</Link>
+								</SidebarMenuButton>
+							</SidebarMenuItem>
+						)}
 						<SidebarMenuItem>
 							<SidebarMenuButton asChild size="lg" isActive={isWithin(pathname, "/account")}>
 								<Link to="/account">

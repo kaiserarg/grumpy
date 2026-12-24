@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { loginInput, type Me, type Role, signupInput, type Workspace } from "../../shared/schemas";
 import { record, recording } from "../activity";
+import { isAdmin } from "../admins";
 import { checkPassword, hashPassword, hashToken, newId } from "../crypto";
 import { background, canSend, sendConfirmation } from "../email";
 import { type AppEnv, body, fail } from "../http";
@@ -83,15 +84,18 @@ auth.post("/signup", async (c) => {
 auth.post("/login", async (c) => {
 	const input = await body(c, loginInput);
 	const attempt = await passwordTry(c, input.email);
-	const user = await c.env.DB.prepare("SELECT id, password_hash FROM users WHERE email = ?")
+	const user = await c.env.DB.prepare(
+		"SELECT id, password_hash, suspended_at FROM users WHERE email = ?",
+	)
 		.bind(input.email)
-		.first<{ id: string; password_hash: string }>();
+		.first<{ id: string; password_hash: string; suspended_at: number | null }>();
 	// Hash either way, so the response time doesn't tell whether the email has an account.
 	const valid = user
 		? await checkPassword(input.password, user.password_hash)
 		: !(await hashPassword(input.password));
 	if (!user || !valid) return fail(401, "Wrong email or password");
 	await attempt.right();
+	if (user.suspended_at) return fail(403, "This account is suspended");
 	await startSession(c, user.id);
 	return c.json({ ok: true });
 });
@@ -114,5 +118,10 @@ auth.get("/me", signedIn, async (c) => {
 		(await c.env.DB.prepare("SELECT 1 FROM users WHERE id = ? AND confirmed_email IS NOT email")
 			.bind(c.var.user.id)
 			.first());
-	return c.json<Me>({ user: c.var.user, workspaces: results, confirmEmail: !!unconfirmed });
+	return c.json<Me>({
+		user: c.var.user,
+		workspaces: results,
+		confirmEmail: !!unconfirmed,
+		admin: await isAdmin(c.env, c.var.user),
+	});
 });
