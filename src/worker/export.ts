@@ -1,0 +1,140 @@
+import type { Context } from "hono";
+import { type AppEnv, fail } from "./http";
+
+/**
+ * Rows of one table in a download. `owner` is the column that holds the person's or workspace's id.
+ * `columns` are listed one by one, so a new column with a secret in it can't slip out.
+ */
+type Part = { name: string; table: string; owner: string; columns: string[] };
+
+const workspaceName = "(SELECT name FROM workspaces WHERE id = workspace_id) AS workspace";
+const personName = "(SELECT name FROM users WHERE id = user_id) AS name";
+const personEmail = "(SELECT email FROM users WHERE id = user_id) AS email";
+
+export const PERSON: Part[] = [
+	{
+		name: "profile",
+		table: "users",
+		owner: "id",
+		columns: ["id", "name", "email", "confirmed_email", "created_at"],
+	},
+	{
+		name: "workspaces",
+		table: "members",
+		owner: "user_id",
+		columns: ["workspace_id", workspaceName, "role", "created_at"],
+	},
+	{
+		name: "sessions",
+		table: "sessions",
+		owner: "user_id",
+		columns: ["user_agent", "created_at", "last_seen_at", "expires_at"],
+	},
+	{
+		name: "invites",
+		table: "invites",
+		owner: "created_by",
+		columns: ["workspace_id", workspaceName, "role", "single_use", "expires_at"],
+	},
+	{
+		name: "emails_sent",
+		table: "outbox",
+		owner: "sent_by",
+		columns: ["to_email", "subject", "status", "created_at", "sent_at"],
+	},
+	{
+		name: "activity",
+		table: "activity",
+		owner: "user_id",
+		columns: ["workspace_id", "action", "details", "created_at"],
+	},
+];
+
+export const WORKSPACE: Part[] = [
+	{
+		name: "settings",
+		table: "workspaces",
+		owner: "id",
+		columns: ["id", "name", "created_at"],
+	},
+	{
+		name: "members",
+		table: "members",
+		owner: "workspace_id",
+		columns: ["user_id", personName, personEmail, "role", "created_at"],
+	},
+	{
+		name: "invites",
+		table: "invites",
+		owner: "workspace_id",
+		columns: ["created_by", "role", "single_use", "expires_at"],
+	},
+	{
+		name: "activity",
+		table: "activity",
+		owner: "workspace_id",
+		columns: ["user_id", personName, "action", "details", "created_at"],
+	},
+];
+
+/** Data about people or workspaces that no download has, as `table.column`, with the reason. */
+export const LEFT_OUT: Record<string, string> = {
+	"email_tokens.user_id": "Secret links that stop working within days",
+};
+
+/** D1 allows 50 queries in a request on the free plan, so this fits over 150,000 rows. */
+const PAGE = 5000;
+
+/** Times as text a person can read, and stored JSON as JSON. */
+const readable = (key: string, value: unknown) => {
+	if (key.endsWith("_at") && typeof value === "number") return new Date(value).toISOString();
+	if (key === "details" && typeof value === "string") return JSON.parse(value);
+	return value;
+};
+
+/** The file's text, a page of rows at a time, so its size doesn't matter. */
+async function* write(db: D1Database, parts: Part[], ownerId: string) {
+	yield `{\n"exported_at": ${JSON.stringify(new Date().toISOString())}`;
+	for (const { name, table, owner, columns } of parts) {
+		yield `,\n${JSON.stringify(name)}: [`;
+		const page = db.prepare(
+			`SELECT ${columns.join(", ")}, ${table}.rowid AS _row FROM ${table}
+			 WHERE ${owner} = ? AND ${table}.rowid > ? ORDER BY ${table}.rowid LIMIT ${PAGE}`,
+		);
+		let last = 0;
+		let separator = "\n";
+		for (;;) {
+			const { results } = await page.bind(ownerId, last).all<{ _row: number }>();
+			let text = "";
+			for (const { _row, ...row } of results) {
+				text += separator + JSON.stringify(row, readable);
+				separator = ",\n";
+				last = _row;
+			}
+			if (text) yield text;
+			if (results.length < PAGE) break;
+		}
+		yield "\n]";
+	}
+	yield "\n}\n";
+}
+
+/** Answers with everything in `parts` that belongs to `ownerId`, as a JSON file. */
+export async function download(c: Context<AppEnv>, parts: Part[], ownerId: string) {
+	const { success } = await c.env.EXPORT_LIMIT.limit({ key: c.var.user.id });
+	if (!success) return fail(429, "You just downloaded this. Wait a minute and try again.");
+	const text = write(c.env.DB, parts, ownerId);
+	const encoder = new TextEncoder();
+	const stream = new ReadableStream<Uint8Array>({
+		async pull(controller) {
+			const { value, done } = await text.next();
+			if (done) controller.close();
+			else controller.enqueue(encoder.encode(value));
+		},
+	});
+	return c.body(stream, 200, {
+		"content-type": "application/json",
+		"content-disposition": 'attachment; filename="data.json"',
+		"cache-control": "no-store",
+	});
+}

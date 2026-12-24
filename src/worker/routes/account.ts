@@ -8,6 +8,7 @@ import {
 	type Session,
 } from "../../shared/account";
 import { checkPassword, hashPassword } from "../crypto";
+import { download, PERSON } from "../export";
 import { type AppEnv, body, fail } from "../http";
 import { clearSessionCookie, signedIn } from "../session";
 
@@ -24,6 +25,8 @@ async function confirmPassword(c: Context<AppEnv>, password: string) {
 		.first<{ password_hash: string }>();
 	if (!row || !(await checkPassword(password, row.password_hash))) fail(403, "Wrong password");
 }
+
+account.get("/export", (c) => download(c, PERSON, c.var.user.id));
 
 account.patch("/", async (c) => {
 	const { name } = await body(c, profileInput);
