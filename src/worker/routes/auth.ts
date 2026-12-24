@@ -1,19 +1,21 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { loginInput, type Me, type Role, signupInput, type Workspace } from "../../shared/schemas";
+import { type SignIn, secondStepInput } from "../../shared/two-step";
 import { record, recording } from "../activity";
 import { checkPassword, hashPassword, hashToken, newId } from "../crypto";
-import { background, canSend, sendConfirmation } from "../email";
-import { type AppEnv, body, fail } from "../http";
+import { background, canSend, type Notice, sendConfirmation, sendNotice } from "../email";
+import { type AppEnv, body, fail, refuseOwnEmail } from "../http";
 import { FULL, INVITE_HAS_ROOM, redeemInvite } from "../invites";
 import { address, passwordTry } from "../limit";
 import { endSession, signedIn, startSession } from "../session";
+import { endHalfSignIns, findHalfSignIn, startHalfSignIn, takeCode } from "../two-step";
 
 export const auth = new Hono<AppEnv>();
 
-auth.use("/signup", limit).use("/login", limit);
+auth.use("/signup", limit).use("/login", limit).use("/login/code", limit);
 
 /** Stops floods from one address. */
-async function limit(c: import("hono").Context<AppEnv>, next: () => Promise<void>) {
+async function limit(c: Context<AppEnv>, next: () => Promise<void>) {
 	const { success } = await c.env.SIGN_IN_LIMIT.limit({ key: address(c) });
 	if (!success) return fail(429, "Too many tries. Wait a minute and try again.");
 	await next();
@@ -21,6 +23,7 @@ async function limit(c: import("hono").Context<AppEnv>, next: () => Promise<void
 
 auth.post("/signup", async (c) => {
 	const input = await body(c, signupInput);
+	refuseOwnEmail(input.password, input.email);
 	const db = c.env.DB;
 	const now = Date.now();
 	const taken = await db.prepare("SELECT 1 FROM users WHERE email = ?").bind(input.email).first();
@@ -81,9 +84,33 @@ auth.post("/login", async (c) => {
 		: !(await hashPassword(input.password));
 	if (!user || !valid) return fail(401, "Wrong email or password");
 	await attempt.right();
+	const token = await startHalfSignIn(c.env.DB, user.id);
+	if (token) return c.json<SignIn>({ codeFor: token });
 	await startSession(c, user.id);
+	return c.json<SignIn>({ codeFor: null });
+});
+
+/** The second step, with the token that /login gave. */
+auth.post("/login/code", async (c) => {
+	const { token, code } = await body(c, secondStepInput);
+	const db = c.env.DB;
+	const userId = await findHalfSignIn(db, token);
+	if (!userId) return fail(409, "That took too long. Start again with your password.");
+	if (!(await takeCode(c, userId, code))) {
+		return fail(400, "That code isn't right, or was already used. Wait for the next one.");
+	}
+	await endHalfSignIns(db, userId).run();
+	await startSession(c, userId);
+	if (code.length > 6) background(noticeTo(c, userId, "recovery used"));
 	return c.json({ ok: true });
 });
+
+async function noticeTo(c: Context<AppEnv>, userId: string, what: Notice) {
+	const email = await c.env.DB.prepare("SELECT email FROM users WHERE id = ?")
+		.bind(userId)
+		.first<string>("email");
+	if (email) await sendNotice(c, email, what);
+}
 
 auth.post("/logout", async (c) => {
 	await endSession(c);

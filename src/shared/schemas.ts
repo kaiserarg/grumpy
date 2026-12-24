@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { weakness } from "./passwords";
 
 export const emailField = z
 	.string()
@@ -6,7 +7,14 @@ export const emailField = z
 	.toLowerCase()
 	.max(254)
 	.pipe(z.email("Enter a valid email"));
-export const passwordField = z.string().min(10, "Use at least 10 characters").max(200);
+export const passwordField = z
+	.string()
+	.min(10, "Use at least 10 characters")
+	.max(200)
+	.superRefine((password, c) => {
+		const message = weakness(password);
+		if (message) c.addIssue({ code: "custom", message });
+	});
 
 /** Request bodies, checked by the API and reused by the forms. */
 export const signupInput = z.object({
