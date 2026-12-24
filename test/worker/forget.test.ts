@@ -78,6 +78,14 @@ it("leaves nothing personal behind, except what is listed", async () => {
 		ann.id,
 		ann.email.toUpperCase(),
 	);
+	await run("INSERT INTO two_step (user_id, secret) VALUES (?, 'x')", ann.id);
+	await run("INSERT INTO recovery_codes (id, user_id) VALUES (?, ?)", crypto.randomUUID(), ann.id);
+	await run(
+		"INSERT INTO half_sign_ins (id, user_id, expires_at) VALUES (?, ?, ?)",
+		crypto.randomUUID(),
+		ann.id,
+		Date.now() + 60_000,
+	);
 	await vi.waitFor(async () => {
 		const sql = "SELECT count(*) AS count FROM email_tokens WHERE user_id = ?";
 		expect(await count(sql, ann.id)).toBeGreaterThan(0);

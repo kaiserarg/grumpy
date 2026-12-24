@@ -8,27 +8,21 @@ import {
 	type Session,
 } from "../../shared/account";
 import { cancelBilling, moveInvoices } from "../billing";
-import { checkPassword, hashPassword } from "../crypto";
+import { confirmPassword } from "../confirm-password";
+import { hashPassword } from "../crypto";
 import { background, sendConfirmation, sendNotice } from "../email";
 import { download, PERSON } from "../export";
 import { forgetPerson, STRANDED } from "../forget";
-import { type AppEnv, body, fail } from "../http";
-import { passwordTry } from "../limit";
+import { type AppEnv, body, fail, refuseOwnEmail } from "../http";
 import { clearSessionCookie, signedIn } from "../session";
+import { endHalfSignIns } from "../two-step";
+import { twoStep } from "./two-step";
 
 /** The signed-in person's own account. Every query filters by `c.var.user.id`. */
 export const account = new Hono<AppEnv>();
 account.use(signedIn);
 
-/** Stops anyone who found an open screen: big changes need the password, with few tries. */
-async function confirmPassword(c: Context<AppEnv>, password: string) {
-	const attempt = await passwordTry(c, c.var.user.email);
-	const row = await c.env.DB.prepare("SELECT password_hash FROM users WHERE id = ?")
-		.bind(c.var.user.id)
-		.first<{ password_hash: string }>();
-	if (!row || !(await checkPassword(password, row.password_hash))) fail(403, "Wrong password");
-	await attempt.right();
-}
+account.route("/two-step", twoStep);
 
 account.get("/export", (c) => download(c, PERSON, c.var.user.id));
 
@@ -57,12 +51,14 @@ account.put("/email", async (c) => {
 account.put("/password", async (c) => {
 	const input = await body(c, passwordInput);
 	await confirmPassword(c, input.current);
+	refuseOwnEmail(input.password, c.var.user.email);
 	await c.env.DB.batch([
 		c.env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(
 			await hashPassword(input.password),
 			c.var.user.id,
 		),
 		endOtherSessions(c),
+		endHalfSignIns(c.env.DB, c.var.user.id),
 		c.env.DB.prepare("DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'reset'").bind(
 			c.var.user.id,
 		),
