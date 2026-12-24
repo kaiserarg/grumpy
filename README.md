@@ -54,7 +54,7 @@ Billing is off, and says so, until Stripe's keys are set. Plans, prices and limi
   ```
 
 - **With a Stripe account.** Set `STRIPE_SECRET_KEY` to its test key. In Stripe, add a webhook to `https://YOUR-ADDRESS/api/stripe/webhook` with the events listed in `src/worker/routes/stripe.ts`, and set `STRIPE_WEBHOOK_SECRET` to its signing secret. On a deployed Worker, set both with `npx cf workers secrets update`.
-- **Real money.** With a live key the app refuses to start, unless `STRIPE_ALLOW_LIVE` is `yes`. Customers from test mode don't exist in live mode: empty `billing_customers` and `subscriptions` when you switch.
+- **Real money.** With a live key the app refuses to start, unless `STRIPE_ALLOW_LIVE` is `yes`. Customers from test mode don't exist in live mode, so before you switch, take away the plans that were only paid for in test mode: `DELETE FROM subscriptions` and `DELETE FROM billing_customers`.
 
 ## Go live
 

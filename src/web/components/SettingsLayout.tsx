@@ -23,11 +23,11 @@ export function SettingsLayout({ title, items }: { title: string; items: Setting
 	}, [pathname]);
 	return (
 		<Page title={title} tabTitle={open && `${open.label} · ${title}`}>
-			<div className="flex flex-col gap-6 md:flex-row md:gap-8">
+			<div className="flex flex-col gap-6 lg:flex-row lg:gap-8">
 				<nav
 					ref={menu}
 					aria-label={title}
-					className="-mx-4 flex shrink-0 gap-1 overflow-x-auto border-b px-4 pb-2 md:mx-0 md:w-44 md:flex-col md:overflow-visible md:border-0 md:p-0"
+					className="-mx-4 flex shrink-0 gap-1 overflow-x-auto border-b px-4 pb-2 lg:mx-0 lg:w-44 lg:flex-col lg:overflow-visible lg:border-0 lg:p-0"
 				>
 					{shown.map(({ path, label, icon: Icon }) => (
 						<NavLink
@@ -41,7 +41,7 @@ export function SettingsLayout({ title, items }: { title: string; items: Setting
 								)
 							}
 						>
-							<Icon className="size-4 max-md:hidden" aria-hidden />
+							<Icon className="size-4 max-lg:hidden" aria-hidden />
 							{label}
 						</NavLink>
 					))}
@@ -69,9 +69,9 @@ export function SettingsPage({
 	children: ReactNode;
 }) {
 	return (
-		<section aria-label={title} className="space-y-6">
+		<section aria-label={title} className="@container space-y-6">
 			<div className="flex flex-wrap items-start justify-between gap-3">
-				<div className="space-y-1">
+				<div className="min-w-0 space-y-1">
 					<Heading as="h2" className="text-lg font-semibold">
 						{title}
 					</Heading>
@@ -97,7 +97,7 @@ export function SettingsSection({
 	children: ReactNode;
 }) {
 	return (
-		<section className="grid gap-x-10 gap-y-5 border-t pt-6 pb-4 lg:grid-cols-[14rem_1fr]">
+		<section className="grid gap-x-10 gap-y-5 border-t pt-6 pb-4 @2xl:grid-cols-[14rem_1fr]">
 			<div className="space-y-1.5">
 				<h3 className="text-sm font-medium">{title}</h3>
 				{description && (
