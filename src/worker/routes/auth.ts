@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { loginInput, type Me, signupInput, type Workspace } from "../../shared/schemas";
+import { loginInput, type Me, type Role, signupInput, type Workspace } from "../../shared/schemas";
+import { recording } from "../activity";
 import { checkPassword, hashPassword, hashToken, newId } from "../crypto";
 import { type AppEnv, body, fail } from "../http";
 import { endSession, signedIn, startSession } from "../session";
@@ -26,7 +27,7 @@ auth.post("/signup", async (c) => {
 		? await db
 				.prepare("SELECT workspace_id, role FROM invites WHERE id = ? AND expires_at > ?")
 				.bind(await hashToken(input.invite), now)
-				.first<{ workspace_id: string; role: string }>()
+				.first<{ workspace_id: string; role: Role }>()
 		: null;
 	if (input.invite && !invite) return fail(400, "That invite has expired");
 
@@ -50,6 +51,12 @@ auth.post("/signup", async (c) => {
 		db
 			.prepare("INSERT INTO members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)")
 			.bind(workspaceId, userId, invite?.role ?? "owner", now),
+	);
+	const where = { workspaceId, userId };
+	statements.push(
+		invite
+			? recording(c, "member.joined", { role: invite.role }, where)
+			: recording(c, "workspace.created", {}, where),
 	);
 	await db.batch(statements);
 	await startSession(c, userId);

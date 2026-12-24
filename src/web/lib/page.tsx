@@ -4,12 +4,15 @@ import { product } from "@/content";
 /** The page's own file couldn't be fetched: usually a newer version has replaced it. */
 export class PageLoadError extends Error {}
 
+// biome-ignore lint/suspicious/noExplicitAny: a page may take any props, and keeps their types.
+type AnyComponent = ComponentType<any>;
+
 /** A page that is downloaded when it is first opened: `page(() => import("./pages/Home"), "Home")`. */
-export function page<Name extends string>(
-	load: () => Promise<Record<Name, ComponentType>>,
+export function page<Name extends string, File extends Record<Name, AnyComponent>>(
+	load: () => Promise<File>,
 	name: Name,
 ) {
-	return lazy(() =>
+	return lazy<File[Name]>(() =>
 		load().then(
 			(file) => ({ default: file[name] }),
 			(cause) => {

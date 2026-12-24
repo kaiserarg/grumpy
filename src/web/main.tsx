@@ -7,14 +7,14 @@ import { NotFound } from "./components/Message";
 import { MeProvider } from "./lib/me";
 import { page } from "./lib/page";
 import { Start } from "./pages/Start";
+import { ACCOUNT_SETTINGS, settingsRoutes, WORKSPACE_SETTINGS } from "./settings";
 import "./styles.css";
 
 // Each page is its own download. Import nothing else from a page here, or it lands in all of them.
 const AppFrame = page(() => import("./components/AppFrame"), "AppFrame");
 const Shell = page(() => import("./components/Shell"), "Shell");
 const Home = page(() => import("./pages/Home"), "Home");
-const Members = page(() => import("./pages/Members"), "Members");
-const Settings = page(() => import("./pages/Settings"), "Settings");
+const SettingsLayout = page(() => import("./components/SettingsLayout"), "SettingsLayout");
 const NewWorkspace = page(() => import("./pages/NewWorkspace"), "NewWorkspace");
 const LogIn = page(() => import("./pages/SignIn"), "LogIn");
 const SignUp = page(() => import("./pages/SignIn"), "SignUp");
@@ -45,8 +45,17 @@ createRoot(document.getElementById("root") as HTMLElement).render(
 								<Route path="/new" element={<NewWorkspace />} />
 								<Route path="/w/:workspaceId" element={<Shell />}>
 									<Route index element={<Home />} />
-									<Route path="members" element={<Members />} />
-									<Route path="settings" element={<Settings />} />
+									<Route
+										path="settings"
+										element={<SettingsLayout title="Settings" items={WORKSPACE_SETTINGS} />}
+									>
+										{settingsRoutes(WORKSPACE_SETTINGS)}
+									</Route>
+								</Route>
+								<Route path="/account" element={<Shell />}>
+									<Route element={<SettingsLayout title="Account" items={ACCOUNT_SETTINGS} />}>
+										{settingsRoutes(ACCOUNT_SETTINGS)}
+									</Route>
 								</Route>
 							</Route>
 							<Route path="*" element={<NotFound />} />

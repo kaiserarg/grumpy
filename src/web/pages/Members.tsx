@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { ErrorNote, Loading, Page } from "@/components/app";
+import { ErrorNote, Loading } from "@/components/app";
+import { SettingsPage } from "@/components/SettingsLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,7 +45,7 @@ export function Members() {
 	};
 	const isAdmin = workspace.role !== "member";
 	return (
-		<Page
+		<SettingsPage
 			title="Members"
 			actions={
 				isAdmin && (
@@ -103,6 +104,6 @@ export function Members() {
 					</div>
 				</DialogContent>
 			</Dialog>
-		</Page>
+		</SettingsPage>
 	);
 }

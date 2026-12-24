@@ -1,0 +1,71 @@
+import type { ReactNode } from "react";
+import { NavLink, Outlet, useLocation, useResolvedPath } from "react-router";
+import { Loading, Page } from "@/components/app";
+import { cn } from "@/lib/utils";
+import type { SettingsItem } from "../settings";
+import { PageBoundary } from "./ErrorBoundary";
+
+/** Pages with a side menu, which is a row of tabs on a phone. */
+export function SettingsLayout({ title, items }: { title: string; items: SettingsItem[] }) {
+	const base = useResolvedPath("").pathname;
+	const { pathname } = useLocation();
+	const open = items.find(({ path }) => pathname === (path ? `${base}/${path}` : base));
+	return (
+		<Page title={title} tabTitle={open && `${open.label} · ${title}`}>
+			<div className="flex flex-col gap-6 md:flex-row md:gap-8">
+				<nav
+					aria-label={title}
+					className="-mx-4 flex shrink-0 gap-1 overflow-x-auto border-b px-4 pb-2 md:mx-0 md:w-44 md:flex-col md:overflow-visible md:border-0 md:p-0"
+				>
+					{items.map(({ path, label, icon: Icon }) => (
+						<NavLink
+							key={path}
+							to={path ? `${base}/${path}` : base}
+							end={!path}
+							className={({ isActive }) =>
+								cn(
+									"flex min-h-9 shrink-0 items-center gap-2 rounded-md px-3 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+									isActive ? "bg-muted font-medium" : "text-muted-foreground",
+								)
+							}
+						>
+							<Icon className="size-4" aria-hidden />
+							{label}
+						</NavLink>
+					))}
+				</nav>
+				<div className="min-w-0 flex-1">
+					<PageBoundary fallback={<Loading />}>
+						<Outlet />
+					</PageBoundary>
+				</div>
+			</div>
+		</Page>
+	);
+}
+
+/** One page inside a settings layout: its title, buttons on the right, and the content. */
+export function SettingsPage({
+	title,
+	description,
+	actions,
+	children,
+}: {
+	title: string;
+	description?: ReactNode;
+	actions?: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<section aria-label={title} className="space-y-6">
+			<div className="flex flex-wrap items-start justify-between gap-3">
+				<div className="space-y-1">
+					<h2 className="text-lg font-semibold">{title}</h2>
+					{description && <p className="text-sm text-muted-foreground">{description}</p>}
+				</div>
+				{actions}
+			</div>
+			{children}
+		</section>
+	);
+}

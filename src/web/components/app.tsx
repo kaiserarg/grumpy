@@ -9,14 +9,17 @@ import { useTitle } from "@/lib/page";
 /** A page inside the shell: its title, buttons on the right, and the content. */
 export function Page({
 	title,
+	tabTitle = title,
 	actions,
 	children,
 }: {
 	title: string;
+	/** The browser tab's name, when it should say more than the title. */
+	tabTitle?: string;
 	actions?: ReactNode;
 	children: ReactNode;
 }) {
-	useTitle(title);
+	useTitle(tabTitle);
 	return (
 		<>
 			<header className="flex min-h-14 items-center gap-2 border-b px-4">

@@ -6,6 +6,7 @@
 - Check request bodies with `body(c, schema)`, with the schema in `src/shared/`.
 - A new subject gets its own files: `src/shared/SUBJECT.ts`, `src/worker/routes/SUBJECT.ts`, `src/web/pages/Subject.tsx`, `test/worker/SUBJECT.test.ts`. Shared files (`index.ts`, `main.tsx`, `Shell.tsx`) only get the line that connects them.
 - Never edit a migration that is on `main`. Add the next number.
+- A settings page is one line in `src/web/settings.tsx`, and its content goes in `SettingsPage`.
 - Screens use shadcn components from `src/web/components/ui` and the pieces in `src/web/components/app.tsx`, with theme colors (`text-muted-foreground`), not fixed ones. Don't edit `components/ui`. Every list has a loading, an empty and an error state, and works at phone width.
 - Routes in `main.tsx` load their page with `page(() => import(...), "Name")`, so each is its own download. Pages set the tab's name with `Page`, `Narrow` or `useTitle`.
 - Words on public pages, and the product's name, come from `src/web/content.ts`.
