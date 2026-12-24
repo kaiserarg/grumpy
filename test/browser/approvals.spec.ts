@@ -166,7 +166,6 @@ async function fakeGate({ page, workspaceId }: Person, records: OperationRecord[
 					paused: gate.paused,
 				},
 				policy: null,
-				inPlan: true,
 			};
 			return route.fulfill({ json: { servers: [server] } });
 		}
