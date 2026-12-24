@@ -14,7 +14,6 @@ export function SettingsLayout({ title, items }: { title: string; items: Setting
 	const { workspaceId } = useParams();
 	const menu = useRef<HTMLElement>(null);
 	// On a phone the menu scrolls sideways, and the open page's tab may be out of view.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: another page means another tab.
 	useEffect(() => {
 		menu.current
 			?.querySelector("[aria-current]")

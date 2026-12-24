@@ -13,6 +13,7 @@ import type {
 	Person,
 	PersonDetails,
 } from "../../shared/admin";
+import { planById } from "../../shared/plans";
 import { readActivity } from "../activity";
 import { isAdmin, isAdminEmail } from "../admins";
 import { type AppEnv, fail } from "../http";
@@ -82,7 +83,8 @@ admin.get("/overview", async (c) => {
 			.prepare(
 				`SELECT (SELECT count(*) FROM users) AS people,
 				        (SELECT count(*) FROM workspaces) AS workspaces,
-				        (SELECT count(*) FROM users WHERE last_seen_at > ?) AS active`,
+				        (SELECT count(*) FROM users WHERE last_seen_at > ?) AS active,
+				        (SELECT count(*) FROM workspace_plans WHERE status != 'trialing') AS paying`,
 			)
 			.bind(now - 7 * DAY),
 		db
@@ -177,27 +179,33 @@ admin.post("/people/:id/restore", async (c) => {
 });
 
 const WORKSPACE = `id, name, created_at AS createdAt,
-	(SELECT count(*) FROM members WHERE members.workspace_id = workspaces.id) AS members`;
+	(SELECT count(*) FROM members WHERE members.workspace_id = workspaces.id) AS members,
+	(SELECT plan FROM workspace_plans WHERE workspace_id = workspaces.id) AS plan,
+	(SELECT payment_problem FROM workspace_plans WHERE workspace_id = workspaces.id) AS problem`;
+type WorkspaceRow = Omit<AdminWorkspace, "plan"> & { plan: string | null; problem: number | null };
+const toWorkspace = ({ problem, plan, ...row }: WorkspaceRow): AdminWorkspace => ({
+	...row,
+	plan: planById(plan).id,
+});
 
 admin.get("/workspaces", async (c) => {
 	const [text, lower] = await search(c, "workspaces.searched");
-	return c.json(
-		await list<AdminWorkspace>(
-			c,
-			`SELECT ${WORKSPACE} FROM workspaces
-			 WHERE ?1 = '' OR instr(lower(name), ?2) OR instr(name, ?1) OR id = ?1
-			 ORDER BY created_at DESC, id`,
-			text,
-			lower,
-		),
+	const { items, more } = await list<WorkspaceRow>(
+		c,
+		`SELECT ${WORKSPACE} FROM workspaces
+		 WHERE ?1 = '' OR instr(lower(name), ?2) OR instr(name, ?1) OR id = ?1
+		 ORDER BY created_at DESC, id`,
+		text,
+		lower,
 	);
+	return c.json<List<AdminWorkspace>>({ items: items.map(toWorkspace), more });
 });
 
 admin.get("/workspaces/:id", async (c) => {
 	const workspace =
 		(await c.env.DB.prepare(`SELECT ${WORKSPACE} FROM workspaces WHERE id = ?`)
 			.bind(c.req.param("id"))
-			.first<AdminWorkspace>()) ?? fail(404, "There is no workspace with that id");
+			.first<WorkspaceRow>()) ?? fail(404, "There is no workspace with that id");
 	await logView(c, "workspace.viewed", workspace.id);
 	const { results } = await c.env.DB.prepare(
 		`SELECT users.id, users.name, users.email, members.role,
@@ -208,7 +216,8 @@ admin.get("/workspaces/:id", async (c) => {
 		.bind(workspace.id)
 		.all<AdminWorkspaceDetails["people"][number]>();
 	return c.json<AdminWorkspaceDetails>({
-		...workspace,
+		...toWorkspace(workspace),
+		paymentProblem: !!workspace.problem,
 		people: results.map((person) => ({ ...person, suspended: !!person.suspended })),
 	});
 });

@@ -148,6 +148,27 @@ describe("reading", () => {
 		expect((await boss.call("GET", "/admin/workspaces/x")).status).toBe(404);
 	});
 
+	it("shows plans, and counts who pays", async () => {
+		const before = (await boss.call<Overview>("GET", "/admin/overview")).data.paying;
+		for (const [status, problem] of [
+			["past_due", 1],
+			["trialing", 0],
+			["canceled", 0],
+		] as const) {
+			const { workspace } = await someone("Kit");
+			await env.DB.prepare("INSERT INTO subscriptions VALUES (?, ?, 'pro', 'month', ?, 0, 0, ?, 0)")
+				.bind(`sub-${workspace}`, workspace, status, problem)
+				.run();
+			const { data } = await boss.call<AdminWorkspaceDetails>(
+				"GET",
+				`/admin/workspaces/${workspace}`,
+			);
+			expect(data.plan).toBe(status === "canceled" ? "free" : "pro");
+			expect(data.paymentProblem).toBe(problem === 1);
+		}
+		expect((await boss.call<Overview>("GET", "/admin/overview")).data.paying).toBe(before + 1);
+	});
+
 	it("pages through long lists without gaps or repeats", async () => {
 		const now = Date.now();
 		await env.DB.batch(

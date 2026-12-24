@@ -5,6 +5,7 @@ import { SettingsPage } from "@/components/SettingsLayout";
 import { Badge } from "@/components/ui/badge";
 import { useApi } from "@/lib/hooks";
 import type { AdminWorkspace, AdminWorkspaceDetails } from "../../../shared/admin";
+import { planById } from "../../../shared/plans";
 import { Fact, Facts, PagedList, Part, RowLink, SearchField, When } from "./parts";
 
 const members = (count: number) => (count === 1 ? "1 member" : `${count} members`);
@@ -22,7 +23,7 @@ export function Workspaces() {
 					<RowLink
 						to={`/admin/workspaces/${workspace.id}`}
 						title={workspace.name}
-						detail={members(workspace.members)}
+						detail={`${members(workspace.members)} · ${planById(workspace.plan).name}`}
 						end={<When at={workspace.createdAt} />}
 					/>
 				)}
@@ -41,6 +42,10 @@ export function WorkspacePage() {
 			<Facts>
 				<Fact name="Created">
 					<When at={workspace.createdAt} time />
+				</Fact>
+				<Fact name="Plan">
+					{planById(workspace.plan).name}
+					{workspace.paymentProblem && " (payment problem)"}
 				</Fact>
 				<Fact name="Id">{workspace.id}</Fact>
 			</Facts>

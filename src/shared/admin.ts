@@ -1,3 +1,4 @@
+import type { PlanId } from "./plans";
 import type { Role } from "./schemas";
 
 /** Answers of /api/admin, which only the business's admins can read. */
@@ -6,6 +7,8 @@ export type Overview = {
 	workspaces: number;
 	/** People who used the app in the last 7 days. */
 	active: number;
+	/** Workspaces on a paid plan, without the ones on a free trial. */
+	paying: number;
 	/** One entry for each of the last 30 days (UTC), oldest first. `day` is like "2026-01-31". */
 	signups: { day: string; count: number }[];
 };
@@ -25,8 +28,15 @@ export type PersonDetails = Person & {
 	workspaces: { id: string; name: string; role: Role }[];
 };
 
-export type AdminWorkspace = { id: string; name: string; members: number; createdAt: number };
+export type AdminWorkspace = {
+	id: string;
+	name: string;
+	members: number;
+	createdAt: number;
+	plan: PlanId;
+};
 export type AdminWorkspaceDetails = AdminWorkspace & {
+	paymentProblem: boolean;
 	people: { id: string; name: string; email: string; role: Role; suspended: boolean }[];
 };
 

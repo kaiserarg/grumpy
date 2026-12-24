@@ -5,7 +5,7 @@ import { isAdmin } from "../admins";
 import { checkPassword, hashPassword, hashToken, newId } from "../crypto";
 import { background, canSend, sendConfirmation } from "../email";
 import { type AppEnv, body, fail } from "../http";
-import { redeemInvite } from "../invites";
+import { FULL, INVITE_HAS_ROOM, redeemInvite } from "../invites";
 import { endSession, signedIn, startSession } from "../session";
 
 export const auth = new Hono<AppEnv>();
@@ -35,17 +35,20 @@ auth.post("/signup", async (c) => {
 	if (input.invite) {
 		const inviteId = await hashToken(input.invite);
 		// One batch, so of two people who sign up with a single-use invite, only one gets an account.
-		const [invites] = await db.batch<{ workspace_id: string; role: Role }>([
+		const [invites, account] = await db.batch<{ workspace_id: string; role: Role }>([
 			db
 				.prepare("SELECT workspace_id, role FROM invites WHERE id = ? AND expires_at > ?")
 				.bind(inviteId, now),
 			db
-				.prepare(`${columns} SELECT ?, ?, ?, ?, ? FROM invites WHERE id = ? AND expires_at > ?`)
+				.prepare(
+					`${columns} SELECT ?, ?, ?, ?, ? FROM invites WHERE id = ? AND expires_at > ? AND ${INVITE_HAS_ROOM}`,
+				)
 				.bind(...values, inviteId, now),
 			...redeemInvite(db, inviteId, userId, now),
 		]);
 		const invite = invites?.results[0];
 		if (!invite) return fail(400, "That invite has expired or was already used");
+		if (!account?.meta.changes) return fail(409, FULL);
 		workspaceId = invite.workspace_id;
 		await record(c, "member.joined", { role: invite.role }, { workspaceId, userId });
 	} else {

@@ -30,10 +30,11 @@ export function Overview() {
 			{!data && !error && <Loading />}
 			{data && (
 				<>
-					<dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+					<dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
 						<Figure name="People" value={data.people} />
 						<Figure name="Workspaces" value={data.workspaces} />
 						<Figure name="Active in the last 7 days" value={data.active} />
+						<Figure name="Paying workspaces" value={data.paying} />
 					</dl>
 					<SignUps days={data.signups} />
 				</>
