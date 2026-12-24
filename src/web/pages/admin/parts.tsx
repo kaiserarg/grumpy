@@ -5,6 +5,7 @@ import { ErrorNote, Loading } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { fields, useApi } from "@/lib/hooks";
 import type { List } from "../../../shared/admin";
 
@@ -30,7 +31,8 @@ export function SearchField({ label }: { label: string }) {
 				className="flex gap-2"
 				onSubmit={(e) => {
 					const text = fields(e).q?.trim();
-					setParams(text ? { q: text } : {});
+					const show = params.get("show");
+					setParams({ ...(text && { q: text }), ...(show && { show }) });
 				}}
 			>
 				<InputGroup>
@@ -54,6 +56,28 @@ export function SearchField({ label }: { label: string }) {
 	);
 }
 
+/** Narrows the list below it. The choice is in the address, like the search. "" stands for everything. */
+export function ShowOnly({ label, options }: { label: string; options: Record<string, string> }) {
+	const [params, setParams] = useSearchParams();
+	const q = params.get("q");
+	return (
+		<ToggleGroup
+			type="single"
+			variant="outline"
+			aria-label={label}
+			value={params.get("show") ?? ""}
+			onValueChange={(show) => setParams({ ...(q && { q }), ...(show && { show }) })}
+			className="flex-wrap"
+		>
+			{Object.entries(options).map(([value, name]) => (
+				<ToggleGroupItem key={value} value={value}>
+					{name}
+				</ToggleGroupItem>
+			))}
+		</ToggleGroup>
+	);
+}
+
 /** A list from the API, a page at a time. Page and search text come from the address. */
 export function PagedList<T extends { id: string | number }>({
 	path,
@@ -69,11 +93,13 @@ export function PagedList<T extends { id: string | number }>({
 	const [params, setParams] = useSearchParams();
 	const q = params.get("q") ?? "";
 	const page = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
-	const { data, error } = useApi<List<T>>(`${path}?${new URLSearchParams({ q, page: `${page}` })}`);
+	const show = params.get("show") ?? "";
+	const query = new URLSearchParams({ q, show, page: `${page}` });
+	const { data, error } = useApi<List<T>>(`${path}?${query}`);
 	if (error) return <ErrorNote>{error.message}</ErrorNote>;
 	if (!data) return <Loading />;
 	const go = (to: number) => {
-		setParams({ ...(q && { q }), ...(to > 1 && { page: `${to}` }) });
+		setParams({ ...(q && { q }), ...(show && { show }), ...(to > 1 && { page: `${to}` }) });
 		window.scrollTo(0, 0);
 	};
 	return (
@@ -87,7 +113,7 @@ export function PagedList<T extends { id: string | number }>({
 			) : (
 				<Empty>
 					<EmptyHeader>
-						<EmptyTitle>{q ? "No results" : empty}</EmptyTitle>
+						<EmptyTitle>{q || show ? "No results" : empty}</EmptyTitle>
 						{q && <EmptyDescription>Nothing matches “{q}”.</EmptyDescription>}
 					</EmptyHeader>
 				</Empty>
@@ -144,15 +170,5 @@ export function Fact({ name, children }: { name: string; children: ReactNode }) 
 			<dt className="text-muted-foreground">{name}</dt>
 			<dd className="wrap-anywhere">{children}</dd>
 		</div>
-	);
-}
-
-/** A part of a page about one thing. */
-export function Part({ title, children }: { title: string; children: ReactNode }) {
-	return (
-		<section aria-label={title} className="space-y-2">
-			<h3 className="font-medium">{title}</h3>
-			{children}
-		</section>
 	);
 }

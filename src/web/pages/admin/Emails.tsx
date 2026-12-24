@@ -4,7 +4,7 @@ import { SettingsPage } from "@/components/SettingsLayout";
 import { Badge } from "@/components/ui/badge";
 import { useApi } from "@/lib/hooks";
 import type { Email, EmailDetails } from "../../../shared/admin";
-import { Fact, Facts, PagedList, RowLink, When } from "./parts";
+import { Fact, Facts, PagedList, RowLink, ShowOnly, When } from "./parts";
 
 function Status({ status }: { status: Email["status"] }) {
 	if (status === "failed") return <Badge variant="destructive">Failed</Badge>;
@@ -17,6 +17,10 @@ export function Emails() {
 			title="Emails"
 			description="What the app has written to people. Messages wait here while no email provider is set up."
 		>
+			<ShowOnly
+				label="Show only"
+				options={{ waiting: "Waiting", sent: "Sent", failed: "Failed" }}
+			/>
 			<PagedList<Email> path="/admin/emails" label="Emails" empty="No emails yet">
 				{(email) => (
 					<RowLink
