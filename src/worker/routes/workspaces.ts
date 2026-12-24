@@ -15,6 +15,7 @@ import { background, canSend, limitInvites, sendInvite, sendMembership } from ".
 import { download, WORKSPACE } from "../export";
 import { type AppEnv, body, fail } from "../http";
 import { createInvite, dropInvitesBy } from "../invites";
+import { dropAgentsBy } from "../mcp/tokens";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
 import { activity } from "./activity";
 import { billing } from "./billing";
@@ -101,6 +102,7 @@ workspaces.patch("/:workspaceId/members/:userId", ownerOnly, async (c) => {
 			)
 			.bind(role, c.var.workspaceId, member.id),
 		dropInvitesBy(db, c.var.workspaceId, member.id),
+		dropAgentsBy(db, c.var.workspaceId, member.id),
 	]);
 	if (role !== member.role) {
 		await record(c, "member.role", { userId: member.id, role });
@@ -125,6 +127,7 @@ workspaces.delete("/:workspaceId/members/:userId", async (c) => {
 			.prepare("DELETE FROM members WHERE workspace_id = ? AND user_id = ? AND role = ?")
 			.bind(c.var.workspaceId, member.id, member.role),
 		dropInvitesBy(db, c.var.workspaceId, member.id),
+		dropAgentsBy(db, c.var.workspaceId, member.id),
 	]);
 	if (!removed?.meta.changes) return fail(409, "That person's role just changed. Try again.");
 	if (leaving) await record(c, "member.left", {});

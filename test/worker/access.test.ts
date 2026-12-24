@@ -78,6 +78,9 @@ const ROUTES: Record<string, Access> = {
 	"POST /api/workspaces/:workspaceId/billing/portal": "owner",
 	"POST /api/workspaces/:workspaceId/billing/refresh": "owner",
 	"GET /api/workspaces/:workspaceId/activity": "admin",
+	"GET /api/workspaces/:workspaceId/gate/agents": "member",
+	"POST /api/workspaces/:workspaceId/gate/agents": "admin",
+	"DELETE /api/workspaces/:workspaceId/gate/agents/:id": "admin",
 };
 
 const ROLES = ["member", "admin", "owner"] as const;
@@ -190,6 +193,7 @@ describe("access", () => {
 				"workspaces",
 				"support_messages",
 				"problems",
+				"agent_tokens",
 			];
 			const all = await env.DB.batch(
 				tables.map((table) => env.DB.prepare(`SELECT * FROM ${table} ORDER BY rowid`)),
@@ -206,12 +210,18 @@ describe("access", () => {
 			"INSERT INTO problems (id, source, place, message, stack, first_at, last_at) VALUES ('a-problem', 'server', 'GET /', 'M', '', 0, 0)",
 		).run();
 		const { data } = await victim.call<{ user: { id: string } }>("GET", "/auth/me");
+		await env.DB.prepare(
+			"INSERT INTO agent_tokens (id, workspace_id, name, created_by, created_at) VALUES ('victims-agent', ?, 'A', ?, 0)",
+		)
+			.bind(victimsWorkspace, data.user.id)
+			.run();
 		const one = (sql: string, id: string) => env.DB.prepare(sql).bind(id).first<string>("id");
 		/** Every parameter of a route that names something stored. A new one needs a line. */
 		const ids: Record<string, string | null> = {
 			":workspaceId": workspace,
 			":userId": data.user.id,
 			":inviteId": await one("SELECT id FROM invites WHERE workspace_id = ?", victimsWorkspace),
+			"/workspaces/:workspaceId/gate/agents/:id": "victims-agent",
 			"/account/sessions/:id": await one("SELECT id FROM sessions WHERE user_id = ?", data.user.id),
 			"/admin/people/:id": data.user.id,
 			"/admin/workspaces/:id": victimsWorkspace,

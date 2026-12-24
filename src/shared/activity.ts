@@ -15,6 +15,8 @@ export type Actions = {
 	"member.role": { userId: string; role: Role };
 	"invite.created": { role: Role; emailed?: boolean };
 	"invite.revoked": { role: Role };
+	"agent.created": { name: string };
+	"agent.revoked": { name: string };
 	"billing.plan": { plan: string };
 	"billing.failed": Record<string, never>;
 };
@@ -42,6 +44,8 @@ const SENTENCES: { [A in Action]: (details: Actions[A], whom: string) => string 
 	"invite.created": ({ role, emailed }) =>
 		emailed ? `emailed an invite to join as ${a(role)}` : `created a link to join as ${a(role)}`,
 	"invite.revoked": ({ role }) => `cancelled an invite to join as ${a(role)}`,
+	"agent.created": ({ name }) => `made a token for the agent “${name}”`,
+	"agent.revoked": ({ name }) => `revoked the token of the agent “${name}”`,
 	"billing.plan": ({ plan }) => `changed the plan to ${plan}`,
 	"billing.failed": () => "couldn't collect a payment",
 };

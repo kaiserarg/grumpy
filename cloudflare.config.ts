@@ -46,6 +46,8 @@ export default defineConfig(({ mode }) => ({
 			SIGN_IN_LIMIT: bindings.rateLimit({ namespace: "1004", simple: { limit: 60, period: 60 } }),
 			// Changes by one signed-in person.
 			WRITE_LIMIT: bindings.rateLimit({ namespace: "1003", simple: { limit: 120, period: 60 } }),
+			// Calls by one agent's token.
+			AGENT_LIMIT: bindings.rateLimit({ namespace: "1020", simple: { limit: 120, period: 60 } }),
 			...(mode !== "production" ? optional : ({} as Partial<typeof optional>)),
 			// Emails one signed-in person can make the app send.
 			MAIL_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 5, period: 60 } }),
