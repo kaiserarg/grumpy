@@ -110,7 +110,7 @@ export const limits: {
 			text: "Known forms of keys and passwords are hidden before anything leaves your server. That is best effort. It misses some, so keep files with secrets out of the folders you open.",
 		},
 		{
-			title: "A hacked website or phone",
+			title: "A hacked website",
 			text: "Your server checks your phone's signature itself, so somebody who steals our database can't approve anything. Somebody who changes this website could still show you one thing and have you sign another. Mark what matters most as critical: that can only be approved on the server.",
 		},
 		{

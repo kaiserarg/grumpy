@@ -10,12 +10,12 @@ export const AGENT = "Claude Code (simulated)";
 const ROWS = 37;
 
 type Cells = (string | null)[];
-const COLUMNS = ["id", "customer", "total", "paid_at", "status"];
+const COLUMNS = ["id", "customer_id", "total", "paid_at", "status"];
 const two = (value: number) => String(value).padStart(2, "0");
 
 const stuck: Cells[] = Array.from({ length: ROWS }, (_, n) => [
 	String(4102 + n * 3),
-	`customer-${11 + ((n * 7) % 60)}`,
+	String(11 + ((n * 7) % 60)),
 	`${18 + ((n * 13) % 90)}.${two((n * 25) % 100)}`,
 	`2026-12-0${1 + Math.floor(n / 9)} ${two(8 + (n % 9))}:${two((n * 17) % 60)}:00+00`,
 	"pending",
