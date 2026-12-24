@@ -68,7 +68,7 @@ Under `/api/workspaces/:workspaceId/gate`, for members unless it says otherwise.
 | `POST /agents` `{ name, serverIds }`                             | Admin. `{ agent, token }`. The token starts with `alk_`, and is shown once        |
 | `DELETE /agents/:id`                                             | Admin                                                                             |
 | `GET /policy`, `PUT /policy`                                     | `{ policy: Policy }`. Changing it is for admins                                   |
-| `GET /operations?state=&serverId=&agent=&before=`                | `{ operations: OperationRecord[], more: boolean }`, 50 at a time, without plans   |
+| `GET /operations?state=&serverId=&agent=&changes=1&before=`      | `{ operations: OperationRecord[], more: boolean }`, 50 at a time, without plans   |
 | `GET /operations/:id`                                            | `{ operation: OperationRecord }`                                                  |
 | `POST /operations/:id/approve` `{ approval }`                    | `{ operation }`                                                                   |
 | `POST /operations/:id/deny`, `POST /operations/:id/undo`         | `{ operation }`. For undo, the new one                                            |

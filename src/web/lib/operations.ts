@@ -281,6 +281,7 @@ export function useOperations(filter: OperationFilter = {}) {
 	const query = new URLSearchParams();
 	if (filter.states?.length) query.set("state", filter.states.join());
 	if (filter.serverId) query.set("serverId", filter.serverId);
+	if (filter.changes) query.set("changes", "1");
 	if (filter.agent) query.set("agent", filter.agent.id);
 	const path = `${gate(workspace.id)}/operations?${query}`;
 	const { data, error, live, reload, load } = useLiveApi<OperationsPage, OperationsPage>(
