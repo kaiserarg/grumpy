@@ -169,3 +169,24 @@ it("finds where a server's own file is stricter than a rule", () => {
 	expect(stricterOnServer(ask, file({ ...ask, critical: true }))).toEqual(waits);
 	expect(stricterOnServer({ ...files, outcome: "never" }, file())).toBeNull();
 });
+
+it("compares with a long file without trying every combination", () => {
+	const many = Array.from({ length: 200 }, (_, n) =>
+		rule({
+			id: `r${n}`,
+			kinds: ROWS,
+			tables: [`shop/public.t${n}`],
+			maxRows: n + 1,
+			hours: { from: n % 24, to: (n + 5) % 24 },
+		}),
+	);
+	const wide = rule({ kinds: ROWS, tables: ["shop/public.*"], maxRows: 50 });
+	const started = performance.now();
+	// Not all of it was tried, so it doesn't say that this is so everywhere.
+	expect(stricterOnServer(wide, { version: 1, rules: many })).toEqual({
+		outcome: "approve",
+		everywhere: false,
+	});
+	// It took 6 seconds before there was a limit. Generous, for a crowded machine.
+	expect(performance.now() - started).toBeLessThan(2000);
+});
