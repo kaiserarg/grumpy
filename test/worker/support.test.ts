@@ -74,7 +74,7 @@ it("shows admins the open messages first, and records what they do with them", a
 });
 
 it("emails the admins about it, once an hour, when it can", async () => {
-	const send = vi.fn(async (_message: { to: string }) => ({}));
+	const send = vi.fn(async (_message: { to: string; subject: string }) => ({}));
 	const ready = { ...env, EMAIL: { send }, EMAIL_FROM: "app@example.com" };
 	const write = () =>
 		app.request(
@@ -90,7 +90,8 @@ it("emails the admins about it, once an hour, when it can", async () => {
 	await vi.waitFor(() => expect(send).toHaveBeenCalled());
 	await write();
 	await new Promise((resolve) => setTimeout(resolve, 200));
-	const to = send.mock.calls.map(([message]) => message.to);
+	const alerts = send.mock.calls.filter(([message]) => message.subject.startsWith("Someone wrote"));
+	const to = alerts.map(([message]) => message.to);
 	expect(new Set(to)).toContain("boss@example.com");
 	expect(to).toHaveLength(new Set(to).size);
 });

@@ -170,7 +170,7 @@ describe("access", () => {
 		const workspace = await attacker.signUp("Attacker");
 		await victim.call("POST", `/workspaces/${victimsWorkspace}/invites`, { role: "member" });
 		const everything = async () => {
-			const tables = ["users", "members", "invites", "sessions", "workspaces"];
+			const tables = ["users", "members", "invites", "sessions", "workspaces", "support_messages"];
 			const all = await env.DB.batch(
 				tables.map((table) => env.DB.prepare(`SELECT * FROM ${table} ORDER BY rowid`)),
 			);
@@ -178,6 +178,9 @@ describe("access", () => {
 		};
 		await env.DB.prepare(
 			"INSERT INTO outbox (id, to_email, subject, text, created_at, next_try_at, send_before) VALUES ('victims-email', 'v@example.com', 'S', 'T', 0, 0, 0)",
+		).run();
+		await env.DB.prepare(
+			"INSERT INTO support_messages (id, email, text, created_at) VALUES ('victims-message', 'v@example.com', 'T', 0)",
 		).run();
 		const { data } = await victim.call<{ user: { id: string } }>("GET", "/auth/me");
 		const one = (sql: string, id: string) => env.DB.prepare(sql).bind(id).first<string>("id");
@@ -190,6 +193,7 @@ describe("access", () => {
 			"/admin/people/:id": data.user.id,
 			"/admin/workspaces/:id": victimsWorkspace,
 			"/admin/emails/:id": "victims-email",
+			"/admin/messages/:id": "victims-message",
 		};
 		const before = await everything();
 		const targets = list.filter(
