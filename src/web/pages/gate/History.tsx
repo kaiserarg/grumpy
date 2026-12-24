@@ -10,6 +10,7 @@ import { useAction, useApi } from "@/lib/hooks";
 import { useWorkspace } from "@/lib/me";
 import { type OperationFilter, useOperations } from "@/lib/operations";
 import type { AgentToken, OperationState, Server } from "../../../gate/records";
+import { PLANS, type PlanId, planById } from "../../../shared/plans";
 
 const STATES: Record<string, { label: string; states: OperationState[] }> = {
 	waiting: { label: "Waiting for approval", states: ["waiting"] },
@@ -178,6 +179,32 @@ function Operations({ filter, clear }: { filter: OperationFilter; clear?: () => 
 					Show older
 				</Button>
 			)}
+			{!more && <HowFarBack />}
 		</div>
+	);
+}
+
+/** At the end of the list, because an old change that is missing would otherwise be a riddle. */
+function HowFarBack() {
+	const { id, role } = useWorkspace();
+	const { data } = useApi<{ plan: PlanId }>(`/workspaces/${id}/billing`);
+	if (!data) return null;
+	const { name, historyDays } = planById(data.plan);
+	const isLongest = PLANS.every((plan) => plan.historyDays <= historyDays);
+	return (
+		<p className="text-sm text-muted-foreground">
+			The {name} plan shows the last {historyDays} days.
+			{!isLongest && role === "owner" && (
+				<>
+					{" "}
+					<Link
+						to={`/w/${id}/settings/billing`}
+						className="underline underline-offset-4 hover:text-foreground"
+					>
+						See the plans
+					</Link>
+				</>
+			)}
+		</p>
 	);
 }

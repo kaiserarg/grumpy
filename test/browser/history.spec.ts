@@ -81,8 +81,10 @@ test("home shows what waits, live, and which servers are there", async ({ meet }
 		`${home}/approvals/${asked.id}`,
 	);
 	await inspect(page, "Home");
+	await expect(page).toHaveTitle(/^\(1\) Home/);
 	gate.tell({ ...asked, state: "denied", decidedBy: "Ann", updatedAt: Date.now() + 1 });
 	await expect(waiting).toHaveCount(0);
+	await expect(page).toHaveTitle(/^Home/);
 	await expect(page.getByRole("region", { name: "Last changes" })).toContainText("Denied by Ann.");
 });
 
@@ -126,6 +128,7 @@ test("history has filters, pages and an empty state", async ({ meet }) => {
 	await inspect(page, "History");
 	await page.getByRole("button", { name: "Show older" }).click();
 	await expect(rows).toHaveCount(60);
+	await expect(page.getByText("The Free plan shows the last 7 days.")).toBeVisible();
 	await expect(page.getByRole("button", { name: "Show older" })).toHaveCount(0);
 
 	await page.getByLabel("Show", { exact: true }).selectOption("Only changes");
