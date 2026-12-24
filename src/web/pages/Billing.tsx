@@ -1,22 +1,13 @@
-import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { ErrorNote, Loading } from "@/components/app";
+import { PlanList } from "@/components/PlanList";
 import { SettingsPage, SettingsSection } from "@/components/SettingsLayout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardFooter,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import { useWorkspace } from "@/lib/me";
@@ -27,7 +18,6 @@ import {
 	type Interval,
 	LIMIT_LABELS,
 	type LimitName,
-	PLANS,
 	type Plan,
 	planById,
 	priceOf,
@@ -226,75 +216,32 @@ function Plans({
 		billing.interval ?? (params.get("interval") === "year" ? "year" : "month"),
 	);
 	return (
-		<section aria-labelledby="plans" className="space-y-4">
-			<div className="flex flex-wrap items-center justify-between gap-3">
-				<h3 id="plans" className="font-medium">
-					Plans
-				</h3>
-				<ToggleGroup
-					type="single"
-					variant="outline"
-					spacing={0}
-					aria-label="How often to pay"
-					value={interval}
-					onValueChange={(value) => value && setInterval(value as Interval)}
-				>
-					<ToggleGroupItem value="month" className="px-3!">
-						Monthly
-					</ToggleGroupItem>
-					<ToggleGroupItem value="year" className="px-3!">
-						Yearly
-					</ToggleGroupItem>
-				</ToggleGroup>
-			</div>
-			<ul className="grid gap-4 lg:grid-cols-3">
-				{PLANS.map((plan) => {
+		<section aria-labelledby="plans" className="space-y-6 border-t pt-6 text-sm">
+			<h3 id="plans" className="font-medium">
+				Plans
+			</h3>
+			<PlanList
+				heading="h4"
+				interval={interval}
+				onInterval={setInterval}
+				action={(plan) => {
 					const isPlan = plan.id === billing.plan;
 					const isCurrent = isPlan && (plan.id === FREE.id || interval === billing.interval);
 					return (
-						<li key={plan.id}>
-							<Card className="h-full">
-								<CardHeader>
-									<CardTitle>
-										<h4>{plan.name}</h4>
-									</CardTitle>
-									<CardDescription>
-										<p>{plan.description}</p>
-										<span className="text-2xl font-semibold text-foreground">
-											{formatPrice(priceOf(plan, interval))}
-										</span>
-										{plan.id !== FREE.id && ` a ${interval}`}
-									</CardDescription>
-								</CardHeader>
-								<CardContent className="flex-1">
-									<ul className="space-y-1">
-										{LIMITS.map((name) => (
-											<li key={name} className="flex items-center gap-2">
-												<Check className="size-4 text-muted-foreground" aria-hidden />
-												{LIMIT_LABELS[name](plan.limits[name])}
-											</li>
-										))}
-									</ul>
-								</CardContent>
-								<CardFooter>
-									<Button
-										className="w-full"
-										variant={isCurrent || plan.id === FREE.id ? "outline" : "default"}
-										disabled={isCurrent || busy}
-										onClick={() => onPick(plan, interval)}
-									>
-										{isCurrent
-											? "Current plan"
-											: isPlan
-												? `Pay by the ${interval}`
-												: `Switch to ${plan.name}`}
-									</Button>
-								</CardFooter>
-							</Card>
-						</li>
+						<Button
+							variant={isCurrent || plan.id === FREE.id ? "outline" : "default"}
+							disabled={isCurrent || busy}
+							onClick={() => onPick(plan, interval)}
+						>
+							{isCurrent
+								? "Current plan"
+								: isPlan
+									? `Pay by the ${interval}`
+									: `Switch to ${plan.name}`}
+						</Button>
 					);
-				})}
-			</ul>
+				}}
+			/>
 		</section>
 	);
 }

@@ -11,6 +11,7 @@ export const OLD = [
 	{ table: "stripe_events", column: "handled_at", keep: 35 * DAY },
 	{ table: "support_messages", column: "done_at", keep: 180 * DAY },
 	{ table: "outbox", column: "created_at", keep: 30 * DAY },
+	{ table: "problems", column: "last_at", keep: 30 * DAY },
 	{ table: "admin_log", column: "created_at", keep: 365 * DAY },
 ];
 
