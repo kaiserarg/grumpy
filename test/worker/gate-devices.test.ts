@@ -92,11 +92,15 @@ describe("approval devices", () => {
 		expect((await list(owner, path)).map(({ id }) => id)).toEqual([owners.id]);
 	});
 
-	it("hides the devices of someone who left", async () => {
+	it("forgets the devices of someone who left, also when they come back", async () => {
 		const { owner, member, memberId, workspace, path } = await pair();
 		await add(member, path, await newKey());
 		await owner.call("DELETE", `/workspaces/${workspace}/members/${memberId}`);
 		expect(await list(owner, path)).toEqual([]);
+		await env.DB.prepare("INSERT INTO members VALUES (?, ?, 'member', 1)")
+			.bind(workspace, memberId)
+			.run();
+		expect(await list(member, path)).toEqual([]);
 	});
 
 	it("shows a stranger nothing", async () => {

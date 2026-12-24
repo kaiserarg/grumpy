@@ -22,8 +22,10 @@ export function PlanView({ plan, onFolded }: { plan: Plan; onFolded?: (folded: b
 	const { preview, operation } = plan;
 	const gaps = gapsIn(plan);
 	// A file's path stands above its lines, unless the server found another one than was asked for.
+	// An undo has nothing to say but the id of what it takes back, which the page links to.
 	const namesItself =
-		preview.type === "file" && "path" in operation && operation.path === preview.path;
+		operation.kind === "undo" ||
+		(preview.type === "file" && "path" in operation && operation.path === preview.path);
 	const unseen = useMemo(() => hasUnseen([preview, operation]), [preview, operation]);
 	return (
 		<div className="space-y-5">

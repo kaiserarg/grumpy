@@ -77,6 +77,8 @@ it("tells an agent from a person of the same name", () => {
 	const undo = make(1, { operation: { kind: "undo", operationId: "op0" } });
 	expect(matches(undo, { agent })).toBe(false);
 	expect(matches(make(1), { serverId: "s2" })).toBe(false);
+	expect(matches(make(1), { changes: true })).toBe(true);
+	expect(matches(make(1, { operation: { kind: "host.info" } }), { changes: true })).toBe(false);
 });
 
 it("keeps the plan when news comes without it, but never one that isn't the news's own", () => {

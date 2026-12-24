@@ -1,5 +1,6 @@
 import { SidebarMenuBadge } from "@/components/ui/sidebar";
 import { useOperations } from "@/lib/operations";
+import { useTabCount } from "@/lib/page";
 
 /** How many operations wait for a person, in the menu on every page. */
 export function WaitingCount() {
@@ -12,4 +13,10 @@ export function WaitingCount() {
 			<span className="sr-only"> waiting</span>
 		</SidebarMenuBadge>
 	);
+}
+
+/** The same in the browser tab's name. Apart from the menu, which a phone only has while it is open. */
+export function WaitingInTab() {
+	useTabCount(useOperations({ states: ["waiting"] }).data?.length ?? 0);
+	return null;
 }

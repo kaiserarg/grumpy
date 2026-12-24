@@ -82,6 +82,16 @@ describe("the connection", () => {
 		expect(t.files.get("/srv/a")).toBe("new");
 	});
 
+	test("tells its time, and writes down why the service hung up, on one line", async () => {
+		const t = await enrolled();
+		const { connected } = await t.start();
+		expect(connected).toBe(false);
+		await until(() => expect(t.service.socket).not.toBeNull());
+		t.service.socket?.close(4004, "This server's clock is 60 s ahead\nConnected");
+		await until(() => expect(t.lines.join()).toContain("clock is 60 s ahead"));
+		expect(t.lines.filter((line) => line.includes("\n"))).toEqual([]);
+	});
+
 	test("30: cut off after the change and before the reply, it reports and doesn't run again", async () => {
 		const t = await enrolled();
 		const first = await t.start();
