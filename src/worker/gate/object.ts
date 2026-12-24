@@ -115,6 +115,8 @@ const close = (socket: WebSocket, code: number, reason: string) => {
 		// It was closed already.
 	}
 };
+/** Names are other people's words, so nothing in them may move or hide the rest. */
+const oneLine = (text: string) => text.replace(/[\p{C}\p{Z}]+/gu, " ").slice(0, 200);
 const randomText = () => toBase64(crypto.getRandomValues(new Uint8Array(32)));
 
 /** The addresses that the Worker's routes use to open a connection. They check who it is for first. */
@@ -644,8 +646,8 @@ export class Gate extends DurableObject<Env> {
 		const workspaceId = this.ctx.id.name ?? "";
 		background(
 			sendAlert(this.env.DB, workspaceId, {
-				title: `${row.server_name}: a change waits for you`.slice(0, 120),
-				text: `${row.asked_by} asks: ${summary}`.slice(0, 200),
+				title: oneLine(`${row.server_name}: a change waits for you`),
+				text: oneLine(`${row.asked_by} asks: ${summary}`),
 				path: `/w/${workspaceId}/approvals/${row.id}`,
 			}),
 		);
