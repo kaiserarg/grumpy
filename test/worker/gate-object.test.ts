@@ -396,6 +396,29 @@ describe("connections", () => {
 });
 
 describe("screens", () => {
+	it("hear when a server says something new about itself", async () => {
+		const started = await start();
+		const { connector } = started;
+		await connector.connect();
+		const { next } = await watch(started);
+		expect(await next()).toEqual({ online: [connector.server.id] });
+		const about = {
+			hostname: "web-1",
+			version: "1",
+			policyHash: "a".repeat(64),
+			policy: { version: 1 as const, rules: [] },
+			databases: ["shop"],
+			devices: [],
+			paused: true,
+		};
+		connector.line.send(await connector.seal({ type: "about", about }));
+		expect(await next()).toEqual({ online: [connector.server.id] });
+		// Whoever asks again at that moment gets the new one.
+		const sql = "SELECT about FROM servers WHERE id = ?";
+		const saved = await env.DB.prepare(sql).bind(connector.server.id).first<string>("about");
+		expect(JSON.parse(saved ?? "null")).toEqual(about);
+	});
+
 	it("show changes and who is online as they happen, without contents", async () => {
 		const started = await start();
 		const { connector } = started;
