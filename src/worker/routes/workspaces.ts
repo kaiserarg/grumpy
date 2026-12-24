@@ -21,6 +21,7 @@ import { dropAgentsBy } from "../mcp/tokens";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
 import { activity } from "./activity";
 import { billing } from "./billing";
+import { dropDevicesOf } from "./gate/devices";
 import { gate } from "./gate/index";
 
 const MAX_OWNED = 20;
@@ -130,6 +131,7 @@ workspaces.delete("/:workspaceId/members/:userId", async (c) => {
 			.bind(c.var.workspaceId, member.id, member.role),
 		dropInvitesBy(db, c.var.workspaceId, member.id),
 		dropAgentsBy(db, c.var.workspaceId, member.id),
+		dropDevicesOf(db, c.var.workspaceId, member.id),
 	]);
 	if (!removed?.meta.changes) return fail(409, "That person's role just changed. Try again.");
 	background(gateOf(c.var.workspaceId).dropPerson(member.id));

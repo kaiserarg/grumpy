@@ -272,7 +272,7 @@ function useWayToApprove({ id, serverId, serverName, plan }: OperationRecord): {
 	const online = useOnline();
 	const [own, setOwn] = useState<ThisDevice | null>();
 	const [trouble, setTrouble] = useState<string>();
-	const pairing = `/w/${workspace.id}/settings/devices`;
+	const pairing = `/w/${workspace.id}/settings/devices?approval=${encodeURIComponent(id)}`;
 
 	const server = servers.data?.servers.find((one) => one.id === serverId);
 	const isOnline = online ? online.includes(serverId) : server?.online;

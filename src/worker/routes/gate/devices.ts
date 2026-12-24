@@ -29,6 +29,16 @@ const show = (row: Row, userId: string): Device => ({
 	mine: row.user_id === userId,
 	createdAt: row.created_at,
 });
+/** Someone who left and is invited again starts without devices. Use it like `dropInvitesBy`. */
+export const dropDevicesOf = (db: D1Database, workspaceId: string, userId: string) =>
+	db
+		.prepare(
+			`DELETE FROM devices WHERE workspace_id = ? AND user_id = ? AND NOT EXISTS (
+				SELECT 1 FROM members WHERE workspace_id = devices.workspace_id
+				AND user_id = devices.user_id)`,
+		)
+		.bind(workspaceId, userId);
+
 /** Only of people who are still in the workspace. */
 const SELECT = `SELECT devices.*, users.name AS person FROM devices
 	JOIN users ON users.id = devices.user_id
