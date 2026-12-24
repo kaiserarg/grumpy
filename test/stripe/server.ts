@@ -65,6 +65,7 @@ createServer(async (incoming, outgoing) => {
 	for await (const chunk of incoming) chunks.push(chunk);
 	const body = Buffer.concat(chunks).toString();
 	const { method = "GET", url = "/" } = incoming;
+	if (url === "/favicon.ico") return outgoing.writeHead(404).end();
 	try {
 		if (url.startsWith("/v1/")) {
 			const answer = await fake.handle(
@@ -78,7 +79,10 @@ createServer(async (incoming, outgoing) => {
 			outgoing.end(await answer.text());
 		} else if (method === "POST") {
 			outgoing.writeHead(303, { location: await press(url, new URLSearchParams(body)) }).end();
-		} else outgoing.writeHead(200, { "content-type": "text/html" }).end(show(url));
+		} else {
+			const page = show(url);
+			outgoing.writeHead(200, { "content-type": "text/html" }).end(page);
+		}
 	} catch (error) {
 		outgoing.writeHead(500).end(String(error));
 	}

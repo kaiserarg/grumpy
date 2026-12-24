@@ -50,6 +50,9 @@ export function Billing() {
 		await new Promise((resolve) => setTimeout(resolve, 10_000));
 	});
 	const canChange = isOwner && data?.configured && !back.checking;
+	// While a subscription is ending or unpaid, that comes first, and Stripe's own pages settle it.
+	const isPaying = data?.plan !== FREE.id;
+	const canPick = canChange && !(data.subscribed && (data.endsAt || !isPaying));
 	return (
 		<SettingsPage title="Billing">
 			<ErrorNote>{error?.message ?? leave.error ?? back.error}</ErrorNote>
@@ -75,7 +78,7 @@ export function Billing() {
 							<AlertTitle>We couldn't collect your last payment</AlertTitle>
 							<AlertDescription>
 								{isOwner
-									? "Update your payment details to keep your plan."
+									? `Update your payment details to ${isPaying ? "keep your plan" : "get your plan back"}.`
 									: "The workspace's owner needs to update the payment details."}
 							</AlertDescription>
 							{canChange && (
@@ -100,7 +103,7 @@ export function Billing() {
 							Only the workspace's owner can change the plan.
 						</p>
 					)}
-					{canChange && (
+					{canPick && (
 						<Plans
 							billing={data}
 							busy={leave.busy}
@@ -127,7 +130,8 @@ function useReturn(path: string, reload: () => Promise<void>) {
 		await reload();
 		if (!paid) return;
 		const once = { id: "billing" };
-		if (billing.subscribed) toast.success(`You're on the ${planById(billing.plan).name} plan`, once);
+		if (billing.subscribed)
+			toast.success(`You're on the ${planById(billing.plan).name} plan`, once);
 		else toast("Your payment is being processed. The plan changes when it is through.", once);
 	});
 	// Only the address starts this.
@@ -163,7 +167,7 @@ function CurrentPlan({
 						? `${formatPrice(priceOf(plan, billing.interval))} a ${billing.interval}. `
 						: "Free of charge."}
 					{paid && billing.endsAt
-						? `Ends on ${day(billing.endsAt)}, then the workspace goes to the ${FREE.name} plan.`
+						? `Ends on ${day(billing.endsAt)}, then the workspace goes to the ${FREE.name} plan. Renew it under “Manage billing” to keep it or change it.`
 						: paid && billing.renewsAt && `Renews on ${day(billing.renewsAt)}.`}
 				</CardDescription>
 				{onManage && (
