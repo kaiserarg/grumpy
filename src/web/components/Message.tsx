@@ -40,3 +40,19 @@ export function NotFound() {
 		</Message>
 	);
 }
+
+/** Where deleting an account ends, after a full load that forgets the account. */
+export function Deleted() {
+	return (
+		<Message
+			title="Your account is deleted"
+			action={
+				<Button asChild>
+					<Link to="/">Go to the start page</Link>
+				</Button>
+			}
+		>
+			The workspaces that only you were in are gone too.
+		</Message>
+	);
+}
