@@ -4,7 +4,7 @@ Agents speak the Model Context Protocol over HTTP at `/mcp`. The code is `src/wo
 
 ## Signing in
 
-An admin makes a token under Settings, Agents. It starts with `alk_`, is shown once, and only its hash is kept. It works for all servers or for chosen ones, and stops at its next request once it is revoked, or once the person who made it leaves or is no longer an admin. A token never works on the app's own API: that answers 403 and writes it in the activity log.
+An admin makes a token under Settings, Agents. It starts with `alk_`, is shown once, and only its hash is kept. It works for all servers or for chosen ones, and stops at its next request once it is revoked, or once the person who made it leaves or is no longer an admin. What it still had waiting ends with it. A token never works on the app's own API: that answers 403 and writes it in the activity log.
 
 One token can make 120 requests a minute. Web pages can't connect: a request with an `Origin` header gets 403. There is no OAuth yet.
 

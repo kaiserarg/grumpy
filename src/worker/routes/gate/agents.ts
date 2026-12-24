@@ -3,10 +3,8 @@ import type { AgentToken } from "../../../gate/records";
 import { agentInput } from "../../../shared/agents";
 import { record } from "../../activity";
 import { hashToken } from "../../crypto";
-import { gateOf } from "../../gate/stub";
 import { type AppEnv, body, fail } from "../../http";
-import { newAgentToken } from "../../mcp/tokens";
-import { reportError } from "../../problems";
+import { endAgents, newAgentToken } from "../../mcp/tokens";
 import { adminOnly } from "../../session";
 
 const MOST = 50;
@@ -84,9 +82,7 @@ agents.delete("/:id", adminOnly, async (c) => {
 		.first<{ id: string; name: string }>();
 	if (!gone) return fail(404, "That agent isn't in this workspace");
 	// The token is already dead. What it still had waiting ends too.
-	await gateOf(c.var.workspaceId)
-		.dropAsker(gone.id)
-		.catch((error) => reportError(c.env.DB, "ending a revoked agent's operations", error));
+	await endAgents(c.env.DB, c.var.workspaceId, [gone.id]);
 	await record(c, "agent.revoked", { name: gone.name });
 	return c.json({ ok: true });
 });
