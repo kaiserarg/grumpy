@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { ErrorNote, Loading, TextField } from "@/components/app";
+import { Heading } from "@/components/Heading";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { product } from "@/content";
@@ -21,7 +22,7 @@ export function Narrow({ title, children }: { title: string; children: ReactNode
 			<Card className="w-full max-w-sm">
 				<CardHeader>
 					<CardTitle>
-						<h1 className="text-xl">{title}</h1>
+						<Heading className="text-xl">{title}</Heading>
 					</CardTitle>
 				</CardHeader>
 				<CardContent>{children}</CardContent>
