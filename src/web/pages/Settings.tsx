@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote, TextField } from "@/components/app";
 import { Confirm } from "@/components/Confirm";
+import { DownloadCard } from "@/components/DownloadCard";
 import { SettingsPage } from "@/components/SettingsLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,12 +21,12 @@ export function Settings() {
 	const isAdmin = workspace.role !== "member";
 	return (
 		<SettingsPage title="General">
-			<Card className="max-w-lg">
+			<Card>
 				<CardHeader>
 					<CardTitle>Workspace</CardTitle>
 				</CardHeader>
 				<CardContent>
-					<form key={workspace.id} onSubmit={(e) => run(fields(e))} className="space-y-4">
+					<form key={workspace.id} onSubmit={(e) => run(fields(e))} className="max-w-sm space-y-4">
 						<TextField
 							label="Workspace name"
 							name="name"
@@ -42,6 +43,14 @@ export function Settings() {
 					</form>
 				</CardContent>
 			</Card>
+			{workspace.role === "owner" && (
+				<DownloadCard
+					title="Workspace data"
+					description="A JSON file with the settings, members, invites and activity."
+					path={`/workspaces/${workspace.id}/export`}
+					file="workspace-data.json"
+				/>
+			)}
 			<Leaving />
 		</SettingsPage>
 	);
@@ -63,7 +72,7 @@ function Leaving() {
 	};
 	const title = isOwner ? "Delete workspace" : "Leave workspace";
 	return (
-		<Card className="max-w-lg">
+		<Card>
 			<CardHeader>
 				<CardTitle>{title}</CardTitle>
 				<CardDescription>
