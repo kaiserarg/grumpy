@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, useContext, useEffect } from "react";
 import { useParams } from "react-router";
 import type { Me } from "../../shared/schemas";
-import { ApiError, SIGNED_OUT } from "./api";
+import { ACCESS_CHANGED, ApiError } from "./api";
 import { useApi } from "./hooks";
 
 const Context = createContext<{
@@ -20,8 +20,8 @@ export const useMe = () => useContext(Context);
 export function MeProvider({ children }: { children: ReactNode }) {
 	const { data, error, reload } = useApi<Me>("/auth/me");
 	useEffect(() => {
-		window.addEventListener(SIGNED_OUT, reload);
-		return () => window.removeEventListener(SIGNED_OUT, reload);
+		window.addEventListener(ACCESS_CHANGED, reload);
+		return () => window.removeEventListener(ACCESS_CHANGED, reload);
 	}, [reload]);
 	const signedOut = error instanceof ApiError && error.status === 401;
 	return (
