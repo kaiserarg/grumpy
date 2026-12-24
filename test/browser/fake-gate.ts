@@ -1,4 +1,5 @@
 import type { Page, WebSocketRoute } from "playwright/test";
+import { KINDS } from "../../src/gate/operations";
 import type { AgentToken, Device, OperationRecord, Server } from "../../src/gate/records";
 
 /**
@@ -70,6 +71,7 @@ export async function fakeGate(page: Page, workspaceId: string) {
 		const found = gate.operations
 			.filter((o) => !states || states.includes(o.state))
 			.filter((o) => !searchParams.has("serverId") || o.serverId === searchParams.get("serverId"))
+			.filter((o) => !searchParams.has("changes") || KINDS[o.operation.kind].changes)
 			.filter((o) => !searchParams.has("agent") || o.askedBy === agent?.name)
 			.filter((o) => !before || o.createdAt < before.createdAt)
 			.sort((a, b) => b.createdAt - a.createdAt);

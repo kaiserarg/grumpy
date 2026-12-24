@@ -1,37 +1,64 @@
-# App (working title: grumpy)
+# Airlock (working title)
 
-A SaaS app on Cloudflare: a React app and an API in one Worker, with a D1 database. The base has accounts, workspaces with roles and invites, billing with Stripe, email, an activity log, data downloads, and a page for the business owner. There is no product in it yet. The party game that was here before is in the git history, up to `628add5`.
+A safe door between AI coding agents and people's own servers and databases. An agent asks for a typed operation, such as "set these 37 orders to paid". A person sees exactly what would change and approves it on their phone. A restore point is saved first, and most changes can be undone.
 
-## Run it
+**Early preview: do not use on production until an outside security review.** It controls only what goes through it. An agent that also has a cloud key, an SSH key or a database password can still go around it.
+
+It has three parts:
+
+- **The app**: a website and an API in one Cloudflare Worker, with a D1 database for accounts, and a Durable Object for each workspace that keeps its operations and connections. It also has workspaces with roles, billing with Stripe (off until you set it up), and a page for the business owner.
+- **The connector**: a program on the customer's own server, in `connector/`. It checks everything for itself and doesn't trust the app. [How to install it](connector/README.md).
+- **The agents' address**, `/mcp`, for Claude Code, Codex, Cursor and others.
+
+[docs/gate.md](docs/gate.md) says how a change travels and which rules never bend. [docs/findings.md](docs/findings.md) is what our own attack team found, and what is still open. The name is a working title, in one place: `src/shared/product.ts`. Nobody has checked it for trademarks.
+
+## See it work
+
+With Docker running and Node.js 22.18 or newer:
 
 ```sh
 pnpm install
+pnpm try
+```
+
+That starts everything on this machine: the app, a throwaway Postgres with a made-up shop, a connector, an account and an agent's token. It prints what to open and what to paste into Claude Code. Ctrl+C deletes it all. Never point it at a real server.
+
+## Work on it
+
+```sh
 pnpm dev                 # http://localhost:5173, with a database on your machine
 ```
 
-| Command      | What it does                                                                          |
-| ------------ | ------------------------------------------------------------------------------------- |
-| `pnpm check` | Lint, types, API tests and a build. Everything must pass to merge                     |
-| `pnpm fix`   | Formats, and fixes what lint can fix                                                  |
-| `pnpm e2e`   | Uses the built app in Chromium, at desktop and phone size, with a database of its own |
+| Command            | What it does                                                                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`       | Lint, types, API tests and a build. Everything must pass to merge                                                                              |
+| `pnpm fix`         | Formats, and fixes what lint can fix                                                                                                           |
+| `pnpm e2e`         | Uses the built app in Chromium, at desktop and phone size, with a database of its own                                                          |
+| `pnpm test:docker` | The connector's tests against a throwaway Postgres and container                                                                               |
+| `pnpm test:path`   | The whole path for real: an agent, the app, a phone's browser and a connector, also as installed with `install.sh`. Needs Docker and a browser |
 
 `pnpm e2e` needs a browser once: `pnpm exec playwright install chromium`, or set `CHROMIUM_PATH` to one you have. Add the name of a test to run only that one: `pnpm e2e -g "sign up"`.
 
 ## Where things are
 
-| Folder                   | What's in it                                                        |
-| ------------------------ | ------------------------------------------------------------------- |
-| `src/worker/routes/`     | The API, one file per subject, joined in `src/worker/index.ts`      |
-| `src/worker/session.ts`  | Sign-in, and the checks for workspace membership and admin rights   |
-| `src/shared/schemas.ts`  | What requests look like, used by the API and the forms              |
-| `src/web/pages/`         | One file per page. Routes are in `App.tsx`, the menu in `Shell.tsx` |
-| `src/web/settings.tsx`   | The settings and account pages, one line each                       |
-| `src/web/public.tsx`     | The public pages, which are built into ready-made HTML              |
-| `src/web/content.ts`     | The public pages' words, all placeholders                           |
-| `src/shared/product.ts`  | The product's name, description and web address                     |
-| `src/web/components/ui/` | shadcn components. Add more with `npx shadcn add NAME`              |
-| `migrations/`            | The database, one numbered file per change                          |
-| `claudeagensh/`          | The team setup for parallel agents. Doesn't depend on the app       |
+| Folder                   | What's in it                                                                                  |
+| ------------------------ | --------------------------------------------------------------------------------------------- |
+| `src/worker/routes/`     | The API, one file per subject, joined in `src/worker/index.ts`                                |
+| `src/gate/`              | What the app, the connector and the browser agree on: operations, rules, messages, signatures |
+| `src/worker/gate/`       | The Durable Object of each workspace: its operations, and who is connected                    |
+| `src/worker/mcp/`        | What agents connect to                                                                        |
+| `connector/`             | The program on the customer's server, and how to install it                                   |
+| `testbed/`               | The made-up shop for tests                                                                    |
+| `src/worker/session.ts`  | Sign-in, and the checks for workspace membership and admin rights                             |
+| `src/shared/schemas.ts`  | What requests look like, used by the API and the forms                                        |
+| `src/web/pages/`         | One file per page. Routes are in `App.tsx`, the menu in `Shell.tsx`                           |
+| `src/web/settings.tsx`   | The settings and account pages, one line each                                                 |
+| `src/web/public.tsx`     | The public pages, which are built into ready-made HTML                                        |
+| `src/web/content.ts`     | The public pages' words, first drafts                                                         |
+| `src/shared/product.ts`  | The product's name, description and web address                                               |
+| `src/web/components/ui/` | shadcn components. Add more with `npx shadcn add NAME`                                        |
+| `migrations/`            | The database, one numbered file per change                                                    |
+| `claudeagensh/`          | The team setup for parallel agents. Doesn't depend on the app                                 |
 
 ## Email
 
@@ -43,7 +70,7 @@ An address counts as confirmed when `users.confirmed_email` equals `users.email`
 
 ## Billing
 
-Billing is off, and says so, until Stripe's keys are set. Plans, prices and limits are in `src/shared/plans.ts`, and the prices there are placeholders. The app makes the products, prices and portal settings in Stripe from that file, so there is nothing to set up by hand there.
+Billing is off, and says so, until Stripe's keys are set. Plans, prices and limits are in `src/shared/plans.ts`, and the prices there are first guesses. The app makes the products, prices and portal settings in Stripe from that file, so there is nothing to set up by hand there.
 
 - **Try it without Stripe.** Put the lines below in `.dev.vars`, and run `node test/stripe/server.ts` next to `pnpm dev`. It stands in for Stripe, with pages to pay, cancel and make a payment fail.
 
@@ -61,10 +88,11 @@ Billing is off, and says so, until Stripe's keys are set. Plans, prices and limi
 You need a Cloudflare account and `npx cf auth login`. If the repository is connected to Cloudflare, every push to `main` deploys, so finish steps 1 to 3 before you push.
 
 1. **Create the database**: `npx cf d1 create --name app`. The id isn't a secret. Put it in `cloudflare.config.ts` and in `db:local` in `package.json`, in place of the made-up one. It is `DATABASE_ID` below.
-2. **Delete the old game's storage.** The live Worker still has its two Durable Object classes, and a deploy is refused until the app says what happens to them. This erases their data for good. In `cloudflare.config.ts`, import `exports` from `cf/config`, and add this under `worker`. Take it out again after the first deploy.
+2. **Delete the old game's storage.** The live Worker still has the two Durable Object classes of the party game that was here before (its code is in the git history, up to `628add5`). A deploy is refused until the app says what happens to them. This erases their data for good. In `cloudflare.config.ts`, add two lines to `exports`, and take them out again after the first deploy. Leave `Gate` as it is.
 
    ```ts
    exports: {
+   	Gate: exports.durableObject({ storage: "sqlite" }),
    	Room: exports.durableObject({ state: "deleted" }),
    	Directory: exports.durableObject({ state: "deleted" }),
    },
@@ -74,7 +102,7 @@ You need a Cloudflare account and `npx cf auth login`. If the repository is conn
 4. **Deploy**: `pnpm run deploy`. Add `--dry-run` to see what would go out.
 5. **Get into the business owner's page**, as described below.
 6. **Turn on billing**, as described above, with Stripe's test key first.
-7. **Replace the placeholders**: the name and web address in `src/shared/product.ts`, the public pages' words in `src/web/content.ts`, and the plans and prices in `src/shared/plans.ts`. The terms and privacy pages need a lawyer's text. Search engines get a sitemap once the web address is set.
+7. **Replace the first drafts**: the name and web address in `src/shared/product.ts`, the public pages' words in `src/web/content.ts`, and the plans and prices in `src/shared/plans.ts`. The terms and privacy pages need a lawyer's text. Search engines get a sitemap once the web address is set.
 
 What doesn't work until you set it up:
 
@@ -135,5 +163,7 @@ Waiting messages hold working links, so an admin can get into any account while 
   ```sh
   npx cf d1 time-travel restore DATABASE_ID --timestamp 2026-12-31T08:00:00Z
   ```
+
+  Operations and the workspaces' signing keys aren't in this database but in each workspace's Durable Object, so they stay as they are. A server that was connected after that time is unknown again: add it in the app, and run `airlock enroll` on it with `--replace`. A phone paired after it has to be paired again.
 
   Afterwards the app has forgotten what Stripe told it since then. In Stripe's dashboard, send the webhook events from that time again. Check by hand any workspace that paid for the first time in between, because the app no longer knows its Stripe customer.

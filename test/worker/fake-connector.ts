@@ -78,6 +78,8 @@ export class FakeConnector {
 	line!: Line;
 	seq = 0;
 	seen = 0;
+	/** How far its clock is ahead, in milliseconds. */
+	clockOff = 0;
 	/** Received messages this test hasn't looked at yet. */
 	private waiting: ToServer[] = [];
 
@@ -113,6 +115,7 @@ export class FakeConnector {
 			challenge,
 			ownChallenge,
 			lastSeq: this.seen,
+			now: Date.now() + this.clockOff,
 		};
 		line.send(JSON.stringify(await sign("hello", hello, this.keys)));
 		const text = await line.next();
