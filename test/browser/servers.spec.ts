@@ -112,6 +112,7 @@ test("rules are sentences, and say where the server is stricter", async ({ meet 
 
 	const answer = page.getByRole("main").getByRole("status").last();
 	await expect(answer).toContainText("Runs without asking");
+	await expect(answer).toContainText("in the last hour");
 	await page.getByLabel("Where").selectOption("web-1, with its own file");
 	await expect(answer).toContainText("Waits for approval");
 	// The owner puts the rule in the server's file, and then it counts.
@@ -121,6 +122,10 @@ test("rules are sentences, and say where the server is stricter", async ({ meet 
 	await expect(line).not.toContainText("stricter");
 	await page.getByLabel("Where").selectOption("web-1, with its own file");
 	await expect(answer).toContainText("Runs without asking");
+	await page.getByLabel("An agent asks to").selectOption("Read rows");
+	await expect(answer).toContainText("Looking is allowed");
+	await expect(answer).not.toContainText("in the last hour");
+	await page.getByLabel("An agent asks to").selectOption("Change rows");
 	await page.getByLabel("Rows", { exact: true }).fill("51");
 	await expect(answer).toContainText("Waits for approval");
 	await page.getByLabel("Rows", { exact: true }).fill("1204");
