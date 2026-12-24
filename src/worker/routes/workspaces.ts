@@ -12,7 +12,7 @@ import { record, recording } from "../activity";
 import { cancelBilling, moveInvoices, planOf } from "../billing";
 import { newId } from "../crypto";
 import { background, canSend, limitInvites, sendInvite, sendMembership } from "../email";
-import { download, WORKSPACE } from "../export";
+import { download, WORKSPACE, writeOperations } from "../export";
 import { forgetGates } from "../forget";
 import { gateOf } from "../gate/stub";
 import { type AppEnv, body, fail } from "../http";
@@ -223,4 +223,6 @@ workspaces.delete("/:workspaceId/invites/:inviteId", adminOnly, async (c) => {
 	return c.json({ ok: true });
 });
 
-workspaces.get("/:workspaceId/export", ownerOnly, (c) => download(c, WORKSPACE, c.var.workspaceId));
+workspaces.get("/:workspaceId/export", ownerOnly, (c) =>
+	download(c, WORKSPACE, c.var.workspaceId, writeOperations(c.var.workspaceId)),
+);

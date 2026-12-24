@@ -139,6 +139,12 @@ async function setUp(all = false) {
 			.run();
 		return id;
 	};
+	// Room for more than one server.
+	await env.DB.prepare(
+		"INSERT INTO subscriptions VALUES (?1, ?1, 'agency', 'month', 'active', 0, 0, 0, 0)",
+	)
+		.bind(workspace)
+		.run();
 	const [web, other] = [await add("web"), await add("other")];
 	const { data } = await owner.call<{ token: string; agent: { id: string } }>(
 		"POST",

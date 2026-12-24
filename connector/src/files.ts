@@ -99,7 +99,13 @@ function allowedFolder(path: string, { settings }: Context) {
 		throw new Refusal("The connector's own files can't be used");
 	}
 	const folder = settings.folders.map(trimSlash).find((each) => isWithin(path, each));
-	if (!folder) throw new Refusal(`${path} is not in a folder that this server lets agents into`);
+	if (!folder) {
+		throw new Refusal(
+			settings.folders.length
+				? `${path} is not in a folder that this server lets agents into. Those are: ${settings.folders.join(", ")}`
+				: "This server lets agents into no folder at all. Its owner can add some in connector.json",
+		);
+	}
 	return folder;
 }
 

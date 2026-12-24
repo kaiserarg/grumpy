@@ -9,6 +9,8 @@ import type { OperationOf } from "../../src/gate/operations.ts";
 import type { Context, Draft } from "../src/executor.ts";
 import { Refusal } from "../src/executor.ts";
 import { fileExecutors, MAX_FILE } from "../src/files.ts";
+import { runnerFor } from "../src/registry.ts";
+import { restorePointsIn } from "../src/restore.ts";
 
 const me = process.getuid?.() ?? 0;
 const isRoot = me === 0;
@@ -140,6 +142,24 @@ describe("changing and undoing a file", () => {
 		expect(fs.existsSync(path)).toBe(false);
 	});
 
+	it("undoes by the operation's id, from a restore point on disk", async () => {
+		context.restorePoints = restorePointsIn(join(base, "state/restore"));
+		const runner = runnerFor(files);
+		const path = join(site, "a");
+		const before = "\ufeffone\r\n\u2028🙂";
+		fs.writeFileSync(path, before);
+		await runner.run(
+			write(path, "two"),
+			planOf(await runner.plan(write(path, "two"), context)),
+			context,
+		);
+		expect(fs.readFileSync(path, "utf8")).toBe("two");
+		const back = { kind: "undo", operationId: "op1" } as const;
+		const later = { ...context, operationId: "op2" };
+		await runner.run(back, planOf(await runner.plan(back, later)), later);
+		expect(fs.readFileSync(path).equals(Buffer.from(before))).toBe(true);
+	});
+
 	it("refuses to undo if the file changed since (test 12)", async () => {
 		const path = join(site, "a");
 		fs.writeFileSync(path, "one");
@@ -232,6 +252,12 @@ describe("what is refused", () => {
 		]) {
 			await expectAllRefused(path);
 		}
+	});
+
+	it("says which folders are open, or that none are", async () => {
+		await expect(read("/etc/hostname")).rejects.toThrow(`Those are: ${site}`);
+		context.settings.folders = [];
+		await expect(read(join(site, "a"))).rejects.toThrow("no folder at all");
 	});
 
 	it("links to files and folders, anywhere on the path (test 13)", async () => {

@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { gateOf } from "./gate/stub";
 import { type AppEnv, fail } from "./http";
 
 /**
@@ -168,14 +169,45 @@ async function* write(db: D1Database, parts: Part[], ownerId: string) {
 		}
 		yield "\n]";
 	}
+}
+
+/** What agents asked for, which is in the workspace's Gate and not in the database. Newest first. */
+export async function* writeOperations(workspaceId: string) {
+	const PAGE = 200;
+	yield ',\n"operations": [';
+	let before: string | undefined;
+	let separator = "\n";
+	for (;;) {
+		const found = await gateOf(workspaceId).list({ before, limit: PAGE });
+		for (const { createdAt, updatedAt, plan: _, ...operation } of found) {
+			const times = {
+				createdAt: new Date(createdAt).toISOString(),
+				updatedAt: new Date(updatedAt).toISOString(),
+			};
+			yield separator + JSON.stringify({ ...operation, ...times });
+			separator = ",\n";
+		}
+		before = found.at(-1)?.id;
+		if (found.length < PAGE) break;
+	}
+	yield "\n]";
+}
+
+async function* whole(...parts: AsyncIterable<string>[]) {
+	for (const part of parts) yield* part;
 	yield "\n}\n";
 }
 
-/** Answers with everything in `parts` that belongs to `ownerId`, as a JSON file. */
-export async function download(c: Context<AppEnv>, parts: Part[], ownerId: string) {
+/** Answers with everything in `parts` that belongs to `ownerId`, and what `more` adds, as a JSON file. */
+export async function download(
+	c: Context<AppEnv>,
+	parts: Part[],
+	ownerId: string,
+	...more: AsyncIterable<string>[]
+) {
 	const { success } = await c.env.EXPORT_LIMIT.limit({ key: c.var.user.id });
 	if (!success) return fail(429, "You just downloaded this. Wait a minute and try again.");
-	const text = write(c.env.DB, parts, ownerId);
+	const text = whole(write(c.env.DB, parts, ownerId), ...more);
 	const encoder = new TextEncoder();
 	const stream = new ReadableStream<Uint8Array>({
 		async pull(controller) {
