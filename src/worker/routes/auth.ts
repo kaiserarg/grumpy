@@ -103,7 +103,11 @@ auth.post("/login", async (c) => {
 		: !(await hashPassword(input.password));
 	if (!user || !valid) return fail(401, "Wrong email or password");
 	await attempt.right();
-	if (user.suspended_at) return fail(403, "This account is suspended");
+	if (user.suspended_at)
+		return fail(
+			403,
+			"This account is suspended. If that seems wrong, write to us on the contact page.",
+		);
 	const token = await startHalfSignIn(c.env.DB, user.id);
 	if (token) return c.json<SignIn>({ codeFor: token });
 	await startSession(c, user.id);
