@@ -21,6 +21,12 @@ export function SettingsLayout({ title, items }: { title: string; items: Setting
 	}, [pathname]);
 	const role = useMe().me?.workspaces.find((w) => w.id === workspaceId)?.role;
 	const shown = items.filter((item) => !item.admin || role !== "member");
+	const menu = useRef<HTMLElement>(null);
+	// On a phone the menu may be wider than the screen.
+	useEffect(() => {
+		const tab = menu.current?.querySelector("[aria-current=page]");
+		tab?.scrollIntoView({ inline: "center", block: "nearest" });
+	}, [pathname]);
 	return (
 		<Page title={title} tabTitle={open && `${open.label} · ${title}`}>
 			<div className="flex flex-col gap-6 md:flex-row md:gap-8">
@@ -41,7 +47,7 @@ export function SettingsLayout({ title, items }: { title: string; items: Setting
 								)
 							}
 						>
-							<Icon className="size-4" aria-hidden />
+							<Icon className="size-4 max-md:hidden" aria-hidden />
 							{label}
 						</NavLink>
 					))}
