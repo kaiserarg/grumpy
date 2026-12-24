@@ -1,4 +1,4 @@
-import { Building2, ChartNoAxesColumn, History, Mail, Users } from "lucide-react";
+import { Building2, ChartNoAxesColumn, History, Mail, MessageSquare, Users } from "lucide-react";
 import { Route } from "react-router";
 import { page } from "./lib/page";
 import { type SettingsItem, settingsRoutes } from "./settings";
@@ -10,6 +10,8 @@ const Workspaces = page(() => import("./pages/admin/Workspaces"), "Workspaces");
 const WorkspacePage = page(() => import("./pages/admin/Workspaces"), "WorkspacePage");
 const Emails = page(() => import("./pages/admin/Emails"), "Emails");
 const EmailPage = page(() => import("./pages/admin/Emails"), "EmailPage");
+const Messages = page(() => import("./pages/admin/Messages"), "Messages");
+const MessagePage = page(() => import("./pages/admin/Messages"), "MessagePage");
 const Log = page(() => import("./pages/admin/Log"), "Log");
 
 /** Pages under /admin, for the people who run the business. */
@@ -18,6 +20,7 @@ export const ADMIN_PAGES: SettingsItem[] = [
 	{ path: "people", label: "People", icon: Users, element: <People /> },
 	{ path: "workspaces", label: "Workspaces", icon: Building2, element: <Workspaces /> },
 	{ path: "emails", label: "Emails", icon: Mail, element: <Emails /> },
+	{ path: "messages", label: "Messages", icon: MessageSquare, element: <Messages /> },
 	{ path: "log", label: "Admin log", icon: History, element: <Log /> },
 ];
 
@@ -27,4 +30,5 @@ export const adminRoutes = [
 	<Route key="person" path="people/:id" element={<PersonPage />} />,
 	<Route key="workspace" path="workspaces/:id" element={<WorkspacePage />} />,
 	<Route key="email" path="emails/:id" element={<EmailPage />} />,
+	<Route key="message" path="messages/:id" element={<MessagePage />} />,
 ];
