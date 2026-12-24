@@ -8,7 +8,8 @@ import {
 import { confirmPassword } from "../confirm-password";
 import { background, sendNotice } from "../email";
 import { type AppEnv, body, fail } from "../http";
-import { endHalfSignIns, newRecoveryCodes, randomText, takeCode } from "../two-step";
+import { randomText } from "../totp";
+import { endHalfSignIns, newRecoveryCodes, takeCode } from "../two-step";
 
 /** Joined in account.ts, after its check that the person is signed in. */
 export const twoStep = new Hono<AppEnv>();

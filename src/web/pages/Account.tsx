@@ -5,6 +5,7 @@ import { ErrorNote, Loading, TextField } from "@/components/app";
 import { Confirm } from "@/components/Confirm";
 import { DownloadCard } from "@/components/DownloadCard";
 import { SettingsPage } from "@/components/SettingsLayout";
+import { TwoStep } from "@/components/TwoStep";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -151,6 +152,7 @@ export function Security() {
 	return (
 		<SettingsPage title="Security">
 			<PasswordCard onChanged={sessions.reload} />
+			<TwoStep />
 			<SessionsCard {...sessions} />
 		</SettingsPage>
 	);

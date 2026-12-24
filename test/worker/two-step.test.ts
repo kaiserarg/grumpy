@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import type { SignIn, TwoStep, TwoStepSetup } from "../../src/shared/two-step";
-import { codeAt, stepAt } from "../../src/worker/two-step";
+import { codeAt, stepAt } from "../../src/worker/totp";
 import { Person } from "./client";
 
 const PASSWORD = "correct horse battery";
