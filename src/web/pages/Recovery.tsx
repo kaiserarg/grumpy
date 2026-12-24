@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { ErrorNote, TextField } from "@/components/app";
+import { ErrorNote, Loading, TextField } from "@/components/app";
 import { SignInFirst } from "@/components/SignInFirst";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -72,6 +72,12 @@ export function Reset() {
 	const { token } = useParams();
 	const { reload } = useMe();
 	const navigate = useNavigate();
+	const [link, setLink] = useState<{ email?: string; error?: string }>({});
+	useEffect(() => {
+		api<{ email: string }>("POST", "/auth/reset/check", { token }).then(setLink, (error: Error) =>
+			setLink({ error: error.message }),
+		);
+	}, [token]);
 	const { run, busy, error } = useAction(async (input: object) => {
 		await api("POST", "/auth/reset", { ...input, token });
 		// Every session has ended, also one in this browser.
@@ -79,9 +85,32 @@ export function Reset() {
 		navigate("/login");
 		toast.success("Password changed. Sign in with the new one.");
 	});
+	if (link.error) {
+		return (
+			<Narrow title="This link doesn't work">
+				<div className="space-y-4">
+					<ErrorNote>{link.error}</ErrorNote>
+					<Button asChild className="w-full">
+						<Link to="/forgot">Get a new link</Link>
+					</Button>
+				</div>
+				<BackToSignIn />
+			</Narrow>
+		);
+	}
+	if (!link.email) return <Loading />;
 	return (
 		<Narrow title="Choose a new password">
 			<form onSubmit={(e) => run(fields(e))} className="space-y-4">
+				{/* It can't be changed. Password managers use it to know which account this is. */}
+				<TextField
+					label="Email"
+					name="email"
+					type="email"
+					autoComplete="username"
+					value={link.email}
+					readOnly
+				/>
 				<TextField
 					label="New password"
 					hint="10 characters or more. This signs you out everywhere."
@@ -96,12 +125,7 @@ export function Reset() {
 					Change password
 				</Button>
 			</form>
-			<p className="mt-4 text-sm text-muted-foreground">
-				Link doesn't work?{" "}
-				<Link to="/forgot" className="underline">
-					Get a new one
-				</Link>
-			</p>
+			<BackToSignIn />
 		</Narrow>
 	);
 }
@@ -116,6 +140,12 @@ export function Confirm() {
 		navigate("/");
 		toast.success("Email address confirmed");
 	});
+	const again = useAction(async () => {
+		const { canSend } = await api<{ canSend: boolean }>("POST", "/auth/confirm/send");
+		if (!canSend)
+			throw new Error("This app can't send email yet. You can use it without confirming.");
+		toast.success("Sent. Look in your inbox.");
+	});
 	if (!me) return <SignInFirst />;
 	return (
 		<Narrow title="Confirm your email">
@@ -127,6 +157,17 @@ export function Confirm() {
 				<Button onClick={() => run()} disabled={busy} className="w-full">
 					Confirm
 				</Button>
+				{error && (
+					<Button
+						variant="outline"
+						onClick={() => again.run()}
+						disabled={again.busy}
+						className="w-full"
+					>
+						Send me a new link
+					</Button>
+				)}
+				<ErrorNote>{again.error}</ErrorNote>
 			</div>
 			<p className="mt-4 text-sm text-muted-foreground">
 				<Link to="/" className="underline">

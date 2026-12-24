@@ -208,6 +208,11 @@ const NOTICES = {
 		text: (origin: string) =>
 			`Signing in to your account at ${origin} only needs your password again.\n\n${IF_YOU} choose a new password now: ${origin}/forgot`,
 	},
+	"two-step reset": {
+		subject: "We turned off your two-step sign-in",
+		text: (origin: string) =>
+			`Someone told us that you lost your phone, so signing in to your account at ${origin} only needs your password for now. You can turn two-step sign-in on again under Account > Security.\n\nIf that wasn't you, choose a new password now: ${origin}/forgot`,
+	},
 	"recovery codes": {
 		subject: "You have new recovery codes",
 		text: (origin: string) =>
@@ -258,7 +263,10 @@ export async function sendMembership(c: Context<AppEnv>, to: string, now: Role |
 /** The address a link that still works was sent to. Doesn't use it up. */
 export const linkEmail = async (db: D1Database, purpose: Purpose, token: string) =>
 	db
-		.prepare("SELECT email FROM email_tokens WHERE id = ? AND purpose = ? AND expires_at > ?")
+		.prepare(
+			`SELECT email FROM email_tokens JOIN users USING (email)
+			 WHERE email_tokens.id = ? AND purpose = ? AND expires_at > ? AND users.id = user_id`,
+		)
 		.bind(await hashToken(token), purpose, Date.now())
 		.first<string>("email");
 

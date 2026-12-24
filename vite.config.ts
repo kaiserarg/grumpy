@@ -2,15 +2,13 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { publicPages } from "./prerender.ts";
 import { product } from "./src/web/content.ts";
 
-/** Puts the product's name and description from content.ts into index.html. */
+/** Puts the product's name from content.ts into index.html. */
 const productInHtml: Plugin = {
 	name: "product-in-html",
-	transformIndexHtml: (html) =>
-		html
-			.replace("%PRODUCT_NAME%", product.name)
-			.replace("%PRODUCT_DESCRIPTION%", product.description),
+	transformIndexHtml: (html) => html.replace("%PRODUCT_NAME%", product.name),
 };
 
 /** `pnpm e2e` keeps its database apart from the one `pnpm dev` uses. */
@@ -22,6 +20,7 @@ export default defineConfig({
 		tailwindcss(),
 		cloudflare(state ? { persistState: { path: `${state}/db` }, inspectorPort: false } : {}),
 		productInHtml,
+		publicPages,
 	],
 	resolve: { alias: { "@": new URL("./src/web", import.meta.url).pathname } },
 });

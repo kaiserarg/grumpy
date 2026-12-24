@@ -1,4 +1,4 @@
-import { type ComponentType, lazy, useEffect } from "react";
+import { type ComponentProps, type ComponentType, lazy, useEffect, useState } from "react";
 import { product } from "@/content";
 
 /** The page's own file couldn't be fetched: usually a newer version has replaced it. */
@@ -9,17 +9,27 @@ type AnyComponent = ComponentType<any>;
 
 /** A page that is downloaded when it is first opened: `page(() => import("./pages/Home"), "Home")`. */
 export function page<Name extends string, File extends Record<Name, AnyComponent>>(
-	load: () => Promise<File>,
+	download: () => Promise<File>,
 	name: Name,
 ) {
-	return lazy<File[Name]>(() =>
-		load().then(
-			(file) => ({ default: file[name] }),
+	let loaded: AnyComponent | undefined;
+	const load = () =>
+		download().then(
+			(file) => {
+				loaded = file[name];
+				return { default: file[name] };
+			},
 			(cause) => {
 				throw new PageLoadError("Could not load the page", { cause });
 			},
-		),
-	);
+		);
+	const Lazy = lazy(load);
+	function Page(props: ComponentProps<File[Name]>) {
+		// `lazy` leaves the screen empty for a moment even when the file is here, so go without it then.
+		const [Ready] = useState<AnyComponent>(() => loaded ?? Lazy);
+		return <Ready {...props} />;
+	}
+	return Object.assign(Page, { load });
 }
 
 /** Names the browser tab. */
