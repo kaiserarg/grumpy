@@ -66,8 +66,11 @@ export async function testDispatch(given: Partial<DispatchOptions> = {}) {
 		/** Hashes of plans approved with a command. */
 		local: new Set<string>(),
 	};
-	const sent: { operationId: string; answerId: string; answer: import("../../src/gate/messages.ts").Answer }[] =
-		[];
+	const sent: {
+		operationId: string;
+		answerId: string;
+		answer: import("../../src/gate/messages.ts").Answer;
+	}[] = [];
 	const lines: string[] = [];
 	const runner: Runner = runnerFor(executors);
 	const start = async () =>
