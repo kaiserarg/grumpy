@@ -1,6 +1,8 @@
 import { expect, inspect, item, linkFor, menu, PASSWORD, post, test } from "./people";
 
 test("the business owner gets in, and suspends and restores someone", async ({ meet }, info) => {
+	// Every admin page, each checked in light and dark.
+	test.slow();
 	const customer = await meet("Cleo", { workspace: `Cleo ${info.project.name}` });
 	const { page } = await meet("Boss");
 	// One of ADMIN_EMAILS, for each screen size.
@@ -54,7 +56,7 @@ test("the business owner gets in, and suspends and restores someone", async ({ m
 	await page.getByRole("button", { name: "Restore" }).click();
 	await expect(page.getByRole("button", { name: "Suspend" })).toBeVisible();
 	await signIn();
-	await expect(customer.page.getByRole("heading", { name: "Account" })).toBeVisible();
+	await expect(customer.page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();
 
 	await tabs.getByRole("link", { name: "Workspaces" }).click();
 	await inspect(page, "Business admin");
