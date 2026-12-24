@@ -9,6 +9,7 @@ import {
 } from "../../shared/members";
 import { type Member, type Role, workspaceInput } from "../../shared/schemas";
 import { record, recording } from "../activity";
+import { cancelBilling } from "../billing";
 import { newId } from "../crypto";
 import { canSend, limitInvites, sendInvite } from "../email";
 import { download, WORKSPACE } from "../export";
@@ -16,6 +17,7 @@ import { type AppEnv, body, fail } from "../http";
 import { createInvite, dropInvitesBy } from "../invites";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
 import { activity } from "./activity";
+import { billing } from "./billing";
 
 const MAX_OWNED = 20;
 
@@ -23,6 +25,7 @@ export const workspaces = new Hono<AppEnv>();
 workspaces.use(signedIn);
 workspaces.use("/:workspaceId/*", inWorkspace);
 workspaces.route("/:workspaceId/activity", activity);
+workspaces.route("/:workspaceId/billing", billing);
 
 workspaces.post("/", async (c) => {
 	const { name } = await body(c, workspaceInput);
@@ -141,10 +144,12 @@ workspaces.put("/:workspaceId/owner", ownerOnly, async (c) => {
 /** Everything of the workspace goes with it, through the tables' foreign keys. */
 workspaces.delete("/:workspaceId", ownerOnly, async (c) => {
 	const { name } = await body(c, deleteWorkspaceInput);
-	const { meta } = await c.env.DB.prepare("DELETE FROM workspaces WHERE id = ? AND name = ?")
-		.bind(c.var.workspaceId, name.trim())
-		.run();
-	if (!meta.changes) return fail(400, "That isn't the workspace's name");
+	const actual = await c.env.DB.prepare("SELECT name FROM workspaces WHERE id = ?")
+		.bind(c.var.workspaceId)
+		.first<string>("name");
+	if (actual !== name.trim()) return fail(400, "That isn't the workspace's name");
+	await cancelBilling(c, c.var.workspaceId);
+	await c.env.DB.prepare("DELETE FROM workspaces WHERE id = ?").bind(c.var.workspaceId).run();
 	return c.json({ ok: true });
 });
 

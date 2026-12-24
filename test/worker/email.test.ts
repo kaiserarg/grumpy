@@ -125,7 +125,7 @@ describe("confirming an email address", () => {
 		expect(await confirmed(changed)).toBe(false);
 	});
 
-	it("starts over when the address changes, and tells a confirmed old address", async () => {
+	it("starts over when the address changes, and tells the old one", async () => {
 		const { person, email } = await signedUp();
 		const [next, last] = [newEmail(), newEmail()];
 		const change = (to: string) =>
@@ -139,7 +139,18 @@ describe("confirming an email address", () => {
 		await vi.waitFor(async () =>
 			expect((await outbox(next)).at(-1)?.subject).toBe("Your email address was changed"),
 		);
-		expect(await outbox(email)).toHaveLength(1);
+	});
+
+	it("doesn't flood an address with notices", async () => {
+		const { person, email } = await signedUp();
+		const change = (to: string) =>
+			person.call("PUT", "/account/email", { email: to, password: PASSWORD });
+		for (let i = 0; i < 4; i++) {
+			expect((await change(newEmail())).status).toBe(200);
+			expect((await change(email)).status).toBe(200);
+		}
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect((await outbox(email)).filter((m) => m.subject.includes("changed"))).toHaveLength(3);
 	});
 
 	it("sends the link again, a few times", async () => {

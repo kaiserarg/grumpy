@@ -171,6 +171,26 @@ export async function sendInvite(c: Context<AppEnv>, to: string, token: string) 
 	});
 }
 
+/** Tells people that their account changed, in case it wasn't them. Send it with `background`. At most three an hour. */
+export async function sendNotice(c: Context<AppEnv>, to: string, changed: "email" | "password") {
+	const { origin } = new URL(c.req.url);
+	const subject = `Your ${changed === "email" ? "email address" : "password"} was changed`;
+	const recent = await c.env.DB.prepare(
+		"SELECT count(*) AS count FROM outbox WHERE created_at > ? AND to_email = ? AND subject = ?",
+	)
+		.bind(Date.now() - HOUR, to, subject)
+		.first<{ count: number }>();
+	if (recent && recent.count >= 3) return;
+	await sendEmail(c.env, {
+		to,
+		subject,
+		text:
+			changed === "email"
+				? `Your account at ${origin} now uses another email address, so you can't sign in with this one any more.\n\nIf you did this, there is nothing to do. If you didn't, someone else has your password: contact us right away.`
+				: `The password of your account at ${origin} was changed, and your other devices were signed out.\n\nIf you did this, there is nothing to do. If you didn't, choose a new password now: ${origin}/forgot`,
+	});
+}
+
 /** Uses up a link, and returns whose it was, with the address it went to. Null when it was used, has expired, or is made up. */
 export async function useLink(db: D1Database, purpose: Purpose, token: string, userId?: string) {
 	return db
