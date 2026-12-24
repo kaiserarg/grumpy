@@ -14,7 +14,7 @@
 		"check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
 		"deploy": "cf deploy",
 		"db:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local",
-		"smoke": "node test/browser/smoke.mjs"
+		"e2e": "playwright test --config test/browser/playwright.config.ts"
 	},
 	"dependencies": {
 		"@fontsource-variable/geist": "^5.3.1",
@@ -37,6 +37,7 @@
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "^4.14.1",
 		"@biomejs/biome": "^2.6.12",
 		"@cloudflare/vite-plugin": "^2.2.3",
 		"@cloudflare/vitest-plugin": "^1.13.2",
