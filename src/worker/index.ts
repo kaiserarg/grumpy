@@ -6,6 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import type { AppEnv, Settings } from "./http";
 import { account } from "./routes/account";
+import { admin } from "./routes/admin";
 import { auth } from "./routes/auth";
 import { join } from "./routes/join";
 import { recovery } from "./routes/recovery";
@@ -36,6 +37,7 @@ app.use(
 app.route("/stripe", webhook);
 app.use(csrf());
 app.route("/account", account);
+app.route("/admin", admin);
 app.route("/auth", auth);
 app.route("/auth", recovery);
 app.route("/join", join);

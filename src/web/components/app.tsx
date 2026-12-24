@@ -57,10 +57,14 @@ export function ErrorNote({ children }: { children?: ReactNode }) {
 	) : null;
 }
 
-/** Stands in for a list or page while it loads. */
+/** Stands in for a list or page while it loads. Unseen at first, so a quick answer doesn't flash. */
 export function Loading() {
 	return (
-		<div role="status" aria-label="Loading" className="space-y-3 p-4">
+		<div
+			role="status"
+			aria-label="Loading"
+			className="animate-in space-y-3 py-4 delay-200 duration-300 fill-mode-backwards fade-in"
+		>
 			<Skeleton className="h-6 w-1/3" />
 			<Skeleton className="h-20 w-full" />
 			<Skeleton className="h-20 w-full" />

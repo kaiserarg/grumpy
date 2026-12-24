@@ -3,13 +3,12 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { ErrorNote, Loading } from "@/components/app";
-import { SettingsPage } from "@/components/SettingsLayout";
+import { SettingsPage, SettingsSection } from "@/components/SettingsLayout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
-	CardAction,
 	CardContent,
 	CardDescription,
 	CardFooter,
@@ -155,35 +154,36 @@ function CurrentPlan({
 	const plan = planById(billing.plan);
 	const paid = plan.id !== FREE.id;
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					<h3>{plan.name} plan</h3>
+		<SettingsSection
+			title={
+				<span className="flex items-center gap-2">
+					{plan.name} plan
 					{billing.status === "trialing" && <Badge variant="secondary">Trial</Badge>}
 					{billing.endsAt && <Badge variant="secondary">Cancelled</Badge>}
-				</CardTitle>
-				<CardDescription>
+				</span>
+			}
+			description={
+				<>
 					{paid && billing.interval
 						? `${formatPrice(priceOf(plan, billing.interval))} a ${billing.interval}. `
 						: "Free of charge."}
 					{paid && billing.endsAt
 						? `Ends on ${day(billing.endsAt)}, then the workspace goes to the ${FREE.name} plan. Renew it under “Manage billing” to keep it or change it.`
 						: paid && billing.renewsAt && `Renews on ${day(billing.renewsAt)}.`}
-				</CardDescription>
-				{onManage && (
-					<CardAction>
-						<Button variant="outline" size="sm" disabled={busy} onClick={onManage}>
-							Manage billing
-						</Button>
-					</CardAction>
-				)}
-			</CardHeader>
-			<CardContent className="space-y-4">
-				{LIMITS.map((name) => (
-					<Usage key={name} name={name} used={billing.usage[name]} allowed={plan.limits[name]} />
-				))}
-			</CardContent>
-		</Card>
+				</>
+			}
+			action={
+				onManage && (
+					<Button variant="outline" size="sm" disabled={busy} onClick={onManage}>
+						Manage billing
+					</Button>
+				)
+			}
+		>
+			{LIMITS.map((name) => (
+				<Usage key={name} name={name} used={billing.usage[name]} allowed={plan.limits[name]} />
+			))}
+		</SettingsSection>
 	);
 }
 

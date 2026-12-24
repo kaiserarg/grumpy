@@ -1,8 +1,9 @@
 import { ThemeProvider } from "next-themes";
 import { lazy, StrictMode, Suspense } from "react";
 import { Route, Routes } from "react-router";
+import { ADMIN_PAGES, adminRoutes } from "./admin";
 import { PageBoundary } from "./components/ErrorBoundary";
-import { NotFound } from "./components/Message";
+import { Deleted, NotFound } from "./components/Message";
 import { MeProvider } from "./lib/me";
 import { page } from "./lib/page";
 import { PUBLIC_PAGES } from "./public";
@@ -13,6 +14,7 @@ const AppFrame = page(() => import("./components/AppFrame"), "AppFrame");
 const Shell = page(() => import("./components/Shell"), "Shell");
 const Home = page(() => import("./pages/Home"), "Home");
 const SettingsLayout = page(() => import("./components/SettingsLayout"), "SettingsLayout");
+const AdminShell = page(() => import("./components/AdminShell"), "AdminShell");
 const NewWorkspace = page(() => import("./pages/NewWorkspace"), "NewWorkspace");
 const ToBilling = page(() => import("./pages/ToBilling"), "ToBilling");
 const LogIn = page(() => import("./pages/SignIn"), "LogIn");
@@ -42,6 +44,7 @@ export function App() {
 							{PUBLIC_PAGES.map(({ path, element }) => (
 								<Route key={path} path={path} element={element} />
 							))}
+							<Route path="/deleted" element={<Deleted />} />
 							{/* Pages that need to know who is signed in */}
 							<Route element={<AppFrame />}>
 								<Route path="/login" element={<LogIn />} />
@@ -59,6 +62,11 @@ export function App() {
 										element={<SettingsLayout title="Settings" items={WORKSPACE_SETTINGS} />}
 									>
 										{settingsRoutes(WORKSPACE_SETTINGS)}
+									</Route>
+								</Route>
+								<Route path="/admin" element={<AdminShell />}>
+									<Route element={<SettingsLayout title="Business admin" items={ADMIN_PAGES} />}>
+										{adminRoutes}
 									</Route>
 								</Route>
 								<Route path="/account" element={<Shell />}>
