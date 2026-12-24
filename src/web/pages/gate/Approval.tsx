@@ -27,12 +27,18 @@ export function Approval() {
 }
 
 function Operation({ id }: { id: string }) {
+	const workspace = useWorkspace();
 	const { data, error } = useOperation(id);
 	const summary = data?.plan?.summary ?? data?.summary;
 	return (
 		<Page
 			title={data?.state === "waiting" ? "Approval" : "Operation"}
 			tabTitle={summary ?? "Approval"}
+			actions={
+				<Button asChild variant="outline" size="sm">
+					<Link to={`/w/${workspace.id}/approvals`}>All approvals</Link>
+				</Button>
+			}
 		>
 			<ErrorNote>{error?.message}</ErrorNote>
 			{!data && !error && <Loading />}
