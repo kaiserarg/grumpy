@@ -13,7 +13,8 @@
 		"types": ["@cloudflare/vitest-plugin/types"],
 		"paths": {
 			"@/*": ["./src/web/*"]
-		}
+		},
+		"allowImportingTsExtensions": true
 	},
 	"include": [
 		".cloudflare/types",
@@ -21,6 +22,7 @@
 		"src/worker",
 		"src/shared",
 		"test/worker",
-		"test/stripe/fake.ts"
+		"test/stripe/fake.ts",
+		"src/gate"
 	]
 }

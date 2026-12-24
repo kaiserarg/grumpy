@@ -10,6 +10,7 @@ import { reportError } from "./problems";
 import { account } from "./routes/account";
 import { admin } from "./routes/admin";
 import { auth } from "./routes/auth";
+import { connector } from "./routes/connector";
 import { join } from "./routes/join";
 import { problems } from "./routes/problems";
 import { recovery } from "./routes/recovery";
@@ -39,6 +40,8 @@ app.use(
 );
 // Before csrf, because Stripe calls it from outside. Its signature takes the place of that check.
 app.route("/stripe", webhook);
+// A program calls it, not a page. It proves itself with a code or a signature, never a cookie.
+app.route("/connector", connector);
 app.use(csrf());
 app.route("/account", account);
 app.route("/admin", admin);

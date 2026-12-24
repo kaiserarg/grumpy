@@ -30,6 +30,7 @@ export const KEPT: Record<string, string> = {
 	"activity.user_id":
 		"A random id that no longer leads to anyone, so the workspace's log stays whole",
 	"activity.details": "The same id, when others did something to them",
+	"policies.updated_by": "The same id, so that it is clear who last changed the rules",
 	"admin_log.target": "The same id, so that what admins did can be checked",
 	"admin_log.admin_id": "The same id",
 	"invites.email": "Another workspace's open invite to them. It goes within a week",

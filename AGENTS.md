@@ -1,5 +1,7 @@
 # Working on this app
 
+What the product is and how its parts fit: `docs/gate.md`. Read it before touching `src/gate`, `src/worker/gate` or `connector`.
+
 - Run `pnpm fix` and `pnpm check` before you call anything done.
 - Every query for workspace data filters by `c.var.workspaceId`, which `inWorkspace` has checked. Never trust an id from the request without it. Every new route has a test that a stranger gets 404.
 - Changes that need admin rights use `adminOnly`, and have a test that a member gets 403.

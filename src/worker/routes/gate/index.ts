@@ -1,0 +1,15 @@
+import { Hono } from "hono";
+import type { AppEnv } from "../../http";
+import { agents } from "./agents";
+import { devices } from "./devices";
+import { operations } from "./operations";
+import { policy } from "./policy";
+import { servers } from "./servers";
+
+/** Under /api/workspaces/:workspaceId/gate, behind `inWorkspace`. */
+export const gate = new Hono<AppEnv>();
+gate.route("/agents", agents);
+gate.route("/devices", devices);
+gate.route("/operations", operations);
+gate.route("/policy", policy);
+gate.route("/servers", servers);

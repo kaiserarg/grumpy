@@ -1,9 +1,13 @@
 import {
 	ChartNoAxesColumn,
 	CircleQuestionMark,
+	History,
 	House,
+	ListChecks,
 	LogOut,
+	Server,
 	Settings,
+	Stamp,
 	SunMoon,
 	UserRound,
 } from "lucide-react";
@@ -44,6 +48,10 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 /** Add a page to the menu here, and its route in main.tsx. */
 const MENU = [
 	{ to: "", label: "Home", icon: House },
+	{ to: "/approvals", label: "Approvals", icon: Stamp },
+	{ to: "/history", label: "History", icon: History },
+	{ to: "/servers", label: "Servers", icon: Server },
+	{ to: "/rules", label: "Rules", icon: ListChecks },
 	{ to: "/settings", label: "Settings", icon: Settings },
 ];
 

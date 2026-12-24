@@ -13,6 +13,13 @@ import { ACCOUNT_SETTINGS, settingsRoutes, WORKSPACE_SETTINGS } from "./settings
 const AppFrame = page(() => import("./components/AppFrame"), "AppFrame");
 const Shell = page(() => import("./components/Shell"), "Shell");
 const Home = page(() => import("./pages/Home"), "Home");
+const Approvals = page(() => import("./pages/gate/Approvals"), "Approvals");
+const Approval = page(() => import("./pages/gate/Approval"), "Approval");
+const OperationHistory = page(() => import("./pages/gate/History"), "History");
+const Servers = page(() => import("./pages/gate/Servers"), "Servers");
+const Server = page(() => import("./pages/gate/Server"), "Server");
+const Rules = page(() => import("./pages/gate/Rules"), "Rules");
+const Report = page(() => import("./pages/gate/Report"), "Report");
 const SettingsLayout = page(() => import("./components/SettingsLayout"), "SettingsLayout");
 const AdminShell = page(() => import("./components/AdminShell"), "AdminShell");
 const NewWorkspace = page(() => import("./pages/NewWorkspace"), "NewWorkspace");
@@ -57,6 +64,13 @@ export function App() {
 								<Route path="/new" element={<NewWorkspace />} />
 								<Route path="/w/:workspaceId" element={<Shell />}>
 									<Route index element={<Home />} />
+									<Route path="approvals" element={<Approvals />} />
+									<Route path="approvals/:operationId" element={<Approval />} />
+									<Route path="history" element={<OperationHistory />} />
+									<Route path="servers" element={<Servers />} />
+									<Route path="servers/:serverId" element={<Server />} />
+									<Route path="rules" element={<Rules />} />
+									<Route path="report" element={<Report />} />
 									<Route
 										path="settings"
 										element={<SettingsLayout title="Settings" items={WORKSPACE_SETTINGS} />}

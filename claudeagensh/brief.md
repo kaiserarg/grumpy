@@ -22,6 +22,6 @@ Stop when you are told to, or when no useful work is left. Finish or `team drop`
 ## Rules
 
 - Work only in your own checkout and use only your own number. Don't touch other folders, other agents' processes, or the team's services.
-- This machine is shared by the whole team. While you work, run only the tests you need (`pnpm vitest run test/worker/NAME.test.ts`). `team land` runs the rest.
+- This machine is shared by the whole team. While you work, run only the tests you need, and through the queue: `team run pnpm vitest run test/worker/NAME.test.ts`. The same goes for Playwright and builds. `team land` runs the rest.
 - Don't push to GitHub, deploy, buy anything, or send anything outside this machine. Reading documentation on the web is fine.
 - No secrets or personal data in code, issues or messages.

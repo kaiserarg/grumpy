@@ -37,6 +37,18 @@ export const PERSON: Part[] = [
 		columns: ["workspace_id", workspaceName, "role", "single_use", "email", "expires_at"],
 	},
 	{
+		name: "approval_devices",
+		table: "devices",
+		owner: "user_id",
+		columns: ["workspace_id", workspaceName, "name", "public_key", "created_at"],
+	},
+	{
+		name: "agent_tokens",
+		table: "agent_tokens",
+		owner: "created_by",
+		columns: ["workspace_id", workspaceName, "name", "created_at", "last_used_at"],
+	},
+	{
 		name: "messages_to_us",
 		table: "support_messages",
 		owner: "user_id",
@@ -86,6 +98,30 @@ export const WORKSPACE: Part[] = [
 		table: "activity",
 		owner: "workspace_id",
 		columns: ["user_id", personName, "action", "details", "created_at"],
+	},
+	{
+		name: "servers",
+		table: "servers",
+		owner: "workspace_id",
+		columns: ["id", "name", "about", "policy", "created_at", "enrolled_at", "last_seen_at"],
+	},
+	{
+		name: "approval_devices",
+		table: "devices",
+		owner: "workspace_id",
+		columns: ["user_id", personName, "name", "public_key", "created_at"],
+	},
+	{
+		name: "agent_tokens",
+		table: "agent_tokens",
+		owner: "workspace_id",
+		columns: ["name", "server_ids", "created_by", "created_at", "last_used_at"],
+	},
+	{
+		name: "rules",
+		table: "policies",
+		owner: "workspace_id",
+		columns: ["policy", "updated_by", "updated_at"],
 	},
 ];
 

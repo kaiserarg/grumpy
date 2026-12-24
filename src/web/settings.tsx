@@ -1,9 +1,11 @@
 import {
+	Bot,
 	CreditCard,
 	Settings as General,
 	History,
 	type LucideIcon,
 	Shield,
+	Smartphone,
 	UserRound,
 	Users,
 } from "lucide-react";
@@ -16,6 +18,8 @@ const Settings = page(() => import("./pages/Settings"), "Settings");
 const Activity = page(() => import("./pages/Activity"), "Activity");
 const Billing = page(() => import("./pages/Billing"), "Billing");
 const Members = page(() => import("./pages/Members"), "Members");
+const Agents = page(() => import("./pages/gate/Agents"), "Agents");
+const Devices = page(() => import("./pages/gate/Devices"), "Devices");
 const Profile = page(() => import("./pages/Account"), "Profile");
 const Security = page(() => import("./pages/Account"), "Security");
 
@@ -32,6 +36,8 @@ export type SettingsItem = {
 export const WORKSPACE_SETTINGS: SettingsItem[] = [
 	{ path: "", label: "General", icon: General, element: <Settings /> },
 	{ path: "members", label: "Members", icon: Users, element: <Members /> },
+	{ path: "agents", label: "Agents", icon: Bot, element: <Agents /> },
+	{ path: "devices", label: "Approval devices", icon: Smartphone, element: <Devices /> },
 	{ path: "billing", label: "Billing", icon: CreditCard, element: <Billing /> },
 	{ path: "activity", label: "Activity", icon: History, element: <Activity />, admin: true },
 ];

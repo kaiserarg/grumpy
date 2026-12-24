@@ -14,6 +14,7 @@ Set TEAM_WORKER to your number, or put it first:  team.py 3 sync
   note TYPE "text" [--detail TEXT]   FACT, OBSERVED, FAIL (100 characters), PATCH_SUMMARY, SUGGESTION (300)
   grep "a&b|c"    unfold G12         search all notes; read the detail behind one
   dm WORKER "text"    say "text"     message one peer now; post to the channel
+  run COMMAND ...                    run tests or a build when the machine has room: at most TEAM_SLOTS (4) at once
   land ISSUE "title"                 merge the latest main into your branch, run every check, open a PR, merge it
 """
 import fcntl
@@ -204,6 +205,21 @@ def land(issue, title):
     print(f"LANDED as PR {pull['number']}. Now post a PATCH_SUMMARY, then: git switch -c NEXT origin/main")
 
 
+def in_a_slot(command):
+    """Too many test runs at once make all of them time out, so they queue."""
+    folder = HOME / "slots"
+    folder.mkdir(exist_ok=True)
+    files = [open(folder / str(n), "w") for n in range(int(os.environ.get("TEAM_SLOTS", 4)))]
+    while True:
+        for file in files:
+            try:
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                continue
+            return subprocess.run(command).returncode
+        time.sleep(1)
+
+
 def main():
     command, *rest = args
     if command == "sync":
@@ -219,6 +235,8 @@ def main():
     elif command == "show":
         issue = gitea("GET", f"/issues/{rest[0]}")
         print(f"#{issue['number']} {issue['title']}\n\n{issue['body']}")
+    elif command == "run":
+        sys.exit(in_a_slot(rest))
     elif command == "new":
         print(f"#{gitea('POST', '/issues', {'title': rest[0], 'body': rest[1]})['number']} opened")
     elif command == "claim":

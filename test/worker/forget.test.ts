@@ -86,6 +86,19 @@ it("leaves nothing personal behind, except what is listed", async () => {
 		ann.id,
 		Date.now() + 60_000,
 	);
+	await run(
+		"INSERT INTO devices (id, workspace_id, user_id, name, public_key, key_id, created_at) VALUES (?1, ?2, ?3, 'Phone', 'x', ?1, 1)",
+		crypto.randomUUID(),
+		host.workspace,
+		ann.id,
+	);
+	await run(
+		"INSERT INTO agent_tokens (id, workspace_id, name, created_by, created_at) VALUES (?, ?, 'Agent', ?, 1)",
+		crypto.randomUUID(),
+		host.workspace,
+		ann.id,
+	);
+	await run("INSERT INTO policies VALUES (?, '{}', ?, 1)", host.workspace, ann.id);
 	await vi.waitFor(async () => {
 		const sql = "SELECT count(*) AS count FROM email_tokens WHERE user_id = ?";
 		expect(await count(sql, ann.id)).toBeGreaterThan(0);

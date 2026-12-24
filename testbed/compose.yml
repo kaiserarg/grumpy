@@ -1,0 +1,25 @@
+# Throwaway containers for trying the connector. Never point the connector at anything else from here.
+name: airlock-testbed
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: testbed
+      POSTGRES_DB: shop
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["./shop.sql:/docker-entrypoint-initdb.d/shop.sql:ro"]
+    tmpfs: ["/var/lib/postgresql/data"]
+    command: ["-c", "fsync=off"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d shop"]
+      interval: 1s
+      retries: 60
+  # Something harmless to look at, stop and start.
+  app:
+    image: alpine:3.20
+    labels: ["airlock.testbed=true"]
+    environment:
+      API_KEY: not-a-real-key-planted-for-tests
+    command:
+      ["sh", "-c", 'while true; do echo ''GET /orders 500 column "paid" is wrong''; sleep 5; done']
+    stop_grace_period: 1s

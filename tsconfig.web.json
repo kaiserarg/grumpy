@@ -5,7 +5,8 @@
 		"types": ["vite/client"],
 		"paths": {
 			"@/*": ["./src/web/*"]
-		}
+		},
+		"allowImportingTsExtensions": true
 	},
-	"include": ["src/web", "src/shared"]
+	"include": ["src/web", "src/shared", "src/gate"]
 }

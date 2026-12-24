@@ -18,6 +18,7 @@ import { createInvite, dropInvitesBy } from "../invites";
 import { adminOnly, inWorkspace, ownerOnly, signedIn } from "../session";
 import { activity } from "./activity";
 import { billing } from "./billing";
+import { gate } from "./gate/index";
 
 const MAX_OWNED = 20;
 
@@ -26,6 +27,7 @@ workspaces.use(signedIn);
 workspaces.use("/:workspaceId/*", inWorkspace);
 workspaces.route("/:workspaceId/activity", activity);
 workspaces.route("/:workspaceId/billing", billing);
+workspaces.route("/:workspaceId/gate", gate);
 
 workspaces.post("/", async (c) => {
 	const { name } = await body(c, workspaceInput);
