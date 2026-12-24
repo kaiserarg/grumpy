@@ -3,7 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Role, User } from "../shared/schemas";
 
-/** Settings and secrets that may be missing. The app works without them, so they aren't in cloudflare.config.ts. */
+/** Settings and secrets that may be missing: `optional` in cloudflare.config.ts. */
 export type Settings = {
 	/** Stripe. Billing is off until the first two are set. See the README. */
 	STRIPE_SECRET_KEY?: string;
@@ -16,7 +16,7 @@ export type Settings = {
 
 export type AppEnv = {
 	Bindings: Env & Settings;
-	Variables: { user: User; workspaceId: string; role: Role };
+	Variables: { user: User; sessionId: string; workspaceId: string; role: Role };
 };
 
 export const fail = (status: 400 | 401 | 403 | 404 | 409 | 429, message: string): never => {

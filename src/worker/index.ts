@@ -4,8 +4,10 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import type { AppEnv, Settings } from "./http";
+import { account } from "./routes/account";
 import { auth } from "./routes/auth";
 import { join } from "./routes/join";
+import { recovery } from "./routes/recovery";
 import { webhook } from "./routes/stripe";
 import { workspaces } from "./routes/workspaces";
 import { refuseLiveKey, StripeError } from "./stripe";
@@ -18,7 +20,9 @@ app.use(secureHeaders());
 // Before csrf, because Stripe calls it from outside. Its signature takes the place of that check.
 app.route("/stripe", webhook);
 app.use(csrf());
+app.route("/account", account);
 app.route("/auth", auth);
+app.route("/auth", recovery);
 app.route("/join", join);
 app.route("/workspaces", workspaces);
 

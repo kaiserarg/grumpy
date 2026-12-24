@@ -28,8 +28,8 @@ import {
 	type Interval,
 	LIMIT_LABELS,
 	type LimitName,
-	type Plan,
 	PLANS,
+	type Plan,
 	planById,
 	priceOf,
 } from "../../shared/plans";
@@ -126,10 +126,11 @@ function useReturn(path: string, reload: () => Promise<void>) {
 		const billing = await api<BillingState>("POST", `${path}/refresh`);
 		await reload();
 		if (!paid) return;
-		if (billing.subscribed) toast.success(`You're on the ${planById(billing.plan).name} plan`);
-		else toast("Your payment is being processed. The plan changes when it is through.");
+		const once = { id: "billing" };
+		if (billing.subscribed) toast.success(`You're on the ${planById(billing.plan).name} plan`, once);
+		else toast("Your payment is being processed. The plan changes when it is through.", once);
 	});
-	// biome-ignore lint/correctness/useExhaustiveDependencies: only the address starts this.
+	// Only the address starts this.
 	useEffect(() => {
 		if (!from) return;
 		setParams({}, { replace: true });

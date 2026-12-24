@@ -284,7 +284,7 @@ describe("webhook", () => {
 	});
 
 	it("handles an event once, even when it comes twice at the same time", async () => {
-		const { state, subscribe, log } = await setUp();
+		const { id, state, subscribe, log } = await setUp();
 		const subscription = await subscribe();
 		subscription.status = "past_due";
 		const event = await stripe.event("invoice.payment_failed", invoiceOf(subscription));
@@ -292,6 +292,10 @@ describe("webhook", () => {
 		await webhook(event);
 		const failures = (await log()).filter((line) => line.includes("payment"));
 		expect(failures).toHaveLength(1);
+		const { results } = await env.DB.prepare("SELECT text FROM outbox WHERE subject LIKE ?")
+			.bind("Payment failed%")
+			.all<{ text: string }>();
+		expect(results.filter((m) => m.text.includes(`/w/${id}/settings/billing`))).toHaveLength(1);
 		expect(await state()).toMatchObject({ plan: "pro", paymentProblem: true, status: "past_due" });
 	});
 
@@ -429,6 +433,20 @@ describe("deleting a workspace", () => {
 		expect(subscription.status).toBe("canceled");
 		const event = await stripe.event("customer.subscription.deleted", subscription);
 		expect((await webhook(event)).status).toBe(200);
+	});
+
+	it("cancels it too when the owner deletes their account", async () => {
+		const { owner, id, subscribe } = await setUp("Ivy");
+		const subscription = await subscribe();
+		const member = await memberOf(owner, id, "member");
+		const password = "correct horse battery";
+		// Refused while others would be left without an owner, and then nothing is cancelled.
+		expect((await call(owner, "DELETE", "/account", { password })).status).toBe(409);
+		expect(subscription.status).toBe("active");
+		expect((await call(member, "DELETE", "/account", { password })).status).toBe(200);
+		expect(subscription.status).toBe("active");
+		expect((await call(owner, "DELETE", "/account", { password })).status).toBe(200);
+		expect(subscription.status).toBe("canceled");
 	});
 
 	it("closes a checkout page that is still open", async () => {

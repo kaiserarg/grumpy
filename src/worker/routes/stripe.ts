@@ -1,9 +1,29 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { planById } from "../../shared/plans";
 import { record } from "../activity";
 import { syncSubscription } from "../billing";
+import { sendEmail } from "../email";
 import { type AppEnv, fail } from "../http";
 import { isConfigured, isFromStripe } from "../stripe";
+
+async function tellOwner(c: Context<AppEnv>, workspaceId: string) {
+	const owner = await c.env.DB.prepare(
+		`SELECT users.email, workspaces.name FROM members
+		 JOIN users ON users.id = members.user_id
+		 JOIN workspaces ON workspaces.id = members.workspace_id
+		 WHERE members.workspace_id = ? AND members.role = 'owner'`,
+	)
+		.bind(workspaceId)
+		.first<{ email: string; name: string }>();
+	if (!owner) return;
+	const page = `${new URL(c.req.url).origin}/w/${workspaceId}/settings/billing`;
+	await sendEmail(c.env, {
+		to: owner.email,
+		subject: `Payment failed for ${owner.name}`,
+		text: `We couldn't collect the payment for your workspace ${owner.name}. Update your payment details here to keep your plan:\n\n${page}`,
+		goodFor: 3 * 24 * 60 * 60 * 1000,
+	});
+}
 
 type StripeEvent = {
 	id: string;
@@ -60,6 +80,7 @@ webhook.post("/webhook", async (c) => {
 		}
 		if (event.type === "invoice.payment_failed" && result.first) {
 			await record(c, "billing.failed", {}, where);
+			await tellOwner(c, result.workspaceId);
 		}
 	}
 	return c.json({ ok: true });
