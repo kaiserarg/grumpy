@@ -157,22 +157,24 @@ function Session({ entries, working }: { entries: Entry[]; working: boolean }) {
 			<h2 id="session" className="border-b pb-3 font-semibold">
 				The agent's session
 			</h2>
-			<ol role="log" aria-label="The agent's session" className="divide-y">
-				{entries.map((entry, index) => (
-					<li key={index} className="space-y-1.5 py-4 text-sm">
-						<p className="text-xs text-muted-foreground">
-							{{ you: "You", agent: "Agent", door: "Through the door" }[entry.from]}
-						</p>
-						{entry.asked && <p className="font-medium">{entry.asked}</p>}
-						{entry.code && (
-							<pre className="rounded-md border bg-muted/50 px-3 py-2 font-mono text-[0.8125rem] whitespace-pre-wrap wrap-anywhere">
-								{entry.code}
-							</pre>
-						)}
-						<p className={cn(entry.asked && "text-muted-foreground")}>{entry.text}</p>
-					</li>
-				))}
-			</ol>
+			<div role="log" aria-label="The agent's session">
+				<ol className="divide-y">
+					{entries.map((entry, index) => (
+						<li key={index} className="space-y-1.5 py-4 text-sm">
+							<p className="text-xs text-muted-foreground">
+								{{ you: "You", agent: "Agent", door: "Through the door" }[entry.from]}
+							</p>
+							{entry.asked && <p className="font-medium">{entry.asked}</p>}
+							{entry.code && (
+								<pre className="rounded-md border bg-muted/50 px-3 py-2 font-mono text-[0.8125rem] whitespace-pre-wrap wrap-anywhere">
+									{entry.code}
+								</pre>
+							)}
+							<p className={cn(entry.asked && "text-muted-foreground")}>{entry.text}</p>
+						</li>
+					))}
+				</ol>
+			</div>
 			{working && <p className="py-4 text-sm text-muted-foreground">Working…</p>}
 		</section>
 	);
