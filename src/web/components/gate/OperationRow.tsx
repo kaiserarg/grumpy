@@ -14,11 +14,17 @@ const link = "text-muted-foreground underline underline-offset-4 hover:text-fore
 const day = new Intl.DateTimeFormat("en", { day: "numeric", month: "short" });
 
 /** Why it didn't happen, or who decided. For an undo this is where the rows that changed since are listed. */
-export function outcome({ state, answer, decidedBy }: OperationRecord) {
+export function outcome({ state, answer, decidedBy, planHash }: OperationRecord) {
 	if (state === "refused" && answer?.state === "refused") return answer.decision.reason;
 	if (state === "failed" && answer?.state === "failed") return answer.message;
-	if (state === "denied") return decidedBy ? `Denied by ${decidedBy}.` : null;
-	if (state === "expired") return "Nobody decided in time, so nothing happened.";
+	if (state === "denied")
+		return decidedBy
+			? `Denied by ${decidedBy}.`
+			: "Dropped, because the agent's token was revoked.";
+	if (state === "expired")
+		return planHash
+			? "Nobody approved it in time, so nothing happened."
+			: "The server didn't answer in time, so nothing happened.";
 	if (decidedBy && (state === "approved" || state === "done")) return `Approved by ${decidedBy}.`;
 	return null;
 }
