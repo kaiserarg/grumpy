@@ -1,3 +1,6 @@
+import { gateOf } from "./gate/stub";
+import { reportError } from "./problems";
+
 /** Workspaces that would be left without an owner if the person (?1) went. */
 export const STRANDED = `
 	SELECT workspaces.name FROM members me
@@ -35,3 +38,21 @@ export const KEPT: Record<string, string> = {
 	"admin_log.admin_id": "The same id",
 	"invites.email": "Another workspace's open invite to them. It goes within a week",
 };
+
+/**
+ * What the workspaces' Gates keep, after the database let go. One that can't be reached doesn't stop the
+ * others, and shows up under Problems.
+ */
+export async function forgetGates(
+	env: Env,
+	personId: string,
+	{ deleted, left }: { deleted: string[]; left: string[] },
+) {
+	const results = await Promise.allSettled([
+		...deleted.map((id) => gateOf(id).erase()),
+		...left.map((id) => gateOf(id).forgetPerson(personId)),
+	]);
+	for (const result of results) {
+		if (result.status === "rejected") reportError(env.DB, "forgetting operations", result.reason);
+	}
+}

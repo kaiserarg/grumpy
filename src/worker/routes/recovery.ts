@@ -10,6 +10,7 @@ import {
 	sendReset,
 	useLink,
 } from "../email";
+import { closeScreens } from "../gate/screens";
 import { type AppEnv, body, fail, refuseOwnEmail } from "../http";
 import { address } from "../limit";
 import { signedIn } from "../session";
@@ -59,6 +60,7 @@ recovery.post("/reset", async (c) => {
 		db.prepare("DELETE FROM email_tokens WHERE user_id = ?").bind(person.id),
 		endHalfSignIns(db, person.id),
 	]);
+	closeScreens(db, person.id);
 	background(sendNotice(c, person.email, "password"));
 	return c.json({ ok: true });
 });
