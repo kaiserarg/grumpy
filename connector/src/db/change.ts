@@ -34,6 +34,10 @@ function conditionsOf(
 	return conditions
 		.map(({ column: name, is, value }) => {
 			const column = columnOf(table, name);
+			// How many rows match would tell the agent what it isn't allowed to read.
+			if (!column.readable) {
+				throw new Refusal(`Agents may not read ${name}, so it can't be used to choose rows.`);
+			}
 			const field = quote(column.name);
 			if (is === "null" || is === "not null") {
 				if (value !== undefined) throw new Refusal(`"${is}" takes no value.`);

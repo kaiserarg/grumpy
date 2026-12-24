@@ -26,7 +26,7 @@ test("secrets in arguments are hidden, separate or in one text", () => {
 test("disks and times", () => {
 	expect(
 		disksIn(
-			"/dev/sda1 / ext4\nproc /proc proc\n/dev/sda1 /etc/hosts ext4\n/dev/sdb /my\\040disk xfs",
+			"/dev/sda1 / ext4\nproc /proc proc\n/dev/sda1 /etc/hosts ext4\n/dev/sdb /my\\040disk xfs\n/dev/sdc /snap squashfs",
 		),
 	).toEqual(["/", "/my disk"]);
 	expect([59, 3700, 90_000].map(duration)).toEqual(["0 min", "1 h 1 min", "1 d 1 h"]);

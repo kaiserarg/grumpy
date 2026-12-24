@@ -10,7 +10,7 @@ Before text leaves the server, `connector/src/secrets.ts` replaces what looks li
 - By name: values of anything called password, secret, token, credential, API key and the like, in env files, JSON, YAML, INI, connection strings, SQL, addresses and program options, including the short ones of `mysql`, `redis-cli`, `sshpass` and `curl`. In query results, whole cells in a column with such a name, or beside one.
 - The formats that have a fixed start, and JWTs, also when broken over several lines, with a time before each.
 
-When in doubt it hides too much: `password = readPassword()` in source code is hidden too.
+When in doubt it hides too much. Common forms of program code after such a name, such as `password = readPassword()` or `token: string`, are left, so that agents can read programs and write them back. A file with a hidden secret can be read, but not written back.
 
 ## What is not
 

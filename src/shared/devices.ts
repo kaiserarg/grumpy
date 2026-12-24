@@ -21,6 +21,8 @@ export function acceptCommand(device: { publicKey: string; name: string }) {
 		.normalize("NFKD")
 		.replace(/[^A-Za-z0-9 ._-]/g, "")
 		.replace(/^[^A-Za-z0-9]+/, "")
+		// The most the command takes.
+		.slice(0, 60)
 		.trim();
 	return `sudo airlock devices accept ${key} --name '${name || "device"}'`;
 }

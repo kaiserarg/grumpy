@@ -5,7 +5,11 @@ import { KINDS, type Kind, type Operation } from "./operations.ts";
 export const OUTCOMES = ["run", "approve", "never"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
-export const ruleSchema = z.object({
+/**
+ * Strict: a misspelled limit, such as "path" for "paths", must be an error. Left out, the rule would
+ * hold for everything.
+ */
+export const ruleSchema = z.strictObject({
 	id: z.string().min(1).max(64),
 	outcome: z.enum(OUTCOMES),
 	/** Which operations: exact kinds, or a family such as "file.*". Empty means all. */
@@ -19,14 +23,14 @@ export const ruleSchema = z.object({
 	maxRows: z.number().int().min(0).max(1000).optional(),
 	/** Matches from one hour of the day to another, in UTC. 22 to 6 goes past midnight. */
 	hours: z
-		.object({ from: z.number().int().min(0).max(23), to: z.number().int().min(0).max(23) })
+		.strictObject({ from: z.number().int().min(0).max(23), to: z.number().int().min(0).max(23) })
 		.optional(),
 	/** An `approve` that a phone isn't enough for: it takes a command on the server itself. */
 	critical: z.boolean().default(false),
 });
 export type Rule = z.output<typeof ruleSchema>;
 
-export const policySchema = z.object({
+export const policySchema = z.strictObject({
 	version: z.literal(1),
 	rules: z.array(ruleSchema).max(200),
 });

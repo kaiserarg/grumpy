@@ -5,7 +5,7 @@ import { gapsIn, hasUnseen, PlanView, Risk } from "@/components/gate/plan";
 import { Asked } from "@/components/gate/plan/Asked";
 import { Exact } from "@/components/gate/plan/Exact";
 import { UndoButton } from "@/components/gate/UndoButton";
-import { CommandBlock, ServerDot, StateBadge, TimeLeft } from "@/components/gate/ui";
+import { CommandBlock, Fingerprint, ServerDot, StateBadge, TimeLeft } from "@/components/gate/ui";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -47,7 +47,6 @@ function Detail({ latest }: { latest: OperationRecord }) {
 	const workspace = useWorkspace();
 	// What the person reads stays as it is under their eyes. A new version only comes in when they ask.
 	const [read, setRead] = useState(latest);
-	const [openedDecided] = useState(latest.state !== "waiting" && latest.state !== "sent");
 	const replaced = !!read.planHash && !!latest.planHash && read.planHash !== latest.planHash;
 	const shown =
 		replaced || (read.plan && !latest.plan)
@@ -57,7 +56,6 @@ function Detail({ latest }: { latest: OperationRecord }) {
 		if (!replaced && latest.plan) setRead(latest);
 	}, [replaced, latest]);
 	const { plan, state, serverName, askedBy, createdAt } = shown;
-	const outcome = <Outcome record={shown} />;
 	return (
 		<article className="mx-auto max-w-3xl space-y-6">
 			<header className="space-y-3">
@@ -111,7 +109,7 @@ function Detail({ latest }: { latest: OperationRecord }) {
 					)}
 				</dl>
 			</header>
-			{openedDecided && outcome}
+			<Outcome record={shown} />
 			{replaced && (
 				<Alert>
 					<AlertTitle>This changed since you opened it</AlertTitle>
@@ -124,7 +122,6 @@ function Detail({ latest }: { latest: OperationRecord }) {
 				</Alert>
 			)}
 			<WhatHappens key={shown.planHash} record={shown} replaced={replaced} />
-			{!openedDecided && outcome}
 		</article>
 	);
 }
@@ -153,12 +150,13 @@ function WhatHappens({ record, replaced }: { record: OperationRecord; replaced: 
 			</section>
 		);
 	}
+	const isLook = plan.preview.type === "look";
 	return (
 		<>
-			{(state === "waiting" || state === "approved") && <Risk plan={plan} />}
+			{(state === "waiting" || state === "approved") && !isLook && <Risk plan={plan} />}
 			<section aria-labelledby={title} className="space-y-3">
 				<h3 id={title} className="font-semibold">
-					{state === "done" ? "What changed" : "What would change"}
+					{isLook ? "What was asked" : state === "done" ? "What changed" : "What would change"}
 				</h3>
 				<PlanView plan={plan} onFolded={setFolded} />
 			</section>
@@ -192,6 +190,8 @@ function Decision({ record, folded }: { record: OperationRecord; folded: boolean
 				})
 			: await api<{ operation: OperationRecord }>("POST", `${path}/deny`);
 		showChange(workspace.id, operation);
+		// How it goes on stands above the plan, and can be many rows up from here.
+		window.scrollTo(0, 0);
 	});
 	const isPartial = folded || gapsIn(plan).length > 0;
 	const isUnseen = hasUnseen([plan.preview, plan.operation, plan.summary]);
@@ -367,6 +367,9 @@ function useWayToApprove({ id, serverId, serverName, plan }: OperationRecord): {
 					this there, and this page goes on by itself.
 				</p>
 				<CommandBlock label="On the server" command={acceptCommand(device)} />
+				<p>
+					It asks whether this browser shows the same key: <Fingerprint value={device.key} />
+				</p>
 			</>,
 		);
 	}
