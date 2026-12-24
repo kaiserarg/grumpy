@@ -4,11 +4,9 @@ import { Button } from "@/components/ui/button";
 import { product } from "@/content";
 import { useMe } from "@/lib/me";
 import { useTitle } from "@/lib/page";
+import { quietLink } from "@/lib/utils";
 import { SkipLink } from "./SkipLink";
 import { ThemeSelect } from "./ThemeSelect";
-
-const link =
-	"rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /** The frame around the public pages: name, pricing and sign-in on top, the small print below. */
 export function Site({ title, children }: { title?: string; children: ReactNode }) {
@@ -18,7 +16,7 @@ export function Site({ title, children }: { title?: string; children: ReactNode 
 		<div className="mx-auto flex min-h-svh max-w-5xl flex-col px-4 md:px-8">
 			<SkipLink />
 			<header className="flex h-16 items-center justify-between gap-4">
-				<Link to="/" className={`${link} truncate font-semibold tracking-tight`}>
+				<Link to="/" className={`${quietLink} truncate font-semibold tracking-tight`}>
 					{product.name}
 				</Link>
 				<nav aria-label="Main" className="flex items-center gap-1">
@@ -49,11 +47,14 @@ export function Site({ title, children }: { title?: string; children: ReactNode 
 			</main>
 			<footer className="mt-24 flex flex-wrap items-center gap-x-6 gap-y-3 border-t py-6 text-sm text-muted-foreground">
 				<span className="mr-auto">{product.name}</span>
-				<Link to="/terms" className={link}>
+				<Link to="/terms" className={quietLink}>
 					Terms
 				</Link>
-				<Link to="/privacy" className={link}>
+				<Link to="/privacy" className={quietLink}>
 					Privacy
+				</Link>
+				<Link to="/contact" className={quietLink}>
+					Contact
 				</Link>
 				<ThemeSelect />
 			</footer>

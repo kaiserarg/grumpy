@@ -1,7 +1,15 @@
-import { ChartNoAxesColumn, House, LogOut, Settings, SunMoon, UserRound } from "lucide-react";
+import {
+	ChartNoAxesColumn,
+	CircleQuestionMark,
+	House,
+	LogOut,
+	Settings,
+	SunMoon,
+	UserRound,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect } from "react";
-import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
+import { Link, Outlet, useLocation, useParams } from "react-router";
 import { ConfirmEmailNote } from "@/components/ConfirmEmailNote";
 import {
 	DropdownMenu,
@@ -23,11 +31,12 @@ import {
 	SidebarProvider,
 	useSidebar,
 } from "@/components/ui/sidebar";
-import { api } from "@/lib/api";
+import { signOut } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { lastWorkspace, rememberWorkspace } from "@/lib/workspace";
 import { Loading } from "./app";
 import { PageBoundary } from "./ErrorBoundary";
+import { NoAccess } from "./NoAccess";
 import { SignInFirst } from "./SignInFirst";
 import { SkipLink } from "./SkipLink";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
@@ -69,20 +78,16 @@ export function Shell() {
 	const { workspaceId } = useParams();
 	const { pathname } = useLocation();
 	const { me } = useMe();
+	const isMember = me?.workspaces.some((w) => w.id === workspaceId);
 	useEffect(() => {
-		if (workspaceId) rememberWorkspace(workspaceId);
-	}, [workspaceId]);
+		if (workspaceId && isMember) rememberWorkspace(workspaceId);
+	}, [workspaceId, isMember]);
 	if (!me) return <SignInFirst />;
 	// Pages outside a workspace, such as /account, keep showing the one the person came from.
 	const workspace = workspaceId
 		? me.workspaces.find((w) => w.id === workspaceId)
 		: lastWorkspace(me);
-	if (workspaceId && !workspace) return <Navigate to="/" replace />;
-	const signOut = async () => {
-		await api("POST", "/auth/logout");
-		// A full load, so nothing of this person is left for whoever signs in next.
-		location.assign("/login");
-	};
+	if (workspaceId && !workspace) return <NoAccess email={me.user.email} />;
 	return (
 		<SidebarProvider>
 			<SkipLink />
@@ -138,9 +143,17 @@ export function Shell() {
 								</Link>
 							</SidebarMenuButton>
 						</SidebarMenuItem>
+						<SidebarMenuItem>
+							<SidebarMenuButton asChild>
+								<Link to="/contact">
+									<CircleQuestionMark />
+									<span>Help</span>
+								</Link>
+							</SidebarMenuButton>
+						</SidebarMenuItem>
 						<ThemeMenu />
 						<SidebarMenuItem>
-							<SidebarMenuButton onClick={signOut}>
+							<SidebarMenuButton onClick={() => signOut()}>
 								<LogOut />
 								<span>Sign out</span>
 							</SidebarMenuButton>
@@ -157,7 +170,8 @@ export function Shell() {
 						</div>
 					}
 				>
-					<Outlet />
+					{/* A new role loads the page afresh, with what it now shows and allows. */}
+					<Outlet key={workspace?.role} />
 				</PageBoundary>
 			</SidebarInset>
 		</SidebarProvider>

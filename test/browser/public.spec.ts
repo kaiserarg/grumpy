@@ -5,6 +5,7 @@ const PAGES = {
 	"/pricing": "Pricing",
 	"/terms": "Terms of service",
 	"/privacy": "Privacy",
+	"/contact": "Contact",
 };
 
 for (const [path, heading] of Object.entries(PAGES)) {

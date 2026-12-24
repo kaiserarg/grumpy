@@ -34,7 +34,13 @@ export const PERSON: Part[] = [
 		name: "invites",
 		table: "invites",
 		owner: "created_by",
-		columns: ["workspace_id", workspaceName, "role", "single_use", "expires_at"],
+		columns: ["workspace_id", workspaceName, "role", "single_use", "email", "expires_at"],
+	},
+	{
+		name: "messages_to_us",
+		table: "support_messages",
+		owner: "user_id",
+		columns: ["email", "text", "created_at"],
 	},
 	{
 		name: "emails_sent",
@@ -67,7 +73,7 @@ export const WORKSPACE: Part[] = [
 		name: "invites",
 		table: "invites",
 		owner: "workspace_id",
-		columns: ["created_by", "role", "single_use", "expires_at"],
+		columns: ["created_by", "role", "single_use", "email", "expires_at"],
 	},
 	{
 		name: "subscriptions",
@@ -86,6 +92,9 @@ export const WORKSPACE: Part[] = [
 /** Data about people or workspaces that no download has, as `table.column`, with the reason. */
 export const LEFT_OUT: Record<string, string> = {
 	"billing_customers.workspace_id": "Only Stripe's ids. The payments themselves are at Stripe",
+	"two_step.user_id": "The secret that makes the codes",
+	"recovery_codes.user_id": "Hashes of the codes",
+	"half_sign_ins.user_id": "Sign-ins that wait for a code for ten minutes",
 	"email_tokens.user_id": "Secret links that stop working within days",
 };
 

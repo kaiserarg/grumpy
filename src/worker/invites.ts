@@ -12,6 +12,7 @@ export async function createInvite(
 		createdBy: string;
 		role: "admin" | "member";
 		singleUse: boolean;
+		email?: string;
 	},
 ) {
 	const room = await db
@@ -28,8 +29,8 @@ export async function createInvite(
 	const token = newToken();
 	await db
 		.prepare(
-			`INSERT INTO invites (id, workspace_id, role, created_by, expires_at, single_use)
-			 VALUES (?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO invites (id, workspace_id, role, created_by, expires_at, single_use, email)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		)
 		.bind(
 			await hashToken(token),
@@ -38,6 +39,7 @@ export async function createInvite(
 			invite.createdBy,
 			Date.now() + LIFETIME,
 			invite.singleUse ? 1 : 0,
+			invite.email ?? null,
 		)
 		.run();
 	return token;

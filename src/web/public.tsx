@@ -6,6 +6,7 @@ import { Landing, Start } from "./pages/Start";
 const Pricing = page(() => import("./pages/Pricing"), "Pricing");
 const Terms = page(() => import("./pages/Legal"), "Terms");
 const Privacy = page(() => import("./pages/Legal"), "Privacy");
+const Contact = page(() => import("./pages/Contact"), "Contact");
 
 type PublicPage = {
 	path: string;
@@ -23,4 +24,11 @@ export const PUBLIC_PAGES: PublicPage[] = [
 	{ path: "/pricing", element: <Pricing />, load: Pricing.load, ...pricing },
 	{ path: "/terms", element: <Terms />, load: Terms.load, ...terms },
 	{ path: "/privacy", element: <Privacy />, load: Privacy.load, ...privacy },
+	{
+		path: "/contact",
+		element: <Contact />,
+		load: Contact.load,
+		title: "Contact",
+		description: "Ask a question, report a problem, or get help with signing in.",
+	},
 ];
