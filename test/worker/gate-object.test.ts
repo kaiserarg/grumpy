@@ -2,6 +2,7 @@ import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "c
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { hashOf } from "../../src/gate/sign";
+import { askable } from "../../src/worker/gate/ask";
 import type { Gate } from "../../src/worker/gate/object";
 import { gateOf } from "../../src/worker/gate/stub";
 import { Person } from "./client";
@@ -451,6 +452,51 @@ describe("the list", () => {
 		expect((await owner.call("GET", path)).data).toMatchObject({
 			operation: { plan: change.plan },
 		});
+	});
+
+	it("finds what waits without reading the whole history", async () => {
+		const { connector, gate, workspaceId } = await start();
+		await connector.connect();
+		const change = await connector.propose();
+		const known = await askable(env.DB, workspaceId, connector.server.id);
+		if (!known) throw new Error("No server");
+		await runInDurableObject(gate, (_, { storage }) => {
+			storage.sql.exec(
+				`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+				 INSERT INTO operations (id, server_id, server_name, asked_by, asker_id, operation, state,
+					summary, cleared, created_at, updated_at)
+				 SELECT 'old-' || i, 's', 's', 'a', 'a', '{"kind":"host.info"}', 'done', 'x', 1, ? + i, 1 FROM n`,
+				Date.now() - 2 * DAY,
+			);
+		});
+		const read = await runInDurableObject(gate, async (object: Gate, { storage }) => {
+			const run = storage.sql.exec.bind(storage.sql);
+			const cursors: { rowsRead: number }[] = [];
+			storage.sql.exec = ((...input: Parameters<typeof run>) => {
+				const cursor = run(...input);
+				cursors.push(cursor);
+				return cursor;
+			}) as typeof run;
+			const rows = async (work: () => Promise<unknown>) => {
+				cursors.length = 0;
+				await work();
+				return cursors.reduce((sum, { rowsRead }) => sum + rowsRead, 0);
+			};
+			const found = await object.list({ states: ["sent", "waiting"] });
+			return {
+				ids: found.map(({ id }) => id),
+				waiting: await rows(() => object.list({ states: ["sent", "waiting"] })),
+				page: await rows(() => object.list({})),
+				ask: await rows(() => object.ask({ ...known, operation: LOOK, asker: ANN })),
+				deny: await rows(() => object.deny(change.id, ANN)),
+				alarm: await rows(() => object.alarm()),
+			};
+		});
+		expect(read.ids).toEqual([change.id]);
+		expect(read.page).toBeLessThan(120);
+		for (const rows of [read.waiting, read.ask, read.deny, read.alarm]) {
+			expect(rows).toBeLessThan(40);
+		}
 	});
 
 	it("gives an agent only its own", async () => {
