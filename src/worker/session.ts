@@ -89,3 +89,9 @@ export const adminOnly = createMiddleware<AppEnv>(async (c, next) => {
 	if (c.var.role === "member") return fail(403, "Only admins can do that");
 	await next();
 });
+
+/** Use after `inWorkspace`: everyone but the owner gets 403. */
+export const ownerOnly = createMiddleware<AppEnv>(async (c, next) => {
+	if (c.var.role !== "owner") return fail(403, "Only the owner can do that");
+	await next();
+});

@@ -107,7 +107,7 @@ account.delete("/", async (c) => {
 	const db = c.env.DB;
 	const userId = c.var.user.id;
 	// One transaction, and each step checks again, so someone joining meanwhile can't be stranded.
-	const [stranded, , deleted] = await db.batch<{ name: string }>([
+	const [stranded, , , deleted] = await db.batch<{ name: string }>([
 		db.prepare(`${STRANDED} ORDER BY workspaces.name`).bind(userId),
 		db
 			.prepare(
@@ -117,6 +117,13 @@ account.delete("/", async (c) => {
 					WHERE m.workspace_id = workspaces.id AND m.user_id != ?1)`,
 			)
 			.bind(userId),
+		db
+			.prepare(
+				`INSERT INTO activity (workspace_id, user_id, action, details, created_at)
+				 SELECT workspace_id, user_id, 'member.left', '{}', ?2 FROM members
+				 WHERE user_id = ?1 AND NOT EXISTS (${STRANDED})`,
+			)
+			.bind(userId, Date.now()),
 		db.prepare(`DELETE FROM users WHERE id = ?1 AND NOT EXISTS (${STRANDED})`).bind(userId),
 	]);
 	if (!deleted?.meta.changes) {

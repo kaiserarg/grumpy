@@ -1,7 +1,9 @@
 import { Hono } from "hono";
-import { loginInput, type Me, signupInput, type Workspace } from "../../shared/schemas";
+import { loginInput, type Me, type Role, signupInput, type Workspace } from "../../shared/schemas";
+import { record, recording } from "../activity";
 import { checkPassword, hashPassword, hashToken, newId } from "../crypto";
 import { type AppEnv, body, fail } from "../http";
+import { redeemInvite } from "../invites";
 import { endSession, signedIn, startSession } from "../session";
 
 export const auth = new Hono<AppEnv>();
@@ -22,36 +24,41 @@ auth.post("/signup", async (c) => {
 	const taken = await db.prepare("SELECT 1 FROM users WHERE email = ?").bind(input.email).first();
 	if (taken) return fail(409, "That email already has an account");
 
-	const invite = input.invite
-		? await db
-				.prepare("SELECT workspace_id, role FROM invites WHERE id = ? AND expires_at > ?")
-				.bind(await hashToken(input.invite), now)
-				.first<{ workspace_id: string; role: string }>()
-		: null;
-	if (input.invite && !invite) return fail(400, "That invite has expired");
-
 	const userId = newId();
-	const workspaceId = invite?.workspace_id ?? newId();
-	const statements = [
-		db
-			.prepare(
-				"INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
-			)
-			.bind(userId, input.email, input.name, await hashPassword(input.password), now),
-	];
-	if (!invite) {
-		statements.push(
+	const passwordHash = await hashPassword(input.password);
+	const values = [userId, input.email, input.name, passwordHash, now];
+	const columns = "INSERT INTO users (id, email, name, password_hash, created_at)";
+	let workspaceId = newId();
+	if (input.invite) {
+		const inviteId = await hashToken(input.invite);
+		// One batch, so of two people who sign up with a single-use invite, only one gets an account.
+		const [invites] = await db.batch<{ workspace_id: string; role: Role }>([
+			db
+				.prepare("SELECT workspace_id, role FROM invites WHERE id = ? AND expires_at > ?")
+				.bind(inviteId, now),
+			db
+				.prepare(`${columns} SELECT ?, ?, ?, ?, ? FROM invites WHERE id = ? AND expires_at > ?`)
+				.bind(...values, inviteId, now),
+			...redeemInvite(db, inviteId, userId, now),
+		]);
+		const invite = invites?.results[0];
+		if (!invite) return fail(400, "That invite has expired or was already used");
+		workspaceId = invite.workspace_id;
+		await record(c, "member.joined", { role: invite.role }, { workspaceId, userId });
+	} else {
+		await db.batch([
+			db.prepare(`${columns} VALUES (?, ?, ?, ?, ?)`).bind(...values),
 			db
 				.prepare("INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, ?)")
 				.bind(workspaceId, input.workspace ?? `${input.name}'s workspace`, now),
-		);
+			db
+				.prepare(
+					"INSERT INTO members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)",
+				)
+				.bind(workspaceId, userId, now),
+			recording(c, "workspace.created", {}, { workspaceId, userId }),
+		]);
 	}
-	statements.push(
-		db
-			.prepare("INSERT INTO members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)")
-			.bind(workspaceId, userId, invite?.role ?? "owner", now),
-	);
-	await db.batch(statements);
 	await startSession(c, userId);
 	return c.json({ workspaceId }, 201);
 });

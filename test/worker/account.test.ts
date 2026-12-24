@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { deviceName, type Session } from "../../src/shared/account";
+import type { ActivityPage } from "../../src/shared/activity";
 import type { Me } from "../../src/shared/schemas";
 import { Person } from "./client";
 
@@ -189,9 +190,14 @@ describe("deleting the account", () => {
 		expect(await exists("workspaces", data.id)).toBe(true);
 		expect((await me(owner)).workspaces).toHaveLength(2);
 
-		// The guest is free to go, and the workspace stays.
+		// The guest is free to go. The workspace stays, and its log says that they left.
 		expect((await remove(guest)).status).toBe(200);
 		expect(await exists("workspaces", shared)).toBe(true);
+		const log = await owner.call<ActivityPage>("GET", `/workspaces/${shared}/activity`);
+		expect(log.data.activity[0]).toMatchObject({
+			who: "A deleted account",
+			what: "left the workspace",
+		});
 		expect((await remove(owner)).status).toBe(200);
 		expect(await exists("workspaces", shared)).toBe(false);
 	});
