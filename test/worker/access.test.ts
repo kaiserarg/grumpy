@@ -131,4 +131,42 @@ describe("access", () => {
 			}
 		}
 	});
+
+	it("refuses real ids from another workspace or person, and changes nothing there", async () => {
+		const [victim, attacker] = [new Person(), new Person()];
+		const victimsWorkspace = await victim.signUp("Victim");
+		const workspace = await attacker.signUp("Attacker");
+		await victim.call("POST", `/workspaces/${victimsWorkspace}/invites`, { role: "member" });
+		const everything = async () => {
+			const tables = ["users", "members", "invites", "sessions", "workspaces"];
+			const all = await env.DB.batch(
+				tables.map((table) => env.DB.prepare(`SELECT * FROM ${table} ORDER BY rowid`)),
+			);
+			return all.map(({ results }) => results);
+		};
+		const { data } = await victim.call<{ user: { id: string } }>("GET", "/auth/me");
+		const one = (sql: string, id: string) => env.DB.prepare(sql).bind(id).first<string>("id");
+		/** Every parameter of a route that names something stored. A new one needs a line. */
+		const ids: Record<string, string | null> = {
+			":workspaceId": workspace,
+			":userId": data.user.id,
+			":inviteId": await one("SELECT id FROM invites WHERE workspace_id = ?", victimsWorkspace),
+			"/account/sessions/:id": await one("SELECT id FROM sessions WHERE user_id = ?", data.user.id),
+		};
+		const before = await everything();
+		const targets = list.filter(
+			({ path, access }) => path.replace(":workspaceId", "").includes(":") && access !== "anyone",
+		);
+		for (const { method, path, route } of targets) {
+			if (path === "/join/:token") continue;
+			const address = path.replace(/:\w+/g, (name) => ids[name] ?? ids[path] ?? `no id: ${name}`);
+			expect(address).not.toContain("no id");
+			const body = method === "GET" ? undefined : { role: "admin" };
+			expect([route, (await attacker.call(method, address, body)).status]).toEqual([route, 404]);
+		}
+		const takeOver = { userId: data.user.id };
+		const handOver = await attacker.call("PUT", `/workspaces/${workspace}/owner`, takeOver);
+		expect(handOver.status).toBe(404);
+		expect(await everything()).toEqual(before);
+	});
 });

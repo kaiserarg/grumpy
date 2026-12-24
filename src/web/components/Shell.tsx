@@ -28,6 +28,7 @@ import { useMe } from "@/lib/me";
 import { lastWorkspace, rememberWorkspace } from "@/lib/workspace";
 import { Loading } from "./app";
 import { PageBoundary } from "./ErrorBoundary";
+import { SignInFirst } from "./SignInFirst";
 import { SkipLink } from "./SkipLink";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
@@ -67,11 +68,11 @@ const isWithin = (pathname: string, page: string) =>
 export function Shell() {
 	const { workspaceId } = useParams();
 	const { pathname } = useLocation();
-	const { me, reload } = useMe();
+	const { me } = useMe();
 	useEffect(() => {
 		if (workspaceId) rememberWorkspace(workspaceId);
 	}, [workspaceId]);
-	if (!me) return <Navigate to="/login" replace />;
+	if (!me) return <SignInFirst />;
 	// Pages outside a workspace, such as /account, keep showing the one the person came from.
 	const workspace = workspaceId
 		? me.workspaces.find((w) => w.id === workspaceId)
@@ -79,7 +80,8 @@ export function Shell() {
 	if (workspaceId && !workspace) return <Navigate to="/" replace />;
 	const signOut = async () => {
 		await api("POST", "/auth/logout");
-		await reload();
+		// A full load, so nothing of this person is left for whoever signs in next.
+		location.assign("/login");
 	};
 	return (
 		<SidebarProvider>
