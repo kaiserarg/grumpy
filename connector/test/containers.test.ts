@@ -39,7 +39,10 @@ async function fakeDocker(inspected: InspectedContainer | null, answer?: Request
 		return response.writeHead(404).end('{"message":"no"}');
 	});
 	await new Promise<void>((resolve) => server.listen(settings.dockerSocket as string, resolve));
-	close = () => server.close();
+	close = () => {
+		server.closeAllConnections();
+		server.close();
+	};
 	return { context, calls, runner: runnerFor(executors) };
 }
 
@@ -163,6 +166,13 @@ describe("refusals", () => {
 		await expect(runner.look({ kind: "container.list" }, context)).rejects.toThrow(/set up/);
 		context.settings.dockerSocket = "/nowhere/docker.sock";
 		await expect(runner.look({ kind: "container.list" }, context)).rejects.toThrow(/ENOENT/);
+	});
+	test("a container that takes too long to stop is not called unchanged", async () => {
+		const { runner, context } = await fakeDocker(container(), () => {});
+		const plan = (await runner.plan(stop, context)) as never;
+		await expect(
+			runner.run(stop, plan, { ...context, signal: AbortSignal.timeout(500) }),
+		).rejects.toThrow(/may still do it/);
 	});
 	test("when the restore point can't be saved, nothing is stopped", async () => {
 		const { runner, context, calls } = await fakeDocker(container());
