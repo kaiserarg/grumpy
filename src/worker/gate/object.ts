@@ -1,55 +1,104 @@
 import { DurableObject } from "cloudflare:workers";
-import type { Approval } from "../../gate/messages";
+import { canonical, type Json } from "../../gate/canonical";
+import {
+	helloSchema,
+	type Keys,
+	MAX_MESSAGE,
+	open,
+	openApproval,
+	openSigned,
+	seal,
+} from "../../gate/envelope";
+import type { Approval, Challenge, Plan, ToService, Welcome } from "../../gate/messages";
 import type { Operation } from "../../gate/operations";
 import type { Policy } from "../../gate/policy";
-import type { OperationRecord, OperationState } from "../../gate/records";
-import type { Signed } from "../../gate/sign";
+import { type OperationRecord, SENT_TIME, WAITING_TIME } from "../../gate/records";
+import { exportPublic, hashOf, newKeyPair, type Signed, sign, toBase64 } from "../../gate/sign";
+import { describe } from "./ask";
+import { historyDaysOf } from "./history";
+import {
+	approvalOf,
+	type Filter,
+	hasOutput,
+	MIGRATIONS,
+	type Pending,
+	type Row,
+	Store,
+	toRecord,
+	UNSETTLED,
+	withoutOutput,
+} from "./store";
 
-/** Who asked for something: an agent's token, or a person for an undo. */
-export type Asker = { id: string; name: string };
+export type { Filter } from "./store";
+
+/** An agent's token or a person. The name is shown, and the id finds it again. */
+export type Person = { id: string; name: string };
 export type Ask = {
 	server: { id: string; name: string };
+	/** Already checked with `operationSchema`. */
 	operation: Operation;
 	policy: Policy;
-	asker: Asker;
+	asker: Person;
 };
-export type Filter = {
+export type Result = { ok: true; record: OperationRecord } | { ok: false; error: string };
+export type Reading = {
+	/** Only if this one asked for it. Always set it for an agent. */
 	askerId?: string;
-	serverId?: string;
-	states?: OperationState[];
-	/** Only older than this operation. */
-	before?: string;
-	limit?: number;
+	/** Hands over what a look found, which is then deleted here. */
+	take?: boolean;
 };
 
-const MIGRATIONS = [
-	`
-	CREATE TABLE operations (
-		id TEXT PRIMARY KEY,
-		server_id TEXT NOT NULL,
-		asked_by TEXT NOT NULL,
-		-- The token or person that asked, so an agent only sees its own.
-		asker_id TEXT NOT NULL,
-		operation TEXT NOT NULL,
-		state TEXT NOT NULL,
-		summary TEXT NOT NULL,
-		plan TEXT,
-		plan_hash TEXT,
-		answer TEXT,
-		answer_id TEXT,
-		decided_by TEXT,
-		undoable INTEGER NOT NULL DEFAULT 0,
-		undone_by TEXT,
-		undoes TEXT,
-		created_at INTEGER NOT NULL,
-		updated_at INTEGER NOT NULL
-	);
-	CREATE INDEX operations_recent ON operations(created_at DESC);
-	CREATE INDEX operations_state ON operations(state) WHERE state IN ('sent', 'waiting', 'approved');
-	-- The highest sequence number sent to and seen from each server.
-	CREATE TABLE sequences (server_id TEXT PRIMARY KEY, sent INTEGER NOT NULL, seen INTEGER NOT NULL);
-	`,
-];
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+/** Operations a workspace may have open at once. */
+const MAX_OPEN = 100;
+const MAX_OPERATION = 1024 * 1024;
+/** How long what a look found is kept when nobody fetches it. */
+const OUTPUT_TIME = 10 * MINUTE;
+/** How long an approved operation may stay without a word from its server. */
+const RUN_TIME = 60 * MINUTE;
+/** A connector pings every 30 seconds. After this long without one it counts as gone. */
+const SILENCE = 90 * 1000;
+/** How long a new connection has to prove which server it is, and how many may be trying at once. */
+const PROOF_TIME = 10 * 1000;
+const MAX_UNPROVEN = 5;
+/** A screen connects again after this, so that its session is checked again. */
+const SCREEN_TIME = 60 * MINUTE;
+const MAX_SCREENS = 200;
+const MAX_WAIT = 25 * 1000;
+
+const CLOSE = { again: 4000, replaced: 4001, gone: 4002, refused: 4003, tooLong: 1009 };
+
+type ServerSocket = {
+	type: "server";
+	id: string;
+	publicKey: string;
+	challenge: string;
+	/** Whether it has proven to be that server. */
+	proven: boolean;
+	since: number;
+};
+type ScreenSocket = { type: "screen"; personId: string; since: number };
+type Attachment = ServerSocket | ScreenSocket;
+
+const attachmentOf = (socket: WebSocket) => socket.deserializeAttachment() as Attachment;
+const close = (socket: WebSocket, code: number, reason: string) => {
+	try {
+		socket.close(code, reason);
+	} catch {
+		// It was closed already.
+	}
+};
+const randomText = () => toBase64(crypto.getRandomValues(new Uint8Array(32)));
+
+/** The addresses that the Worker's routes use to open a connection. They check who it is for first. */
+export const serverSocket = (server: { id: string; publicKey: string }) =>
+	socketRequest("server", { id: server.id, publicKey: server.publicKey });
+export const screenSocket = (personId: string) => socketRequest("screen", { id: personId });
+const socketRequest = (type: Attachment["type"], values: Record<string, string>) =>
+	new Request(`https://gate/${type}?${new URLSearchParams(values)}`, {
+		headers: { upgrade: "websocket" },
+	});
 
 /**
  * One per workspace, named by its id: the queue of operations, the live connections of its servers and of
@@ -59,8 +108,16 @@ export class Gate extends DurableObject<Env> {
 	/** Tests replace this to set the time. */
 	clock = () => Date.now();
 
+	private store: Store;
+	private keys: Promise<Keys> | null = null;
+	/** Work that must happen in order, by name: what comes from one server, and what goes to it. */
+	private turns = new Map<string, Promise<unknown>>();
+	private watchers = new Map<string, Set<() => void>>();
+
 	constructor(state: DurableObjectState, env: Env) {
 		super(state, env);
+		this.store = new Store(state.storage.sql);
+		state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
 		state.blockConcurrencyWhile(async () => {
 			const done = (await state.storage.get<number>("migrations")) ?? 0;
 			for (const migration of MIGRATIONS.slice(done)) state.storage.sql.exec(migration);
@@ -69,54 +126,661 @@ export class Gate extends DurableObject<Env> {
 	}
 
 	/** Stores it and sends it to the server. Answers at once: `wait` gives the result. */
-	async ask(_ask: Ask): Promise<OperationRecord> {
-		throw new Error("Not built yet");
+	async ask({ server, operation, policy, asker }: Ask): Promise<Result> {
+		if (JSON.stringify(operation).length > MAX_OPERATION) {
+			return { ok: false, error: "That is too much for one operation" };
+		}
+		if (this.store.countUnsettled() >= MAX_OPEN) {
+			return {
+				ok: false,
+				error: `${MAX_OPEN} operations are open already. Decide some of them first`,
+			};
+		}
+		let summary = describe(operation);
+		if (operation.kind === "undo") {
+			const problem = this.cantUndo(operation.operationId, server.id);
+			if (problem) return { ok: false, error: problem };
+			summary = `Undo: ${this.store.get(operation.operationId)?.summary}`;
+		}
+		const now = this.clock();
+		const id = crypto.randomUUID();
+		this.store.insert({ id, server, asker, operation, policy, summary, now });
+		await this.wakeBy(now + SENT_TIME);
+		this.changed(id);
+		await this.sendPending(id);
+		return this.result(id);
 	}
 
-	/** The operation once it is no longer just sent or approved, or as it is after `ms`. */
-	async wait(_operationId: string, _ms: number): Promise<OperationRecord | null> {
-		throw new Error("Not built yet");
+	private cantUndo(id: string, serverId: string) {
+		const row = this.store.get(id);
+		if (row?.server_id !== serverId) return "That operation isn't known";
+		if (row.undone_by) return "That was undone already";
+		if (!row.undoable) return "That can't be undone";
+		return this.store.openUndoOf(id) ? "Undoing that was asked for already" : null;
 	}
 
-	async get(_operationId: string): Promise<OperationRecord | null> {
-		throw new Error("Not built yet");
+	/**
+	 * The operation once it is no longer just sent or approved, or as it is after `ms`, at most 25 seconds.
+	 * With `settled` it also waits for a person to decide.
+	 */
+	async wait(
+		id: string,
+		ms: number,
+		{ settled = false, ...reading }: Reading & { settled?: boolean } = {},
+	): Promise<OperationRecord | null> {
+		let late = false;
+		let wake = () => {};
+		const timer = setTimeout(
+			() => {
+				late = true;
+				wake();
+			},
+			Math.min(Math.max(ms, 0), MAX_WAIT),
+		);
+		const watchers = this.watchers.get(id) ?? new Set();
+		this.watchers.set(id, watchers);
+		const watcher = () => wake();
+		watchers.add(watcher);
+		try {
+			while (!late) {
+				const row = this.store.get(id);
+				if (!row || (reading.askerId && row.asker_id !== reading.askerId)) return null;
+				if (!UNSETTLED.includes(row.state) || (row.state === "waiting" && !settled)) break;
+				await new Promise<void>((resolve) => {
+					wake = resolve;
+				});
+			}
+			return this.get(id, reading);
+		} finally {
+			clearTimeout(timer);
+			watchers.delete(watcher);
+			if (!watchers.size && this.watchers.get(id) === watchers) this.watchers.delete(id);
+		}
 	}
 
-	/** Newest first. */
-	async list(_filter: Filter): Promise<OperationRecord[]> {
-		throw new Error("Not built yet");
+	async get(id: string, { askerId, take }: Reading = {}): Promise<OperationRecord | null> {
+		const row = this.store.get(id);
+		if (!row || (askerId && row.asker_id !== askerId)) return null;
+		const record = toRecord(row);
+		if (take && hasOutput(record.answer)) {
+			this.store.update(row, { answer: withoutOutput(record.answer) });
+		}
+		return record;
+	}
+
+	/** Newest first, without plans and what looks found: `get` has those. */
+	async list(filter: Filter = {}): Promise<OperationRecord[]> {
+		return this.store.list(filter).map((row) => toRecord(row, true));
 	}
 
 	/** Passes a phone's approval to the server, which checks it for itself. */
 	async approve(
-		_operationId: string,
-		_approval: Signed<Approval>,
-		_device: { publicKey: string; person: string },
-	): Promise<{ ok: true; record: OperationRecord } | { ok: false; error: string }> {
-		throw new Error("Not built yet");
+		id: string,
+		approval: Signed<Approval>,
+		{ publicKey, person }: { publicKey: string; person: Person },
+	): Promise<Result> {
+		const refuse = (error: string) => ({ ok: false, error }) as const;
+		const before = this.store.get(id);
+		if (!before) return refuse("That operation isn't known");
+		if (before.state !== "waiting" || !before.plan_hash) return refuse(notWaiting(before));
+		const plan: Plan | null = before.plan && JSON.parse(before.plan);
+		if (plan?.decision.critical) {
+			return refuse(`This one takes a command on the server itself: airlock approve ${id}`);
+		}
+		const opened = await openApproval(approval, {
+			publicKey,
+			serverId: before.server_id,
+			operationId: id,
+			planHash: before.plan_hash,
+			now: this.clock(),
+		});
+		if (!opened.ok) return refuse(`That approval can't be used. ${opened.reason}`);
+		// An approval lasts minutes, so it can't wait for a server to come back.
+		if (!this.socketOf(before.server_id)) {
+			return refuse("The server is offline. Approve once it is back");
+		}
+		// Something else may have happened while the signature was checked.
+		const row = this.store.get(id);
+		if (row?.state !== "waiting" || row.plan_hash !== before.plan_hash) {
+			return refuse(row ? notWaiting(row) : "That operation isn't known");
+		}
+		const now = this.clock();
+		this.store.update(row, {
+			state: "approved",
+			approval: JSON.stringify(approval),
+			decided_by: person.name,
+			decided_by_id: person.id,
+			pending: "approved",
+			updated_at: now,
+		});
+		await this.wakeBy(now + RUN_TIME);
+		this.changed(id);
+		await this.sendPending(id);
+		return this.result(id);
 	}
 
-	async deny(_operationId: string, _person: string): Promise<OperationRecord | null> {
-		throw new Error("Not built yet");
+	/** Says no to what waits, or takes back what the server hasn't answered yet. */
+	async deny(id: string, person: Person): Promise<Result> {
+		const row = this.store.get(id);
+		if (!row) return { ok: false, error: "That operation isn't known" };
+		if (row.state !== "waiting" && row.state !== "sent") {
+			return { ok: false, error: notWaiting(row) };
+		}
+		await this.end(row, "denied", person);
+		return this.result(id);
+	}
+
+	/** For a token that was revoked: what it asked for and nobody approved yet is denied. */
+	async dropAsker(askerId: string): Promise<void> {
+		for (const row of this.store.open()) {
+			if (row.asker_id !== askerId || (row.state !== "sent" && row.state !== "waiting")) continue;
+			await this.end(row, "denied", null);
+		}
+	}
+
+	/** Settles it without the server, which is told to forget it. */
+	private async end(row: Row, state: "denied" | "expired", person: Person | null) {
+		this.store.update(row, {
+			state,
+			decided_by: person?.name ?? null,
+			decided_by_id: person?.id ?? null,
+			pending: "denied",
+			updated_at: this.clock(),
+		});
+		this.changed(row.id);
+		await this.sendPending(row.id);
 	}
 
 	/** Which servers are connected now. */
 	async online(): Promise<string[]> {
-		throw new Error("Not built yet");
+		const ids = this.ctx
+			.getWebSockets("server")
+			.filter((socket) => this.isLive(socket))
+			.map((socket) => (attachmentOf(socket) as ServerSocket).id);
+		return [...new Set(ids)];
 	}
 
 	/** The workspace's public key, made on first use. A server keeps it from its enrollment on. */
 	async publicKey(): Promise<string> {
-		throw new Error("Not built yet");
+		return (await this.ownKeys()).publicKey;
+	}
+
+	private ownKeys() {
+		this.keys ??= this.loadKeys().catch((error) => {
+			this.keys = null;
+			throw error;
+		});
+		return this.keys;
+	}
+
+	/** The private half is stored here and nowhere else, and no method returns it. */
+	private async loadKeys(): Promise<Keys> {
+		const algorithm = { name: "ECDSA", namedCurve: "P-256" };
+		let saved = await this.ctx.storage.get<{ publicKey: string; privateKey: JsonWebKey }>("keys");
+		if (!saved) {
+			const pair = await newKeyPair(true);
+			saved = {
+				publicKey: await exportPublic(pair.publicKey),
+				privateKey: (await crypto.subtle.exportKey("jwk", pair.privateKey)) as JsonWebKey,
+			};
+			await this.ctx.storage.put("keys", saved);
+		}
+		return {
+			publicKey: saved.publicKey,
+			privateKey: await crypto.subtle.importKey("jwk", saved.privateKey, algorithm, false, [
+				"sign",
+			]),
+		};
 	}
 
 	/** Disconnects a server and forgets everything about it. */
-	async dropServer(_serverId: string): Promise<void> {
-		throw new Error("Not built yet");
+	async dropServer(serverId: string): Promise<void> {
+		for (const socket of this.ctx.getWebSockets(`server:${serverId}`)) {
+			this.retire(socket, CLOSE.gone, "This server was removed");
+		}
+		this.store.deleteServer(serverId);
+		await this.tellOnline();
+	}
+
+	/** Closes the screens of someone who left the workspace or was signed out. */
+	async dropPerson(personId: string): Promise<void> {
+		for (const socket of this.ctx.getWebSockets(`screen:${personId}`)) {
+			close(socket, CLOSE.again, "Connect again");
+		}
+	}
+
+	/** Takes a deleted person's name out of the history. */
+	async forgetPerson(personId: string): Promise<void> {
+		await this.dropPerson(personId);
+		this.store.forgetName(personId);
 	}
 
 	/** For a deleted workspace: closes every connection and erases everything here. */
 	async erase(): Promise<void> {
-		throw new Error("Not built yet");
+		for (const socket of this.ctx.getWebSockets()) {
+			this.retire(socket, CLOSE.gone, "This workspace was deleted");
+		}
+		this.keys = null;
+		await this.ctx.storage.deleteAlarm();
+		await this.ctx.storage.deleteAll();
 	}
+
+	// Connections
+
+	/** Only for `serverSocket` and `screenSocket`. */
+	override async fetch(request: Request): Promise<Response> {
+		const url = new URL(request.url);
+		const id = url.searchParams.get("id") ?? "";
+		const { 0: client, 1: socket } = new WebSocketPair();
+		const since = this.clock();
+		if (url.pathname === "/screen") {
+			if (this.ctx.getWebSockets("screen").length >= MAX_SCREENS) {
+				return Response.json({ error: "Too many screens are open" }, { status: 429 });
+			}
+			this.ctx.acceptWebSocket(socket, ["screen", `screen:${id}`]);
+			socket.serializeAttachment({ type: "screen", personId: id, since } satisfies Attachment);
+			socket.send(JSON.stringify({ online: await this.online() }));
+			return new Response(null, { status: 101, webSocket: client });
+		}
+		// Anyone can knock. Until one proves which server it is, it can't disturb the one that did.
+		const unproven = this.ctx.getWebSockets(`server:${id}`).filter((other) => {
+			const { proven, since: started } = attachmentOf(other) as ServerSocket;
+			if (!proven && started <= since - PROOF_TIME) {
+				close(other, CLOSE.refused, "It took too long to say who it is");
+				return false;
+			}
+			return !proven && other.readyState === WebSocket.OPEN;
+		});
+		if (unproven.length >= MAX_UNPROVEN) {
+			return Response.json({ error: "Too many connections at once" }, { status: 429 });
+		}
+		const challenge = randomText();
+		const publicKey = url.searchParams.get("publicKey") ?? "";
+		this.ctx.acceptWebSocket(socket, ["server", `server:${id}`]);
+		socket.serializeAttachment({
+			type: "server",
+			id,
+			publicKey,
+			challenge,
+			proven: false,
+			since,
+		} satisfies Attachment);
+		socket.send(JSON.stringify({ type: "challenge", challenge } satisfies Challenge));
+		setTimeout(() => {
+			const now = attachmentOf(socket) as ServerSocket;
+			if (!now.proven) close(socket, CLOSE.refused, "It took too long to say who it is");
+		}, PROOF_TIME);
+		return new Response(null, { status: 101, webSocket: client });
+	}
+
+	override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+		const from = attachmentOf(socket);
+		// Screens only listen.
+		if (from.type === "screen") return;
+		if (typeof message !== "string" || message.length > MAX_MESSAGE) {
+			return close(socket, CLOSE.tooLong, "That message is too long");
+		}
+		await this.inTurn(`from:${from.id}`, async () => {
+			// Read again: the messages before this one may have changed it.
+			const server = attachmentOf(socket) as ServerSocket;
+			if (socket.readyState !== WebSocket.OPEN) return;
+			if (server.proven) await this.receive(server, message);
+			else await this.greet(socket, server, message);
+		});
+	}
+
+	override async webSocketClose(socket: WebSocket) {
+		await this.left(socket);
+	}
+	override async webSocketError(socket: WebSocket) {
+		await this.left(socket);
+	}
+
+	private async left(socket: WebSocket) {
+		const from = attachmentOf(socket);
+		close(socket, 1000, "");
+		if (from.type !== "server" || !from.proven) return;
+		socket.serializeAttachment({ ...from, proven: false });
+		await this.tellOnline();
+		await this.saveServer(from.id);
+	}
+
+	/** Checks that it holds the server's key, proves that this is the service, and sends what waited. */
+	private async greet(socket: WebSocket, server: ServerSocket, message: string) {
+		const hello = await openSigned("hello", helloSchema, message, server.publicKey);
+		if (
+			!hello.ok ||
+			hello.body.serverId !== server.id ||
+			hello.body.challenge !== server.challenge
+		) {
+			return close(socket, CLOSE.refused, "That isn't this server's key");
+		}
+		const keys = await this.ownKeys();
+		// Continues above what the server has seen, or it would refuse everything as old.
+		this.store.raise(server.id, { sent: hello.body.lastSeq });
+		const welcome: Welcome = {
+			v: 1,
+			serverId: server.id,
+			challenge: hello.body.ownChallenge,
+			lastSeq: this.store.sequences(server.id).seen,
+		};
+		const signed = JSON.stringify(await sign("to-server", welcome, keys));
+		if (socket.readyState !== WebSocket.OPEN) return;
+		for (const other of this.ctx.getWebSockets(`server:${server.id}`)) {
+			if (other !== socket && (attachmentOf(other) as ServerSocket).proven) {
+				this.retire(other, CLOSE.replaced, "This server connected again");
+			}
+		}
+		socket.serializeAttachment({ ...server, proven: true, since: this.clock() });
+		socket.send(signed);
+		await this.tellOnline();
+		await this.expire();
+		for (const row of this.store.pendingFor(server.id)) await this.sendPending(row.id);
+		await this.saveServer(server.id);
+	}
+
+	/** Closes a connection that no longer counts, so that its end isn't taken for the server's. */
+	private retire(socket: WebSocket, code: number, reason: string) {
+		const from = attachmentOf(socket);
+		if (from.type === "server") socket.serializeAttachment({ ...from, proven: false });
+		close(socket, code, reason);
+	}
+
+	private isLive(socket: WebSocket) {
+		const from = attachmentOf(socket);
+		if (from.type !== "server" || !from.proven || socket.readyState !== WebSocket.OPEN) {
+			return false;
+		}
+		const ping = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0;
+		return Math.max(ping, from.since) > this.clock() - SILENCE;
+	}
+	private socketOf = (serverId: string) =>
+		this.ctx.getWebSockets(`server:${serverId}`).find((socket) => this.isLive(socket));
+
+	private inTurn<T>(name: string, work: () => Promise<T>): Promise<T> {
+		const mine = (this.turns.get(name) ?? Promise.resolve()).then(work, work);
+		const settled = mine.catch(() => {});
+		this.turns.set(name, settled);
+		settled.then(() => {
+			if (this.turns.get(name) === settled) this.turns.delete(name);
+		});
+		return mine;
+	}
+
+	/** Signs and sends in order. A message that gets lost is sent again after reconnecting. */
+	private send(serverId: string, content: Parameters<typeof seal<"to-server">>[1]) {
+		return this.inTurn(`to:${serverId}`, async () => {
+			const socket = this.socketOf(serverId);
+			if (!socket) return;
+			const keys = await this.ownKeys();
+			const seq = this.store.sequences(serverId).sent + 1;
+			this.store.raise(serverId, { sent: seq });
+			const message = await seal("to-server", content, {
+				serverId,
+				seq,
+				now: this.clock(),
+				keys,
+			});
+			try {
+				socket.send(message);
+			} catch {
+				// It closed meanwhile.
+			}
+		});
+	}
+
+	private async sendPending(id: string) {
+		const row = this.store.get(id);
+		if (!row?.pending) return;
+		const content = messageFor(row, row.pending);
+		if (content) await this.send(row.server_id, content);
+	}
+
+	private async receive(server: ServerSocket, text: string) {
+		const opened = await open("to-service", text, {
+			publicKey: server.publicKey,
+			serverId: server.id,
+			now: this.clock(),
+			// Every message has its own number, so a higher one is also a new id.
+			seen: ({ seq }) => {
+				if (seq <= this.store.sequences(server.id).seen) return false;
+				this.store.raise(server.id, { seen: seq });
+				return true;
+			},
+		});
+		if (!opened.ok) {
+			console.warn("Refused a message from a server.", opened.reason);
+			return;
+		}
+		const message = opened.body;
+		if (message.type === "about") {
+			await this.saveServer(server.id, JSON.stringify(message.about));
+			return;
+		}
+		await this.answered(server.id, message);
+		await this.send(server.id, { type: "received", answerTo: message.answerId });
+	}
+
+	/** Stores an answer, unless it was stored before or makes no sense. */
+	private async answered(
+		serverId: string,
+		{ operationId, answerId, answer }: Extract<ToService, { type: "answer" }>,
+	) {
+		const plan = "plan" in answer ? answer.plan : null;
+		const planHash = plan && (await hashOf(plan as unknown as Json));
+		const row = this.store.get(operationId);
+		// One server can't answer for another. After its last word nothing changes any more.
+		if (row?.server_id !== serverId || row.answer_id) return;
+		const now = this.clock();
+		const final = { answer_id: answerId, policy: null, pending: null, updated_at: now };
+
+		const fits =
+			!plan ||
+			(plan.operationId === operationId &&
+				plan.serverId === serverId &&
+				(answer.state !== "waiting" || answer.planHash === planHash) &&
+				(row.cleared === 1 || canonical(plan.operation as Json) === canonical(JSON.parse(row.operation))));
+
+		if (answer.state === "waiting") {
+			if (row.state !== "sent") return;
+			if (!fits) {
+				this.store.update(row, {
+					state: "failed",
+					answer: JSON.stringify({
+						state: "failed",
+						message: "The server's plan isn't for what was asked, so nothing was done",
+					}),
+					pending: "denied",
+					updated_at: now,
+				});
+				this.changed(operationId);
+				await this.sendPending(operationId);
+				return;
+			}
+			this.store.update(row, {
+				state: "waiting",
+				summary: answer.plan.summary.slice(0, 500),
+				plan: JSON.stringify(plan),
+				plan_hash: planHash,
+				policy: null,
+				pending: null,
+				updated_at: now,
+			});
+			await this.wakeBy(row.created_at + WAITING_TIME);
+		} else if (answer.state === "refused") {
+			// What a person or the clock ended stays that way. The server only says that it knows.
+			this.store.update(
+				row,
+				UNSETTLED.includes(row.state)
+					? { ...final, state: "refused", answer: JSON.stringify(answer) }
+					: { pending: null, answer_id: answerId },
+			);
+		} else if (answer.state === "failed") {
+			this.store.update(row, { ...final, state: "failed", answer: JSON.stringify(answer) });
+		} else {
+			// It ran, whatever was thought of it here, and the history must say so.
+			const own: Plan | null = row.plan && JSON.parse(row.plan);
+			const shown = own ?? (fits ? plan : null);
+			this.store.update(row, {
+				...final,
+				state: "done",
+				answer: JSON.stringify({ ...answer, plan: null }),
+				summary: shown?.summary.slice(0, 500) ?? row.summary,
+				plan: shown && !row.cleared ? JSON.stringify(shown) : null,
+				plan_hash: row.plan_hash ?? (fits ? planHash : null),
+				undoable: answer.undoable ? 1 : 0,
+				decided_by:
+					row.state === "waiting" && own ? "A command on the server" : row.decided_by,
+			});
+			if (row.undoes) {
+				const original = this.store.get(row.undoes);
+				if (original) {
+					this.store.update(original, { undone_by: row.id, undoable: 0, updated_at: now });
+					this.changed(original.id);
+				}
+			}
+			if (hasOutput(answer)) await this.wakeBy(now + OUTPUT_TIME);
+		}
+		this.changed(operationId);
+	}
+
+	/** Wakes those who wait for it, and tells every open screen. */
+	private changed(id: string) {
+		for (const watcher of [...(this.watchers.get(id) ?? [])]) watcher();
+		const row = this.store.get(id);
+		if (row) this.tell({ operation: toRecord(row, true) });
+	}
+	private tellOnline = async () => this.tell({ online: await this.online() });
+	private tell(message: { operation: OperationRecord } | { online: string[] }) {
+		const text = JSON.stringify(message);
+		for (const socket of this.ctx.getWebSockets("screen")) {
+			if (attachmentOf(socket).since <= this.clock() - SCREEN_TIME) {
+				close(socket, CLOSE.again, "Connect again");
+				continue;
+			}
+			try {
+				socket.send(text);
+			} catch {
+				// It closed meanwhile.
+			}
+		}
+	}
+
+	private result(id: string): Result {
+		const row = this.store.get(id);
+		return row
+			? { ok: true, record: toRecord(row) }
+			: { ok: false, error: "That operation isn't known" };
+	}
+
+	/** Keeps when a server was last here, and what it says about itself, for the list of servers. */
+	private async saveServer(serverId: string, about: string | null = null) {
+		const workspaceId = this.ctx.id.name;
+		if (!workspaceId) return;
+		try {
+			await this.env.DB.prepare(
+				`UPDATE servers SET last_seen_at = ?1, about = coalesce(?2, about)
+				 WHERE id = ?3 AND workspace_id = ?4 AND (?2 IS NULL OR about IS NOT ?2)`,
+			)
+				.bind(this.clock(), about, serverId, workspaceId)
+				.run();
+		} catch (error) {
+			// The next connection writes it again.
+			console.error("Couldn't save when a server was seen.", error);
+		}
+	}
+
+	// Time
+
+	private async wakeBy(time: number) {
+		const at = Math.max(time, Date.now() + 1000);
+		const set = await this.ctx.storage.getAlarm();
+		if (set === null || set > at) await this.ctx.storage.setAlarm(at);
+	}
+
+	override async alarm() {
+		await this.expire();
+		const now = this.clock();
+		this.store.clearContents(now);
+		const oldest = this.store.oldest(false);
+		if (oldest === null) return;
+		const next = [this.nextDue(), oldest + 7 * DAY];
+		if (oldest <= now - 7 * DAY) {
+			// Set first, so that a failure below can't stop the clock.
+			next[1] = now + DAY;
+			await this.wakeBy(Math.min(...next));
+			const days = await historyDaysOf(this.env.DB, this.ctx.id.name ?? "");
+			this.store.deleteBefore(now - days * DAY);
+		} else await this.wakeBy(Math.min(...next));
+	}
+
+	/** Ends what took too long. Also before anything is sent again, so nothing old goes out. */
+	private async expire() {
+		const now = this.clock();
+		for (const row of this.store.open()) {
+			const due = dueAt(row);
+			if (due === null || due > now) continue;
+			if (row.state === "sent" || row.state === "waiting") await this.end(row, "expired", null);
+			else if (row.state === "approved") {
+				this.store.update(row, {
+					state: "failed",
+					answer: JSON.stringify({
+						state: "failed",
+						message:
+							"The server never said what happened. It may have been done: look before trying again",
+					}),
+					pending: null,
+					updated_at: now,
+				});
+				this.changed(row.id);
+			} else {
+				const answer = row.answer && JSON.parse(row.answer);
+				this.store.update(row, {
+					pending: null,
+					answer: hasOutput(answer) ? withoutOutput(answer) : row.answer,
+				});
+			}
+		}
+	}
+
+	private nextDue() {
+		const times = this.store.open().map((row) => dueAt(row) ?? Number.POSITIVE_INFINITY);
+		const full = this.store.oldest(true);
+		// What is still open at a day old is asked about again when its own time comes.
+		if (full !== null) times.push(Math.max(full + WAITING_TIME, this.clock() + 10 * MINUTE));
+		return Math.min(...times);
+	}
+}
+
+/** When something must happen to an open operation. */
+function dueAt(row: Row) {
+	if (row.state === "sent") return row.created_at + SENT_TIME;
+	if (row.state === "waiting") return row.created_at + WAITING_TIME;
+	if (row.state === "approved") return row.updated_at + RUN_TIME;
+	if (row.pending) return row.updated_at + WAITING_TIME;
+	return row.open ? row.updated_at + OUTPUT_TIME : null;
+}
+
+const ENDED: Partial<Record<OperationRecord["state"], string>> = {
+	sent: "The server hasn't answered yet",
+	approved: "It was approved already",
+	done: "It was done already",
+	denied: "It was denied already",
+	expired: "It waited too long. Ask for it again",
+};
+const notWaiting = (row: Row) => ENDED[row.state] ?? "It isn't waiting any more";
+
+function messageFor(row: Row, pending: Pending): Parameters<typeof seal<"to-server">>[1] | null {
+	if (pending === "denied") return { type: "denied", operationId: row.id };
+	if (pending === "approved") {
+		const approval = approvalOf(row);
+		return approval && { type: "approved", operationId: row.id, approval };
+	}
+	return {
+		type: "ask",
+		operationId: row.id,
+		operation: JSON.parse(row.operation),
+		policy: row.policy ? JSON.parse(row.policy) : { version: 1, rules: [] },
+		askedBy: row.asked_by.slice(0, 200),
+	};
 }

@@ -12,7 +12,7 @@ import { confirmPassword } from "../confirm-password";
 import { hashPassword } from "../crypto";
 import { background, sendConfirmation, sendNotice } from "../email";
 import { download, PERSON } from "../export";
-import { forgetPerson, STRANDED } from "../forget";
+import { forgetGates, forgetPerson, STRANDED } from "../forget";
 import { type AppEnv, body, fail, refuseOwnEmail } from "../http";
 import { clearSessionCookie, signedIn } from "../session";
 import { endHalfSignIns } from "../two-step";
@@ -118,6 +118,10 @@ account.delete("/", async (c) => {
 		)
 		.bind(userId)
 		.all<{ id: string }>();
+	const { results: all } = await db
+		.prepare("SELECT workspace_id AS id FROM members WHERE user_id = ?")
+		.bind(userId)
+		.all<{ id: string }>();
 	for (const { id } of alone) await cancelBilling(c, id);
 	// One transaction, and each step checks again, so someone joining meanwhile can't be stranded.
 	const results = await db.batch<{ name: string }>([
@@ -147,6 +151,9 @@ account.delete("/", async (c) => {
 			`You are the only owner of ${names}. Make someone else an owner, or remove the other members, first.`,
 		);
 	}
+	const deleted = alone.map(({ id }) => id);
+	const left = all.map(({ id }) => id).filter((id) => !deleted.includes(id));
+	await forgetGates(c.env, userId, { deleted, left });
 	clearSessionCookie(c);
 	return c.json({ ok: true });
 });
