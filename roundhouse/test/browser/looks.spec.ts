@@ -3,9 +3,14 @@ import { expect, sound, test } from "./base.ts";
 
 test("on a low screen, what the agent does now is in view", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 720 });
+	await page.route("**/api/approvals", async (route) => {
+		await page.locator(".task-run .pane > :last-child").waitFor();
+		await route.continue();
+	});
 	await page.goto("/board/downloads/2");
 	await expect(page.getByRole("region", { name: "Waits for you" })).toBeVisible();
-	await expect(page.locator(".task-run .pane > :last-child")).toBeInViewport({ ratio: 1 });
+	// Whatever comes first, the steps or the question above them. Rows end on fractions of a pixel.
+	await expect(page.locator(".task-run .pane > :last-child")).toBeInViewport({ ratio: 0.9 });
 	await expect(page.getByLabel("Write to Agent 1")).toBeInViewport({ ratio: 1 });
 });
 

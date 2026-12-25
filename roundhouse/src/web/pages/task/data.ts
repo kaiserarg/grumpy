@@ -156,6 +156,16 @@ export function useEnd<T extends HTMLElement>() {
 		const { current: at } = pane;
 		if (at && stick.current) at.scrollTop = at.scrollHeight;
 	});
+	// It gets lower when something appears above it, such as a question that came after the steps. Nothing here draws again then.
+	useEffect(() => {
+		const { current: at } = pane;
+		if (!at) return;
+		const resized = new ResizeObserver(() => {
+			if (stick.current) at.scrollTop = at.scrollHeight;
+		});
+		resized.observe(at);
+		return () => resized.disconnect();
+	});
 	const scrolled = () => {
 		const at = pane.current;
 		if (!at) return true;
