@@ -48,6 +48,9 @@ type Options = {
 	tickMs?: number;
 };
 
+/** After how long without use a model leaves the memory. 0: never. */
+export const idleMinutes = (hub: Hub) => hub.db.setting("local_idle_minutes", 15);
+
 /** A second crash within this time marks the model as failed. */
 const crashWindow = 10 * 60_000;
 
@@ -59,7 +62,7 @@ export class Runner {
 	/** Every process we have, with the ones that are finishing their last answers. */
 	#all = new Set<One>();
 	#starting = new Map<string, Promise<void>>();
-	#failed = new Map<string, { why: string; at: number }>();
+	#failed = new Map<string, { why: string; at: number; build: string }>();
 	#crashed = new Map<string, number>();
 	#waiting = new Map<string, string>();
 	/** Starts happen one after another, so two can't both take the last of the memory. */
@@ -204,7 +207,7 @@ export class Runner {
 				const { signal } = await one.server.exited;
 				if (signal && this.#mayRetry(id)) continue;
 				const why = error instanceof Error ? error.message : String(error);
-				this.#failed.set(id, { why, at: Date.now() });
+				this.#failed.set(id, { why, at: Date.now(), build: one.build });
 				throw new ProviderError("unreachable", why);
 			}
 		}
@@ -270,7 +273,7 @@ export class Runner {
 			// One that ends while it loads is #load's to handle.
 			if (one.state === "on" && !this.#hub.closing.aborted) {
 				if (this.#mayRetry(id)) void this.#start(id);
-				else this.#failed.set(id, { why: reason(server.log(), ended), at: Date.now() });
+				else this.#failed.set(id, { why: reason(server.log(), ended), at: Date.now(), build: build.id });
 			}
 			this.#tell(id);
 		});
@@ -342,7 +345,7 @@ export class Runner {
 
 	/** Stops what nobody used for a while. */
 	#rest() {
-		const minutes = this.#hub.db.setting("local_idle_minutes", 15);
+		const minutes = idleMinutes(this.#hub);
 		if (!minutes) return;
 		for (const one of this.#now.values()) {
 			if (one.state === "on" && !one.uses && Date.now() - one.usedAt > minutes * 60_000) this.#retire(one);
@@ -351,6 +354,14 @@ export class Runner {
 
 	/** An engine got another build. Models that follow it move over. */
 	async #follow() {
+		for (const [id, failed] of [...this.#failed]) {
+			const file = this.#options.find(id);
+			const build = file && (await buildFor(this.#hub, file.engine, file.pinnedBuild));
+			// What went wrong was the other build's fault, or may have been.
+			if (!build || build.id === failed.build) continue;
+			this.#forgive(id);
+			this.#tell(id);
+		}
 		for (const one of [...this.#now.values()]) {
 			const build = await buildFor(this.#hub, one.file.engine, one.file.pinnedBuild);
 			if (!build || build.id === one.build || this.#now.get(one.file.id) !== one) continue;

@@ -141,7 +141,7 @@ it("moves on to another model when this one can't start, and says why when there
 });
 
 it("starts again after one crash, and gives up after two with the reason", async () => {
-	const { runner, starts } = await setup();
+	const { hub, runner, starts } = await setup();
 	const first = await runner.borrow("one", never);
 	await ask(first, "/die").catch(() => {});
 	first.release();
@@ -154,7 +154,11 @@ it("starts again after one crash, and gives up after two with the reason", async
 	expect(runner.log("one").join("\n")).toContain("something broke");
 	await expect(runner.borrow("one", never)).rejects.toThrow("something broke");
 	expect(starts("one")).toHaveLength(2);
-	// A person can still insist.
+	// Another build is another chance, without waiting.
+	addBuild(hub, "b2");
+	hub.bus.tell("engines", "llama");
+	await until(() => runner.state("one").state === "off");
+	// A person can insist, too.
 	await runner.start("one");
 	expect(runner.state("one").state).toBe("on");
 });
