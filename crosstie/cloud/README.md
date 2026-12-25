@@ -2,7 +2,7 @@
 
 The paid way to keep a [Crosstie](..) memory: reachable from Claude and ChatGPT on the web and the phone, and the same on every computer. The free way is on your own computer, and needs none of this.
 
-This page is for whoever runs the service. It isn't online anywhere yet.
+This page is for whoever runs the service. It isn't open to anyone yet.
 
 ## Turn it on, with test payments
 
@@ -50,7 +50,7 @@ So the first two people at $4 pay for the $5. One person can keep at most 1 GB.
 
 The tests run the real service in Cloudflare's own runtime on one machine, with stand-ins for Google and Stripe. They sign in the way Claude and ChatGPT describe it, with copies of the documents by which those two identify themselves, and use the tools over the 2025 and the 2026 version of MCP. They try to get from one account into another, change cookies, press buttons from another site, stop paying, move a memory both ways, and delete one. The pages were looked at in Chromium.
 
-It hasn't yet run on Cloudflare itself. Google, Stripe (in test mode too), Claude and ChatGPT have not been connected to it. Nobody from outside has looked at its security.
+On Cloudflare itself it was put online on 2026-12-25 without a sign-in, and let nobody in. Nothing more was tried there yet. Google, Stripe (in test mode too), Claude and ChatGPT have not been connected to it. Nobody from outside has looked at its security.
 
 ## What stays
 

@@ -56,7 +56,7 @@ Name one to get only that: `crosstie init claude --write`. Codex reads a project
 | Several computers                | By hand, as files | In step by themselves               |
 | Who has it                       | Only you          | You, and whoever runs the cloud     |
 
-You start on your computer, and there is nothing to set up. A chat on the web can't reach your computer, so for those you need the cloud. **No public cloud is running yet.** The service is in [cloud](cloud), and tells whoever runs it how to put it online.
+You start on your computer, and there is nothing to set up. A chat on the web can't reach your computer, so for those you need the cloud. **No cloud is open to anyone yet.** The service is in [cloud](cloud), and tells whoever runs it how to put it online.
 
 With one online, open its address, continue with Google and pay. Then add `https://ITS-ADDRESS/mcp` to Claude or ChatGPT as a custom connector. You need no command for that. To bring a computer along, press "Connect a computer" there, and:
 

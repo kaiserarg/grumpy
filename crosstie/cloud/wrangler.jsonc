@@ -2,6 +2,9 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "crosstie",
 	"main": "src/index.ts",
+	"workers_dev": true,
+	// Else every version has an address of its own, to the same memories.
+	"preview_urls": false,
 	"compatibility_date": "2026-12-15",
 	// global_fetch_strictly_public: the sign-in reads the page on which Claude or ChatGPT says who it is, from a public address only.
 	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
