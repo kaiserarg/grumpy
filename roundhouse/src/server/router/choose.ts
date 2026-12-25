@@ -217,7 +217,10 @@ function ruledOut(facts: Facts, model: Candidate, floor: number): Reason | null 
 	if (model.tier < floor)
 		return { text: "A smaller model already failed at this, so it takes a more capable one." };
 	if (provider.health === "down")
-		return { text: `${provider.name} isn't answering. Is it running?`, resting: true };
+		return {
+			text: `${provider.name} isn't answering${model.local ? ". Is it running?" : " at the moment."}`,
+			resting: true,
+		};
 	if (model.restUntil && model.restUntil > facts.now)
 		return { text: `It failed just now, and gets a rest until ${clock(model.restUntil)}.`, resting: true };
 	return null;
@@ -358,7 +361,7 @@ function explain(facts: Facts, usable: Scored[]): string {
 	if (!second)
 		return facts.models.length === 1
 			? "It is the only model you have."
-			: `It is the only one that can take this${facts.needs.private ? " on this machine" : ""}.`;
+			: `It is the only one that can take this now${facts.needs.private ? " on this machine" : ""}.`;
 	const seen = first.model.stats.good + first.model.stats.bad;
 	if (Math.max(...usable.map((one) => one.steady)) - first.steady > 0.005)
 		return `Trying it on ${kind} to see how it does; it is a close call.`;
