@@ -224,7 +224,7 @@ textarea.input {
 	display: flex;
 	gap: 24px;
 	border-bottom: 1px solid var(--rule);
-	overflow-x: auto;
+	overflow: auto hidden; /* a chosen tab's line is 1px over the edge, which would scroll too */
 }
 .tab {
 	display: flex;

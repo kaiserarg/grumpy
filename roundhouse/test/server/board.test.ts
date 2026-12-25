@@ -195,7 +195,7 @@ test("a project's commands are tried on main when they are set, and an agent hea
 	expect(runs[1]!.feedback).toContain("before your change too");
 	await add("Put the tool in");
 	await reaches(2, "landed");
-	expect((await ask<{ project: Project }>(url)).project.trial).toBeNull();
+	await trial("landed"); // It was checked as main became, so that is what is known about main now.
 
 	await ask(url, { checks: "sleep 60" }, "PATCH");
 	await trial("checking");
@@ -206,6 +206,29 @@ test("a project's commands are tried on main when they are set, and an agent hea
 	expect(sh(path, "git log --format=%s --first-parent main && git status --porcelain")).toBe(
 		"Put the tool in\nStart",
 	);
+});
+
+test("while main is red, one task mends it and the others wait; landing it makes main green", async () => {
+	const { add, ask, url, reaches, runs, project } = await setup(
+		(run) => {
+			write(run, { [run.task.title.startsWith("Make") ? "ok" : "other"]: "x" });
+			return undefined;
+		},
+		{ agents: 0, checks: "test -f ok" },
+	);
+	const now = async () => (await ask<{ project: Project }>(url)).project;
+	await until("main is red", async () => (await now()).trial?.state === "failed");
+	await add("Something else", { priority: 1 });
+	const mend = await ask<Task>(`${url}/mend`, {});
+	expect(mend).toMatchObject({ title: "Make the checks pass on main", priority: 1, state: "ready" });
+	expect((await ask<Task>(`${url}/mend`, {})).id).toBe(mend.id); // pressed twice
+	expect((await now()).mend).toBe(mend.number);
+	await ask(url, { agents: 3 }, "PATCH");
+	await reaches(1, "landed");
+	expect(runs.map((run) => run.task.number)).toEqual([2, 1]);
+	const after = await now();
+	expect(after).toMatchObject({ mend: null, idle: null, trial: { state: "landed" } });
+	await expect(ask(`/projects/${project.id}/mend`, {})).rejects.toThrow("The checks don't fail");
 });
 
 test("checks that never end are ended, and their time limit is said", async () => {

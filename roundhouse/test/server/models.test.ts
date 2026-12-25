@@ -12,8 +12,8 @@ import {
 	tierOf,
 } from "../../src/server/providers/catalog.ts";
 import { addKnown, check, noticed } from "../../src/server/providers/health.ts";
-import { openai } from "../../src/server/providers/openai.ts";
 import { models, providers, saveModel } from "../../src/server/providers/models.ts";
+import { openai } from "../../src/server/providers/openai.ts";
 import type { Model } from "../../src/shared/model.ts";
 import { addModel, testApp, testHub } from "./helpers.ts";
 

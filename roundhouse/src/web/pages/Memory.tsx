@@ -243,7 +243,8 @@ function Known(props: { project: ListedProject; projects: ListedProject[]; piece
 					board, and you can add what you know yourself.
 				</Empty>
 			)}
-			{all && all.length > 0 && shown && (
+			{/* Pieces without where they stand would all say "not here" for a moment. */}
+			{all && all.length > 0 && shown && (stands || now.isError) && (
 				<>
 					{run && (
 						<div className="memory-run">

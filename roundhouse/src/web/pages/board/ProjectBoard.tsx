@@ -1,6 +1,6 @@
 import { GearSix } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import type { Project, StepRow, Task, TaskState } from "../../../shared/board.ts";
 import type { LiveEvent } from "../../../shared/live.ts";
 import { stateNames, stepLine } from "../../../shared/task.ts";
@@ -13,7 +13,7 @@ import { FirstStart } from "./FirstStart.tsx";
 import { byRank, placed } from "./order.ts";
 import { ProjectSettings } from "./ProjectSettings.tsx";
 import { Split } from "./Split.tsx";
-import { verdict } from "./Trial.tsx";
+import { tryAgain, verdict } from "./Trial.tsx";
 
 type Data = { project: Project; tasks: Task[] };
 const states = Object.keys(stateNames) as TaskState[];
@@ -112,6 +112,16 @@ export function ProjectBoard() {
 		await read(api.board.projects[":project"].stop.$post({ param: { project: id } })).catch(failed);
 		void queries.invalidateQueries({ queryKey: key });
 	};
+	const mend = async () => {
+		try {
+			await read(api.board.projects[":project"].mend.$post({ param: { project: id } }));
+			await queries.invalidateQueries({ queryKey: key });
+			setShown("ready");
+			if (project!.agents === 0) setAgents(1);
+		} catch (error) {
+			failed(error);
+		}
+	};
 	const setAgents = (agents: number) => {
 		// The first start is the one that needs explaining: nothing has run here yet.
 		const fresh = project!.agents === 0 && !tasks.some((task) => task.run || task.branch || task.landedSha);
@@ -132,7 +142,13 @@ export function ProjectBoard() {
 		);
 
 	const waiting = project.needsYou;
-	const red = project.trial?.state === "failed" ? verdict(project, project.trial) : null;
+	const needs = waiting === 1 ? "1 task needs you" : `${waiting} tasks need you`;
+	const first = tasks.find(
+		(task) => task.approvals || task.stuck || (task.state === "review" && task.landing?.state === "passed"),
+	);
+	const { trial } = project;
+	const red = trial?.state === "failed" ? verdict(project, trial) : null;
+	const trying = trial?.state === "waiting" || trial?.state === "checking";
 	const finishing = project.agents === 0 && project.counts.working > 0;
 	const visible = shown ?? (project.counts.review ? "review" : project.counts.working ? "working" : "ready");
 	return (
@@ -171,20 +187,43 @@ export function ProjectBoard() {
 					</Button>
 				</div>
 			</header>
-			{(waiting > 0 || project.idle || project.note || red || finishing) && (
+			{(waiting > 0 || project.idle || project.note || red || trying || finishing) && (
 				<ul className="board-notes">
 					{waiting > 0 && (
 						<li>
-							<Lamp state="look">{waiting === 1 ? "1 task needs you" : `${waiting} tasks need you`}</Lamp>
+							<Lamp state="look">
+								{first ? <Link to={`/board/${id}/${first.number}`}>{needs}</Link> : needs}
+							</Lamp>
 						</li>
 					)}
 					{project.agents > 0 && project.idle && <li>No agent is starting: {project.idle}</li>}
 					{project.note && <li>{project.note}</li>}
+					{trying && (
+						<li>
+							<Lamp state="work">
+								Trying the project's commands on {project.target}, before any agent needs them
+							</Lamp>
+						</li>
+					)}
 					{red && (
 						<li>
 							<Lamp state={red.state}>{red.words}</Lamp>
+							{project.mend !== null ? (
+								<span>
+									<Link to={`/board/${id}/${project.mend}`}>Task {project.mend}</Link> is to fix that
+								</span>
+							) : (
+								trial?.reason === "checks" && (
+									<Button small onPress={() => void mend()}>
+										Let an agent fix it
+									</Button>
+								)
+							)}
 							<Button look="bare" small onPress={() => setDialog("settings")}>
 								See the output
+							</Button>
+							<Button look="bare" small onPress={() => void tryAgain(id)}>
+								Try again
 							</Button>
 						</li>
 					)}

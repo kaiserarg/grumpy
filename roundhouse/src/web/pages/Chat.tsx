@@ -65,7 +65,8 @@ function New(props: {
 	const [model, setModel] = useState("auto");
 	const [stays, setStays] = useState(false);
 	const navigate = useNavigate();
-	const { list } = props.usable;
+	const { list, providers } = props.usable;
+	const awake = list.filter((one) => providers.get(one.provider)?.health !== "down");
 	return (
 		<div className="chat-new">
 			<title>Chat · Roundhouse</title>
@@ -101,7 +102,7 @@ function New(props: {
 							navigate(`/chat/${id}`);
 						}}
 					/>
-					<p className="quiet">{choices(list.filter((one) => !stays || one.local))}</p>
+					<p className="quiet">{choices(awake.filter((one) => !stays || one.local))}</p>
 				</>
 			)}
 		</div>

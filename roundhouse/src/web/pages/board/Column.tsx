@@ -260,7 +260,9 @@ function Status({ task, byId }: { task: Task; byId: Map<number, Task> }) {
 	if (task.run && !task.run.endedAt)
 		return line(
 			<Lamp state="work">
-				{task.run.agent}, {duration(Math.max(60_000, now - Date.parse(task.run.startedAt)))}
+				{task.run.agent}
+				{now - Date.parse(task.run.startedAt) >= 60_000 &&
+					`, ${duration(now - Date.parse(task.run.startedAt))}`}
 			</Lamp>,
 			task.run.last,
 		);

@@ -31,7 +31,8 @@ type News = LiveEvent | "missed";
 
 function heard(news: News) {
 	if (news === "missed") return void queries.invalidateQueries();
-	for (const key of refresh.get(news.topic)?.values() ?? []) void queries.invalidateQueries({ queryKey: key });
+	for (const key of refresh.get(news.topic)?.values() ?? [])
+		void queries.invalidateQueries({ queryKey: key });
 	for (const listener of watching) listener(news);
 }
 
