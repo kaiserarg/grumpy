@@ -245,9 +245,9 @@ test("a conflict comes back with both sides in the files, and lands once it is s
 });
 
 test("with review on, nothing lands before a person says so, and what they looked at isn't checked twice", async () => {
-	const { add, ask, url, reaches, runs, path, hub } = await setup(
+	const { add, ask, url, reaches, runs, path, hub, project } = await setup(
 		(run, _heard) => write(run, { "a.txt": run.feedback ?? "first" }) as undefined,
-		{ review: true, checks: "echo x >> ../../../count" },
+		{ review: true, checks: 'echo x >> "$XDG_CACHE_HOME/count"' },
 	);
 	const { id } = await add("Careful");
 	const passed = () =>
@@ -269,7 +269,7 @@ test("with review on, nothing lands before a person says so, and what they looke
 	await ask(`/tasks/${id}/move`, { state: "landed" });
 	await reaches(1, "landed");
 	expect(task.landing!.sha).toBe(sh(path, "git rev-parse main"));
-	expect(readFileSync(join(hub.home, "count"), "utf8")).toBe("x\nx\nx\n"); // Once on main as it was, once for each look.
+	expect(readFileSync(join(hub.home, "cache", project.id, "count"), "utf8")).toBe("x\nx\nx\n"); // Once on main as it was, once for each look.
 	expect((await ask<Diff>(`/tasks/${id}/diff`)).files).toHaveLength(1);
 	expect((await ask<{ needsYou: number }>("")).needsYou).toBe(0);
 });
