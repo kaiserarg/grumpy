@@ -1,0 +1,199 @@
+// What every piece is worth on a commit: asks git and the code for the facts, and decide.ts what follows.
+
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { Commits, type Touch } from "./commits.ts";
+import { decide, type Facts, type Place, type TieFact, tieKey } from "./decide.ts";
+import type { Git } from "./git.ts";
+import { History, type Landing } from "./history.ts";
+import type { Event, Standing, Tie } from "./types.ts";
+
+export { decide } from "./decide.ts";
+
+/** What standing needs from ties.ts. */
+export type TieReader = {
+	/** `at` left out: the files as they are on disk. `from`: the commit the tie was made on. */
+	check(items: { tie: Tie; from?: string }[], at?: string): Promise<{ state: TieFact["state"]; path?: string }[]>;
+	/** Is the tied code in this version of the file? */
+	has(tie: Tie, blob: string): Promise<boolean>;
+};
+
+export type Standings = {
+	/** Every piece as it stands on a commit, or on HEAD with the files as they are on disk. */
+	at(events: readonly Event[], commit?: string): Promise<Standing[]>;
+	/** Every commit in the history of this one, itself included. */
+	ancestors(commit?: string): Promise<Set<string>>;
+	close(): void;
+};
+
+/** Histories to keep: this commit, and a few that people compare it with. */
+const KEEP = 4;
+/** Work that is committed later is nearly always in one of the next commits to that file. */
+const NEXT = 50;
+
+export function openStanding(git: Git, ties: TieReader): Standings {
+	const commits = new Commits(git);
+	const histories = new Map<string, History>();
+	let last: Promise<unknown> = Promise.resolve();
+
+	/** One at a time: a history grows as it is asked about more commits. */
+	const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+		const mine = last.then(work, work);
+		last = mine.catch(() => {});
+		return mine;
+	};
+
+	const read = async (commit?: string) => {
+		const found = await git.info(`${commit ?? "HEAD"}^{commit}`);
+		if (!found && commit !== undefined) throw new Error(`There is no commit "${commit}" in this repository.`);
+		const here = found?.oid ?? null;
+		// Fetching more of a shallow clone changes what comes before a commit.
+		const shallow = statSync(join(git.common, "shallow"), { throwIfNoEntry: false });
+		const isShallow = shallow !== undefined && shallow.size > 0;
+		const key = `${here} ${isShallow ? shallow.mtimeMs : ""}`;
+		const history = histories.get(key) ?? (await History.read(git, commits, here, isShallow));
+		histories.delete(key);
+		histories.set(key, history);
+		if (histories.size > KEEP) histories.delete(histories.keys().next().value!);
+		return history;
+	};
+
+	return {
+		at: (events, commit) =>
+			inTurn(async () => {
+				const history = await read(commit);
+				return decide(events, await gather(git, ties, commits, history, events, commit === undefined));
+			}),
+		ancestors: (commit) => inTurn(async () => (await read(commit)).ancestors()),
+		close: () => commits.close(),
+	};
+}
+
+async function gather(
+	git: Git,
+	ties: TieReader,
+	commits: Commits,
+	history: History,
+	events: readonly Event[],
+	onDisk: boolean,
+): Promise<Facts> {
+	const wanted = new Set<string>();
+	const landings: Landing[] = [];
+	const tied = new Map<string, { tie: Tie; at: string }>();
+	const premises = new Set<string>();
+	for (const event of events) {
+		if (event.t === "landed" && event.by.trust !== "outside") landings.push(event);
+		if (event.t !== "piece" && event.t !== "confirm" && event.t !== "refute") continue;
+		if (event.at) wanted.add(event.at);
+		if (event.t === "refute") continue;
+		for (const tie of event.ties) tied.set(tieKey(tie, event.at), { tie, at: event.at });
+		if (event.t === "piece") for (const id of event.from) premises.add(id);
+	}
+	landings.push(...amended(git));
+	const places = await history.places(wanted, landings);
+	const items = [...tied.values()];
+	const checked = await ties.check(
+		items.map(({ tie, at }) => (at ? { tie, from: at } : { tie })),
+		onDisk ? undefined : (history.here ?? undefined),
+	);
+
+	const touched = new Map<string, (Touch & { position: number })[]>();
+	/** The commits here that changed a file, newest first. */
+	const touches = (path: string) => {
+		let list = touched.get(path);
+		if (!list) {
+			list = commits
+				.touches(path)
+				.flatMap((touch) => {
+					const position = history.position(touch.commit);
+					return position === undefined ? [] : [{ ...touch, position }];
+				})
+				.sort((a, b) => a.position - b.position);
+			touched.set(path, list);
+		}
+		return list;
+	};
+
+	const undone = history.undone();
+	const facts = new Map<string, TieFact>();
+	const stale: { key: string; tie: Tie; at: string; path?: string }[] = [];
+	items.forEach(({ tie, at }, i) => {
+		const { state, path } = checked[i]!;
+		const key = tieKey(tie, at);
+		const isHere = at === "" || places.get(at)?.is === "here";
+		if (state === "changed" || state === "gone") stale.push({ key, tie, at, path });
+		else if (isHere) return;
+		const newest = touches(tie.path)[0]?.commit;
+		facts.set(key, { state, ...(newest && { changed: { commit: newest, on: "" } }) });
+	});
+
+	const edited = onDisk && stale.length > 0 && premises.size > 0 ? await editedFiles(git) : new Set();
+	for (const { key, tie, at, path } of stale) {
+		const fact = facts.get(key)!;
+		if (edited.has(tie.path) && history.here) {
+			fact.changed = { commit: history.here, on: changedOn(join(git.root, tie.path)) };
+		}
+		const place = at === "" ? undefined : places.get(at);
+		const back = await cameWithReverted(tie, place);
+		if (back) fact.undone = back;
+		else if (!path || path === tie.path) fact.never = await neverCame(tie, at, place, fact.state);
+	}
+	return { places, ties: facts, isAncestor: (a, b) => history.isAncestor(a, b) };
+
+	async function cameWithReverted(tie: Tie, place: Place | undefined): Promise<TieFact["undone"]> {
+		for (const { commit, old, new: now } of touches(tie.path)) {
+			const by = undone.get(commit);
+			if (!by || !now) continue;
+			// Whoever wrote this after the revert was looking at other code.
+			if (place?.is === "here" && (by === place.commit || history.isAncestor(by, place.commit))) continue;
+			if ((await ties.has(tie, now)) && !(old && (await ties.has(tie, old)))) return { commit, by };
+		}
+	}
+
+	/** Was this written about work that wasn't committed, and that went to another branch or nowhere? */
+	async function neverCame(tie: Tie, at: string, place: Place | undefined, state: TieFact["state"]) {
+		if (!history.here) return false;
+		// Still at it: the work goes on.
+		if (onDisk && (at === history.here || at === "")) return false;
+		if (place?.is !== "here" && at !== "") return false;
+		// A file that git doesn't follow leaves no trace. All we know is that it changed.
+		if (state === "changed" && !(await git.info(`${history.here}:${tie.path}`))) return false;
+		if (at !== "") {
+			if (!(await git.info(at))) return false;
+			const then = await git.info(`${at}:${tie.path}`);
+			if (then?.type === "blob" && (await ties.has(tie, then.oid))) return false;
+		}
+		const from = place?.is === "here" ? history.position(place.commit)! : Number.POSITIVE_INFINITY;
+		const next = touches(tie.path).filter((touch) => touch.position <= from);
+		for (const { new: blob } of next.slice(-NEXT)) if (blob && (await ties.has(tie, blob))) return false;
+		return next.length <= NEXT;
+	}
+}
+
+/** Files that differ from HEAD. */
+async function editedFiles(git: Git): Promise<Set<string>> {
+	const status = await git.run(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
+	return new Set(status.split("\0").flatMap((entry) => (entry.length > 3 ? [entry.slice(3)] : [])));
+}
+/** For a file that was deleted, its folder knows when. */
+function changedOn(path: string): string {
+	for (let at = path; ; at = dirname(at)) {
+		const found = statSync(at, { throwIfNoEntry: false });
+		if (found) return found.mtime.toISOString();
+		if (dirname(at) === at) return "";
+	}
+}
+
+/** Git's own notes of what each worktree did: `git commit --amend` leaves the old id and the new one there. */
+function amended(git: Git): Landing[] {
+	const logs = [join(git.common, "logs", "HEAD")];
+	const worktrees = join(git.common, "worktrees");
+	if (statSync(worktrees, { throwIfNoEntry: false })?.isDirectory()) {
+		for (const name of readdirSync(worktrees)) logs.push(join(worktrees, name, "logs", "HEAD"));
+	}
+	return logs.flatMap((log) => {
+		if (!statSync(log, { throwIfNoEntry: false })?.isFile()) return [];
+		const lines = readFileSync(log, "latin1").matchAll(/^([0-9a-f]{40,64}) ([0-9a-f]{40,64}) .*\tcommit \(amend\)/gm);
+		return [...lines].map(([, from, to]) => ({ from: [from!], to: to! }));
+	});
+}
