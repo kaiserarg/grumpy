@@ -92,6 +92,30 @@ describe("the repository", () => {
 		expect(await (await enter(other)).sync()).toMatchObject({ got: 3 });
 	});
 
+	const [major = 0, minor = 0] = execFileSync("git", ["version"], { encoding: "utf8" })
+		.match(/\d+/g)!
+		.map(Number);
+	test.skipIf(major === 2 && minor < 45)(
+		"reftable: what was amended and rebased, in two worktrees",
+		async () => {
+			const root = temp();
+			sh(root, "init", "-q", "-b", "main", "--ref-format=reftable");
+			commit(root, { "a.txt": "a\n" });
+			const side = join(temp(), "side");
+			sh(root, "worktree", "add", "-q", "-b", "side", side);
+			const memory = await enter(side);
+			commit(side, { "b.txt": "b 1\n" }, "one");
+			await learn(memory, "File b has a number.");
+			writeFileSync(join(side, "b.txt"), "b 2\n");
+			sh(side, "commit", "-qa", "--amend", "-m", "another title");
+			expect(await states(memory)).toEqual({ "File b has a number.": "holds" });
+			commit(root, { "c.txt": "c\n" });
+			sh(side, "rebase", "-q", "main");
+			expect(await states(memory)).toEqual({ "File b has a number.": "holds" });
+			expect(await states(await enter(root))).toEqual({ "File b has a number.": "elsewhere" });
+		},
+	);
+
 	test("a partial clone reads its memory without the remote, and doubts what it can't see", async () => {
 		const root = repo({ "server.ts": server(1), "b.txt": "b\n" });
 		sh(root, "config", "uploadpack.allowFilter", "true");
@@ -131,6 +155,15 @@ describe("the repository", () => {
 		await learn(short, "Learned in the shallow clone.");
 		expect(await short.sync()).toEqual({ sent: 1, got: 0 });
 		expect((await states(memory))["Learned in the shallow clone."]).toBe("holds");
+	});
+
+	test("a sparse checkout: a file that isn't on disk is not gone", async () => {
+		const root = repo();
+		commit(root, { "x/a.ts": server(1), "y/b.ts": server(2) });
+		const memory = await enter(root);
+		await learn(memory, "The other port is 2.", { ties: ["y/b.ts#port"] });
+		sh(root, "sparse-checkout", "set", "x");
+		expect(await states(memory)).toEqual({ "The other port is 2.": "holds" });
 	});
 
 	test("a submodule has its own memory, and its files can't be tied from outside", async () => {

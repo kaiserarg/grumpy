@@ -151,7 +151,8 @@ test("mistakes are named, with exit code 2 and no stack", async () => {
 		[["recall", "--fil", "x"], "--fil"],
 		[["show", "abcdef"], "no piece abcdef"],
 		[["refute", "abcdef"], "needs a reason"],
-		[["refute", "abcdef", "two", "words"], "quotes"],
+		[["refute", "abcdef", "two", "words"], 'no piece "abcdef"'],
+		[["show", "abcdef", "two"], "quotes"],
 		[["sync"], "no remote"],
 	] as [string[], string][]) {
 		const result = await run(root, ...args);
