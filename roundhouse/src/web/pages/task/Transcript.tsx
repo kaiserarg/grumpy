@@ -143,6 +143,8 @@ const One = memo(
 		a.item.key === b.item.key &&
 		a.item.rows === b.item.rows &&
 		a.item.type === b.item.type &&
+		// The names of models may arrive after the steps do.
+		(a.item.type !== "model" || a.label(a.item.model) === b.label(a.item.model)) &&
 		a.going === b.going &&
 		a.writing === b.writing,
 );

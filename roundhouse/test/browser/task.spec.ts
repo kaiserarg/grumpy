@@ -67,6 +67,23 @@ test("what an agent did: folded, with the failure open", async ({ page }) => {
 	await expect(log.getByText("The queue holds the state")).toBeVisible();
 });
 
+test("a model has its name, also when the names come after the steps", async ({ page }) => {
+	let answer = () => {};
+	const asked = new Promise<void>((resolve) => {
+		answer = resolve;
+	});
+	await page.route("**/api/models", async (route) => {
+		await asked;
+		await route.continue();
+	});
+	await page.goto(at(2));
+	const log = page.getByRole("log");
+	await expect(log).toContainText("anthropic/claude-opus-5-6");
+	answer();
+	await expect(log).toContainText("Claude Opus 5.6");
+	await expect(log).not.toContainText("anthropic/");
+});
+
 test("a run is watched as it goes", async ({ page }) => {
 	// In place of the hub's stream, one the test can send on.
 	await page.addInitScript(() => {
