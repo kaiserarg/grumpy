@@ -76,7 +76,12 @@ export async function publish(
 		// Files git doesn't know don't count: the merge itself refuses to write over one.
 		const clean =
 			places.length === 1 && !place.busy && (await git(["status", ...tracked], { in: place.path })) === "";
-		if (!clean) waits = `${place.path} has changes that aren't committed`;
+		if (!clean && places.length === 1 && !place.busy && (await holds(place.path, to))) {
+			// A person's commit at the very moment our merge ran: git had written the files, and then couldn't move
+			// the branch. They are what is about to land, to the letter, so only the branch has to follow.
+			if ((await gitCode(["update-ref", ref, to, from.target], { in: path, ok: [1, 128] })).code !== 0)
+				return "again";
+		} else if (!clean) waits = `${place.path} has changes that aren't committed`;
 		else {
 			const head = (await gitCode(["symbolic-ref", "--quiet", "HEAD"], { in: place.path, ok: [1] })).out;
 			if (head !== ref) return "again";
@@ -100,6 +105,14 @@ export async function publish(
 	}
 	if (from.beside) await gitCode(["update-ref", "-d", besideRef, from.beside], { in: path, ok: [1, 128] });
 	return "moved";
+}
+
+/** Whether the index and the files git knows are exactly those of `commit`. */
+async function holds(folder: string, commit: string): Promise<boolean> {
+	const quiet = ["--quiet", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", commit, "--"];
+	for (const what of [["diff", "--cached"], ["diff"]])
+		if ((await gitCode([...what, ...quiet], { in: folder, ok: [1] })).code !== 0) return false;
+	return true;
 }
 
 const author = (name: string) => ({

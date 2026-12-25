@@ -85,6 +85,12 @@ export function run(
 			if (ended) return;
 			ended = true;
 			options.signal.removeEventListener("abort", stop);
+			// The command is gone, but one it started may not have listened.
+			if (options.signal.aborted && child.pid) {
+				try {
+					process.kill(-child.pid, "SIGKILL");
+				} catch {}
+			}
 			if (options.pidFile) rmSync(options.pidFile, { force: true });
 			if (error) reject(error);
 			else resolve(out);

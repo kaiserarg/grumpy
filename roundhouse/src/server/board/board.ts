@@ -204,7 +204,10 @@ export class Board {
 			"SELECT * FROM tasks WHERE state = 'landed'",
 		)) {
 			const path = treePath(hub, project, number);
-			if (existsSync(path)) await this.#tidy(projectBy(hub, project), path, branch);
+			const of = projectBy(hub, project);
+			// The folder goes first, so the branch may be all that is left.
+			const left = existsSync(path) || (branch && existsSync(of.path) && (await branchSha(of.path, branch)));
+			if (left) await this.#tidy(of, path, branch);
 		}
 	}
 
@@ -574,8 +577,24 @@ export class Board {
 	async #changed({ project: id, branch }: TaskRow): Promise<boolean> {
 		const project = projectBy(this.#hub, id);
 		const at = { in: project.path };
-		const from = await git(["merge-base", (await line(project)).tip, `refs/heads/${branch}`], at);
-		const quiet = ["diff", "--quiet", "--no-ext-diff", "--no-textconv", from, `refs/heads/${branch}`, "--"];
+		const { tip, target } = await line(project);
+		// Work that waits beside the target and the person's own commits on it can both have been merged in.
+		// Neither is this task's doing, so it is compared with the two together.
+		const bases = new Set<string>();
+		for (const commit of [tip, target])
+			for (const base of (await git(["merge-base", "--all", commit, `refs/heads/${branch}`], at)).split("\n"))
+				bases.add(base);
+		const [from, other, more] = (await git(["merge-base", "--independent", ...bases], at)).split("\n");
+		if (other) {
+			const joined = await gitCode(["merge-tree", "--write-tree", from!, other], { ...at, ok: [1, 129] });
+			// They don't go together by themselves, so somebody had to do something about it.
+			if (more || joined.code !== 0) return true;
+			return this.#differ(at, joined.out, `refs/heads/${branch}`);
+		}
+		return this.#differ(at, from!, `refs/heads/${branch}`);
+	}
+	async #differ(at: { in: string }, from: string, to: string): Promise<boolean> {
+		const quiet = ["diff", "--quiet", "--no-ext-diff", "--no-textconv", from, to, "--"];
 		return (await gitCode(quiet, { ...at, ok: [1] })).code === 1;
 	}
 

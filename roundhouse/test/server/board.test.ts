@@ -131,6 +131,38 @@ test("a person's changes are left alone, and finished work waits beside them", a
 	expect(sh(path, "git stash pop -q && cat README.md")).toBe("half a thought");
 });
 
+test("a person's commit and the work that waited don't count as what an agent did", async () => {
+	const { add, reaches, path } = await setup((run) => {
+		if (run.task.number === 1) write(run, { "agent.txt": "a" });
+		else {
+			writeFileSync(join(path, "README.md"), "person");
+			sh(path, "git commit -qam Mine");
+			// The board does this itself when a run starts again.
+			sh(run.worktree, "git -c user.name=x -c user.email=x@x merge -q -m Both main roundhouse/main");
+		}
+		return undefined;
+	});
+	writeFileSync(join(path, "README.md"), "half a thought");
+	await add("First");
+	await reaches(1, "landed");
+	await add("Lazy");
+	expect((await reaches(2, "stuck")).stuck).toContain("changed nothing");
+});
+
+test("a landing that a person's commit cut short is finished, and leaves nothing half done", async () => {
+	const { add, reaches, path } = await setup((run) => {
+		write(run, { "README.md": "agent\n", "new.txt": "x" });
+		// What git leaves: the files are written, and the branch couldn't move.
+		put(path, { "README.md": "agent\n", "new.txt": "x" });
+		sh(path, "git add -A");
+		return undefined;
+	});
+	await add("Cut short");
+	expect((await reaches(1, "landed")).landing?.note).toBeNull();
+	expect(sh(path, "git status --porcelain && git show main:new.txt")).toBe("x");
+	expect(sh(path, "git branch --list 'roundhouse/*'")).toBe("");
+});
+
 test("a person's commit meanwhile is joined with the work that waited", async () => {
 	const { add, reaches, path, board } = await setup((run) => write(run, { "agent.txt": "a" }) as undefined, {
 		checks: "test -f agent.txt",
@@ -673,6 +705,14 @@ test("a hub that is killed leaves nothing that the next one can't pick up", asyn
 	expect(readFileSync(join(path, "half.txt"), "utf8")).toBe("half");
 	expect(readFileSync(join(path, "rest.txt"), "utf8")).toBe("rest");
 	expect(sh(path, "git status --porcelain && git log --first-parent --format=%s")).toBe("Survive\nStart");
+
+	// Killed between removing the folder and the branch.
+	const last = openHub({ home });
+	onTestFinished(() => last.close());
+	const { branch } = last.db.get<{ branch: string }>("SELECT branch FROM tasks")!;
+	sh(path, `git branch -f ${branch}`);
+	boardOf(last).start();
+	await until("the branch is gone", () => sh(path, "git branch --format='%(refname:short)'") === "main");
 });
 
 test("a folder is looked at before it is added", async () => {
