@@ -1,0 +1,190 @@
+import { expect, sound, test } from "./base.ts";
+
+test("point at a model, choose it with the keyboard, and turn it off and on again", async ({ page }) => {
+	await page.goto("/models");
+	const shown = page.getByRole("region", { name: "The model pointed at" });
+	// The one used last, until another is chosen.
+	await expect(shown.getByRole("heading")).toHaveText("Claude Opus 5.6");
+	await expect(shown).toContainText("$4 in, $20 out per million tokens");
+	await expect(shown).toContainText("You liked 6 of the 7 you rated");
+	const sonnet = page.getByRole("button", { name: "Claude Sonnet 5.6" });
+	await sonnet.hover();
+	await expect(shown.getByRole("heading")).toHaveText("Claude Sonnet 5.6");
+	await page.getByRole("heading", { name: "Models", level: 1 }).hover();
+	await expect(shown.getByRole("heading")).toHaveText("Claude Opus 5.6");
+	await sonnet.click();
+	await page.keyboard.press("ArrowDown");
+	await expect(shown.getByRole("heading")).not.toHaveText("Claude Sonnet 5.6");
+	await page.keyboard.press("ArrowUp");
+	await expect(sonnet).toBeFocused();
+	await shown.getByRole("button", { name: "Turn off" }).click();
+	await expect(sonnet).toHaveCount(0);
+
+	await page.getByRole("link", { name: "Anthropic" }).click();
+	await page
+		.getByRole("row", { name: /Claude Sonnet 5.6/ })
+		.getByText("Claude Sonnet 5.6")
+		.click();
+	await expect(page.getByRole("switch", { name: /Claude Sonnet 5.6/ })).toBeChecked();
+});
+
+test("find one model among many and correct its price", async ({ page }) => {
+	await page.goto("/models/openrouter");
+	await expect(page.getByRole("button", { name: /^Show more/ })).toBeVisible();
+	await page.getByLabel("Search").fill("model 117");
+	await expect(page.getByRole("row")).toHaveCount(2);
+	await page.getByRole("button", { name: "Edit Model 117" }).click();
+	const dialog = page.getByRole("dialog");
+	await dialog.getByLabel("Input", { exact: true }).fill("lots");
+	await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+	await dialog.getByLabel("Input", { exact: true }).fill("0.25");
+	await sound(page);
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByRole("row").nth(1)).toContainText("0.25");
+	await page.getByRole("button", { name: "Edit Model 117" }).click();
+	await dialog.getByRole("button", { name: "Undo my changes" }).click();
+	await expect(page.getByRole("row").nth(1)).toContainText("1.17");
+	await page.getByLabel("Search").fill("nothing like it");
+	await expect(page.getByText('No model matches "nothing like it".')).toBeVisible();
+});
+
+test.describe("when the hub says no", () => {
+	test.use({ mayRefuse: true });
+	test("add an address, then remove it", async ({ page }) => {
+		await page.goto("/models");
+		await page.getByRole("button", { name: "Add an address" }).click();
+		const dialog = page.getByRole("dialog");
+		await dialog.getByLabel("Name").fill("Test box");
+		await dialog.getByLabel("Address").fill("https://me:secret@example.com");
+		await dialog.getByRole("button", { name: "Add address" }).click();
+		await expect(dialog.getByRole("alert")).toContainText("A key has its own field.");
+		await sound(page);
+		await dialog.getByLabel("Address").fill("https://models.example/v1");
+		await dialog.getByRole("button", { name: "Add address" }).click();
+		const row = page.getByRole("row", { name: /Test box/ });
+		await expect(row).toContainText("Working");
+		await row.getByRole("button", { name: "More for Test box" }).click();
+		await page.getByRole("menuitem", { name: "Remove from the list" }).click();
+		await expect(row).toHaveCount(0);
+	});
+});
+
+test("on a phone the drawing is stepped through", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/models");
+	const shown = page.getByRole("region", { name: "The model pointed at" });
+	const before = await shown.getByRole("heading").textContent();
+	await shown.getByRole("button", { name: "Next model" }).click();
+	await expect(shown.getByRole("heading")).not.toHaveText(before!);
+	await page.goto("/models/openrouter");
+	await expect(page.getByRole("heading", { name: "OpenRouter" })).toBeVisible();
+	await sound(page);
+	expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
+});
+
+test("model files: what they need, how they run, and removing one", async ({ page }) => {
+	await page.goto("/models");
+	const row = page.getByRole("row", { name: /Qwen3.1\.7B.*Q4_K_M/i }).last();
+	await expect(row).toContainText("Fits");
+	await expect(row).toContainText("Starts when used");
+	await row.getByRole("button", { name: /^More for/ }).click();
+	await page.getByRole("menuitem", { name: "How it runs" }).click();
+	const dialog = page.getByRole("dialog");
+	const context = dialog.getByLabel("How much it can read at once, in tokens");
+	await context.fill("12");
+	await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+	await context.fill("8,192");
+	await sound(page);
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toHaveCount(0);
+	const failed = page.getByRole("row", { name: /gemma/i });
+	await expect(failed).toContainText("Hugging Face stopped answering.");
+	await failed.getByRole("button", { name: /^More for/ }).click();
+	await page.getByRole("menuitem", { name: "Remove" }).click();
+	const sure = page.getByRole("dialog", { name: /^Remove/ });
+	await expect(sure).toContainText("frees 33.0 GB");
+	await sure.getByRole("button", { name: "Cancel" }).click();
+	await expect(failed).toBeVisible();
+});
+
+test("find a model on Hugging Face and see what fits before downloading", async ({ page }) => {
+	const fit = (verdict: string, note: string) => ({ verdict, note, need: {}, budget: 1, context: 8192 });
+	await page.route("**/api/files/search?*", (route) =>
+		route.fulfill({
+			json: {
+				repos: [
+					{
+						repo: "ggml-org/tiny-GGUF",
+						downloads: 52_300,
+						likes: 4,
+						updated: "2026-12-01T00:00:00Z",
+						gated: false,
+					},
+					{ repo: "someone/locked-GGUF", downloads: 10, likes: 0, updated: null, gated: true },
+				],
+			},
+		}),
+	);
+	await page.route("**/api/files/repo?*", (route) =>
+		route.fulfill({
+			json: {
+				files: [
+					{
+						file: "tiny-Q4_K_M.gguf",
+						quant: "Q4_K_M",
+						bytes: 1.1e9,
+						parts: 1,
+						fit: fit("fits", "Needs 1.6 GB of 12 GB."),
+						have: null,
+					},
+					{
+						file: "tiny-F16.gguf",
+						quant: "F16",
+						bytes: 9e10,
+						parts: 2,
+						fit: fit("big", "Needs 96 GB. This machine has 12 GB."),
+						have: null,
+					},
+				],
+			},
+		}),
+	);
+	const asked: unknown[] = [];
+	await page.route("**/api/files", (route) => {
+		if (route.request().method() !== "POST") return route.fallback();
+		asked.push(route.request().postDataJSON());
+		return route.fulfill({ json: {} });
+	});
+	await page.goto("/models");
+	await page.getByRole("button", { name: "Get a model" }).click();
+	const dialog = page.getByRole("dialog");
+	await dialog.getByLabel("Search").fill("tiny");
+	await expect(dialog.getByRole("button", { name: "someone/locked-GGUF" })).toHaveCount(0);
+	await dialog.getByRole("button", { name: "ggml-org/tiny-GGUF" }).click();
+	await expect(dialog.getByRole("row", { name: /F16/ })).toContainText("Too big");
+	await sound(page);
+	await dialog.getByRole("button", { name: /^Download: Q4_K_M/ }).click();
+	await expect(dialog).toHaveCount(0);
+	expect(asked).toEqual([{ repo: "ggml-org/tiny-GGUF", file: "tiny-Q4_K_M.gguf" }]);
+});
+
+test("engines: what is new, a trial, using a build and going back", async ({ page }) => {
+	await page.goto("/models");
+	const fresh = page.getByRole("row", { name: /b9398/ });
+	await expect(page.getByText("14 new commits, up to b9412.")).toBeVisible();
+	await page.getByRole("button", { name: "What is new" }).click();
+	const dialog = page.getByRole("dialog");
+	await expect(dialog).toContainText("keep the prompt cache");
+	await dialog.getByRole("button", { name: "Close" }).click();
+	await fresh.getByRole("button", { name: "See the answers" }).click();
+	await expect(dialog).toContainText("What is 17 times 3?");
+	await sound(page);
+	await dialog.getByRole("button", { name: "Close" }).click();
+	await page.getByRole("button", { name: "Add an engine" }).click();
+	await expect(dialog.getByRole("button", { name: "Add engine" })).toBeDisabled();
+	await dialog.getByText("Building runs this project's code on my machine.").click();
+	await expect(dialog.getByRole("button", { name: "Add engine" })).toBeEnabled();
+	await sound(page);
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+});

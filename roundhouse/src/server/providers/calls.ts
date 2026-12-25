@@ -79,3 +79,39 @@ export function guessUsage(messages: Message[], answer: Message): Usage {
 		cacheWrite: 0,
 	};
 }
+
+export type ChatUsage = {
+	prompt_tokens?: number;
+	completion_tokens?: number;
+	total_tokens?: number;
+	prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } | null;
+	prompt_cache_hit_tokens?: number;
+};
+export function chatUsage(usage: ChatUsage): Usage {
+	const input = usage.prompt_tokens ?? 0;
+	const cacheRead = usage.prompt_tokens_details?.cached_tokens ?? usage.prompt_cache_hit_tokens ?? 0;
+	const cacheWrite = usage.prompt_tokens_details?.cache_write_tokens ?? 0;
+	return {
+		input: Math.max(0, input - cacheRead - cacheWrite),
+		// Where thinking isn't in the completion count, only the total has it, and it is paid for.
+		output: Math.max(usage.completion_tokens ?? 0, (usage.total_tokens ?? 0) - input),
+		cacheRead,
+		cacheWrite,
+	};
+}
+
+export type ResponsesUsage = {
+	input_tokens?: number;
+	output_tokens?: number;
+	input_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
+};
+export function responsesUsage(usage: ResponsesUsage): Usage {
+	const cacheRead = usage.input_tokens_details?.cached_tokens ?? 0;
+	const cacheWrite = usage.input_tokens_details?.cache_write_tokens ?? 0;
+	return {
+		input: Math.max(0, (usage.input_tokens ?? 0) - cacheRead - cacheWrite),
+		output: usage.output_tokens ?? 0,
+		cacheRead,
+		cacheWrite,
+	};
+}
