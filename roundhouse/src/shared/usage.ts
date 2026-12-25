@@ -4,7 +4,7 @@ import type { QuotaState } from "./quota.ts";
 
 export const Range = z.enum(["day", "week", "month", "year"]);
 export type Range = z.infer<typeof Range>;
-export const By = z.enum(["model", "provider", "project", "who"]);
+export const By = z.enum(["model", "provider", "project", "kind", "who"]);
 export type By = z.infer<typeof By>;
 /** `covered` is what use of a plan would have cost at the prices of the API. It was never charged. */
 export const Measure = z.enum(["paid", "covered", "tokens", "requests"]);
@@ -28,6 +28,19 @@ export type Totals = {
 	failed: number;
 	/** Requests whose price isn't known. What they cost is missing from the dollars. */
 	unpriced: number;
+};
+
+/** What one model, project or kind of work used in the whole time. None are put together here. */
+export type Spent = Pick<Totals, "paid" | "covered" | "requests" | "unpriced"> & {
+	key: string;
+	name: string;
+	tokens: number;
+};
+export type UsageAnswer = UsageOverTime & {
+	totals: Totals;
+	/** The same for a time as long, right before. Null when the hub wasn't there for all of it. */
+	before: Totals | null;
+	spent: Spent[];
 };
 
 /** The foot of the navigation: what the mode is doing, and the limit that is closest. */

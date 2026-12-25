@@ -466,7 +466,7 @@ export function Meter(props: { label: string; words: string; used: number; ahead
 	return (
 		<div
 			data-slot="meter"
-			className="grid gap-1.5"
+			className="grid grid-cols-[minmax(0,1fr)] gap-1.5"
 			role="meter"
 			aria-label={props.label}
 			aria-valuemin={0}

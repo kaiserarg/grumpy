@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { dispatch } from "../../src/server/dispatch.ts";
 import { addQuota, quotas } from "../../src/server/quota/quotas.ts";
-import { overTime, requests, rightNow, totals } from "../../src/server/quota/report.ts";
+import { before, overTime, requests, rightNow, spent, totals } from "../../src/server/quota/report.ts";
 import { NewQuota } from "../../src/shared/quota.ts";
 import type { RequestDetail, Requests, Totals, UsageOverTime } from "../../src/shared/usage.ts";
 import { addModel, collect, testApp, user } from "./helpers.ts";
@@ -67,6 +67,39 @@ test("small groups are put together, and nothing is lost", async () => {
 		[null, 10],
 	]);
 	expect(total).toBe(36);
+});
+
+test("the time before is as long as what has passed, and isn't made up when the hub is younger", async () => {
+	const { hub } = await testApp({ now });
+	hub.db.set("time_zone", "UTC");
+	// This week is six days and 12:20 so far, from the 17th. As long before that starts on the 10th at 11:40.
+	row(hub, "2026-12-17T00:00:00.000Z", { cost: 1 });
+	row(hub, "2026-12-16T23:59:00.000Z", { cost: 2 });
+	expect(before(hub, "week")).toBeNull();
+	row(hub, "2026-12-10T11:45:00.000Z", { cost: 4 });
+	row(hub, "2026-12-10T11:35:00.000Z", { cost: 8 });
+	expect(totals(hub, "week").paid).toBe(1);
+	expect(before(hub, "week")).toMatchObject({ paid: 6, requests: 2 });
+	expect(before(hub, "month")).toBeNull();
+});
+
+test("what it was spent on lists every group, also by kind of work", async () => {
+	const { hub } = await testApp({ now });
+	for (let i = 1; i <= 8; i++) row(hub, "2026-12-23T11:00:00.000Z", { model: `cloud/m${i}`, input: i });
+	expect(spent(hub, "day", "model", "tokens").map((one) => one.tokens)).toEqual([8, 7, 6, 5, 4, 3, 2, 1]);
+	row(hub, "2026-12-23T11:00:00.000Z", { kind: "code", cost: 3, input: 50 });
+	row(hub, "2026-12-23T11:00:00.000Z", { kind: "code", cost: 2, paid: 0, input: 50 });
+	row(hub, "2026-12-23T11:00:00.000Z", { kind: "code", status: "error" });
+	expect(spent(hub, "week", "kind", "paid")).toEqual([
+		{ key: "code", name: "Code", paid: 3, covered: 2, tokens: 100, requests: 2, unpriced: 0 },
+		{ key: "", name: "Not known", paid: 0, covered: 0, tokens: 36, requests: 8, unpriced: 0 },
+	]);
+	const { groups, total } = overTime(hub, "week", "kind", "tokens");
+	expect(groups.map(({ name, total }) => [name, total])).toEqual([
+		["Code", 100],
+		["Not known", 36],
+	]);
+	expect(total).toBe(totals(hub, "week").input);
 });
 
 test("requests come newest first, page by page, each once, also when many share a moment", async () => {
@@ -152,6 +185,8 @@ test("200,000 requests: every question the page asks is answered quickly", { tim
 	};
 	time("year by model", () => overTime(hub, "year", "model", "paid"));
 	time("month by who", () => overTime(hub, "month", "who", "tokens"));
+	time("year by kind", () => overTime(hub, "year", "kind", "paid"));
+	time("year spent by kind", () => spent(hub, "year", "kind", "paid"));
 	time("newest 50", () => requests(hub, {}, null, 50));
 	time("deep page", () => requests(hub, {}, "2026-03-01T00:00:00.000Z_1", 50));
 	time("a filter that finds nothing", () => requests(hub, { status: "error" }, null, 50));

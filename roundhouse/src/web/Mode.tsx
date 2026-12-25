@@ -18,7 +18,7 @@ export const modeOptions = (Object.keys(modeNames) as Mode[]).map(
 	(id): Option<Mode> => ({ id, label: modeNames[id], note: notes[id] }),
 );
 
-/** The mode, one line about what it means now, and the limit that is closest. */
+/** The mode and one line about what it means now. `small`, in the sidebar, has the limit that is closest too. */
 export function ModePicker({ small }: { small?: boolean }) {
 	const now = useLive(["usage", "now"], ["usage", "quotas", "settings"], () => read(api.usage.now.$get()));
 	const change = (mode: Mode) =>
@@ -27,8 +27,8 @@ export function ModePicker({ small }: { small?: boolean }) {
 	const { mode, line, tightest } = now.data;
 	const share = tightest ? (tightest.used + tightest.held) / tightest.amount : 0;
 	return (
-		<div data-slot="mode" className={cn("grid gap-3", small && "text-xs")}>
-			{tightest && (
+		<div data-slot="mode" className={cn("grid grid-cols-[minmax(0,1fr)] gap-3", small && "text-xs")}>
+			{small && tightest && (
 				<Link to="/usage" className="block rounded-md focus-visible:outline-2">
 					<Meter
 						label={tightest.label}
