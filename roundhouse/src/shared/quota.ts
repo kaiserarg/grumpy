@@ -66,7 +66,9 @@ export type Forecast =
 
 export type Quota = {
 	id: string;
+	/** The name a person gave it, or else what it is: "$20 a month". */
 	label: string;
+	named: boolean;
 	scope: Scope;
 	/** The scope in words: "Anthropic", "Claude Code", "everything". */
 	about: string;

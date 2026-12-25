@@ -20,6 +20,12 @@
 	--halt: light-dark(#c9201f, #ff6b63);
 	--work: light-dark(#2457d6, #7da2ff);
 	--focus: light-dark(#2457d6, #a9c1ff);
+	/* Series in a chart, always in this order. Checked for color blindness and contrast on both grounds. */
+	--series-1: light-dark(#2457d6, #5b86f0);
+	--series-2: light-dark(#e8702a, #e76624);
+	--series-3: light-dark(#00a383, #00a888);
+	--series-4: light-dark(#8a3ffc, #9887ef);
+	--series-rest: light-dark(#8b8f97, #7b818b);
 	--float: 0 1px 2px rgb(0 0 0 / 0.12), 0 12px 32px rgb(0 0 0 / 0.18);
 	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 	--gutter: clamp(16px, 3.2vw, 40px);
