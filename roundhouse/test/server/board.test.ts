@@ -28,8 +28,9 @@ type Act = Parameters<typeof fakeWorker>[0];
 /** A board with one project on a real repository, whose agents do what `act` says. */
 async function setup(act: Act, edit: ProjectPatch = {}, files?: Record<string, string>) {
 	const { worker, runs } = fakeWorker(act);
-	const app = await testApp({ workers: { hub: worker } });
+	// Before the hub, because what is made last is cleaned up first, and the hub still uses it until it has closed.
 	const path = repo(files);
+	const app = await testApp({ workers: { hub: worker } });
 	const ask = async <T>(url: string, json?: unknown, method?: string): Promise<T> => {
 		const answer = await app.call(`/api/board${url}`, { json, method });
 		const value = (await answer.json()) as T & { error?: string };
@@ -329,8 +330,8 @@ test("messages reach the agent that works, or wait for the next", async () => {
 test("a run that goes quiet loses its task, one that waits for a yes doesn't", async () => {
 	let now = Date.parse("2026-01-01T10:00:00Z");
 	const { worker, runs } = fakeWorker((run) => (run.attempt ? undefined : new Promise(() => {})));
-	const app = await testApp({ workers: { hub: worker }, now: () => new Date(now) });
 	const path = repo();
+	const app = await testApp({ workers: { hub: worker }, now: () => new Date(now) });
 	const answer = await app.call("/api/board/projects", { json: { path, agents: 1, review: false } });
 	const project = (await answer.json()) as Project;
 	const board = boardOf(app.hub);
@@ -354,8 +355,9 @@ test("one that breaks is tried again later, and three times at most", async () =
 	const { worker, runs } = fakeWorker(() => {
 		throw new Error("Boom.");
 	});
+	const path = repo();
 	const app = await testApp({ workers: { hub: worker }, now: () => new Date(now) });
-	const answer = await app.call("/api/board/projects", { json: { path: repo(), agents: 1 } });
+	const answer = await app.call("/api/board/projects", { json: { path, agents: 1 } });
 	const project = (await answer.json()) as Project;
 	const board = boardOf(app.hub);
 	board.start();
