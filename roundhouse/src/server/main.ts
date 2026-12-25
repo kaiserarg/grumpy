@@ -2,9 +2,11 @@ import { serve } from "@hono/node-server";
 import { app } from "./app.ts";
 import { signInPath } from "./guard.ts";
 import { openHub } from "./hub.ts";
+import { startProviders } from "./providers/health.ts";
 
 const port = Number(process.env.PORT ?? 4100);
 const hub = openHub();
+startProviders(hub);
 const server = serve({ fetch: app(hub).fetch, port, hostname: "127.0.0.1" }, () => {
 	const page = process.env.ROUNDHOUSE_PAGE ?? `http://127.0.0.1:${port}`;
 	console.log(

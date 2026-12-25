@@ -1,11 +1,18 @@
 // Every /api route. A subject has its own file; this one only joins them.
 import { Hono } from "hono";
 import type { Hub } from "../hub.ts";
+import { approvals } from "./approvals.ts";
 import { chat } from "./chat.ts";
 import { events } from "./events.ts";
+import { files } from "./files.ts";
 import { modelRoutes } from "./models.ts";
 
 export const api = (hub: Hub) =>
-	new Hono().route("/events", events(hub)).route("/models", modelRoutes(hub)).route("/chat", chat(hub));
+	new Hono()
+		.route("/events", events(hub))
+		.route("/models", modelRoutes(hub))
+		.route("/chat", chat(hub))
+		.route("/files", files(hub))
+		.route("/approvals", approvals(hub));
 
 export type Api = ReturnType<typeof api>;

@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import type { FileChange, Fit, LocalFile, Machine, Repo, RepoFile } from "../../shared/local.ts";
 import type { Hub } from "../hub.ts";
-import { models, saveModel } from "../providers/models.ts";
+import { saveModel } from "../providers/models.ts";
 import { checkArgs } from "./args.ts";
 import { fit, goodContext, size } from "./fit.ts";
 import { BadFile, readShapeOf, type Shape } from "./gguf.ts";
@@ -33,7 +33,14 @@ type Row = {
 	context: number | null;
 	meta: string | null;
 };
-type Meta = { quant: string | null; shape?: Shape; revision?: string; parts?: hf.RemotePart[] };
+type Meta = {
+	quant: string | null;
+	shape?: Shape;
+	/** The context the hub picked for this machine, when a person didn't. */
+	context?: number;
+	revision?: string;
+	parts?: hf.RemotePart[];
+};
 
 /** Something a person can act on, with the status to answer with. */
 export class FileProblem extends Error {
@@ -81,10 +88,10 @@ export class Files {
 
 	#runnable(id: string): Runnable | undefined {
 		const row = this.#hub.db.get<Row>("SELECT * FROM local_files WHERE id = ? AND state = 'ready'", id);
-		const { shape } = meta(row);
+		const { shape, context } = meta(row);
 		if (!row || !shape || !existsSync(row.path)) return;
-		const model = this.#hub.db.get<{ label: string; context: number }>(
-			"SELECT label, context FROM models WHERE id = ?",
+		const model = this.#hub.db.get<{ label: string }>(
+			"SELECT label FROM models WHERE id = ?",
 			`${provider}/${id}`,
 		);
 		return {
@@ -93,7 +100,7 @@ export class Files {
 			path: row.path,
 			bytes: row.bytes,
 			shape,
-			context: row.context ?? model?.context ?? 4096,
+			context: row.context ?? context ?? 4096,
 			args: JSON.parse(row.args) as string[],
 			engine: row.engine,
 			pinnedBuild: row.pinned_build,
@@ -121,11 +128,11 @@ export class Files {
 	}
 
 	#show(row: Row, on: Machine, label?: string): LocalFile {
-		const { quant, shape } = meta(row);
+		const { quant, shape, context } = meta(row);
 		const args = JSON.parse(row.args) as string[];
 		const gone = row.state === "ready" && !existsSync(row.path);
 		let fits: Fit | null = null;
-		if (shape) fits = fit(shape, row.bytes, row.context ?? goodContext(shape, row.bytes, on, args), on, args);
+		if (shape) fits = fit(shape, row.bytes, row.context ?? context ?? goodContext(shape, row.bytes, on, args), on, args);
 		return {
 			id: row.id,
 			label: label ?? title(row.file, shape, quant),
@@ -304,31 +311,34 @@ export class Files {
 		return id;
 	}
 
-	/** Makes or updates the model that people and the router see. What a person corrected stays. */
+	/** Makes or updates the model that people and the router see. saveModel keeps what a person corrected. */
 	async #model(id: string) {
 		const row = this.#row(id);
-		const { shape, quant } = meta(row);
+		const known = meta(row);
+		const { shape, quant } = known;
 		if (!shape) return;
-		const context = row.context ?? goodContext(shape, row.bytes, await this.#machine(), JSON.parse(row.args));
-		const known = models(this.#hub).find((model) => model.id === `${provider}/${id}`);
-		if (known) saveModel(this.#hub, { ...known, context });
-		else {
-			saveModel(this.#hub, {
-				id: `${provider}/${id}`,
-				provider,
-				name: id,
-				label: title(row.file, shape, quant),
-				context,
-				maxOutput: null,
-				images: false,
-				tools: shape.tools,
-				thinking: shape.thinking,
-				price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-				tier: row.bytes < 8e9 ? 1 : row.bytes < 60e9 ? 2 : 3,
-				enabled: true,
-				edited: false,
-			});
-		}
+		const args = JSON.parse(row.args) as string[];
+		const picked = goodContext(shape, row.bytes, await this.#machine(), args);
+		this.#hub.db.run(
+			"UPDATE local_files SET meta = ? WHERE id = ?",
+			JSON.stringify({ ...known, context: picked } satisfies Meta),
+			id,
+		);
+		saveModel(this.#hub, {
+			id: `${provider}/${id}`,
+			provider,
+			name: id,
+			label: title(row.file, shape, quant),
+			context: row.context ?? picked,
+			maxOutput: null,
+			images: false,
+			tools: shape.tools,
+			thinking: shape.thinking,
+			price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			tier: row.bytes < 8e9 ? 1 : row.bytes < 60e9 ? 2 : 3,
+			enabled: true,
+			edited: false,
+		});
 		this.#hub.bus.tell("models", `${provider}/${id}`);
 	}
 
