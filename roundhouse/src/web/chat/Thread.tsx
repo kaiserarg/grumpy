@@ -26,19 +26,25 @@ function useFollow(ready: boolean) {
 		if (!box) return;
 		at.current.stuck = true;
 		box.scrollTop = box.scrollHeight;
+		at.current.top = box.scrollTop;
 		setAway(false);
 	}, []);
 	useLayoutEffect(() => {
 		const box = frame.current;
 		if (!ready || !box || !inner.current) return;
 		toEnd();
+		const room = () => box.scrollHeight - box.scrollTop - box.clientHeight;
+		const show = () => setAway(!at.current.stuck && room() > 80);
 		const onScroll = () => {
-			const left = box.scrollHeight - box.scrollTop - box.clientHeight;
-			// Text that just arrived also leaves room below. Only going up counts as leaving.
-			if (left < 24) at.current.stuck = true;
-			else if (box.scrollTop < at.current.top - 1) at.current.stuck = false;
+			const moved = box.scrollTop - at.current.top;
 			at.current.top = box.scrollTop;
-			setAway(!at.current.stuck && left > 80);
+			// Text that just arrived also leaves room below, so only going up counts as leaving (when text goes
+			// away the page ends up lower too, but then there is no room below). And only going down
+			// counts as coming back: the first pixels of a way up are still close to the end, and our own scrolling
+			// (which doesn't move from where it was noted) is reported late.
+			if (moved < -1 && room() > 1) at.current.stuck = false;
+			else if (moved > 1 && room() < 24) at.current.stuck = true;
+			show();
 		};
 		// Before the scroll it causes, so that text arriving in between doesn't pull the page back down.
 		const onWheel = (event: WheelEvent) => {
@@ -50,7 +56,7 @@ function useFollow(ready: boolean) {
 			if (at.current.stuck) {
 				box.scrollTop = box.scrollHeight;
 				at.current.top = box.scrollTop;
-			} else onScroll();
+			} else show();
 		});
 		sizes.observe(inner.current);
 		sizes.observe(box);
