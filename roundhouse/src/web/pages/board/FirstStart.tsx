@@ -1,6 +1,7 @@
 import type { Project } from "../../../shared/board.ts";
 import { workerNames } from "../../../shared/task.ts";
 import { Button, Dialog } from "../../ui/index.tsx";
+import { useApprovals } from "../task/data.ts";
 
 /** What starting agents means, said once per project, before the first of them runs. */
 export function FirstStart(props: {
@@ -11,6 +12,7 @@ export function FirstStart(props: {
 	onStart: (agents: number) => void;
 }) {
 	const { project, ready } = props;
+	const sandbox = useApprovals().data?.sandbox;
 	const agents = props.agents ?? 1;
 	const who = agents === 1 ? "One agent" : `Up to ${agents} agents`;
 	const tasks =
@@ -44,6 +46,16 @@ export function FirstStart(props: {
 				</dd>
 				<dt>Where it works</dt>
 				<dd>In folders and branches of its own. Your files stay as they are, and nothing is pushed.</dd>
+				{project.worker === "hub" && sandbox && (
+					<>
+						<dt>Its commands</dt>
+						<dd>
+							{sandbox.kind === "none"
+								? `Each new one waits for your yes, because this machine has no sandbox. ${sandbox.why ?? ""}`
+								: `Run in a sandbox. They can change only its own folder${project.network ? "" : ", and have no network"}.`}
+						</dd>
+					</>
+				)}
 				<dt>Before it lands</dt>
 				<dd>
 					{project.checks ? (

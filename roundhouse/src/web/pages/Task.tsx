@@ -108,7 +108,12 @@ function Page(props: { detail: TaskDetail; project: Project; tasks: Card[]; agai
 				<Tools task={task} project={project} />
 			</header>
 			<Line detail={detail} project={project} />
-			<Needs task={task} remarks={remarks} onSent={() => setRemarks([])} />
+			<Needs
+				task={task}
+				summary={runs.findLast((run) => run.result === "done")?.note}
+				remarks={remarks}
+				onSent={() => setRemarks([])}
+			/>
 			<div className="body">
 				<Tabs
 					label="The work"
@@ -249,7 +254,14 @@ function Tools({ task, project }: { task: Card; project: Project }) {
 }
 
 /** The one thing that waits for a person, if anything does. */
-function Needs({ task, remarks, onSent }: { task: Card; remarks: Remark[]; onSent: () => void }) {
+function Needs(props: {
+	task: Card;
+	/** What the agent says it did. */
+	summary?: string | null;
+	remarks: Remark[];
+	onSent: () => void;
+}) {
+	const { task, summary, remarks, onSent } = props;
 	const approvals = useApprovals();
 	const [note, setNote] = useState("");
 	const [back, setBack] = useState(false);
@@ -283,9 +295,9 @@ function Needs({ task, remarks, onSent }: { task: Card; remarks: Remark[]; onSen
 						</div>
 						<pre>{ask.command}</pre>
 						<p>
-							{ask.why && `${ask.why} `}
 							{approvals.data?.sandbox.kind === "none" &&
-								"There is no sandbox on this machine, so the command could reach all your files."}
+								"There is no sandbox on this machine, so the command could reach all your files. "}
+							{ask.why}
 						</p>
 					</div>
 				))}
@@ -318,6 +330,7 @@ function Needs({ task, remarks, onSent }: { task: Card; remarks: Remark[]; onSen
 		<section className="task-needs review" aria-label="Waits for you">
 			<div>
 				<h2>Ready for your review</h2>
+				{summary && <p className="summary">{summary}</p>}
 				<p>
 					{remarks.length
 						? `${comments} to send back with the work.`

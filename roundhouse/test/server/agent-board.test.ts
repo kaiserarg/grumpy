@@ -23,7 +23,10 @@ test("a card is worked, sent back by its checks, put right and landed", async ()
 		// It was told once that the checks haven't run, and insists.
 		finish,
 		calls(["edit_file", { path: "one.txt", old: "wrong", new: "right" }]),
-		calls(["run", { command: "grep right one.txt" }]),
+		calls(
+			["run", { command: "grep right one.txt" }],
+			["note", { claim: "one.txt has to say right.", files: "one.txt" }],
+		),
 		finish,
 	];
 	const app = await testApp({ workers: { hub: hubWorker }, script: () => turns.shift() });
@@ -32,15 +35,24 @@ test("a card is worked, sent back by its checks, put right and landed", async ()
 	const ask = async <T>(url: string, json?: unknown) =>
 		(await (await app.call(`/api/board${url}`, { json, method: json ? "POST" : "GET" })).json()) as T;
 	const project = await ask<Project>("/projects", {
-		...{ path, agents: 1, review: false, checks: "grep right one.txt" },
+		...{ path, agents: 1, review: true, checks: "grep right one.txt" },
 	});
 	await ask<Task>(`/projects/${project.id}/tasks`, { title: "Write one" });
 	boardOf(app.hub).start();
-	const detail = await until("it landed", async () => {
-		const now = await ask<TaskDetail>(`/projects/${project.id}/tasks/1`);
-		if (now.task.stuck) throw new Error(now.task.stuck);
-		return now.task.state === "landed" ? now : null;
-	});
+	const reaches = (what: string, ready: (task: Task) => boolean) =>
+		until(what, async () => {
+			const now = await ask<TaskDetail>(`/projects/${project.id}/tasks/1`);
+			if (now.task.stuck) throw new Error(now.task.stuck);
+			return ready(now.task) ? now : null;
+		});
+	const { task } = await reaches("it waits for a look", (task) => task.landing?.state === "passed");
+	// Its note is about code that is only on its branch so far.
+	const learned = await app.call(`/api/memory/${project.id}/tasks/1`);
+	expect(await learned.json()).toMatchObject([
+		{ state: "holds", piece: { claim: "one.txt has to say right." } },
+	]);
+	await app.call(`/api/board/tasks/${task.id}/land`, { method: "POST" });
+	const detail = await reaches("it landed", (task) => task.state === "landed");
 	expect(sh(path, "git show main:one.txt")).toBe("right");
 	expect(detail.runs).toHaveLength(2);
 	expect(detail.task.tokens).toBe(6 * 1010);

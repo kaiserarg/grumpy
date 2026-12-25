@@ -107,10 +107,17 @@ export function suggest(path: string): Pick<Look, "checks" | "setup" | "from"> {
 	const manifest = text(path, "package.json");
 	if (manifest !== null) {
 		try {
-			const { scripts = {}, packageManager = "" } = JSON.parse(manifest) as {
+			const {
+				scripts = {},
+				packageManager = "",
+				...more
+			} = JSON.parse(manifest) as {
 				scripts?: Record<string, string>;
 				packageManager?: string;
-			};
+			} & Record<string, unknown>;
+			const installs = ["dependencies", "devDependencies", "optionalDependencies", "workspaces"].some(
+				(name) => Object.keys(more[name] ?? {}).length > 0,
+			);
 			const named = /^(pnpm|yarn|bun|npm)@(\d+)/.exec(packageManager);
 			const uses =
 				named?.[1] ??
@@ -121,19 +128,27 @@ export function suggest(path: string): Pick<Look, "checks" | "setup" | "from"> {
 						: has("bun.lock") || has("bun.lockb")
 							? "bun"
 							: "npm");
+			// Without a lock file, installing would write one, and it would land with the agent's work.
+			const locked = ["pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", "package-lock.json"].some(has);
 			const setup = {
-				pnpm: has("pnpm-lock.yaml") ? "pnpm install --frozen-lockfile --prefer-offline" : "pnpm install",
+				pnpm: has("pnpm-lock.yaml")
+					? "pnpm install --frozen-lockfile --prefer-offline"
+					: "pnpm install --no-lockfile",
 				yarn:
 					Number(named?.[2] ?? 1) > 1 || has(".yarnrc.yml")
 						? "yarn install --immutable"
 						: "yarn install --frozen-lockfile",
 				bun: "bun install --frozen-lockfile",
-				npm: has("package-lock.json") ? "npm ci" : "npm install",
+				npm: has("package-lock.json") ? "npm ci" : "npm install --no-package-lock",
 			}[uses]!;
 			const useful = Object.keys(scripts).filter((name) => !scripts[name]!.includes("no test specified"));
 			const wanted = useful.includes("check") ? ["check"] : ["lint", "typecheck", "test", "build"];
 			const checks = wanted.filter((name) => useful.includes(name)).map((name) => `${uses} run ${name}`);
-			return { setup, checks: checks.join(" && "), from: "package.json" };
+			return {
+				setup: installs || locked || has("pnpm-workspace.yaml") ? setup : "",
+				checks: checks.join(" && "),
+				from: "package.json",
+			};
 		} catch {
 			// Not JSON. Maybe something else here says how to check it.
 		}

@@ -103,6 +103,14 @@
 	gap: 12px 24px;
 	padding-bottom: 16px;
 }
+.task-needs .summary {
+	max-width: 80ch;
+	max-height: 9lh;
+	margin-bottom: 6px;
+	overflow: auto;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
 .task-needs .ask {
 	display: grid;
 	gap: 10px;

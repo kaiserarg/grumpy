@@ -85,6 +85,10 @@ export function sandbox(hub: Pick<Hub, "home">): Promise<Sandbox> {
 	if (!found) {
 		found = tryOut(hub);
 		tries.set(key, found);
+		// It may be installed any minute, and nobody should have to restart the hub for that.
+		void found.then(({ kind }) => {
+			if (kind === "none") setTimeout(() => tries.delete(key), 60_000).unref();
+		});
 	}
 	return found;
 }
@@ -119,15 +123,20 @@ async function tryOut(hub: Pick<Hub, "home">): Promise<Sandbox> {
 			kind: "none",
 			why:
 				kind === "bwrap"
-					? "bubblewrap is not installed. Install the package `bubblewrap`, then restart the hub."
+					? "To have commands run in a sandbox without being asked, install the package bubblewrap."
 					: "sandbox-exec is missing from this Mac.",
 		};
 	} finally {
 		rmSync(folder, { recursive: true, force: true });
 	}
 }
-const reason = (kind: SandboxKind, output: string) =>
-	`${kind === "bwrap" ? "bubblewrap" : "sandbox-exec"} is installed but doesn't work here: ${output.trim().split("\n").at(-1)?.slice(0, 200) || "no reason given"}`;
+function reason(kind: SandboxKind, output: string) {
+	const said = output.trim().split("\n").at(-1)?.slice(0, 200) || "no reason given";
+	if (kind === "seatbelt") return `sandbox-exec doesn't work here: ${said}`;
+	const setting = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+	const ubuntu = existsSync(setting) && readFileSync(setting, "utf8").trim() === "1";
+	return `bubblewrap is installed but isn't allowed to work here${ubuntu ? ", because this system asks for an AppArmor profile for it" : ""}: ${said}`;
+}
 
 /** Runs one command to its end. Rejects only when it could not be started; a failing command is a normal result. */
 export async function run(hub: Pick<Hub, "home" | "closing">, input: Command): Promise<Ran> {

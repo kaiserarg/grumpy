@@ -499,8 +499,9 @@ function shorten(desk: Desk, output: string): string {
 async function finish(desk: Desk, args: Args): Promise<Result> {
 	const { run } = desk;
 	const summary = str(args.summary).trim() || "Done.";
+	// Being told to look again is no failure, and shouldn't look like one on the page.
 	if (desk.unread())
-		return { text: "Not finished yet: a message came in. Read it below, then finish again.", ok: false };
+		return { text: "Not finished yet: a message came in. Read it below, then finish again.", ok: true };
 	// Said once for the same state of the work. The second time the agent knows better, or never will.
 	const again = desk.refusedAt === desk.changes;
 	desk.refusedAt = desk.changes;
@@ -517,14 +518,14 @@ async function finish(desk: Desk, args: Args): Promise<Result> {
 			};
 		return {
 			text: "Nothing in the project has changed. Do the task first. If it needs no change, call finish again and say why.",
-			ok: false,
+			ok: true,
 		};
 	}
 	const checks = run.project.checks.trim();
 	if (!again && checks && desk.checkedAt !== desk.changes)
 		return {
 			text: `The checks haven't passed since your last change. Run them: ${checks}\nIf they can't pass here, call finish again and say why.`,
-			ok: false,
+			ok: true,
 		};
 	return { text: "Finished.", ok: true, ends: { result: "done", summary } };
 }

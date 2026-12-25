@@ -325,7 +325,7 @@ describe("the loop", () => {
 		const project = { model: "auto" } as Project;
 		expect(await hubWorker.missing(at.hub, project)).toContain("Models page");
 		addModel(at.hub, "cloud/mute", { tools: false });
-		expect(await hubWorker.missing(at.hub, project)).toContain("Models page");
+		expect(await hubWorker.missing(at.hub, project)).toContain("cloud/mute isn't marked as one");
 		addModel(at.hub, "cloud/good");
 		expect(await hubWorker.missing(at.hub, project)).toBeNull();
 		expect(await hubWorker.missing(at.hub, { model: "cloud/mute" } as Project)).toContain("cloud/mute");
