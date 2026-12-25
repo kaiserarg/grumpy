@@ -50,6 +50,9 @@ export type Standing = {
 	confirmed?: { at: string; on: string; how: string };
 };
 
+/** Null where there is nothing to show: gone, never committed that way, or not text. `path` is where it is now. */
+export type TiedCode = { tie: Tie; path: string; was: string | null; now: string | null };
+
 export type RememberInput = {
 	kind: Kind;
 	claim: string;
@@ -109,10 +112,14 @@ export interface Crosstie {
 	/** Every piece as it stands at a commit, or in the working tree. */
 	standing(at?: string): Promise<Standing[]>;
 	show(id: Id, at?: string): Promise<(Standing & { history: Event[]; restsOnThis: Id[] }) | null>;
+	/** The code it is tied to, as the piece saw it and as it is. */
+	code(id: Id, at?: string): Promise<TiedCode[]>;
 	confirm(id: Id, by: By, how?: "read" | "person"): Promise<Standing>;
 	refute(id: Id, reason: string, by: By): Promise<Standing>;
 	/** Takes back one piece, or everything a run wrote. */
 	withdraw(what: { piece: Id } | { run: string }, reason: string, by: By): Promise<Id[]>;
+	/** What that would take back, and what would be shaken by it. Writes nothing. */
+	withdrawing(what: { piece: Id } | { run: string }): Promise<{ taken: Id[]; falls: Id[] }>;
 	/** Runs the proofs of pieces in `check` (or the ones named). `exec` runs a command: the caller decides how safely. */
 	prove(
 		exec: Exec,

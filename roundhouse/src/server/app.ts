@@ -7,6 +7,7 @@ import { api } from "./api/index.ts";
 import { gateway } from "./gateway/index.ts";
 import { signedIn, signIn, thisMachineOnly } from "./guard.ts";
 import type { Hub } from "./hub.ts";
+import { mcp } from "./mcp/index.ts";
 
 const dist = join(import.meta.dirname, "../../dist");
 
@@ -27,7 +28,8 @@ export function app(hub: Hub) {
 		.use("/api/*", signedIn(hub))
 		.route("/api", api(hub))
 		// For other programs, by their own keys. The page's cookie means nothing there.
-		.route("/v1", gateway(hub));
+		.route("/v1", gateway(hub))
+		.route("/mcp", mcp(hub));
 	root.notFound((c) => c.json({ error: "Not found" }, 404));
 	root.onError((error, c) => {
 		console.error(error);
