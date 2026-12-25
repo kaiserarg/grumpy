@@ -182,6 +182,24 @@ const plain = 3;
 });
 
 describe("the loop", () => {
+	test("a small model can't drop functions by sending the same again, only by taking them out", async () => {
+		const body = "function a() {\n\treturn 1;\n}\nfunction b() {\n\treturn 2;\n}\n";
+		const write = (content: string) => answer("", [["write_file", { path: "f.js", content }]]);
+		const { start, worktree, hub, calls } = desk([
+			write(body),
+			write("function c() {\n}\n"),
+			write("function c() {\n}\n"),
+			write(body.replaceAll("\n", " ")),
+			answer("", [["edit_file", { path: "f.js", old: "function b() {\n\treturn 2;\n}\n", new: "" }]]),
+			answer("", [finish]),
+		]);
+		addModel(hub, "cloud/good", { tier: 1 });
+		await start().done;
+		expect(seen(calls[3])).toContain("empty `new`");
+		expect(seen(calls[4])).toContain("all on one line");
+		expect(readFileSync(join(worktree, "f.js"), "utf8")).toBe("function a() {\n\treturn 1;\n}\n");
+	});
+
 	test("a small model sees files without line numbers, which it would copy", async () => {
 		const { start, calls, hub } = desk([
 			answer("", [["read_file", { path: "a.txt" }]]),
@@ -530,6 +548,15 @@ describe("files", () => {
 		expect(plainText(numbers.join("\n"))).toBe(file);
 		for (const fine of ['print("a\\nb\\nc\\n")', "1 egg\n3 cups\n4 pans\n", "a\n"])
 			expect(plainText(fine)).toBe(fine);
+	});
+
+	test("line breaks that were written out are made real in an edit, and those in quotes stay", async () => {
+		const root = place();
+		writeFileSync(join(root, "f.py"), "def a():\n    return 1\n");
+		await edit(root, "f.py", "def a():\\n    return 1", 'def a():\\n    b = "x"\\n    return b', false);
+		expect(readFileSync(join(root, "f.py"), "utf8")).toBe('def a():\n    b = "x"\n    return b\n');
+		await edit(root, "f.py", '"x"', '"\\n\\n\\n"', false);
+		expect(readFileSync(join(root, "f.py"), "utf8")).toContain('b = "\\n\\n\\n"\n');
 	});
 
 	test("an edit that was made already isn't made twice", async () => {

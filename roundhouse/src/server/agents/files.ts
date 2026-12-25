@@ -207,15 +207,19 @@ export const read = async (
  * read_file shows. Both are only undone when all of the text is like that.
  */
 export function plainText(body: string): string {
-	let text = body;
-	// In quotes it belongs to the code.
-	const bare = text.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, "");
-	if (!text.trimEnd().includes("\n") && (bare.match(/\\n/g)?.length ?? 0) > 2)
-		text = text.replace(/\\(n|t|"|\\)/g, (_, sign) => ({ n: "\n", t: "\t" })[sign as string] ?? sign);
+	let text = lineBreaks(body, 3);
 	const lines = text.trimEnd().split("\n");
 	if (lines.length > 2 && lines.every((line, i) => new RegExp(`^\\s*${i + 1}(\\s|$)`).test(line)))
 		text = `${lines.map((line) => line.replace(/^\s*\d+[\t ]?/, "")).join("\n")}\n`;
 	return text;
+}
+
+/** Line breaks written out as \n, at least so many of them, made real. */
+export function lineBreaks(text: string, least: number): string {
+	// In quotes they belong to the code.
+	const bare = text.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, "");
+	if (text.trimEnd().includes("\n") || (bare.match(/\\n/g)?.length ?? 0) < least) return text;
+	return text.replace(/\\(n|t|"|\\)/g, (_, sign) => ({ n: "\n", t: "\t" })[sign as string] ?? sign);
 }
 
 export type Change = { path: string; diff: string; said: string };
@@ -240,7 +244,8 @@ export async function edit(
 	const windows = body.includes("\r\n");
 	const now = windows ? body.replace(/\r\n/g, "\n") : body;
 	let old = find.replace(/\r\n/g, "\n");
-	let next = replace.replace(/\r\n/g, "\n");
+	let next = lineBreaks(replace.replace(/\r\n/g, "\n"), 2);
+	if (!now.includes(old)) old = lineBreaks(old, 1);
 	if (
 		!now.includes(old) &&
 		old.trim() &&

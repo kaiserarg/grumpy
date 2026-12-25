@@ -7,7 +7,7 @@ import type { Tool } from "../../shared/llm.ts";
 import type { Assignment } from "../board/worker.ts";
 import type { Hub } from "../hub.ts";
 import { approve } from "./approve.ts";
-import { doubled, lost } from "./definitions.ts";
+import { definitions, doubled, lost } from "./definitions.ts";
 import { type Change, edit, git, list, numbered, Problem, plainText, read, search, write } from "./files.ts";
 import { cacheOf, run as inSandbox, sandbox } from "./sandbox.ts";
 
@@ -88,21 +88,36 @@ const wholePart = (old: string, next: string) => !next.trim() && old.trim().incl
 const careful =
 	(desk: Desk, path: string, whole: boolean, deletes = false) =>
 	(before: string, after: string) => {
-		const once = (what: string, names: string[], problem: string) => {
+		const once = (what: string, names: string[], problem: string, always = false) => {
 			const key = `${what} ${normalize(path)} ${names.join(" ")}`;
-			if (!names.length || desk.warned.has(key)) return;
+			if (!names.length || (desk.warned.has(key) && !always)) return;
 			desk.warned.add(key);
 			throw new Problem(problem);
 		};
 		const list = (names: string[]) =>
 			names.length > 6 ? `${names.slice(0, 6).join(", ")} and ${names.length - 6} more` : names.join(", ");
+		if (
+			whole &&
+			definitions(before).length > 1 &&
+			before.trim().includes("\n") &&
+			!after.trim().includes("\n")
+		)
+			throw new Problem(
+				`Not written: your text is all on one line. Send ${path} again with its line breaks.`,
+			);
+		// A small model sends the same again without meaning it. It can still take a function out by itself.
+		const small = desk.plain();
+		const meant = small
+			? "use edit_file with all of that function in `old` and an empty `new`"
+			: `send the same ${whole ? "" : "edit "}again`;
 		const gone = deletes ? [] : lost(before, after);
 		once(
 			"lost",
 			gone,
 			whole
-				? `Not written: ${path} has ${list(gone)} now, and your text doesn't. Send everything the file should contain, or change a part of it with edit_file. If the task is to remove that, send the same again.`
-				: `Not changed: this would remove ${list(gone)} from ${path}, which is in \`old\` and not in \`new\`. To keep it, put it in \`new\` too, beside what you add. If the task is to remove it, send the same edit again.`,
+				? `Not written: ${path} has ${list(gone)} now, and your text doesn't. Send everything the file should contain, or change a part of it with edit_file. If the task is to remove that, ${meant}.`
+				: `Not changed: this would remove ${list(gone)} from ${path}, which is in \`old\` and not in \`new\`. To keep it, put it in \`new\` too, beside what you add. If the task is to remove it, ${meant}.`,
+			small,
 		);
 		const twice = doubled(before, after);
 		once(
