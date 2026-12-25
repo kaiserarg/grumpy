@@ -38,3 +38,15 @@ export function ago(at: string, now = Date.now()) {
 		});
 	return date.toLocaleDateString("en-US", { day: "numeric", month: "short" });
 }
+
+const clock = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+/** When something is due: "14:05", "tomorrow 09:00", "Thu 09:00", "3 Jan" */
+export function due(at: string, now = Date.now()) {
+	const date = new Date(at);
+	const days = (new Date(date).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000;
+	const time = date.toLocaleTimeString("en-US", clock);
+	if (days < 0.5) return time;
+	if (days < 1.5) return `tomorrow ${time}`;
+	if (days < 6.5) return `${date.toLocaleDateString("en-US", { weekday: "short" })} ${time}`;
+	return `${date.getDate()} ${date.toLocaleDateString("en-US", { month: "short" })}`;
+}
