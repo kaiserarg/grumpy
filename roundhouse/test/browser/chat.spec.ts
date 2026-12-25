@@ -75,7 +75,8 @@ test("a model is found by name, and a private conversation offers only local one
 	await expect(answers(page)).toContainText("claude-haiku-5-5 heard: hello");
 	await page.getByText("Keep this on my machine").click();
 	await page.getByRole("button", { name: "Model: Auto" }).click();
-	await expect(page.getByRole("menuitemradio")).toHaveCount(2);
+	await expect(page.getByRole("menuitemradio", { name: /Qwen3/ })).toBeVisible();
+	await expect(page.getByRole("menuitemradio", { name: /Claude/ })).toHaveCount(0);
 	await page.keyboard.press("Escape");
 	await page.getByRole("button", { name: "Try again" }).click();
 	await page.getByRole("menuitem", { name: /Qwen3/ }).click();

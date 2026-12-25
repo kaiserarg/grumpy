@@ -19,6 +19,17 @@ Nothing is ever edited to stay up to date. A piece's state is computed, never st
 | `elsewhere` | Learned on a branch that isn't part of this commit            | The birth commit isn't an ancestor, and the tied code isn't here either |
 | `withdrawn` | Its author, or a whole run, was struck from the record        | A `withdraw` event. Not tied to a commit                                |
 
+How the harder cases are decided:
+
+- **Untouched code vouches for itself.** A piece learned on a commit that was reverted, or on another branch, still holds when all the code it is tied to is here, exactly as it was. Knowledge that has nothing to do with the revert survives it.
+- **Work that wasn't committed yet.** A piece is written before its code is committed, so `at` is the commit before. Crosstie looks for the commit that brought the tied code: when that one is reverted the piece is `undone`, and when no commit here ever had that code it is `elsewhere`.
+- **The same change under another id.** A commit counts as here when a `landed` event says so, when `git commit --amend` replaced it, when a commit here has the same patch (cherry-pick, rebase), or when one has the whole change of a branch that holds it (squash). A squash that was changed on the way in, without a `landed` event, can't be recognised: a piece without ties learned on that branch is then `elsewhere`, and says so.
+- **Reverts** are found by git's own words in the message, or by a patch that is the exact inverse. The revert of a merge undoes its whole branch. Reverting the revert, or doing the change again, brings the pieces back.
+- **Which is newer** follows the history first. Only for commits on parallel branches, or for one commit, the clock decides.
+- **A confirmation clears `shaken`** when it was made after the premise fell. Until something else falls, the piece stands on its own.
+- **`outside` pieces and events** never replace, refute, confirm or withdraw what a person or an agent wrote.
+- **A shallow clone** can't answer for commits before its edge. Untied pieces from there are in `check`, not `elsewhere`.
+
 What follows from this:
 
 - **Switch branch, and memory switches with it.** Two agents on two branches never poison each other. Merging the branches merges what they know.
