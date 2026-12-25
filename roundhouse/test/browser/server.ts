@@ -6,6 +6,7 @@ import { serve } from "@hono/node-server";
 import { app } from "../../src/server/app.ts";
 import { signInPath } from "../../src/server/guard.ts";
 import { openHub } from "../../src/server/hub.ts";
+import { hash } from "../../src/server/secrets.ts";
 import { fake } from "../server/fake.ts";
 import { seed } from "./seed.ts";
 
@@ -38,6 +39,12 @@ serve({
 					"set-cookie": `test-hub=${hubs.length - 1}; Path=/`,
 				},
 			});
+		}
+		const key = /^Bearer (.+)/.exec(request.headers.get("authorization") ?? "")?.[1];
+		if (key) {
+			// An app has no cookie. Its key says which hub it is for.
+			const its = hubs.find(({ hub }) => hub.db.get("SELECT 1 FROM apps WHERE key_hash = ?", hash(key)));
+			return (its ?? hubs[0]!).fetch(request);
 		}
 		const index = /test-hub=(\d+)/.exec(request.headers.get("cookie") ?? "")?.[1] ?? 0;
 		return (hubs[Number(index)] ?? hubs[0]!).fetch(request);
