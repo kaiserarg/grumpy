@@ -4,6 +4,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { api } from "./api/index.ts";
+import { gateway } from "./gateway/index.ts";
 import { signedIn, signIn, thisMachineOnly } from "./guard.ts";
 import type { Hub } from "./hub.ts";
 
@@ -24,7 +25,9 @@ export function app(hub: Hub) {
 		)
 		.get("/in", (c) => signIn(c, hub))
 		.use("/api/*", signedIn(hub))
-		.route("/api", api(hub));
+		.route("/api", api(hub))
+		// For other programs, by their own keys. The page's cookie means nothing there.
+		.route("/v1", gateway(hub));
 	root.notFound((c) => c.json({ error: "Not found" }, 404));
 	root.onError((error, c) => {
 		console.error(error);
