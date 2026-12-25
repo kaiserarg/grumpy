@@ -1,13 +1,14 @@
 import { DatabaseSync } from "node:sqlite";
 import { oneLine, repeats, type Said, said, tokensIn } from "./text.ts";
-import type { Change, Id, Piece, Recalled, Standing, State } from "./types.ts";
+import type { By, Change, Id, Piece, Recalled, Standing, State } from "./types.ts";
 import { fileNode, type Ranker, symbolNode, taskNode } from "./web.ts";
 
 /** What a piece says still counts here, though `check` and `shaken` say to look first. */
 export const applies = (state: State) => state === "holds" || state === "check" || state === "shaken";
 
 const TRUST = { outside: 0, agent: 1, person: 2 } as const;
-export const trusts = (a: Piece, b: Piece) => TRUST[a.by.trust] - TRUST[b.by.trust];
+/** Above 0 when `a` comes from someone to believe over `b`. */
+export const trusts = (a: { by: By }, b: { by: By }) => TRUST[a.by.trust] - TRUST[b.by.trust];
 
 /** Splits names the way people search for them: "openTies" is found by "ties", "src/log.ts" by "log". */
 const parts = (text: string) =>

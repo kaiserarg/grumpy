@@ -16,7 +16,7 @@ import {
 } from "./recall.ts";
 import { openStanding } from "./standing.ts";
 import { clashes, oneLine, problem, repeats, said } from "./text.ts";
-import { openTies } from "./ties.ts";
+import { openTies, TieError } from "./ties.ts";
 import type {
 	By,
 	Crosstie,
@@ -73,7 +73,7 @@ class Memory implements Crosstie {
 	constructor(git: Git, log: Log) {
 		this.#git = git;
 		this.#log = log;
-		this.#ties = openTies(git.root);
+		this.#ties = openTies(git);
 		this.#standing = openStanding(git, this.#ties);
 		this.#looks = new Looks(git.common);
 	}
@@ -192,16 +192,16 @@ class Memory implements Crosstie {
 				if (replaces.has(old.id)) continue;
 				const sameSlot = input.slot !== undefined && input.slot === old.slot;
 				if (sameSlot ? value !== old.value : !repeats(mine, theirs)) continue;
-				const lowerTrust = TRUST_ORDER.indexOf(input.by.trust) < TRUST_ORDER.indexOf(old.by.trust);
+				const trust = trusts(input, old);
 				const adds =
 					(input.proof && !old.proof) ||
 					(input.slot && !old.slot) ||
 					(ties.length && !old.ties.length) ||
 					(input.why && !old.why) ||
-					TRUST_ORDER.indexOf(input.by.trust) > TRUST_ORDER.indexOf(old.by.trust);
-				if (state === "holds" && (!adds || lowerTrust)) return { status: "known", piece: old };
+					trust > 0;
+				if (state === "holds" && (!adds || trust < 0)) return { status: "known", piece: old };
 				// Learned again, or better: the new one takes the place of the old, so it isn't said twice.
-				if (!(outside && lowerTrust)) replaces.add(old.id);
+				if (!(outside && trust < 0)) replaces.add(old.id);
 			}
 
 			const clashing = [...text]
@@ -421,8 +421,9 @@ class Memory implements Crosstie {
 		for (const { hash: _hash, ...tie } of piece.ties) {
 			try {
 				ties.push(await this.#ties.tie(tie));
-			} catch {
+			} catch (error) {
 				// That part of the code is no longer there to be about.
+				if (!(error instanceof TieError)) throw error;
 			}
 		}
 		return ties;
@@ -538,8 +539,6 @@ class Memory implements Crosstie {
 		this.#git.close();
 	}
 }
-const TRUST_ORDER = ["outside", "agent", "person"];
-
 /** What a caller's `exec` gave, or an error (code -1) when it failed or took too long. */
 async function timed(
 	work: Promise<{ code: number; output: string }>,
