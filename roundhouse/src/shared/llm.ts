@@ -69,6 +69,8 @@ export type Raw = {
 	protocol: "anthropic" | "openai";
 	path: "/messages" | "/chat/completions" | "/responses";
 	body: Record<string, unknown>;
+	/** Set when `messages` and the rest can't say all of it: why not, for a person to read. */
+	cant?: string;
 	/** Headers that belong to the format, such as anthropic-beta. Never a key. */
 	headers: Record<string, string>;
 };
@@ -138,6 +140,8 @@ export type RunEvent =
 	| { type: "routed"; decision: Decision }
 	/** The model before failed, before it wrote anything, and another takes over. */
 	| { type: "switched"; from: string; to: string; why: string }
+	/** Keys or passwords were found in what goes to a cloud model. `kept`: they were replaced, and didn't leave. */
+	| { type: "secrets"; count: number; kinds: string[]; kept: boolean }
 	/** A model on this machine is being started first. `why` is a sentence to show until something else comes. */
 	| { type: "waiting"; model: string; why: string }
 	| { type: "text"; text: string }

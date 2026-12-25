@@ -13,7 +13,7 @@ export const said = (message: Message | undefined) =>
 
 /**
  * "fail:CODE" throws, but only for models named *flaky*. "call:NAME {json}" calls a tool. "slow" writes until stopped.
- * "write:N" writes about N words of markdown, quickly.
+ * "write:N" writes about N words of markdown, some 3,000 a second.
  * Anything else comes back as "MODEL heard: TEXT". `calls` keeps what it was sent.
  */
 export function fake(script?: (call: Call, name: string) => AdapterEvent[] | undefined) {
@@ -56,7 +56,7 @@ export function fake(script?: (call: Call, name: string) => AdapterEvent[] | und
 				const whole = part.repeat(Math.ceil(many / 25));
 				for (let at = 0; at < whole.length; at += 40) {
 					yield { type: "text", text: whole.slice(at, at + 40) };
-					if (at % 2000 === 0) await wait(5, undefined, { signal: call.signal });
+					if (at % 400 === 0) await wait(20, undefined, { signal: call.signal });
 				}
 				yield {
 					type: "done",

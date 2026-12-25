@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, Outlet, useHref, useNavigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import "./base.css";
-import { listen, queries } from "./lib/data.ts";
+import { api, listen, queries, read, useLive } from "./lib/data.ts";
 import { routes } from "./routes.tsx";
 import { Shell } from "./Shell.tsx";
 
@@ -20,6 +20,14 @@ function Links() {
 	);
 }
 
+const Welcome = lazy(() => import("./pages/Welcome.tsx"));
+
+/** The first time, to the page that finds what is here. After that, to Chat. */
+function Start() {
+	const { data, isError } = useLive(["settings"], ["settings"], () => read(api.settings.$get()));
+	if (!data && !isError) return <main className="page" aria-busy="true" />;
+	return <Navigate to={data && !data.welcomed ? "/welcome" : "/chat"} replace />;
+}
 const Task = lazy(() => import("./pages/Task.tsx"));
 
 const router = createBrowserRouter([
@@ -29,7 +37,8 @@ const router = createBrowserRouter([
 			{
 				element: <Shell />,
 				children: [
-					{ index: true, element: <Navigate to="/chat" replace /> },
+					{ index: true, element: <Start /> },
+					{ path: "welcome", element: <Welcome /> },
 					...routes.map((route) => ({
 						path: route.nested ? `${route.path}/*` : route.path,
 						element: <route.page />,

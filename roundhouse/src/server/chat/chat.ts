@@ -489,6 +489,15 @@ export class Chats {
 					live.waiting = null;
 					set({ note: notes.join("\n"), model: live.model });
 					soon();
+				} else if (event.type === "secrets") {
+					const found = `${event.count === 1 ? "A secret" : `${event.count} secrets`} in this conversation (${event.kinds.join(", ")})`;
+					notes.push(
+						event.kept
+							? `${found} stayed here. The model got a stand-in instead.`
+							: `${found} went to the provider. Settings can have secrets replaced.`,
+					);
+					set({ note: notes.join("\n") });
+					soon();
 				} else if (event.type === "waiting") {
 					live.waiting = event.why;
 					soon();

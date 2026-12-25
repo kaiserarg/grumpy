@@ -6,7 +6,7 @@
 	"license": "MIT",
 	"type": "module",
 	"scripts": {
-		"start": "vite build --logLevel warn && node src/server/main.ts",
+		"start": "vite build --logLevel warn && node --disable-warning=ExperimentalWarning src/server/main.ts",
 		"dev": "node scripts/dev.ts",
 		"build": "vite build",
 		"typecheck": "tsc && tsc -p tsconfig.web.json",
