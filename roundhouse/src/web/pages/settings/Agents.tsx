@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import type { AgentLimits, Settings } from "../../../shared/settings.ts";
-import { Button, Field, Lamp, Problem } from "../../ui/index.tsx";
+import { Button, Field, Lamp, Loading, Problem } from "../../ui/index.tsx";
 import { Row } from "./Row.tsx";
 import { useChange, useSettings } from "./use.ts";
 
@@ -9,7 +9,7 @@ const kinds = { bwrap: "bubblewrap", seatbelt: "macOS sandbox" };
 export default function Agents() {
 	const { data, isError, error, refetch } = useSettings();
 	if (isError) return <Problem error={error} retry={refetch} />;
-	if (!data) return <div aria-busy="true" />;
+	if (!data) return <Loading />;
 	return (
 		<div className="settings-rows">
 			<Sandbox sandbox={data.sandbox} />

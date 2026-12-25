@@ -69,7 +69,14 @@ export default function Models() {
 	return (
 		<Page title="Models">
 			{anyOn ? (
-				<Roundhouse models={data.models} providers={data.providers} work={work.data} onEdit={edit} />
+				<Roundhouse
+					models={data.models}
+					providers={data.providers}
+					work={work.data}
+					files={files.data?.files ?? []}
+					engines={engines.data?.engines ?? []}
+					onEdit={edit}
+				/>
 			) : (
 				<Empty>
 					No model is on yet. Add a key for a provider below, or start a local server such as Ollama: it is

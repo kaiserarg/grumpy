@@ -9,13 +9,16 @@ import {
 	useRef,
 	useState,
 } from "react";
+import type { Engine } from "../../../shared/engine.ts";
+import type { LocalFile } from "../../../shared/local.ts";
 import type { Model, ModelWork, Provider } from "../../../shared/model.ts";
 import { useEvents } from "../../lib/data.ts";
 import { ago, short } from "../../lib/words.ts";
-import { Button, IconButton, Lamp } from "../../ui/index.tsx";
+import { Button, IconButton, Lamp, type State } from "../../ui/index.tsx";
 import { act, can, doesWords, longWords, patchModel, priceWords, speedWords, stateOf } from "./data.ts";
+import { runs, runsOn } from "./runsOn.ts";
 
-type Stall = { model: Model; provider: Provider };
+type Stall = { model: Model; provider: Provider; file?: LocalFile };
 type Place = Stall & {
 	/** Middle of the stall and its two walls, as angles. 0 points right, down is positive. */
 	angle: number;
@@ -23,6 +26,10 @@ type Place = Stall & {
 	to: number;
 	side: "home" | "cloud";
 };
+
+/** A model of our own engine has a server of its own, which says more than its provider. */
+const lamp = ({ provider, file }: Stall): [State, string] =>
+	provider.enabled && file ? runs(file) : stateOf(provider);
 
 const row = 25; // height of a name
 const most = 22; // on one side; the lists below have the rest
@@ -69,13 +76,16 @@ export function Roundhouse(props: {
 	models: Model[];
 	providers: Provider[];
 	work: { models: Record<string, ModelWork>; last: { model: string; at: string } | null } | undefined;
+	files: LocalFile[];
+	engines: Engine[];
 	onEdit: (model: Model) => void;
 }) {
 	const byId = new Map(props.providers.map((provider) => [provider.id, provider]));
 	const on = props.models
 		.flatMap((model) => {
 			const provider = byId.get(model.provider);
-			return model.enabled && provider?.enabled ? [{ model, provider }] : [];
+			const file = props.files.find((one) => model.id === `engine/${one.id}`);
+			return model.enabled && provider?.enabled ? [{ model, provider, file }] : [];
 		})
 		.sort(
 			(a, b) =>
@@ -164,8 +174,8 @@ export function Roundhouse(props: {
 							onPointerUp={narrow ? nearest : undefined}
 						>
 							{places.map((place) => {
-								const { model, provider } = place;
-								const [state] = stateOf(provider);
+								const { model } = place;
+								const [state] = lamp(place);
 								return (
 									// biome-ignore lint/a11y/noStaticElementInteractions: the names beside it are the buttons; this is a bigger place to point at
 									<g
@@ -210,9 +220,9 @@ export function Roundhouse(props: {
 							// biome-ignore lint/a11y/noStaticElementInteractions: arrow keys move between the buttons inside
 							<div className="names" onKeyDown={keys} onPointerLeave={() => point(undefined)}>
 								{places.map((place) => {
-									const { model, provider, side } = place;
+									const { model, side } = place;
 									const x = width / 2 + Math.cos(place.angle) * radius;
-									const [state, word] = stateOf(provider);
+									const [state, word] = lamp(place);
 									return (
 										<button
 											key={model.id}
@@ -235,7 +245,9 @@ export function Roundhouse(props: {
 											onClick={() => choose(model.id)}
 										>
 											<span>{model.label}</span>
-											{state !== "go" && <Lamp state={state}>{word}</Lamp>}
+											{state !== "go" && !(place.file && state === "idle") && (
+												<Lamp state={state}>{word}</Lamp>
+											)}
 										</button>
 									);
 								})}
@@ -269,6 +281,7 @@ export function Roundhouse(props: {
 					stall={shown}
 					work={props.work?.models[shown.model.id]}
 					last={last?.model === shown.model.id ? last.at : undefined}
+					engines={props.engines}
 					onEdit={props.onEdit}
 					step={narrow && places.length > 1 ? step : undefined}
 				/>
@@ -300,11 +313,13 @@ function Shown(props: {
 	stall: Stall;
 	work: ModelWork | undefined;
 	last: string | undefined;
+	engines: Engine[];
 	onEdit: (model: Model) => void;
 	step?: (by: number) => void;
 }) {
-	const { model, provider } = props.stall;
-	const [state, word] = stateOf(provider);
+	const { model, provider, file } = props.stall;
+	const [state, word] = lamp(props.stall);
+	const on = file && runsOn(file, props.engines);
 	return (
 		<section className="models-shown" aria-label="The model pointed at">
 			<div className="head">
@@ -333,6 +348,12 @@ function Shown(props: {
 						</span>
 					))}
 				</dd>
+				{file && (
+					<>
+						<dt>Engine</dt>
+						<dd>{on?.build ? `${on.engine.name} ${on.build.label}` : "None yet"}</dd>
+					</>
+				)}
 				<dt>Reads</dt>
 				<dd>
 					Up to {short(model.context)} tokens; {can(model)}

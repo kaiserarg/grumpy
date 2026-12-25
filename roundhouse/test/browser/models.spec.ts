@@ -108,6 +108,57 @@ test("model files: what they need, how they run, and removing one", async ({ pag
 	await expect(failed).toBeVisible();
 });
 
+test("each file says which engine runs it, and a person chooses there", async ({ page }) => {
+	const real = await (await page.request.get("/api/files")).json();
+	const [first] = real.files.filter((file: { state: string }) => file.state === "ready");
+	let run: object = { ...first.run, state: "failed", why: "It crashed (SIGSEGV).", build: null };
+	const engines = await (await page.request.get("/api/engines")).json();
+	const [engine] = engines.engines;
+	const old = engine.builds.find((build: { label: string }) => build.label === "b9350");
+	const next = engine.builds.find((build: { label: string }) => build.label === "b9398");
+	await page.route("**/api/engines", (route) =>
+		route.fulfill({
+			json: { ...engines, engines: [{ ...engine, current: next.id, previous: old.id }] },
+		}),
+	);
+	const models = await (await page.request.get("/api/models")).json();
+	const ollama = models.providers.find((one: { local: boolean }) => one.local);
+	models.providers.push({ ...ollama, id: "engine", name: "This machine", health: "ok" });
+	const some = models.models.find((one: { local: boolean }) => one.local);
+	models.models.push({ ...some, id: `engine/${first.id}`, provider: "engine", label: "Mine", enabled: true });
+	await page.route("**/api/models", (route) => route.fulfill({ json: models }));
+	const asked: unknown[] = [];
+	await page.route("**/api/files", (route) =>
+		route.fulfill({ json: { ...real, files: [{ ...first, run }] } }),
+	);
+	await page.route(`**/api/files/${first.id}`, (route) => {
+		asked.push(route.request().postDataJSON());
+		return route.fulfill({ json: {} });
+	});
+	await page.route("**/api/engines/*/back", (route) => {
+		asked.push("back");
+		return route.fulfill({ json: { ok: true } });
+	});
+	await page.goto("/models");
+	const row = page.locator(".models-files tbody tr");
+	await expect(row).toContainText("Automatic (llama.cpp)");
+	await expect(row).toContainText("It crashed (SIGSEGV).");
+	await row.getByRole("button", { name: "Go back to b9350" }).click();
+	await sound(page);
+	await row.locator(".select button").click();
+	await page.getByRole("option", { name: "llama.cpp b9350" }).click();
+	await expect.poll(() => asked).toEqual(["back", { engine: engine.id, pinnedBuild: old.id }]);
+
+	// The drawing and the table say the same about it.
+	run = { ...first.run, state: "off" };
+	await page.goto("/models");
+	await page.getByRole("button", { name: "Mine" }).click();
+	const shown = page.getByRole("region", { name: "The model pointed at" });
+	await expect(shown).toContainText("Starts when used");
+	await expect(shown).toContainText("llama.cpp b9398");
+	await expect(row).toContainText("Starts when used");
+});
+
 test("find a model on Hugging Face and see what fits before downloading", async ({ page }) => {
 	const fit = (verdict: string, note: string) => ({ verdict, note, need: {}, budget: 1, context: 8192 });
 	await page.route("**/api/files/search?*", (route) =>
