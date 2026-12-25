@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import type { Id, Line, MemoryProject, Piece, Stands } from "../../shared/memory.ts";
+import type { Id, Line, ListedProject, Piece, Stands } from "../../shared/memory.ts";
 import { api, read, useLive } from "../lib/data.ts";
 import { Button, Empty, Page, Problem, Section, Select, say } from "../ui/index.tsx";
 import { Details } from "./memory/Details.tsx";
@@ -39,7 +39,9 @@ export default function Memory() {
 			</Page>
 		);
 	}
-	const project = projectId ? projects.data.find((one) => one.id === projectId) : projects.data[0]!;
+	const project = projectId
+		? projects.data.find((one) => one.id === projectId)
+		: (projects.data.find((one) => one.here) ?? projects.data[0]!);
 	if (!project) {
 		return (
 			<Page title="Memory">
@@ -55,7 +57,30 @@ export default function Memory() {
 			</Page>
 		);
 	}
+	if (!project.here) {
+		return (
+			<Page title="Memory" tools={<Projects chosen={project} all={projects.data} />}>
+				<Empty action={<Button onPress={() => projects.refetch()}>Look again</Button>}>
+					The folder of {project.name} isn't at <code>{project.path}</code> any more. Its memory is kept in
+					that repository, so it shows here again once the folder is back.
+				</Empty>
+			</Page>
+		);
+	}
 	return <Known key={project.id} project={project} projects={projects.data} pieceId={pieceId || undefined} />;
+}
+
+function Projects({ chosen, all }: { chosen: ListedProject; all: ListedProject[] }) {
+	const navigate = useNavigate();
+	return (
+		<Select
+			label="Project"
+			hideLabel
+			value={chosen.id}
+			onChange={(id) => navigate(`/memory/${id}`)}
+			options={all.map(({ id, name, path }) => ({ id, label: name, note: path }))}
+		/>
+	);
 }
 
 const standsKey = (project: string, at: string | null) => ["memory", project, "stands", at ?? "now"];
@@ -64,7 +89,7 @@ const readStands = (project: string, at: string | null) =>
 		api.memory[":project"].stands.$get({ param: { project }, query: at ? { at } : {} }),
 	) as Promise<Stands>;
 
-function Known(props: { project: MemoryProject; projects: MemoryProject[]; pieceId: string | undefined }) {
+function Known(props: { project: ListedProject; projects: ListedProject[]; pieceId: string | undefined }) {
 	const { project, pieceId } = props;
 	const navigate = useNavigate();
 	const client = useQueryClient();
@@ -178,13 +203,7 @@ function Known(props: { project: MemoryProject; projects: MemoryProject[]; piece
 			title="Memory"
 			tools={
 				<>
-					<Select
-						label="Project"
-						hideLabel
-						value={project.id}
-						onChange={(id) => navigate(`/memory/${id}`)}
-						options={props.projects.map(({ id, name, path }) => ({ id, label: name, note: path }))}
-					/>
+					<Projects chosen={project} all={props.projects} />
 					{line.data && line.data.branches.length > 1 && (
 						<Select
 							label="Branch"

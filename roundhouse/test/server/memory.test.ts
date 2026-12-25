@@ -203,3 +203,15 @@ test("a diff keeps what is the same", () => {
 	expect(signs("a\nb\nc", "a\nx\nc")).toBe(" a|-b|+x| c");
 	expect(signs("a", "a\nb")).toBe(" a|+b");
 });
+
+test("the list of projects says whose folder is gone", async () => {
+	const { hub, call } = await project();
+	hub.db.run(
+		"INSERT INTO projects (id, name, path, created_at) VALUES ('g', 'Gone', '/nowhere/gone', '2026-01-01')",
+	);
+	const listed = await (await call("/api/memory")).json();
+	expect(listed).toMatchObject([
+		{ id: "g", here: false },
+		{ id: "p", here: true },
+	]);
+});
