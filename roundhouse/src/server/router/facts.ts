@@ -115,13 +115,12 @@ export function gather(hub: Hub, request: RunRequest, kind: Kind, mode: Mode): F
 		models: candidates.map((model) => {
 			const seen = stats.get(model.id);
 			const left = seen ? fade(seen.updated_at, now) : 0;
-			const quota = quotas.get(model.id);
 			return {
 				...model,
 				provider_: byId.get(model.provider)!,
 				stats: { good: (seen?.good ?? 0) * left, bad: (seen?.bad ?? 0) * left },
 				speed: speedOf(hub, model.id),
-				quota: { pressure: quota?.pressure ?? 0, spare: quota?.spare ?? false, out: quota?.out ?? null },
+				quota: quotas.get(model.id) ?? { pressure: 0, spare: false, out: null },
 				restUntil: restUntil(hub, model),
 			};
 		}),

@@ -4,20 +4,23 @@ import { join } from "node:path";
 import { onTestFinished } from "vitest";
 import { app } from "../../src/server/app.ts";
 import { signInPath } from "../../src/server/guard.ts";
-import { openHub } from "../../src/server/hub.ts";
+import { type Hub, openHub } from "../../src/server/hub.ts";
 import { saveModel } from "../../src/server/providers/models.ts";
 import type { RunEvent } from "../../src/shared/llm.ts";
 import type { Model } from "../../src/shared/model.ts";
 import { fake } from "./fake.ts";
 
 /** A hub of its own, in memory, with a fake cloud and a fake local provider. Closed when the test ends. */
-export function testHub(options: { script?: Parameters<typeof fake>[0]; now?: () => Date } = {}) {
+export function testHub(
+	options: { script?: Parameters<typeof fake>[0]; workers?: Hub["workers"]; now?: () => Date } = {},
+) {
 	const home = mkdtempSync(join(tmpdir(), "roundhouse-"));
 	const { adapter, calls } = fake(options.script);
 	const hub = openHub({
 		memory: true,
 		home,
 		adapters: { openai: adapter, anthropic: adapter },
+		workers: options.workers,
 		now: options.now,
 		random: () => 0.5,
 	});

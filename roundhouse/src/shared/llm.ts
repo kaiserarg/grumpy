@@ -128,7 +128,18 @@ export type RunEvent =
 	| { type: "thinking"; text: string }
 	| { type: "tool_call"; id: string; name: string; args: unknown }
 	/** Last event of a run that worked. `message` is what to append to the history, unchanged. */
-	| { type: "done"; stop: Stop; message: Message; usage: Usage; cost: number; model: string; ledger: number }
+	| {
+			type: "done";
+			stop: Stop;
+			message: Message;
+			usage: Usage;
+			cost: number;
+			/** The model that answered. Not always the one chosen: a provider may hand a declined request to another. */
+			model: string;
+			ledger: number;
+			/** For the person: why it was declined, or that another model took over. */
+			note?: string;
+	  }
 	/** Last event of a run that didn't. */
 	| { type: "error"; code: ErrorCode; message: string; retryAt?: string };
 

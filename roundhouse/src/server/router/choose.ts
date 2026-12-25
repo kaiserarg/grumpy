@@ -22,7 +22,7 @@ export type Facts = {
 		stats: { good: number; bad: number };
 		speed: { firstMs: number | null; perSecond: number | null };
 		/** 0 plenty left, 1 about to run out. `out`: a hard quota is used up. */
-		quota: { pressure: number; spare: boolean; out: string | null };
+		quota: { pressure: number; spare: boolean; out: string | null; resetsAt?: string | null };
 		/** Not worth trying before this time, after failures. */
 		restUntil: string | null;
 	})[];
@@ -37,7 +37,7 @@ export type Choice = {
 	considered: Considered[];
 	why: string;
 	/** Set when nothing can take it. */
-	refusal: { code: ErrorCode; message: string } | null;
+	refusal: { code: ErrorCode; message: string; retryAt?: string } | null;
 };
 
 /**
@@ -182,9 +182,9 @@ function partsOf(facts: Facts, model: Candidate): Parts & { mean: number } {
 
 const clock = (iso: string) =>
 	new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
-const thousands = (tokens: number) => `${Math.ceil(tokens / 1000).toLocaleString("en-US")}k`;
+const thousands = (tokens: number) => `${Math.round(tokens / 1000).toLocaleString("en-US")}k`;
 
-type Reason = { text: string; code?: ErrorCode; resting?: true };
+type Reason = { text: string; code?: ErrorCode; retryAt?: string; resting?: true };
 
 /** Why this model can't take the request, or null. The first reason is the one to fix first. */
 function ruledOut(facts: Facts, model: Candidate, floor: number): Reason | null {
@@ -209,7 +209,8 @@ function ruledOut(facts: Facts, model: Candidate, floor: number): Reason | null 
 			text: `This needs room for about ${thousands(room)} tokens, and it holds ${thousands(model.context)}.`,
 			code: "too_long",
 		};
-	if (model.quota.out) return { text: model.quota.out, code: "quota" };
+	if (model.quota.out)
+		return { text: model.quota.out, code: "quota", retryAt: model.quota.resetsAt ?? undefined };
 	// What follows is our own preference, so a person who names the model gets it.
 	if (named) return null;
 	if (facts.avoid.includes(model.id)) return { text: "It was already tried for this." };
@@ -231,16 +232,19 @@ const keep = 40;
  * Pure: the same facts and the same random numbers give the same choice.
  */
 export function choose(facts: Facts): Choice {
-	const refuse = (considered: Considered[], message: string, code: ErrorCode = "no_model"): Choice => ({
+	const refuse = (considered: Considered[], message: string, reason?: Partial<Reason>): Choice => ({
 		considered,
 		why: message,
-		refusal: { code, message },
+		refusal: { code: reason?.code ?? "no_model", message, retryAt: reason?.retryAt },
 	});
+	// A limit's own sentence already says whose it is.
+	const cannot = (label: string, reason: Reason) =>
+		reason.code === "quota" ? reason.text : `${label} can't take this. ${reason.text}`;
 	if (facts.wanted) {
 		const model = facts.models.find((one) => one.id === facts.wanted);
-		const reason = model
+		const reason: Reason | null = model
 			? ruledOut(facts, model, 0)
-			: { text: "It isn't on the Models page any more. Pick another.", code: undefined };
+			: { text: "It isn't on the Models page any more. Pick another." };
 		if (model && !reason) {
 			const { score, parts } = scored(facts, model);
 			return {
@@ -251,7 +255,7 @@ export function choose(facts: Facts): Choice {
 		}
 		const out: Considered = { model: facts.wanted, score: 0, out: reason!.text };
 		if (!facts.fallback || facts.mode === "off")
-			return refuse([out], `${model?.label ?? facts.wanted} can't take this. ${reason!.text}`, reason!.code);
+			return refuse([out], cannot(model?.label ?? facts.wanted, reason!), reason!);
 		const instead = choose({ ...facts, wanted: null, avoid: [...facts.avoid, facts.wanted] });
 		return {
 			...instead,
@@ -287,9 +291,6 @@ export function choose(facts: Facts): Choice {
 	].slice(0, keep);
 	if (!usable.length) {
 		if (!on.length) return refuse(considered, "Every model is turned off. Turn one on on the Models page.");
-		const texts = new Set(outs.map((one) => one.reason!.text));
-		const quota = outs.find((one) => one.reason!.code === "quota");
-		const codes = new Set(outs.map((one) => one.reason!.code));
 		if (facts.needs.private && !on.some((model) => model.local))
 			return refuse(
 				considered,
@@ -300,19 +301,23 @@ export function choose(facts: Facts): Choice {
 				considered,
 				"The mode is Local only, and there is no local model yet. Add one, or switch the mode.",
 			);
-		// When everything has the same cause, that is the answer. Else a used up quota, which passes by itself.
+		// A limit passes by itself, so it is the answer when there is one: the first to have room again.
+		const limited = outs
+			.map((one) => one.reason!)
+			.filter((reason) => reason.code === "quota")
+			.sort((a, b) => (a.retryAt ?? "~").localeCompare(b.retryAt ?? "~"))[0];
+		if (limited) return refuse(considered, limited.text, limited);
 		const first = outs[0]!;
-		if (outs.length === 1 || texts.size === 1)
-			return refuse(
-				considered,
-				`${first.model.label} can't take this. ${first.reason!.text}`,
-				first.reason!.code,
-			);
-		if (quota) return refuse(considered, quota.reason!.text, "quota");
+		const reason = first.reason!;
+		if (outs.every((one) => one.reason!.text === reason.text))
+			return refuse(considered, cannot(first.model.label, reason), reason);
+		// The one that came closest, so that what it says is worth doing: not the cloud model when it has to stay here.
+		const allowed = outs.filter((one) => one.model.local || !(facts.needs.private || facts.mode === "local"));
+		const near = allowed.find((one) => one.reason!.code === "too_long") ?? allowed[0] ?? first;
 		return refuse(
 			considered,
-			`None of your ${outs.length} models can take this. ${first.model.label}: ${lower(first.reason!.text)}`,
-			codes.size === 1 ? first.reason!.code : undefined,
+			`None of your ${outs.length} models can take this. ${near.model.label}: ${lower(near.reason!.text)}`,
+			near.reason!,
 		);
 	}
 	return { considered, why: explain(facts, usable), refusal: null };
@@ -374,6 +379,8 @@ function explain(facts: Facts, usable: Scored[]): string {
 	};
 	const reasons = (Object.keys(phrase) as (keyof Parts)[])
 		.map((key) => ({ key, by: lead(key) }))
+		// Until both were timed, speed is a guess, and not a reason to give.
+		.filter((one) => one.key !== "speed" || (first.model.speed.perSecond && second.model.speed.perSecond))
 		.filter((one) => one.by > 0.004)
 		.sort((a, b) => b.by - a.by)
 		.slice(0, 2)

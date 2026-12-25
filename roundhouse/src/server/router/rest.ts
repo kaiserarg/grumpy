@@ -48,7 +48,10 @@ export function recovered(hub: Hub, model: { id: string; provider: string }) {
 	of(hub).delete(`provider:${model.provider}`);
 }
 
-/** Forgets the failures of a provider and its models: its key changed, or a check found it well. */
+/** Call when a check got through to the provider. A model that was busy keeps its rest. */
+export const reached = (hub: Hub, provider: string) => void of(hub).delete(`provider:${provider}`);
+
+/** Forgets the failures of a provider and all its models: it has a new key. */
 export function wake(hub: Hub, provider: string) {
 	for (const key of of(hub).keys())
 		if (key === `provider:${provider}` || key.startsWith(`${provider}/`)) of(hub).delete(key);

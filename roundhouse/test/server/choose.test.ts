@@ -223,6 +223,13 @@ test("quota pressure moves light work first, and spare quota brings the better m
 	expect(quick(true)).toBe("claude/large");
 });
 
+test("claims nothing about speed that wasn't measured", () => {
+	const timed = (id: string, perSecond: number) => model(id, 2, { speed: { firstMs: 300, perSecond } });
+	const why = (models: Candidate[]) => choose(facts(models)).why;
+	expect(why([timed("cloud/a", 200), timed("cloud/b", 10)])).toBe("It answers sooner.");
+	expect(why([timed("cloud/a", 200), model("cloud/b", 2)])).not.toMatch(/sooner/);
+});
+
 test("moving up a tier takes the next one up, or the highest there is", () => {
 	expect(picked(facts(all, { kind: "quick", floor: 2 }))).toBe("cloud/middle");
 	expect(picked(facts([small, middle], { floor: 3 }))).toBe("cloud/middle");
@@ -243,10 +250,18 @@ test("says what to do when nothing can take it", () => {
 		/no local model/,
 	);
 	expect(refusal(facts([small, large], { mode: "local" })).message).toMatch(/mode is Local only/);
+	const tight = model("home/tight", 1, { context: 4_096 });
+	expect(
+		refusal(facts([large, tight], { needs: { ...needs, context: 20_000, private: true } })),
+	).toMatchObject({
+		code: "too_long",
+		message:
+			"None of your 2 models can take this. tight: this needs room for about 21k tokens, and it holds 4k.",
+	});
 	const spent = { quota: { pressure: 1, spare: false, out: "Today's $2 is used up until 00:00." } };
 	expect(refusal(facts([model("a/a", 1, spent), model("a/b", 2, spent)]))).toEqual({
 		code: "quota",
-		message: "a can't take this. Today's $2 is used up until 00:00.",
+		message: "Today's $2 is used up until 00:00.",
 	});
 });
 
