@@ -1,220 +1,291 @@
-import { CaretDown, CaretRight } from "@phosphor-icons/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+	type KeyboardEvent,
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { Id, Piece, Stands, State } from "../../../shared/memory.ts";
-import { Lamp } from "../../ui/index.tsx";
-import { layout, type Plan, type Spot } from "./layout.ts";
-import { applies, lamps, plural, standOf, states, stateWords } from "./words.ts";
+import { Button } from "../../ui/index.tsx";
+import { LINE, layout, type Spot, TO_WORDS } from "./layout.ts";
+import { applies, kindWords, standOf, stateMeans, stateWords } from "./words.ts";
 
-/** Above this, folders start closed unless something in them needs a look. */
-const MANY = 260;
-/** Above this, only the ties that matter now are drawn. */
-const MANY_TIES = 90;
-
-/** The files as the ground, what is known about them on top, and what rests on what. */
+/** What is known, beside the code it is about, and what rests on what. */
 export function Picture(props: {
 	pieces: Piece[];
-	stands: Stands | undefined;
-	changed: Set<Id>;
+	stands: Stands;
+	/** What the commit on show did to a piece, in a word or two. */
+	changed: Map<Id, string>;
 	chosen: Id | undefined;
 	choose: (id: Id) => void;
 }) {
-	const { pieces, stands, changed, chosen, choose } = props;
+	const { stands, changed, chosen, choose } = props;
 	const frame = useRef<HTMLDivElement>(null);
 	const [width, setWidth] = useState(0);
-	const [toggled, setToggled] = useState<ReadonlyMap<string | null, boolean>>(new Map());
+	/** One folder, with its claims, out of a picture that is too big for words. */
+	const [only, setOnly] = useState<{ folder: string | null; ids: Set<Id> } | null>(null);
 	const [over, setOver] = useState<Id | null>(null);
-	useEffect(() => {
-		const watch = new ResizeObserver(([entry]) => setWidth(Math.floor(entry!.contentRect.width)));
+	const [focused, setFocused] = useState<Id | null>(null);
+	useLayoutEffect(() => {
+		const measure = () => setWidth(Math.floor(frame.current!.clientWidth));
+		measure();
+		const watch = new ResizeObserver(measure);
 		watch.observe(frame.current!);
 		return () => watch.disconnect();
 	}, []);
 
-	const closed = pieces.length > MANY;
-	const plan = useMemo(
-		() => (width ? layout(pieces, width, (folder) => toggled.get(folder) ?? !closed) : null),
-		[pieces, width, toggled, closed],
+	const pieces = useMemo(
+		() => (only ? props.pieces.filter((piece) => only.ids.has(piece.id)) : props.pieces),
+		[props.pieces, only],
 	);
+	const plan = useMemo(() => (width ? layout(pieces, width, only !== null) : null), [pieces, width, only]);
 	const byId = useMemo(() => new Map(pieces.map((piece) => [piece.id, piece])), [pieces]);
-	const tied = useMemo(() => {
-		const list = pieces.flatMap((piece) => piece.from.map((from) => ({ from, to: piece.id })));
-		return list.filter(({ from }) => byId.has(from));
-	}, [pieces, byId]);
-	const near = useMemo(() => related(over ?? chosen, tied), [over, chosen, tied]);
+	const near = useMemo(() => related(over ?? chosen, plan?.ties ?? []), [over, chosen, plan]);
+	const spots = plan ? [...plan.spots.values()] : [];
+	/** One stop for the Tab key. The arrow keys go on from there. */
+	const entry = [focused, chosen].find((id) => id && plan?.spots.has(id)) ?? spots[0]?.id;
+
+	// The chosen piece must not end up under what is told about it. Someone who chose it in the list stays there.
+	useEffect(() => {
+		if (!chosen || document.activeElement?.closest(".memory-table")) return;
+		frame.current?.querySelector(`[data-id="${CSS.escape(chosen)}"]`)?.scrollIntoView({ block: "nearest" });
+	}, [chosen]);
+
+	const move = (event: KeyboardEvent<HTMLElement>, id: Id) => {
+		if (event.key === "Escape") {
+			setOver(null);
+			if (chosen) choose(chosen);
+			return;
+		}
+		const to = plan && step(event.key, id, plan.spots, plan.ties);
+		if (!to) return;
+		event.preventDefault();
+		frame.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(to)}"]`)?.focus();
+	};
+
+	const folderName = (folder: string | null) =>
+		folder === null ? "The whole project" : folder || "Top folder";
+	const look = (id: Id) => {
+		const stand = standOf(stands, id);
+		const word = changed.get(id) ?? (stand.state === "holds" ? "" : stateWords[stand.state]);
+		return { ...stand, word };
+	};
 	const pointed = over ? byId.get(over) : undefined;
+	const spot = over ? plan?.spots.get(over) : undefined;
 
 	return (
-		<div className="memory-picture" ref={frame}>
-			{plan && (
-				<>
-					{plan.blocks.map((block) => (
-						<div
-							key={`${block.folder} ${block.x} ${block.y}`}
-							className="memory-folder"
-							style={{
-								left: block.x,
-								top: block.y + (block.open && block.folder !== null ? 26 : 6),
-								width: block.width,
-							}}
-						>
-							<button
-								type="button"
-								aria-expanded={block.open}
-								onClick={() => setToggled(new Map(toggled).set(block.folder, !block.open))}
+		<div className="memory-map">
+			{only && (
+				<div className="memory-only">
+					<h2>{folderName(only.folder)}</h2>
+					<Button small onPress={() => setOnly(null)}>
+						Show the whole project
+					</Button>
+				</div>
+			)}
+			<div
+				className={`memory-picture ${plan?.dense ? "dense-map" : ""} ${near.size > 1 ? "tracing" : ""}`}
+				ref={frame}
+				role="group"
+				aria-label="What is known. Arrow keys move from piece to piece."
+				style={{ height: plan?.height }}
+			>
+				{plan && (
+					<>
+						<svg className="ties" width={width} height={plan.height} aria-hidden="true">
+							{plan.ties
+								.map((tie) => ({ ...tie, lit: near.has(tie.from) && near.has(tie.to) }))
+								.sort((a, b) => Number(a.lit) - Number(b.lit))
+								.map((tie) => {
+									const [below, above] = [standOf(stands, tie.from), standOf(stands, tie.to)];
+									if (!tie.lit && (plan.dense || !applies(above.state))) return null;
+									const fell =
+										above.state === "shaken" && (!applies(below.state) || above.pieces?.includes(tie.from));
+									return (
+										<path
+											key={`${tie.from} ${tie.to}`}
+											className={`tie ${tie.near ? "" : "far"} ${fell ? "fell" : ""} ${tie.lit ? "lit" : ""}`}
+											d={tie.path}
+										/>
+									);
+								})}
+						</svg>
+						{plan.heads.map((head) => (
+							<div
+								key={head.key}
+								className="memory-head"
+								style={{ left: head.x, top: head.y, width: head.width }}
 							>
-								{block.open ? <CaretDown size={12} aria-hidden /> : <CaretRight size={12} aria-hidden />}
-								<span>{block.folder === null ? "The whole project" : block.folder || "Top folder"}</span>
-							</button>
-							{!block.open && <Counts ids={block.pieces} stands={stands} />}
-						</div>
-					))}
-					<svg width={width} height={plan.height} aria-hidden="true">
-						<Ground plan={plan} />
-						{tied.map(({ from, to }) => {
-							const [a, b] = [plan.spots.get(from), plan.spots.get(to)];
-							if (!a || !b) return null;
-							const [below, above] = [standOf(stands, from).state, standOf(stands, to)];
-							if (!applies(above.state)) return null;
-							const fell = above.state === "shaken" && above.pieces?.includes(from);
-							const lit = near.has(from) && near.has(to);
-							if (tied.length > MANY_TIES && !fell && !lit) return null;
+								{plan.dense ? (
+									<button
+										type="button"
+										title="Read what is known here"
+										onClick={() =>
+											setOnly({
+												folder: head.folder,
+												ids: new Set(
+													plan.files
+														.filter(({ folder }) => folder === head.folder)
+														.flatMap(({ key }) => plan.members.get(key) ?? []),
+												),
+											})
+										}
+									>
+										{folderName(head.folder)}
+									</button>
+								) : head.folder === null ? (
+									<strong>The whole project</strong>
+								) : (
+									<>
+										{head.folder && <span className="folder">{head.folder}/</span>}
+										<strong>{head.name}</strong>
+									</>
+								)}
+							</div>
+						))}
+						{plan.files.map((file) => (
+							<span
+								key={file.key}
+								className="memory-file"
+								title={file.name}
+								style={{ left: file.x, top: file.y, width: file.width }}
+							>
+								{/* Cut at the start: files differ at the end. */}
+								<bdi>{file.name}</bdi>
+							</span>
+						))}
+						{spots.map(({ id, x, y, words, lines }) => {
+							const { state, word } = look(id);
+							const piece = byId.get(id)!;
 							return (
-								<path
-									key={`${from} ${to}`}
-									className={`tie ${lit ? "lit" : ""} ${fell || !applies(below) ? "fell" : ""}`}
-									d={arc(a, b)}
-								/>
+								<button
+									type="button"
+									key={id}
+									data-id={id}
+									className={`light ${state} ${changed.has(id) ? "changed" : ""} ${near.has(id) ? "near" : ""}`}
+									style={{ left: x - 12, top: y - 12 }}
+									aria-label={`${word || stateWords[state]}: ${piece.claim}`}
+									aria-pressed={id === chosen}
+									tabIndex={id === entry ? 0 : -1}
+									onClick={() => choose(id)}
+									onKeyDown={(event) => move(event, id)}
+									onFocus={(event) => {
+										setFocused(id);
+										if (event.currentTarget.matches(":focus-visible")) setOver(id);
+									}}
+									onBlur={() => setOver(null)}
+									onPointerEnter={(event) => event.pointerType === "mouse" && setOver(id)}
+									onPointerLeave={() => setOver(null)}
+								>
+									<svg viewBox="-12 -12 24 24" aria-hidden="true">
+										{changed.has(id) && <circle className="ring" r={10.5} key={state} />}
+										<g className="lens" key={`${state}!`}>
+											{shapes[state]}
+										</g>
+									</svg>
+									{!plan.dense && (
+										<span className="room" style={{ width: words, left: 12 + TO_WORDS }}>
+											<span className="words" style={{ WebkitLineClamp: lines, lineHeight: `${LINE}px` }}>
+												{word && <b>{word} </b>}
+												{piece.claim}
+											</span>
+										</span>
+									)}
+								</button>
 							);
 						})}
-						{[...plan.spots.values()].map((spot) => (
-							<Light
-								key={spot.id}
+						{pointed && spot && (
+							<Note
+								piece={pointed}
+								state={look(pointed.id).state}
+								because={look(pointed.id).because}
 								spot={spot}
-								scale={plan.scale}
-								state={standOf(stands, spot.id).state}
-								changed={changed.has(spot.id)}
-								chosen={spot.id === chosen}
-								dim={near.size > 1 && !near.has(spot.id)}
-								choose={choose}
-								point={setOver}
+								width={width}
+								always={plan.dense}
 							/>
-						))}
-					</svg>
-					<div className="memory-space" style={{ height: plan.height }} />
-					{pointed && over && (
-						<Note
-							piece={pointed}
-							state={standOf(stands, over).state}
-							spot={plan.spots.get(over)}
-							width={width}
-						/>
-					)}
-				</>
-			)}
+						)}
+					</>
+				)}
+			</div>
 		</div>
 	);
 }
 
-function Ground({ plan }: { plan: Plan }) {
-	return plan.blocks.map((block) => (
-		<g key={`${block.folder} ${block.x} ${block.y}`}>
-			<line className="ground" x1={block.x} x2={block.x + block.width} y1={block.y} y2={block.y} />
-			{block.bays.map((bay) => (
-				<g key={bay.path}>
-					{bay.x > block.x && (
-						<line className="edge" x1={bay.x - 4} x2={bay.x - 4} y1={bay.y} y2={bay.y + 8} />
-					)}
-					<text x={bay.x} y={bay.y + 18}>
-						{clip(bay.name, bay.width)}
-						<title>{bay.path}</title>
-					</text>
-				</g>
-			))}
-		</g>
-	));
+/** Where an arrow key leads: along a tie to the right or left, or to the nearest that way. */
+function step(key: string, id: Id, spots: Map<Id, Spot>, ties: { from: Id; to: Id }[]): Id | undefined {
+	const all = [...spots.values()];
+	if (key === "Home") return all[0]?.id;
+	if (key === "End") return all.at(-1)?.id;
+	const way = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[key];
+	if (!way) return;
+	if (key === "ArrowRight") {
+		const next = ties.find(({ from }) => from === id);
+		if (next) return next.to;
+	}
+	if (key === "ArrowLeft") {
+		const last = ties.find(({ to }) => to === id);
+		if (last) return last.from;
+	}
+	const here = spots.get(id)!;
+	let best: { id: Id; far: number } | undefined;
+	for (const spot of all) {
+		const [dx, dy] = [spot.x - here.x, spot.y - here.y];
+		const ahead = dx * way[0]! + dy * way[1]!;
+		const aside = Math.abs(way[0] ? dy : dx);
+		if (ahead < 5) continue;
+		const far = ahead + aside * 3;
+		if (!best || far < best.far) best = { id: spot.id, far };
+	}
+	return best?.id;
 }
-/** Keeps the end of a name: that is where files differ. */
-const clip = (name: string, width: number) => {
-	const most = Math.floor((width - 6) / 6.2);
-	return name.length <= most ? name : `…${name.slice(name.length - most + 1)}`;
-};
 
-function Light(props: {
-	spot: Spot;
-	scale: number;
-	state: State;
-	changed: boolean;
-	chosen: boolean;
-	dim: boolean;
-	choose: (id: Id) => void;
-	point: (id: Id | null) => void;
-}) {
-	const { spot, state } = props;
-	return (
-		// The table below has the same pieces as links, for the keyboard and for screen readers.
-		// biome-ignore lint/a11y/noStaticElementInteractions: see above
-		<g
-			className={`light ${state} ${props.chosen ? "chosen" : ""} ${props.dim ? "dim" : ""}`}
-			transform={`translate(${spot.x} ${spot.y}) scale(${props.scale})`}
-			onClick={() => props.choose(spot.id)}
-			onPointerEnter={(event) => event.pointerType === "mouse" && props.point(spot.id)}
-			onPointerLeave={() => props.point(null)}
-		>
-			<rect className="reach" x={-10} y={-10} width={20} height={20} />
-			{props.chosen && <rect className="frame" x={-9} y={-9} width={18} height={18} />}
-			{props.changed && <circle className="ring" r={9} key={state} />}
-			<g className="lens" key={`${state}!`}>
-				{shapes[state]}
-			</g>
-		</g>
-	);
-}
-const triangle = "M0 -6 6 5H-6Z";
-const dot = <circle r={1.75} />;
-const shapes: Record<State, React.ReactNode> = {
-	holds: <circle r={5.5} />,
+const triangle = "M0 -7.5 7.5 6H-7.5Z";
+const dot = <circle r={2.5} />;
+const shapes: Record<State, ReactNode> = {
+	holds: <circle r={7} />,
 	check: <path d={triangle} />,
 	shaken: <path d={triangle} />,
-	refuted: <rect x={-5} y={-5} width={10} height={10} />,
-	undone: <circle r={4} />,
+	refuted: <rect x={-6} y={-6} width={12} height={12} />,
+	undone: <circle r={5.5} />,
 	replaced: dot,
 	elsewhere: dot,
 	withdrawn: dot,
 };
 
-function Counts({ ids, stands }: { ids: Id[]; stands: Stands | undefined }) {
-	const counts = states.map((state) => ({
-		state,
-		count: ids.filter((id) => standOf(stands, id).state === state).length,
-	}));
+/** What the picture has no room for. Says nothing when all of it can be read already. */
+function Note(props: {
+	piece: Piece;
+	state: State;
+	because: string | undefined;
+	spot: Spot;
+	width: number;
+	always: boolean;
+}) {
+	const { piece, state, spot, width } = props;
+	const note = useRef<HTMLDivElement>(null);
+	const [cut, setCut] = useState(false);
+	useLayoutEffect(() => {
+		const words = note.current?.parentElement?.querySelector(`[data-id="${CSS.escape(piece.id)}"] .words`);
+		setCut(words ? words.scrollHeight > words.clientHeight + 2 : false);
+	}, [piece.id]);
+	const needed = props.always || cut || state !== "holds";
+	const left = Math.min(Math.max(0, spot.x - 12), Math.max(0, width - 340));
+	const top = spot.y + (props.always ? 18 : spot.lines * LINE - 4);
 	return (
-		<span className="counts">
-			{counts.map(
-				({ state, count }) =>
-					count > 0 &&
-					(applies(state) || state === "refuted") && (
-						<Glyph key={state} state={state}>
-							{count}
-							<span className="sr"> {plural[state]}</span>
-						</Glyph>
-					),
-			)}
-		</span>
-	);
-}
-
-function Note({ piece, state, spot, width }: { piece: Piece; state: State; spot?: Spot; width: number }) {
-	if (!spot) return null;
-	const left = Math.min(Math.max(0, spot.x - 24), Math.max(0, width - 320));
-	return (
-		<div className="memory-note" style={{ left, top: spot.y + 24 }}>
-			<Lamp state={lamps[state]}>{stateWords[state]}</Lamp>
-			<p>{piece.claim}</p>
+		<div className="memory-note" ref={note} hidden={!needed} style={{ left, top }}>
+			<Glyph state={state}>
+				{stateWords[state]} <span className="quiet">{kindWords[piece.kind]}</span>
+			</Glyph>
+			{(props.always || cut || !applies(state)) && <p>{piece.claim}</p>}
+			{state !== "holds" && <p className="quiet">{props.because ?? stateMeans[state]}</p>}
 		</div>
 	);
 }
 
 /** Everything a piece rests on, and everything that rests on it. */
-function related(id: Id | undefined, tied: { from: Id; to: Id }[]): Set<Id> {
+function related(id: Id | undefined, ties: { from: Id; to: Id }[]): Set<Id> {
 	const found = new Set<Id>();
 	if (!id) return found;
 	for (const [near, far] of [
@@ -222,23 +293,17 @@ function related(id: Id | undefined, tied: { from: Id; to: Id }[]): Set<Id> {
 		["to", "from"],
 	] as const) {
 		const walk = new Set([id]);
-		for (const at of walk) for (const tie of tied) if (tie[near] === at) walk.add(tie[far]);
+		for (const at of walk) for (const tie of ties) if (tie[near] === at) walk.add(tie[far]);
 		for (const at of walk) found.add(at);
 	}
 	return found;
 }
 
-/** Up from what holds, and over to what rests on it. */
-function arc(a: Spot, b: Spot) {
-	const middle = (a.y + b.y) / 2;
-	return `M${a.x} ${a.y}C${a.x} ${middle} ${b.x} ${middle} ${b.x} ${b.y}`;
-}
-
 /** The marks of the picture, beside a word. */
-export function Glyph({ state, children }: { state: State; children: React.ReactNode }) {
+export function Glyph({ state, children }: { state: State; children: ReactNode }) {
 	return (
 		<span className={`memory-glyph ${state}`}>
-			<svg viewBox="-7 -7 14 14" aria-hidden="true">
+			<svg viewBox="-9 -9 18 18" aria-hidden="true">
 				<g className="lens">{shapes[state]}</g>
 			</svg>
 			<span>{children}</span>
