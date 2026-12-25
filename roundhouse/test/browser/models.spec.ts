@@ -279,7 +279,59 @@ test("engines: what is new, a trial, using a build and going back", async ({ pag
 	await dialog.getByText("Building runs this project's code on my machine.").click();
 	await expect(dialog.getByRole("button", { name: "Add engine" })).toBeEnabled();
 	await sound(page);
+	// A yes is for one engine. Another one asks again, and says what isn't known about it.
+	await dialog.getByRole("radio", { name: /^ik_llama\.cpp/ }).press("Space");
+	await expect(dialog.getByRole("button", { name: "Add engine" })).toBeDisabled();
+	await expect(dialog).toContainText("The hub's makers haven't run ik_llama.cpp with the hub.");
+	await sound(page);
+	await dialog.getByRole("radio", { name: /^Another repository/ }).press("Space");
+	await expect(dialog.getByRole("textbox", { name: "Git repository" })).toBeVisible();
+	await sound(page);
 	await dialog.getByRole("button", { name: "Cancel" }).click();
+});
+
+test("adding an engine: what fits this machine can be chosen, and the rest says why not", async ({
+	page,
+}) => {
+	const real = await (await page.request.get("/api/engines")).json();
+	const asked: unknown[] = [];
+	const recipes = real.recipes.map((recipe: { id: string }) => ({
+		...recipe,
+		fits:
+			recipe.id === "splash"
+				? { ok: false, note: "Needs an Apple silicon Mac" }
+				: { ok: ["llama.cpp", "vllm"].includes(recipe.id), note: null },
+	}));
+	await page.route("**/api/engines", (route) => {
+		if (route.request().method() !== "POST") return route.fulfill({ json: { ...real, recipes } });
+		asked.push(route.request().postDataJSON());
+		return route.fulfill({ status: 201, json: { id: "new" } });
+	});
+	await page.goto("/models");
+	await page.getByRole("button", { name: "Add an engine" }).click();
+	const dialog = page.getByRole("dialog");
+	await expect(dialog.getByRole("radio")).toHaveCount(3);
+	const others = dialog.getByRole("list", { name: "Not for this machine" });
+	await expect(others.getByRole("listitem").filter({ hasText: "Splash" })).toContainText(
+		"Needs an Apple silicon Mac",
+	);
+	await expect(dialog.getByRole("link", { name: "Ollama" })).toBeVisible();
+	await dialog.getByRole("radio", { name: /^vLLM/ }).press("Space");
+	await expect(dialog).toContainText("The hub's makers haven't run vLLM with the hub.");
+	await dialog.getByText("Installing runs this project's code on my machine.").click();
+	await sound(page);
+	await dialog.getByRole("button", { name: "Add engine" }).click();
+	await expect(dialog).toHaveCount(0);
+	expect(asked).toEqual([
+		{
+			recipe: "vllm",
+			repo: "https://github.com/vllm-project/vllm",
+			follow: "tag:v#.#.#",
+			autoBuild: false,
+			autoPromote: false,
+			runsItsCode: true,
+		},
+	]);
 });
 
 test("a build of the newest version that failed can be built again", async ({ page }) => {
@@ -302,7 +354,7 @@ test("a build of the newest version that failed can be built again", async ({ pa
 });
 
 test("the first engine: one question, then it says how far it is and when it is ready", async ({ page }) => {
-	const first = page.locator(".models-first");
+	const first = page.locator('[data-slot="first-engine"]');
 	const asked: unknown[] = [];
 	let state: "none" | "building" | "failed" | "ready" = "none";
 	const real = await (await page.request.get("/api/engines")).json();

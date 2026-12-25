@@ -75,18 +75,22 @@ What a hostile repository, model or download could try, last gone through on 202
 
 ### Tried, and held
 
-| What                                                                                                         | What stops it                                                                | Test                 |
-| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | -------------------- |
-| A command in the sandbox reading `~/.ssh`, the hub's key or its environment, or writing outside its worktree | Home folders and the hub's folder aren't there; the environment starts empty | sandbox              |
-| A link out of the worktree, `..` or `.git` in a file tool; AGENTS.md as a link to a private file             | Real paths are compared                                                      | agent, programs      |
-| `ext::`, `file:` and ssh addresses, sign-ins in addresses, and names with a dash in front for engines        | Only `https://` and a short list of characters                               | engines              |
-| A release or model file that was changed                                                                     | SHA-256 from GitHub or Hugging Face, compared before it is unpacked or named | engines, files       |
-| Forged or broken lines in a memory log that was fetched, and paths in it that lead out                       | Each line is checked; links aren't followed                                  | Crosstie's log, ties |
-| Proofs from memory                                                                                           | The hub never runs one. Only `crosstie prove` does                           | by reading the code  |
+| What                                                                                                         | What stops it                                                                     | Test                 |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | -------------------- |
+| A command in the sandbox reading `~/.ssh`, the hub's key or its environment, or writing outside its worktree | Home folders and the hub's folder aren't there; the environment starts empty      | sandbox              |
+| A link out of the worktree, `..` or `.git` in a file tool; AGENTS.md as a link to a private file             | Real paths are compared                                                           | agent, programs      |
+| `ext::`, `file:` and ssh addresses, sign-ins in addresses, and names with a dash in front for engines        | Only `https://` and a short list of characters                                    | engines              |
+| A release or model file that was changed                                                                     | SHA-256 from GitHub or Hugging Face, compared before it is unpacked or named      | engines, files       |
+| An engine that asks for its key on some addresses only (vLLM)                                                | A socket file in a private folder, behind a gate that asks for the key everywhere | catalogue            |
+| A Strata configuration that names a program of its own                                                       | Only `component:strata-…` is taken                                                | catalogue            |
+| A release file with a name that leads elsewhere, or a fork of an engine whose package has a fixed name       | The whole name has to match, and the fork is refused                              | catalogue            |
+| Forged or broken lines in a memory log that was fetched, and paths in it that lead out                       | Each line is checked; links aren't followed                                       | Crosstie's log, ties |
+| Proofs from memory                                                                                           | The hub never runs one. Only `crosstie prove` does                                | by reading the code  |
 
 ### Accepted
 
 - **An engine is a program you chose to run.** Its build, its releases and its server run with your rights, outside the sandbox. Adding one asks. With "build by itself" on, whoever can push to that repository can run code here.
+- **vLLM, Basalt and Strata fetch more than the hub checks.** The hub compares the checksum of the release itself. The Python packages that vLLM asks for come from PyPI and PyTorch without a list of checksums; Basalt's are held to its `uv.lock`; Strata downloads its own engine and checks its own signature.
 - **The checksum of a release comes from the same place as the file.** It finds damage and a swapped download, not a project that was taken over.
 - **Without a sandbox, setup and checks run agents' code with your rights**, and nobody is asked. The pages say so. Install bubblewrap.
 - **Claude Code works outside the hub's sandbox**, by your own rules. It may edit files and run the project's checks unasked, and those run what it edited.

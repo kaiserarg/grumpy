@@ -6,11 +6,14 @@ import { mkdir, open, realpath, rename, rm, stat, statfs } from "node:fs/promise
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
+import type { Format } from "../../shared/engine.ts";
 import type { FileChange, Fit, LocalFile, Machine, Repo, RepoFile } from "../../shared/local.ts";
 import type { Hub } from "../hub.ts";
 import { saveModel } from "../providers/models.ts";
 import { checkArgs } from "./args.ts";
+import { recipes } from "./catalogue.ts";
 import { fit, goodContext, size } from "./fit.ts";
+import { nameOf, readModel } from "./folder.ts";
 import { BadFile, readShapeOf, type Shape } from "./gguf.ts";
 import * as hf from "./hf.ts";
 import { machine } from "./machine.ts";
@@ -35,6 +38,8 @@ type Row = {
 };
 type Meta = {
 	quant: string | null;
+	/** Left out: GGUF. */
+	format?: Format;
 	shape?: Shape;
 	/** The context the hub picked for this machine, when a person didn't. */
 	context?: number;
@@ -86,7 +91,7 @@ export class Files {
 
 	#runnable(id: string): Runnable | undefined {
 		const row = this.#hub.db.get<Row>("SELECT * FROM local_files WHERE id = ? AND state = 'ready'", id);
-		const { shape, context } = meta(row);
+		const { shape, context, format = "gguf" } = meta(row);
 		if (!row || !shape || !existsSync(row.path)) return;
 		const model = this.#hub.db.get<{ label: string }>(
 			"SELECT label FROM models WHERE id = ?",
@@ -102,6 +107,7 @@ export class Files {
 			args: JSON.parse(row.args) as string[],
 			engine: row.engine,
 			pinnedBuild: row.pinned_build,
+			format,
 		};
 	}
 
@@ -126,7 +132,7 @@ export class Files {
 	}
 
 	#show(row: Row, on: Machine, label?: string): LocalFile {
-		const { quant, shape, context } = meta(row);
+		const { quant, shape, context, format = "gguf" } = meta(row);
 		const args = JSON.parse(row.args) as string[];
 		const gone = row.state === "ready" && !existsSync(row.path);
 		let fits: Fit | null = null;
@@ -149,6 +155,7 @@ export class Files {
 			state: gone ? "failed" : row.state,
 			error: gone ? `The file isn't at ${row.path} any more.` : row.error,
 			quant,
+			format,
 			architecture: shape?.architecture ?? null,
 			maxContext: shape?.context || null,
 			context: row.context,
@@ -250,30 +257,25 @@ export class Files {
 		const path = await realpath(written).catch(() => {
 			throw new FileProblem(`There is no file at ${written}.`);
 		});
-		if (!(await stat(path)).isFile())
-			throw new FileProblem("That is a folder. Give the path of the .gguf file.");
 		const same = this.#hub.db.get<Row>("SELECT * FROM local_files WHERE path = ?", path);
 		if (same) return same.id;
-		const names = hf.partNames(basename(path));
-		if (names[0] !== basename(path)) {
-			throw new FileProblem(`This model comes in ${names.length} parts. Give the first one, ${names[0]}.`);
-		}
-		let bytes = 0;
-		for (const name of names) {
-			const part = await stat(join(dirname(path), name)).catch(() => null);
-			if (!part) throw new FileProblem(`This model comes in ${names.length} parts, and ${name} is missing.`);
-			bytes += part.size;
-		}
-		const shape = await this.#shape(path);
+		const kind = await stat(path);
+		const { shape, bytes, format } =
+			kind.isFile() && !/\.(basalt|json)$/i.test(path)
+				? { bytes: await wholeSize(path), shape: await this.#shape(path), format: "gguf" as const }
+				: await readModel(path).catch((error) => {
+						if (error instanceof BadFile) throw new FileProblem(error.message);
+						throw new FileProblem("This can't be read. Check that you may open it.");
+					});
 		const on = await this.#machine();
 		const quant = hf.quantOf(path.split(/[\\/]/).slice(-2).join("/"));
 		const id = this.#add({
 			repo: null,
-			file: basename(path),
+			file: nameOf(path),
 			path,
 			bytes,
 			state: "ready",
-			meta: { quant, shape },
+			meta: { quant, shape, format },
 		});
 		this.#model(id, on);
 		return id;
@@ -295,7 +297,7 @@ export class Files {
 
 	#add(row: Pick<Row, "repo" | "file" | "path" | "bytes" | "state"> & { meta: Meta }): string {
 		const stem = basename(row.file)
-			.replace(/\.gguf$/i, "")
+			.replace(/\.(gguf|basalt|json)$/i, "")
 			.replace(/-\d{5}-of-\d{5}$/, "")
 			.replace(/[^\w.-]+/g, "-")
 			.replace(/^[^A-Za-z0-9]+/, "")
@@ -359,7 +361,7 @@ export class Files {
 	async change(id: string, to: FileChange) {
 		const on = await this.#machine();
 		const row = this.#row(id);
-		const { shape } = meta(row);
+		const { shape, format = "gguf" } = meta(row);
 		const { db } = this.#hub;
 		const engine = to.engine === undefined ? row.engine : to.engine;
 		// A pinned build belongs to the engine that was chosen with it.
@@ -373,8 +375,20 @@ export class Files {
 			if (!found || (engine && found.engine !== engine))
 				throw new FileProblem("This engine has no such build.");
 		}
+		const runs = db.get<{ recipe: string; name: string }>(
+			"SELECT recipe, name FROM engines WHERE id = coalesce(?, (SELECT engine FROM builds WHERE id = ?))",
+			engine,
+			build,
+		);
+		const recipe = runs && recipes.get(runs.recipe);
+		if (recipe && !recipe.formats.includes(format))
+			throw new FileProblem(
+				`${runs.name} doesn't run this kind of model. It runs ${recipe.formats.map((one) => formatWords[one]).join(" and ")}.`,
+			);
 		let args = JSON.parse(row.args) as string[];
 		if (to.args) {
+			if (to.args.length && (recipe?.start || format !== "gguf"))
+				throw new FileProblem("Only llama.cpp and its forks take settings like these.");
 			const checked = checkArgs(to.args);
 			if ("error" in checked) throw new FileProblem(checked.error);
 			args = checked.args;
@@ -477,6 +491,28 @@ export class Files {
 		});
 		this.#hub.bus.tell("files", id);
 	}
+}
+
+const formatWords: Record<Format, string> = {
+	gguf: "GGUF files",
+	safetensors: "folders of safetensors",
+	mlx: "MLX folders",
+	basalt: ".basalt files",
+	strata: "models that Strata has set up",
+};
+
+/** The size of a GGUF model with all its parts, given the first. */
+async function wholeSize(path: string): Promise<number> {
+	const names = hf.partNames(basename(path));
+	if (names[0] !== basename(path))
+		throw new FileProblem(`This model comes in ${names.length} parts. Give the first one, ${names[0]}.`);
+	let bytes = 0;
+	for (const name of names) {
+		const part = await stat(join(dirname(path), name)).catch(() => null);
+		if (!part) throw new FileProblem(`This model comes in ${names.length} parts, and ${name} is missing.`);
+		bytes += part.size;
+	}
+	return bytes;
 }
 
 const meta = (row: Row | undefined): Meta => (row?.meta ? (JSON.parse(row.meta) as Meta) : { quant: null });
