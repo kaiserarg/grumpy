@@ -3,6 +3,7 @@ export type Topic =
 	| "providers"
 	| "conversations"
 	| "usage"
+	| "logs" // reading what Claude Code and Codex keep
 	| "quotas"
 	| "routing" // data: { chosen, kind } of a request that was just routed
 	| "engines"
