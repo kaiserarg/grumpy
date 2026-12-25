@@ -1,0 +1,297 @@
+// Files in a worktree, for an agent: every path is checked to be inside it, and every error says what to do next.
+import { execFile } from "node:child_process";
+import {
+	chmodSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { token } from "../secrets.ts";
+
+/** Something the agent did wrong or ran into. The message is for the model that reads it. */
+export class Problem extends Error {}
+
+/** The real path of something in the worktree, whether it exists or not. Throws when it leads out of it, or into .git. */
+export function confine(root: string, path: string): string {
+	const top = realpathSync(root);
+	const wanted = resolve(top, path);
+	const refuse = () => {
+		throw new Problem(`${path} is outside the project folder. Use a path inside it, such as src/main.ts.`);
+	};
+	let there = wanted;
+	const missing: string[] = [];
+	while (!lstatSync(there, { throwIfNoEntry: false })) {
+		if (there === dirname(there)) refuse();
+		missing.unshift(basename(there));
+		there = dirname(there);
+	}
+	let real = "";
+	try {
+		real = realpathSync(there);
+	} catch {
+		throw new Problem(`${path} is a link that leads nowhere.`);
+	}
+	const found = join(real, ...missing);
+	if (found !== top && !found.startsWith(top + sep)) refuse();
+	const parts = [...relative(top, found).split(sep), ...relative(top, wanted).split(sep)];
+	if (parts.some((part) => part.toLowerCase() === ".git"))
+		throw new Problem(".git is managed by the hub. To look at history, use run with git log or git show.");
+	return found;
+}
+
+/** Git, for reading. Settings that would run a program from the worktree are turned off, because an agent wrote it. */
+export function git(root: string, args: string[], signal?: AbortSignal): Promise<string> {
+	const safe = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"];
+	return new Promise((done, fail) => {
+		execFile(
+			"git",
+			[...safe, ...args],
+			{ cwd: root, maxBuffer: 32 << 20, timeout: 30_000, signal, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } },
+			(error, stdout, stderr) =>
+				error ? fail(Object.assign(error, { stdout, stderr, status: error.code })) : done(stdout),
+		);
+	});
+}
+
+/** Every file that isn't ignored, tracked or new. */
+export const allFiles = async (root: string, under = ".", signal?: AbortSignal) =>
+	[
+		...new Set(
+			(await git(root, ["ls-files", "-z", "-co", "--exclude-standard", "--", under], signal)).split("\0"),
+		),
+	]
+		.filter((path) => path && existsSync(join(root, path)))
+		.sort();
+
+export async function list(root: string, path: string, cap: number): Promise<string> {
+	const full = confine(root, path);
+	if (!existsSync(full)) throw new Problem(`There is no folder ${path}.${await nearest(root, path)}`);
+	const base = relative(realpathSync(root), full);
+	if (!statSync(full).isDirectory()) return `${base} is a file. Read it with read_file.`;
+	const files = (await allFiles(root, base || ".")).map((file) => (base ? file.slice(base.length + 1) : file));
+	if (!files.length) return "This folder is empty, or everything in it is ignored by git.";
+	const all = files.join("\n");
+	if (all.length <= cap) return all;
+	// Too many to name: folders with how much is in them, as deep as fits.
+	let best = "";
+	for (let depth = 1; depth < 8; depth++) {
+		const seen = new Map<string, number>();
+		for (const file of files) {
+			const parts = file.split("/");
+			const name = parts.length > depth ? `${parts.slice(0, depth).join("/")}/` : file;
+			seen.set(name, (seen.get(name) ?? 0) + 1);
+		}
+		const text = [...seen].map(([name, count]) => (name.endsWith("/") ? `${name} (${count} files)` : name));
+		if (best && text.join("\n").length > cap) break;
+		best = text.join("\n");
+	}
+	const cut = best.length > cap ? `${best.slice(0, best.lastIndexOf("\n", cap))}\n...` : best;
+	return `${cut}\n\n${files.length} files in all. Give a path to see inside one folder.`;
+}
+
+export async function search(
+	root: string,
+	ask: { pattern: string; path?: string; ignoreCase?: boolean },
+	cap: number,
+	signal?: AbortSignal,
+): Promise<string> {
+	if (!ask.pattern) throw new Problem("Say what to search for in `pattern`.");
+	const under = ask.path ? relative(realpathSync(root), confine(root, ask.path)) || "." : ".";
+	if (!existsSync(join(root, under))) throw new Problem(`There is no ${ask.path}.${await nearest(root, under)}`);
+	const look = async (how: string) => {
+		const flags = ["grep", "--untracked", "-nI", how, ...(ask.ignoreCase ? ["-i"] : [])];
+		try {
+			return await git(root, [...flags, "-e", ask.pattern, "--", under], signal);
+		} catch (error) {
+			const { status, stderr } = error as { status: unknown; stderr: string };
+			if (status === 1) return "";
+			// Not a regular expression, or a git without that kind: look for the text itself.
+			if (how === "-F") throw new Problem(`Search failed: ${stderr || error}`);
+			return null;
+		}
+	};
+	const found = (await look("-P")) || (await look("-F")) || "";
+	const lines = found.split("\n").filter(Boolean);
+	if (!lines.length) return `Nothing matches ${ask.pattern}${under === "." ? "" : ` in ${under}`}.`;
+	let text = "";
+	let shown = 0;
+	for (const line of lines) {
+		const short = line.length > 300 ? `${line.slice(0, 300)}...` : line;
+		if (text.length + short.length > cap) break;
+		text += `${short}\n`;
+		shown++;
+	}
+	return shown < lines.length
+		? `${text}\n${shown} of ${lines.length} matches. Use a narrower pattern, or a path, to see the rest.`
+		: text.trimEnd();
+}
+
+async function text(root: string, path: string): Promise<{ full: string; body: string }> {
+	const full = confine(root, path);
+	const info = statSync(full, { throwIfNoEntry: false });
+	if (!info) throw new Problem(`There is no file ${path}.${await nearest(root, path)}`);
+	if (info.isDirectory()) throw new Problem(`${path} is a folder. Use list_files to look inside.`);
+	if (!info.isFile()) throw new Problem(`${path} is not a regular file.`);
+	if (info.size > 10e6) throw new Problem(`${path} is ${Math.round(info.size / 1e6)} MB. Use search, or run with head.`);
+	const bytes = readFileSync(full);
+	if (bytes.subarray(0, 8000).includes(0)) throw new Problem(`${path} is not a text file.`);
+	return { full, body: bytes.toString("utf8") };
+}
+
+/** Files with the same or a similar name: a wrong folder is the usual mistake. */
+async function nearest(root: string, path: string): Promise<string> {
+	const name = basename(path).toLowerCase();
+	const stem = name.replace(/\..*$/, "");
+	const files = await allFiles(root).catch(() => []);
+	const same = files.filter((file) => basename(file).toLowerCase() === name);
+	const like = files.filter((file) => stem.length > 2 && file.toLowerCase().includes(stem));
+	const found = [...new Set([...same, ...like])].slice(0, 5);
+	return found.length ? ` Did you mean ${found.join(", ")}?` : " Use list_files to see what there is.";
+}
+
+/** Lines `start` to `start + count`, each with its number and a tab in front. */
+export function numbered(body: string, start: number, count: number, cap: number, name: string): string {
+	const lines = body.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
+	if (!body) return `${name} is empty.`;
+	if (start > lines.length) return `${name} has only ${lines.length} lines.`;
+	const first = Math.max(1, start);
+	let out = "";
+	let at = first;
+	for (; at <= lines.length && at < first + count; at++) {
+		const line = lines[at - 1]!;
+		const row = `${at}\t${line.length > 2000 ? `${line.slice(0, 2000)}... (${line.length} characters)` : line}\n`;
+		if (out && out.length + row.length > cap) break;
+		out += row;
+	}
+	if (at <= lines.length) out += `\nLines ${first} to ${at - 1} of ${lines.length}. Go on with start: ${at}.`;
+	return out.trimEnd();
+}
+
+export const read = async (root: string, path: string, start: number, count: number, cap: number) =>
+	numbered((await text(root, path)).body, start, count, cap, path);
+
+export type Change = { path: string; diff: string; said: string };
+
+/** Puts `replace` where `find` is. It must be there exactly once, unless `all`. */
+export async function edit(
+	root: string,
+	path: string,
+	find: string,
+	replace: string,
+	all: boolean,
+): Promise<Change> {
+	if (!find) {
+		if (existsSync(confine(root, path)))
+			throw new Problem("`old` is empty. Copy the lines to change into it, exactly as they are in the file.");
+		return write(root, path, replace);
+	}
+	const { full, body } = await text(root, path);
+	const windows = body.includes("\r\n");
+	const now = windows ? body.replace(/\r\n/g, "\n") : body;
+	let old = find.replace(/\r\n/g, "\n");
+	let next = replace.replace(/\r\n/g, "\n");
+	if (!now.includes(old) && old.split("\n").every((line) => !line || /^\s*\d+\t/.test(line))) {
+		// Copied from read_file with the line numbers.
+		old = old.replace(/^\s*\d+\t/gm, "");
+		next = next.replace(/^\s*\d+\t/gm, "");
+	}
+	if (old === next) throw new Problem("`old` and `new` are the same, so nothing would change.");
+	const places = now.split(old).length - 1;
+	if (!places) throw new Problem(notThere(now, old, path));
+	if (places > 1 && !all) {
+		const at: number[] = [];
+		for (let i = now.indexOf(old); i >= 0; i = now.indexOf(old, i + old.length))
+			at.push(now.slice(0, i).split("\n").length);
+		throw new Problem(
+			`\`old\` is in ${path} ${places} times, at lines ${at.slice(0, 10).join(", ")}. Add the lines around the one you mean, or set all to true.`,
+		);
+	}
+	const after = now.split(old).join(next);
+	save(full, windows ? after.replace(/\n/g, "\r\n") : after);
+	return {
+		path,
+		diff: diff(now, after),
+		said: `Changed ${path}${places > 1 ? ` in ${places} places` : ""}.`,
+	};
+}
+
+function notThere(body: string, old: string, path: string): string {
+	const lines = body.split("\n");
+	const wanted = old.replace(/^\n+|\n+$/g, "").split("\n").map((line) => line.trim());
+	const at = lines.findIndex((_, i) => wanted.every((line, j) => lines[i + j]?.trim() === line));
+	if (at >= 0)
+		return `\`old\` is not in ${path} exactly: the spaces or tabs differ. The lines there are:\n${lines.slice(at, at + wanted.length).join("\n")}\nCopy them as they are.`;
+	const anchor = wanted.find((line) => line.length > 5 && lines.some((one) => one.trim() === line));
+	const near = anchor ? lines.findIndex((line) => line.trim() === anchor) : -1;
+	if (near >= 0) {
+		const from = Math.max(0, near - 2);
+		const part = lines.slice(from, near + wanted.length + 2).map((line, i) => `${from + i + 1}\t${line}`);
+		return `\`old\` is not in ${path}. This part is closest:\n${part.join("\n")}\nCopy the text exactly, without the line numbers.`;
+	}
+	return `\`old\` is not in ${path}. Read the file first, then copy the lines to change exactly.`;
+}
+
+export async function write(root: string, path: string, body: string): Promise<Change> {
+	const full = confine(root, path);
+	const there = statSync(full, { throwIfNoEntry: false });
+	if (there && !there.isFile()) throw new Problem(`${path} is a folder. Give the path of a file.`);
+	const before = there ? readFileSync(full, "utf8") : "";
+	if (there && before === body) throw new Problem(`${path} has exactly this content already.`);
+	try {
+		mkdirSync(dirname(full), { recursive: true });
+	} catch {
+		throw new Problem(`${dirname(path)} is a file, so nothing can be put inside it.`);
+	}
+	save(full, body);
+	const count = (text: string) => (text ? text.replace(/\n$/, "").split("\n").length : 0);
+	return {
+		path,
+		diff: diff(before, body),
+		said: there
+			? `Replaced the whole of ${path}: it had ${count(before)} lines and now has ${count(body)}.`
+			: `Made ${path} with ${count(body)} lines.`,
+	};
+}
+
+/** Through a new file, because the old one may be a hard link into a package manager's store. */
+function save(full: string, body: string) {
+	const mode = statSync(full, { throwIfNoEntry: false })?.mode;
+	const next = join(dirname(full), `.${basename(full).slice(0, 100)}.${token().slice(0, 8)}`);
+	try {
+		writeFileSync(next, body, { flag: "wx" });
+		if (mode !== undefined) chmodSync(next, mode & 0o777);
+		renameSync(next, full);
+	} catch (error) {
+		rmSync(next, { force: true });
+		throw error;
+	}
+}
+
+/** One hunk from the first changed line to the last. The board makes the exact diff later; this is for watching. */
+export function diff(before: string, after: string): string {
+	const split = (text: string) => (text ? text.replace(/\n$/, "").split("\n") : []);
+	const [a, b] = [split(before), split(after)];
+	let top = 0;
+	while (top < a.length && top < b.length && a[top] === b[top]) top++;
+	let end = 0;
+	while (end < a.length - top && end < b.length - top && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+	const from = Math.max(0, top - 3);
+	const tail = Math.min(3, end);
+	const [oldPart, newPart] = [a.slice(top, a.length - end), b.slice(top, b.length - end)];
+	const rows = [
+		...a.slice(from, top).map((line) => ` ${line}`),
+		...oldPart.map((line) => `-${line}`),
+		...newPart.map((line) => `+${line}`),
+		...a.slice(a.length - end, a.length - end + tail).map((line) => ` ${line}`),
+	];
+	const size = (part: string[]) => top - from + part.length + tail;
+	const at = (part: string[]) => `${size(part) ? from + 1 : from},${size(part)}`;
+	return `@@ -${at(oldPart)} +${at(newPart)} @@\n${rows.join("\n")}\n`;
+}
