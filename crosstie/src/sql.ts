@@ -1,4 +1,4 @@
-// The little of SQLite that is needed, so the same memory runs on this machine and on a host that brings its own.
+// The little of SQLite that is needed, so the same memory runs on this machine and in the cloud, which brings its own.
 
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 

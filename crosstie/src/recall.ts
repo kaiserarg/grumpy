@@ -20,7 +20,7 @@ export class Search {
 	readonly #table: string;
 	readonly #known: Set<Id>;
 
-	/** On a host it is a table that stays, one for each project. */
+	/** In the cloud it is a table that stays, one for each project. */
 	constructor(sql: Sql, table = "piece") {
 		this.#sql = sql;
 		this.#table = table;

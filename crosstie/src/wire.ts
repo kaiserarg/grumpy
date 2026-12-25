@@ -1,4 +1,4 @@
-// What a computer and the host say to each other.
+// What a computer and the cloud say to each other.
 
 import { z } from "zod";
 

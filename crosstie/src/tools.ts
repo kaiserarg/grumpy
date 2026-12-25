@@ -520,9 +520,13 @@ export function chatTools(
 			schema: { type: "object", properties: {}, additionalProperties: false },
 			does: "reads",
 			async run() {
-				const all = await host.projects();
-				const lines = all.map(({ name, pieces }) => `${name} (${pieces} facts and decisions)`);
-				return { text: lines.join("\n") || "There are none yet. new_project starts one." };
+				try {
+					const all = await host.projects();
+					const lines = all.map(({ name, pieces }) => `${name} (${pieces} facts and decisions)`);
+					return { text: lines.join("\n") || "There are none yet. new_project starts one." };
+				} catch (error) {
+					return wrong(error);
+				}
 			},
 		},
 		...each,

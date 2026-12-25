@@ -1,4 +1,4 @@
-// What was said about one project: a table of events that is only ever added to. The same on this machine and on a host.
+// What was said about one project: a table of events that is only ever added to. The same on this machine and in the cloud.
 
 import { type Damaged, idOf, type NewEvent, parse } from "./events.ts";
 import type { Sql } from "./sql.ts";
@@ -27,7 +27,7 @@ export const SCHEMA = `
 	CREATE INDEX events_seq ON events (project, seq);
 	CREATE INDEX events_slot ON events (project, slot, seq) WHERE slot IS NOT NULL;
 `;
-/** Version 2: a project that is kept on a host as well, how far we have read there, and what it hasn't got yet. */
+/** Version 2: a project that is kept in the cloud as well, how far we have read there, and what it hasn't got yet. */
 export const SHARING = `
 	CREATE TABLE shared (
 		project INTEGER PRIMARY KEY REFERENCES projects, there TEXT NOT NULL, epoch INTEGER NOT NULL DEFAULT -1,

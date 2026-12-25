@@ -1,12 +1,11 @@
 {
-	"name": "crosstie-host",
+	"name": "crosstie-cloud",
 	"private": true,
 	"version": "0.1.0",
 	"type": "module",
 	"scripts": {
 		"start": "node pages.ts && wrangler dev",
 		"deploy": "node pages.ts && wrangler deploy",
-		"new-key": "node key.ts",
 		"typecheck": "tsc",
 		"test": "vitest run"
 	},

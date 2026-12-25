@@ -9,7 +9,9 @@
 	"durable_objects": { "bindings": [{ "name": "KEEPER", "class_name": "Keeper" }] },
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Keeper"] }],
 	"kv_namespaces": [{ "binding": "OAUTH_KV" }],
-	"secrets": { "required": ["KEY"] },
+	// See README.md. PAYMENTS says "live" when real money may move: until then only Stripe's test keys do anything.
+	"vars": { "GOOGLE_ID": "", "STRIPE_PRICE": "", "PRICE": "$4 a month", "PAYMENTS": "test" },
+	"secrets": { "required": ["SEAL", "GOOGLE_SECRET"] },
 	// Addresses only. What is asked and answered is never logged.
 	"observability": { "enabled": true }
 }

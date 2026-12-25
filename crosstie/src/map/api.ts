@@ -1,4 +1,4 @@
-// What the pages ask for, on this machine and on a host. It only reads.
+// What the pages ask for, on this machine and in the cloud. It only reads.
 
 import type { Crosstie } from "../types.ts";
 

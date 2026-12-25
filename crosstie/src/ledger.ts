@@ -1,13 +1,13 @@
 // Where everything is kept on this machine: one SQLite file for all projects and all agents. It isn't in git, because
 // what a team decided doesn't belong to a branch, to one repository, or to everyone who can clone that. A project can
-// be shared through a host: then this is a copy of what is there, and only the host settles a subject.
+// be kept in the cloud as well: then this is a copy of what is there, and only there is a subject settled.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { Away, Cloud, cloudOf } from "./cloud.ts";
 import type { NewEvent } from "./events.ts";
 import type { Git } from "./git.ts";
-import { Away, Host, hostOf } from "./host.ts";
 import {
 	checked,
 	Log,
@@ -34,10 +34,10 @@ export const home = () => process.env.CROSSTIE_HOME || join(homedir(), ".crossti
 export const REF = "refs/crosstie/log";
 const FILE = /^\d{4}-\d\d\/\d\d\/[a-z2-7]\.jsonl$/;
 const POLL = 1000;
-/** For how long what the host said last is new enough, for someone who asks, and for a page that is open. */
+/** For how long what the cloud said last is new enough, for someone who asks, and for a page that is open. */
 const NEW = 2000;
 const NEW_ENOUGH = 15_000;
-/** How long to leave a host alone that didn't answer. */
+/** How long to leave the cloud alone when it didn't answer. */
 const REST = 15_000;
 /** What is sent at once, so no request is too big. */
 const LINES = 500;
@@ -102,18 +102,18 @@ function find(sql: Sql, keys: string[]) {
 type Last = { ready: Ready[]; settles: { slot: string; since: number } };
 type Shared = { project: number; there: string; epoch: number; seq: number };
 
-/** A project's log on this machine, and what connects it to a repository and to a host. */
+/** A project's log on this machine, and what connects it to a repository and to the cloud. */
 export class Ledger extends Log {
 	#listeners = new Set<() => void>();
 	#timer: NodeJS.Timeout | null = null;
 	#last = "";
 	#closed = false;
-	/** When we last heard from the host, when not to ask it again before, and what was wrong. */
+	/** When we last heard from the cloud, when not to ask it again before, and what was wrong. */
 	#heard = 0;
 	#rest = 0;
 	#away: string | null = null;
 	#there = 0;
-	/** While what the host has is written here, it needn't be told of that. */
+	/** While what the cloud has is written here, it needn't be told of that. */
 	#coming = false;
 	#queue: Promise<unknown> = Promise.resolve();
 
@@ -223,7 +223,7 @@ export class Ledger extends Log {
 		this.told();
 	}
 
-	/** The name this project has on the host, if it is shared. */
+	/** The name this project has in the cloud, if it is shared. */
 	get shared(): string | null {
 		return this.#shared()?.there ?? null;
 	}
@@ -291,7 +291,7 @@ export class Ledger extends Log {
 	override get seen(): Read {
 		return { ...super.seen, there: this.#there };
 	}
-	/** Hears what is new on the host, if the last time is longer ago. Without it, we go by what we have. */
+	/** Hears what is new in the cloud, if the last time is longer ago. Without it, we go by what we have. */
 	async #meet(age: number, wait = 5000) {
 		const now = Date.now();
 		if (now - this.#heard < age || now < this.#rest || !this.#shared()) return;
@@ -310,6 +310,10 @@ export class Ledger extends Log {
 				if (!(await this.#sync(15_000, { ready, settles: { slot, since: since.there ?? 0 } }))) return null;
 			} catch (error) {
 				if (!(error instanceof Away)) throw error;
+				if (error.maybe)
+					throw new Error(
+						`It isn't known whether this was written. ${error.message} Ask again before you repeat it.`,
+					);
 				throw new Error(
 					`Nothing was written. This project is shared, and a subject can only be settled where everyone sees it. ${error.message}`,
 				);
@@ -321,7 +325,7 @@ export class Ledger extends Log {
 		return ready.map(({ event }) => event);
 	}
 
-	/** Sends what the host hasn't got and takes what we haven't. False when it wouldn't let us settle that. */
+	/** Sends what the cloud hasn't got and takes what we haven't. False when it wouldn't let us settle that. */
 	#sync(wait: number, last?: Last): Promise<boolean> {
 		const work = async () => {
 			try {
@@ -343,9 +347,9 @@ export class Ledger extends Log {
 		return mine;
 	}
 	async #exchange(wait: number, last?: Last): Promise<boolean> {
-		const kept = hostOf(home());
-		if (!kept) throw new Away("This computer isn't connected to it. Connect it: crosstie host ADDRESS");
-		const host = new Host(kept);
+		const kept = cloudOf(home());
+		if (!kept) throw new Away("This computer isn't connected to it. Connect it: crosstie cloud ADDRESS");
+		const cloud = new Cloud(kept);
 		for (;;) {
 			const shared = this.#shared();
 			if (!shared) return true;
@@ -368,7 +372,7 @@ export class Ledger extends Log {
 						repo === null ? json : JSON.stringify({ ...JSON.parse(json), repo }),
 					);
 			const repos = this.repos().map(({ id, name }) => ({ id, name }));
-			const news = await host.sync(
+			const news = await cloud.sync(
 				{ project: there, epoch, seq, lines, repos, ...(settle && { settles: settle.settles }) },
 				wait,
 			);

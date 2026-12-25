@@ -1,4 +1,4 @@
-// The memory of one project, wherever its log is kept. ./index.ts opens the one on this machine, ../host one on a server.
+// The memory of one project, wherever its log is kept. ./index.ts opens the one on this machine, ../cloud the one there.
 // So nothing here may need files, git or a process of its own, only what it is given.
 
 import { answer, type Known } from "./ask.ts";

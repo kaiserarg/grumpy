@@ -46,23 +46,35 @@ claude mcp add product -- crosstie mcp --as product --project NAME   # an agent 
 
 Name one to get only that: `crosstie init claude --write`. Codex reads a project's `.codex/config.toml` only if you trust that project. The role is what an agent is started with. It keeps honest agents to their part. It doesn't stop a program on your machine that wants to get around it.
 
-## Claude, ChatGPT and other chats
+## On your computer, or in the cloud
 
-A chat on the web can't reach your computer. For that there is a [host](host): a small service on your own Cloudflare account that keeps the projects you share, with your key as the only way in. Chats connect to it over MCP and get tools to ask, decide, note and write pages. [Set it up](host/README.md), then:
+|                                  | On your computer  | In the cloud                        |
+| -------------------------------- | ----------------- | ----------------------------------- |
+| Costs                            | Nothing           | Paid by the month                   |
+| Claude Code, Codex, Cursor       | Yes               | Yes                                 |
+| Claude, ChatGPT on web and phone | **No**            | Yes, where they allow such services |
+| Several computers                | By hand, as files | In step by themselves               |
+| Who has it                       | Only you          | You, and whoever runs the cloud     |
+
+You start on your computer, and there is nothing to set up. A chat on the web can't reach your computer, so for those you need the cloud. **No public cloud is running yet.** The service is in [cloud](cloud), and tells whoever runs it how to put it online.
+
+With one online, open its address, continue with Google and pay. Then add `https://ITS-ADDRESS/mcp` to Claude or ChatGPT as a custom connector. You need no command for that. To bring a computer along, press "Connect a computer" there, and:
 
 ```sh
-crosstie host https://crosstie.YOURS.workers.dev   # asks for your key, once for each computer
-crosstie share                                     # this project is there too, from now on
-crosstie share NAME                                # on another computer, or for a project that a chat began
+crosstie cloud https://ITS-ADDRESS   # asks for the code on that page, once for each computer
+crosstie share                       # this project is there too, from now on
+crosstie share NAME                  # on another computer, or for a project that a chat began
 ```
 
-A shared project stays in step with every command, and before an agent reads. Without a connection you can still read, with a word that it may be out of date, and write notes, which are sent later. To decide you need the connection, because a subject has one answer for everybody. What you don't share never leaves your computer.
+A shared project stays in step with every command, and before an agent reads. Without a connection you can still read, with a word that it may be out of date, and write notes, which are sent later. To decide you need the connection, because a subject has one answer for everybody. What you don't share never goes to the cloud.
+
+**Going back.** A computer that shares a project has all of it. `crosstie unshare` keeps it there and stops sharing. Without such a computer, press "Download" on your page, and then `crosstie import FILE --project NAME`. Then delete what is in the cloud, on the same page. If you stop paying, you can still read and download everything, but nothing new is kept there.
 
 ## Pages
 
 Ask a chat to write something up from the memory and keep it: "Write a page about our pricing for a new investor, and save it." Every statement on it names the fact it comes from, and one that names none is marked. When a fact changes, the page says which statement is out of date. To correct a page, correct the fact, and have the page written again.
 
-Pages are for people. Agents are never given one as a fact, so a page can't become a second truth. They are beside the map, in `crosstie map` and on the host. `crosstie pages` lists them too.
+Pages are for people. Agents are never given one as a fact, so a page can't become a second truth. They are beside the map, in `crosstie map` and in the cloud. `crosstie pages` lists them too.
 
 ## Notes about code
 
@@ -82,10 +94,9 @@ crosstie check
 
 It lists the piece and exits with 1. After you commit, `crosstie log --state check` still has it. If it is still true, `crosstie confirm ID`. If not, `crosstie refute ID "why"`. Switch to a branch where the code didn't change, and the piece holds there without a word from you.
 
-## Without a host
+## Good to know
 
-Without one, the database is on one machine, for every agent there. `crosstie export > FILE` writes a project out, and `crosstie import FILE` adds it to a project on another machine. Doing it again adds only what is new. Notes about code find their repository again if both were cloned from the same place.
-
+- `crosstie export > FILE` writes a project out, and `crosstie import FILE` adds it to a project on another machine. Doing it again adds only what is new. Notes about code find their repository again if both were cloned from the same place.
 - What came from a web page or an issue is marked `from outside`.
 - A piece may carry a proof, a shell command. `crosstie prove` shows each one and asks first. `--yes` answers only for proofs that were typed on your machine or that you agreed to before. A proof that a model wrote is always asked about.
 - Withdrawing a piece stops it from being used. It stays in the database, so don't put secrets in it.

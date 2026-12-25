@@ -31,8 +31,8 @@ const HELP = `Crosstie: one place that says what is true for a project
   projects                every project on this machine
   join PROJECT            put this repository in a project, with what is known about it
 
-  host ADDRESS            connect this computer to your host, where chats and other computers find
-                          what you share; asks for your key. --forget: disconnect it
+  cloud ADDRESS           connect this computer to your memory in the cloud. Chats on the web and on your
+                          phone need that: they can't reach this computer. --forget: disconnect it
   share [NAME]            keep this project there too, from now on in step. With a name: as the
                           project of that name there, also one that another computer shared
   unshare                 go on without it. What is there stays there
@@ -113,7 +113,7 @@ const takes: Record<string, (keyof Options)[]> = {
 	map: ["port"],
 	pages: [],
 	page: ["delete"],
-	host: ["forget"],
+	cloud: ["forget"],
 	share: [],
 	unshare: [],
 	projects: [],
@@ -218,7 +218,7 @@ async function main(): Promise<number> {
 		map: 0,
 		pages: 0,
 		page: 1,
-		host: 1,
+		cloud: 1,
 		share: 1,
 		unshare: 0,
 		projects: 0,
@@ -253,7 +253,7 @@ async function main(): Promise<number> {
 		}
 		return 0;
 	}
-	if (name === "host") return await connectHost(home(), rest[0], values);
+	if (name === "cloud") return await connectCloud(home(), rest[0], values);
 	let here = await Git.open(folder).catch((error: Error) => {
 		if (values.project || name === "map") return null;
 		if (!/not a git repository/.test(error.message)) throw error;
@@ -395,7 +395,7 @@ async function main(): Promise<number> {
 			}
 			case "share":
 			case "unshare": {
-				const { Host, hostOf } = await import("./host.ts");
+				const { Cloud, cloudOf } = await import("./cloud.ts");
 				const ledger = await Ledger.open(git, values.project);
 				try {
 					if (name === "unshare") {
@@ -403,22 +403,24 @@ async function main(): Promise<number> {
 						ledger.unshare();
 						console.log(
 							was
-								? `${ledger.project} is only on this computer from now on. What is on the host stays there.`
+								? `${ledger.project} is only on this computer from now on. It has all of it. What is in the cloud stays there until you delete it.`
 								: `${ledger.project} isn't shared.`,
 						);
 						return was ? 0 : 1;
 					}
-					const kept = hostOf(home());
+					const kept = cloudOf(home());
 					if (!kept)
-						throw new Refused("This computer isn't connected to a host yet. First: crosstie host ADDRESS");
+						throw new Refused(
+							"This computer isn't connected to the cloud yet. First: crosstie cloud ADDRESS",
+						);
 					const wanted = rest[0]?.trim() || ledger.project;
-					const there = (await new Host(kept).projects()).find(
+					const there = (await new Cloud(kept).projects()).find(
 						({ name }) => name.toLowerCase() === wanted.toLowerCase(),
 					);
 					// Two projects that happen to have one name mustn't run together, and can't be taken apart again.
 					if (there && !rest[0] && !ledger.shared)
 						throw new Refused(
-							`The host has a project ${there.name} already, with ${plural(there.pieces, "piece")}. If it is the same one: crosstie share ${JSON.stringify(there.name)}. If not, give this one another name.`,
+							`The cloud has a project ${there.name} already, with ${plural(there.pieces, "piece")}. If it is the same one: crosstie share ${JSON.stringify(there.name)}. If not, give this one another name.`,
 						);
 					await ledger.share(there?.name ?? wanted);
 					console.log(
@@ -741,19 +743,23 @@ async function main(): Promise<number> {
 	}
 }
 
-/** Connects this computer. The key is only used once: what is kept is a token that the host can take back. */
-async function connectHost(home: string, address: string | undefined, values: Options): Promise<number> {
-	const { addressOf, Away, connectTo, disconnect, hostOf } = await import("./host.ts");
+/** Connects this computer. The code works once: what is kept is a token that can be taken back. */
+async function connectCloud(home: string, address: string | undefined, values: Options): Promise<number> {
+	const { addressOf, Away, connectTo, cloudOf, disconnect } = await import("./cloud.ts");
 	if (values.forget) {
 		disconnect(home);
 		console.log(
-			"This computer isn't connected any more. Its copies stay. On the host, take it off the list too.",
+			"This computer isn't connected any more. Its copies stay. On the page of your memory, disconnect it too.",
 		);
 		return 0;
 	}
 	if (!address) {
-		const kept = hostOf(home);
-		console.log(kept ? `Connected to ${kept.url}` : "Not connected. See crosstie --help.");
+		const kept = cloudOf(home);
+		console.log(
+			kept
+				? `Connected to ${kept.url}`
+				: "Everything is on this computer only. That is enough for the coding tools here. Chats on the web and on your phone can't reach it: for them, connect the cloud with crosstie cloud ADDRESS.",
+		);
 		return kept ? 0 : 1;
 	}
 	let url: string;
@@ -762,10 +768,13 @@ async function connectHost(home: string, address: string | undefined, values: Op
 	} catch (error) {
 		throw new Refused((error as Error).message);
 	}
-	const key = process.env.CROSSTIE_KEY ?? (interactive ? await hidden(`Your key for ${url}: `) : "");
-	if (!key.trim()) throw new Refused("It needs your key: type it here, or put it in CROSSTIE_KEY.");
+	const code =
+		process.env.CROSSTIE_CODE ??
+		(interactive ? await hidden(`The code from ${url}/connected, under Computers: `) : "");
+	if (!code.trim())
+		throw new Refused(`It needs a code from ${url}/connected: type it here, or put it in CROSSTIE_CODE.`);
 	try {
-		await connectTo(home, url, key.trim(), hostname());
+		await connectTo(home, url, code.trim(), hostname());
 	} catch (error) {
 		if (error instanceof Away) throw new Refused(`${url} wasn't connected. ${error.message}`);
 		throw error;

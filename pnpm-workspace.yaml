@@ -1,4 +1,4 @@
 packages:
   - crosstie
-  - crosstie/host
+  - crosstie/cloud
   - roundhouse

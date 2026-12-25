@@ -12,9 +12,12 @@ const STYLE = `
 	h1 { font-size: 22px; line-height: 1.25; letter-spacing: -0.02em; font-weight: 600; text-wrap: balance; }
 	h2 { font-size: 15px; font-weight: 600; margin-top: 16px; }
 	p, li { overflow-wrap: anywhere; } .quiet { color: var(--quiet); } .warn { color: var(--warn); }
-	form { display: grid; gap: 12px; } label { display: grid; gap: 6px; font-weight: 500; }
-	input, button { font: inherit; color: inherit; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; }
-	button { cursor: pointer; font-weight: 500; } button.main { background: CanvasText; color: Canvas; border-color: CanvasText; }
+	form { display: grid; gap: 12px; } a.button { display: grid; place-items: center; text-decoration: none; }
+	ol { padding-left: 20px; display: grid; gap: 12px; } ol li { display: list-item; border: 0; padding: 0; }
+	.card { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; } .card h2 { margin: 0; }
+	label.check { display: flex; align-items: center; font-weight: 400; } .check input { height: 16px; } label { display: grid; gap: 6px; font-weight: 500; }
+	input, button, a.button { font: inherit; color: inherit; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; }
+	button, a.button { cursor: pointer; font-weight: 500; } .main { background: CanvasText; color: Canvas; border-color: CanvasText; }
 	:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 	.row { display: flex; gap: 8px; } .row > * { flex: 1; }
 	ul { list-style: none; padding: 0; display: grid; gap: 8px; }
@@ -34,11 +37,3 @@ export const HEADERS = {
 /** `body` is HTML. */
 export const page = (title: string, body: string, wide = false) =>
 	`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${safe(title)}</title><style>${STYLE}</style><main${wide ? ' class="wide"' : ""}><h1>${safe(title)}</h1>${body}</main></html>`;
-
-/** The hidden name is for password managers, which keep a key under one. */
-export const keyField = (wrong: boolean) => `
-	<input type="text" name="username" value="crosstie" autocomplete="username" hidden>
-	<label>Your key
-		<input type="password" name="key" autocomplete="current-password" required autofocus${wrong ? ' aria-invalid="true" aria-describedby="wrong"' : ""}>
-	</label>
-	${wrong ? '<p id="wrong" class="warn" role="alert">That isn’t the right key.</p>' : ""}`;

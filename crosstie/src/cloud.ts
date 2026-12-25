@@ -1,18 +1,25 @@
-// Talks to the host that keeps projects for all of someone's computers and chats. ../host is that host.
+// Talks to the cloud, which keeps projects for all of someone's computers and chats. ../cloud is what runs there.
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { News, type SyncAsked, There } from "./wire.ts";
 
-/** The host can't be reached or doesn't want us. The message is for the person. */
-export class Away extends Error {}
+/** The cloud can't be reached or doesn't want us. The message is for the person. */
+export class Away extends Error {
+	/** It broke off, so what we sent may have arrived. */
+	readonly maybe: boolean;
+	constructor(message: string, maybe = false) {
+		super(message);
+		this.maybe = maybe;
+	}
+}
 
 type Kept = { url: string; token: string };
-const file = (home: string) => join(home, "host.json");
+const file = (home: string) => join(home, "cloud.json");
 
-/** The host this machine is connected to, if any. */
-export function hostOf(home: string): Kept | null {
+/** The cloud this machine is connected to, if any. */
+export function cloudOf(home: string): Kept | null {
 	try {
 		return z
 			.object({ url: z.string(), token: z.string() })
@@ -28,7 +35,7 @@ function keep(home: string, kept: Kept) {
 	renameSync(next, file(home));
 }
 
-/** Where a host may be: over https, or on this very machine. */
+/** Where it may be: over https, or on this very machine. */
 export function addressOf(text: string): string {
 	const url = URL.parse(/^https?:\/\//.test(text) ? text : `https://${text}`);
 	if (!url || (url.protocol !== "https:" && !["127.0.0.1", "localhost"].includes(url.hostname)))
@@ -49,29 +56,31 @@ async function call(url: string, token: string | null, body: unknown, wait: numb
 		});
 	} catch (error) {
 		const late = (error as Error).name === "TimeoutError";
-		throw new Away(late ? "It didn't answer in time." : "There was no connection to it.");
+		throw new Away(late ? "It didn't answer in time." : "There was no connection to it.", late);
 	}
 	if (answer.status === 401)
 		throw new Away(
 			token
-				? "It doesn't know this computer any more. Connect it again: crosstie host ADDRESS"
-				: "That isn't the right key.",
+				? "It doesn't know this computer any more. Connect it again: crosstie cloud ADDRESS"
+				: "That code isn't right, or too old. Get a new one from the page of your memory.",
 		);
 	const said = (await answer.json().catch(() => null)) as { error?: string } | null;
+	// It has words for that: it isn't paid for, say.
+	if (answer.status === 403 && said?.error) throw new Away(said.error);
 	if (!answer.ok || said === null)
 		throw new Away(`It answered with an error (${answer.status}). ${said?.error ?? ""}`.trim());
 	return said;
 }
 
-export async function connectTo(home: string, url: string, key: string, name: string): Promise<void> {
-	const answer = await call(`${url}/computer`, null, { key, name }, 15_000);
+export async function connectTo(home: string, url: string, code: string, name: string): Promise<void> {
+	const answer = await call(`${url}/computer`, null, { code, name }, 15_000);
 	const read = z.object({ token: z.string().min(20) }).safeParse(answer);
 	if (!read.success) throw new Away("Something else than Crosstie answers at that address.");
 	keep(home, { url, token: read.data.token });
 }
 export const disconnect = (home: string) => rmSync(file(home), { force: true });
 
-export class Host {
+export class Cloud {
 	readonly #kept: Kept;
 	constructor(kept: Kept) {
 		this.#kept = kept;
