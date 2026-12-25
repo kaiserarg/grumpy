@@ -3,8 +3,9 @@
 import { randomUUID } from "node:crypto";
 import type { Message, Part, Stop, Usage } from "../../shared/llm.ts";
 import { type Adapter, type AdapterEvent, type Call, ProviderError, type Target } from "./adapter.ts";
-import { guessUsage, readArgs, soften, strict, writeArgs } from "./calls.ts";
+import { type ChatUsage, chatUsage, guessUsage, readArgs, soften, strict, writeArgs } from "./calls.ts";
 import { list } from "./list.ts";
+import { passOn, takes } from "./passon.ts";
 import { responses } from "./responses.ts";
 import { Thoughts } from "./thoughts.ts";
 import { address, Caller, type Dialect, dialectOf, parse, usualWaits, type Waits } from "./wire.ts";
@@ -28,13 +29,7 @@ type Delta = {
 type Chunk = {
 	error?: unknown;
 	choices?: { delta?: Delta; message?: Delta; finish_reason?: string | null; error?: unknown }[];
-	usage?: {
-		prompt_tokens?: number;
-		completion_tokens?: number;
-		total_tokens?: number;
-		prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } | null;
-		prompt_cache_hit_tokens?: number;
-	} | null;
+	usage?: ChatUsage | null;
 };
 
 /** Tests say which provider their server plays, and don't wait two minutes. */
@@ -47,9 +42,11 @@ export function openaiAdapter(
 	return {
 		stream(target, call) {
 			const line = caller(target, call.signal);
+			if (call.raw) return passOn(line, target, call, call.raw);
 			return line.dialect === "openai" ? responses(line, target, call) : chat(line, target, call);
 		},
 		list: (target, signal) => list(caller(target, signal)),
+		takes: (target, raw) => takes(dialect(target), raw),
 	};
 }
 
@@ -93,7 +90,7 @@ async function* chat(caller: Caller, target: Target, call: Call): AsyncGenerator
 		const choice = chunk.choices?.[0];
 		const error = chunk.error ?? choice?.error;
 		if (error) throw caller.problem(error);
-		if (chunk.usage) usage = count(chunk.usage);
+		if (chunk.usage) usage = chatUsage(chunk.usage);
 		if (!choice) continue;
 		const delta = choice.delta ?? choice.message ?? {};
 
@@ -157,19 +154,6 @@ async function* chat(caller: Caller, target: Target, call: Call): AsyncGenerator
 		message,
 		usage: usage ?? guessUsage(call.messages, message),
 		...(stop === "refusal" ? { note: `${caller.name} declined this.` } : {}),
-	};
-}
-
-function count(usage: NonNullable<Chunk["usage"]>): Usage {
-	const input = usage.prompt_tokens ?? 0;
-	const cacheRead = usage.prompt_tokens_details?.cached_tokens ?? usage.prompt_cache_hit_tokens ?? 0;
-	const cacheWrite = usage.prompt_tokens_details?.cache_write_tokens ?? 0;
-	return {
-		input: Math.max(0, input - cacheRead - cacheWrite),
-		// Where thinking isn't in the completion count, only the total has it, and it is paid for.
-		output: Math.max(usage.completion_tokens ?? 0, (usage.total_tokens ?? 0) - input),
-		cacheRead,
-		cacheWrite,
 	};
 }
 

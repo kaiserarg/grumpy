@@ -40,15 +40,23 @@ function useFollow(ready: boolean) {
 			at.current.top = box.scrollTop;
 			setAway(!at.current.stuck && left > 80);
 		};
+		// Before the scroll it causes, so that text arriving in between doesn't pull the page back down.
+		const onWheel = (event: WheelEvent) => {
+			if (event.deltaY < 0 && box.scrollTop > 0) at.current.stuck = false;
+		};
 		box.addEventListener("scroll", onScroll, { passive: true });
+		box.addEventListener("wheel", onWheel, { passive: true });
 		const sizes = new ResizeObserver(() => {
-			if (at.current.stuck) box.scrollTop = box.scrollHeight;
-			else onScroll();
+			if (at.current.stuck) {
+				box.scrollTop = box.scrollHeight;
+				at.current.top = box.scrollTop;
+			} else onScroll();
 		});
 		sizes.observe(inner.current);
 		sizes.observe(box);
 		return () => {
 			box.removeEventListener("scroll", onScroll);
+			box.removeEventListener("wheel", onWheel);
 			sizes.disconnect();
 		};
 	}, [ready, toEnd]);

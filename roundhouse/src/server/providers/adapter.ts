@@ -1,4 +1,4 @@
-import type { Effort, ErrorCode, Message, Stop, Tool, Usage } from "../../shared/llm.ts";
+import type { Effort, ErrorCode, Message, Raw, RawError, Stop, Tool, Usage } from "../../shared/llm.ts";
 
 /** Where a call goes. `name` is what the provider calls the model. */
 export type Target = {
@@ -18,6 +18,8 @@ export type Call = {
 	effort?: Effort;
 	/** Set when more requests that start the same will follow, so a prompt cache pays off. */
 	thread?: string;
+	/** Send this on instead, and answer with `raw` events. Only given when `takes` said yes. */
+	raw?: Raw;
 	signal: AbortSignal;
 };
 
@@ -37,6 +39,7 @@ export type AdapterEvent =
 	| { type: "text"; text: string }
 	| { type: "thinking"; text: string }
 	| { type: "tool_call"; id: string; name: string; args: unknown }
+	| { type: "raw"; event?: string | null; data: string }
 	| { type: "limits"; limits: Limit[] }
 	/** Exactly one, last. Failures are thrown as ProviderError instead. */
 	| {
@@ -67,10 +70,19 @@ export type Listed = {
 export type Adapter = {
 	stream(target: Target, call: Call): AsyncIterable<AdapterEvent>;
 	list(target: Omit<Target, "name">, signal: AbortSignal): Promise<Listed[]>;
+	/** Whether this request can go to this provider as it is. */
+	takes?(target: Target, raw: Raw): boolean;
+	/** The provider's own count of a raw request's input tokens. Free. */
+	count?(target: Target, raw: Raw, signal: AbortSignal): Promise<number>;
 };
+
+/** On thinking and items that the hub wrote for another program. No provider knows them, so they never go to one. */
+export const hubMark = "roundhouse";
 
 export class ProviderError extends Error {
 	code: ErrorCode;
+	/** What the provider answered, when the request was sent on as it was. */
+	raw?: RawError;
 	/** When it is worth trying this provider again. */
 	retryAt?: Date;
 	/** What it cost although it failed. */
