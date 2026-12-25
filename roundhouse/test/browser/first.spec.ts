@@ -60,3 +60,29 @@ test("checks that fail on main can be given to an agent", async ({ page }) => {
 	await expect(page.getByRole("link", { name: "Task 7" })).toBeVisible();
 	await expect(page.getByRole("button", { name: "Let an agent fix it" })).toHaveCount(0);
 });
+
+test("a browser that isn't signed in reads how to, and goes on once it is", async ({ browser, baseURL }) => {
+	const context = await browser.newContext({ baseURL });
+	const page = await context.newPage();
+	await page.goto("/in?t=used-before");
+	await expect(page.getByRole("heading", { name: "This browser isn't signed in" })).toBeVisible();
+	await sound(page);
+	await (await context.newPage()).goto("/test-sign-in");
+	await expect(page.getByRole("heading", { name: "isn't signed in" })).toHaveCount(0);
+	await context.close();
+});
+
+test("a hub that stopped is said, and a page that couldn't load comes by itself", async ({ page }) => {
+	await page.goto("/settings/general");
+	await expect(page.getByRole("radio", { name: "Replace" })).toBeVisible();
+	const gone = await page.context().newPage(); // not the watched one: browsers log every failed request
+	await page.close();
+	await gone.goto("/settings/general");
+	let down = true;
+	await gone.route("**/*", (route) => (down ? route.abort() : route.continue()));
+	await gone.getByRole("link", { name: "Usage" }).click();
+	await expect(gone.getByRole("heading", { name: "This page isn't here yet" })).toBeVisible();
+	await sound(gone);
+	down = false;
+	await expect(gone.getByRole("heading", { name: "Usage", level: 1 })).toBeVisible();
+});

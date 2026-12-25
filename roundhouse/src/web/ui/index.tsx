@@ -41,6 +41,7 @@ import {
 	Tooltip,
 	TooltipTrigger,
 } from "react-aria-components";
+import { Link } from "react-router";
 import "./ui.css";
 
 type Look = "main" | "danger" | "bare";
@@ -445,10 +446,24 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
 		</div>
 	);
 }
+/** The hub's own words, with the pages they send people to as links. */
+export const Linked = ({ children }: { children: string }) =>
+	children.split(/\b((?:Models|Usage) page)\b/).map((part, i) =>
+		i % 2 ? (
+			<Link key={part + i} to={`/${part.split(" ")[0]!.toLowerCase()}`}>
+				{part}
+			</Link>
+		) : (
+			part
+		),
+	);
+
 export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {
 	return (
 		<div className="problem" role="alert">
-			<span>{error instanceof Error ? error.message : String(error)}</span>
+			<span>
+				<Linked>{error instanceof Error ? error.message : String(error)}</Linked>
+			</span>
 			{retry && (
 				<Button small onPress={retry}>
 					Try again

@@ -5,7 +5,18 @@ import type { Project, StepRow, Task, TaskState } from "../../../shared/board.ts
 import type { LiveEvent } from "../../../shared/live.ts";
 import { stateNames, stepLine } from "../../../shared/task.ts";
 import { api, queries, read, useEvents, useLive } from "../../lib/data.ts";
-import { Button, Choice, IconButton, Lamp, Page, Problem, Select, Stepper, say } from "../../ui/index.tsx";
+import {
+	Button,
+	Choice,
+	IconButton,
+	Lamp,
+	Linked,
+	Page,
+	Problem,
+	Select,
+	Stepper,
+	say,
+} from "../../ui/index.tsx";
 import { lastProject } from "../Board.tsx";
 import { AddProject } from "./AddProject.tsx";
 import { Column } from "./Column.tsx";
@@ -196,7 +207,11 @@ export function ProjectBoard() {
 							</Lamp>
 						</li>
 					)}
-					{project.agents > 0 && project.idle && <li>No agent is starting: {project.idle}</li>}
+					{project.agents > 0 && project.idle && (
+						<li>
+							No agent is starting: <Linked>{project.idle}</Linked>
+						</li>
+					)}
 					{project.note && <li>{project.note}</li>}
 					{trying && (
 						<li>

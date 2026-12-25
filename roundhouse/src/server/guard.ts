@@ -24,7 +24,8 @@ export const thisMachineOnly: MiddlewareHandler = async (c, next) => {
 export async function signIn(c: Context, hub: Hub) {
 	const once = c.req.query("t") ?? "";
 	if (!once || hash(once) !== hub.db.setting("sign_in", "")) {
-		return c.text("This link was used already. Run `pnpm start` again for a new one.", 403);
+		// Used or made up. Who is signed in already gets their page, and anyone else reads there how to get in.
+		return c.redirect("/");
 	}
 	const session = token();
 	hub.db.tx(() => {

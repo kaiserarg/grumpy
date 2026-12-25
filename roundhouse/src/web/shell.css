@@ -11,6 +11,19 @@
 	padding: 28px 0 20px;
 	overflow-y: auto;
 }
+.shell-lost {
+	position: fixed;
+	right: 16px;
+	bottom: calc(16px + env(safe-area-inset-bottom));
+	z-index: 50;
+	max-width: min(420px, calc(100vw - 32px));
+	margin: 0;
+	padding: 10px 16px;
+	background: var(--ink);
+	color: var(--ground);
+	border-radius: 3px;
+	box-shadow: var(--float);
+}
 .rail .name {
 	padding: 0 20px 26px;
 	font-size: 21px;
@@ -95,6 +108,11 @@
 }
 
 @media (max-width: 760px) {
+	/* above the stations, which are at the bottom here */
+	.shell-lost,
+	.shell .toasts {
+		bottom: calc(70px + env(safe-area-inset-bottom));
+	}
 	.shell {
 		grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
 	}
