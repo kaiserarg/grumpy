@@ -1,7 +1,8 @@
 // A team of equals: free agents take the best ready task, and nobody hands out work.
 // The database is the truth. What is in memory here is only how to reach the work that is running.
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import type { Move, Project, Step } from "../../shared/board.ts";
 import { run as runCommand } from "../agents/sandbox.ts";
@@ -56,15 +57,6 @@ type Live = {
 	over: Promise<void>;
 };
 
-function alive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (error) {
-		return (error as NodeJS.ErrnoException).code === "EPERM";
-	}
-}
-
 const boards = new WeakMap<Hub, Board>();
 export function boardOf(hub: Hub): Board {
 	let board = boards.get(hub);
@@ -80,6 +72,7 @@ export class Board {
 	#live = new Map<string, Live>();
 	#landing = new Map<string, { id: number; stop: AbortController; over: Promise<void> }>();
 	#idle = new Map<string, string>();
+	#lock: DatabaseSync | null = null;
 	#elsewhere: string | null = null;
 	#timer: NodeJS.Timeout | null = null;
 	#started = false;
@@ -109,21 +102,24 @@ export class Board {
 		turn();
 	}
 
-	/** Two hubs on the same database would each take the other's running work for abandoned. The first one has it. */
+	/**
+	 * Two hubs on the same data would each take the other's running work for abandoned, so the first one has it.
+	 * The lock is SQLite's on a file of its own: the system lets go of it however a process ends.
+	 */
 	#own(): boolean {
-		const { db, now } = this.#hub;
-		const owner = db.setting<{ pid: number; at: string } | null>("board_owner", null);
-		if (
-			owner &&
-			owner.pid !== process.pid &&
-			now().getTime() - Date.parse(owner.at) < 60_000 &&
-			alive(owner.pid)
-		) {
+		if (this.#lock) return true;
+		mkdirSync(this.#hub.home, { recursive: true, mode: 0o700 });
+		const lock = new DatabaseSync(join(this.#hub.home, "board.lock"));
+		try {
+			lock.exec("BEGIN EXCLUSIVE");
+		} catch (error) {
+			lock.close();
+			if (!/locked|busy/i.test(String(error))) throw error;
 			this.#elsewhere = "Another Roundhouse that is running on this machine has the board.";
 			return false;
 		}
+		this.#lock = lock;
 		this.#elsewhere = null;
-		db.set("board_owner", { pid: process.pid, at: now().toISOString() });
 		return true;
 	}
 
@@ -176,7 +172,7 @@ export class Board {
 		const all = [...this.#live.values(), ...this.#landing.values()].map((one) => one.over);
 		await Promise.race([Promise.allSettled(all), wait(10_000, undefined, { ref: false })]);
 		this.#closed = true;
-		if (this.#started) this.#hub.db.set("board_owner", null);
+		this.#lock?.close();
 	}
 
 	/** Something changed that may give an agent work. Cheap to call often. */

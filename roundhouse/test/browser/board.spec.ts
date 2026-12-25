@@ -46,40 +46,53 @@ test("says who is on what, what waits, and what needs a person", async ({ page }
 	await expect(card(page, "Map view").locator(".tie")).toHaveCount(0);
 });
 
+/** Tests may share a hub, so each moves a card of its own. */
+async function idea(page: Page, title: string) {
+	const made = await page.request.post("/api/board/projects/timetable/tasks", {
+		data: { title, state: "idea" },
+	});
+	expect(made.ok()).toBe(true);
+}
+const comesBefore = (page: Page, one: string, other: string) =>
+	expect
+		.poll(async () => {
+			const all = await titles(page, "Ready").allTextContents();
+			return all.includes(one) && all.indexOf(one) < all.indexOf(other);
+		})
+		.toBe(true);
+
 test("a card is dragged into place, and it is still there after a reload", async ({ page }) => {
+	await idea(page, "Dragged card");
 	await open(page);
-	await drag(page, "Map view", "Add a table for delays");
+	await drag(page, "Dragged card", "Add a table for delays");
 	// Where it can't go says why.
 	await expect(column(page, "Working")).toContainText("Agents take tasks from Ready by themselves.");
 	await page.mouse.up();
-	await expect(titles(page, "Ready").first()).toHaveText("Map view");
+	await comesBefore(page, "Dragged card", "Add a table for delays");
 	await page.reload();
-	await expect(titles(page, "Ready").first()).toHaveText("Map view");
-	await drag(page, "Map view", "Retry uploads");
+	await comesBefore(page, "Dragged card", "Add a table for delays");
+	await drag(page, "Dragged card", "Retry uploads");
 	await page.mouse.up();
-	await expect(titles(page, "Ready").first()).toHaveText("Map view");
+	await comesBefore(page, "Dragged card", "Add a table for delays");
 });
 
 test("a card is moved with the keyboard alone, and from its menu", async ({ page }) => {
+	await idea(page, "Keyboard card");
+	await idea(page, "Menu card");
 	await open(page);
-	await card(page, "A quiet mode").focus();
+	await card(page, "Keyboard card").focus();
 	await page.keyboard.press("ArrowRight");
 	await page.keyboard.press("Enter");
-	await expect(
-		column(page, "Ready")
-			.locator("[data-drop-target]")
-			.or(column(page, "Ideas").locator("[data-drop-target]"))
-			.first(),
-	).toBeAttached();
+	await expect(page.locator(".board-drop").first()).toBeAttached();
 	await page.keyboard.press("Tab");
 	await page.keyboard.press("Enter");
-	await expect(titles(page, "Ready").filter({ hasText: "A quiet mode" })).toHaveCount(1);
-	await card(page, "Map view").hover();
-	await card(page, "Map view")
+	await comesBefore(page, "Keyboard card", "Write the setup guide for new people");
+	await card(page, "Menu card").hover();
+	await card(page, "Menu card")
 		.getByRole("button", { name: /More for/ })
 		.click();
 	await page.getByRole("menuitem", { name: "Move to Ready" }).click();
-	await expect(titles(page, "Ready").last()).toHaveText("Map view");
+	await comesBefore(page, "Write the setup guide for new people", "Menu card");
 });
 
 test("tasks are added one after the other without the mouse", async ({ page }) => {
@@ -112,17 +125,18 @@ test("the first agents start only after saying what that means", async ({ page }
 test.describe("on a phone", () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 	test("shows one column at a time, and moves cards from their menu", async ({ page }) => {
+		await idea(page, "Phone card");
 		await open(page);
 		await expect(page.locator(".board-column:visible")).toHaveCount(1);
 		await page.getByRole("radio", { name: /^Ideas/ }).click();
-		await expect(card(page, "Map view")).toBeVisible();
-		await card(page, "Map view")
+		await expect(card(page, "Phone card")).toBeVisible();
+		await card(page, "Phone card")
 			.getByRole("button", { name: /More for/ })
 			.click();
 		await page.getByRole("menuitem", { name: "Move to Ready" }).click();
-		await expect(card(page, "Map view")).toBeHidden();
+		await expect(card(page, "Phone card")).toBeHidden();
 		await page.getByRole("radio", { name: /^Ready/ }).click();
-		await expect(card(page, "Map view")).toBeVisible();
+		await expect(card(page, "Phone card")).toBeVisible();
 	});
 });
 
