@@ -1,19 +1,28 @@
 import { randomBytes } from "node:crypto";
 import { CLIENT_INFO_META_KEY, fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { INSTRUCTIONS, tools } from "./tools.ts";
+import { INSTRUCTIONS, PRODUCT_INSTRUCTIONS, tools } from "./tools.ts";
 import type { By, Crosstie } from "./types.ts";
 
-const READS = ["recall", "since", "show"];
+const READS = ["ask", "recall", "since", "show"];
 
 /** Serves the memory over stdin and stdout until the client closes them. */
 export function serve(crosstie: Crosstie, signed: Partial<By>): Promise<void> {
 	// One process is one session, so one run, unless whoever started us has a run of their own.
-	const by: By = { agent: "mcp", trust: "agent", run: `mcp-${randomBytes(6).toString("hex")}`, ...signed };
+	const by: By = {
+		agent: "mcp",
+		trust: "agent",
+		role: "coding",
+		run: `mcp-${randomBytes(6).toString("hex")}`,
+		...signed,
+	};
 	return new Promise((resolve) => {
 		serveStdio(
 			() => {
-				const server = new McpServer({ name: "crosstie", version: "0.1.0" }, { instructions: INSTRUCTIONS });
+				const server = new McpServer(
+					{ name: "crosstie", version: "0.1.0" },
+					{ instructions: by.role === "product" ? PRODUCT_INSTRUCTIONS : INSTRUCTIONS },
+				);
 				for (const tool of tools(crosstie, by)) {
 					server.registerTool(
 						tool.name,

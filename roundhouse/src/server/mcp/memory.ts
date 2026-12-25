@@ -9,7 +9,7 @@ import { memoryOf } from "../memory/memories.ts";
 import { projectOf } from "./tasks.ts";
 
 type Args = Record<string, unknown> & { project?: string };
-const reads = new Set(["recall", "since", "show"]);
+const reads = new Set(["ask", "recall", "since", "show"]);
 
 /** The tool as it is offered here: with a project, and without `proof`. */
 function offered({ schema }: Tool) {

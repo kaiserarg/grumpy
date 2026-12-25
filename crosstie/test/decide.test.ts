@@ -116,7 +116,7 @@ test("a confirmation that looked at no code doesn't vouch for the code", () => {
 	const tie: Tie = { path: "a.ts", hash: "1" };
 	const p = piece("p", { ties: [tie] });
 	const confirm = event("c", { t: "confirm", piece: "p", ties: [], at: "c3", how: "read" });
-	const facts = { ...line, ties: new Map([[tieKey(tie, "c1"), { state: "changed" as const }]]) };
+	const facts = { ...line, ties: new Map([[tieKey(tie, { at: "c1" }), { state: "changed" as const }]]) };
 	expect(states([p, confirm], facts).p).toBe("check");
 	const looked = { ...confirm, ties: [{ ...tie, hash: "2" }] } as Event;
 	expect(states([p, looked], facts).p).toBe("holds");

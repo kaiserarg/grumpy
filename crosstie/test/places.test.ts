@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { canonical, idOf } from "../src/events.ts";
 import { open } from "../src/index.ts";
-import { canonical, idOf } from "../src/log.ts";
 import type { By, Crosstie, RememberInput, State } from "../src/types.ts";
 import { fact, repo, sh, temp } from "./repo.ts";
 
@@ -44,6 +44,11 @@ const clone = (from: string, ...how: string[]) => {
 	const to = join(temp(), "clone");
 	execFileSync("git", ["clone", "-q", ...how, `file://${from}`, to], { stdio: "pipe" });
 	return to;
+};
+/** Two folders that say they were cloned from one place are one repository. */
+const same = (...folders: string[]) => {
+	const url = `https://example.com/${folders[0]!.split("-").at(-1)}.git`;
+	for (const folder of folders) sh(folder, "config", "remote.origin.url", url);
 };
 /** Writes lines into the log the way someone with write access to it could. */
 function plant(root: string, lines: string[], path = "2026-07/14/a.jsonl") {
@@ -88,8 +93,6 @@ describe("the repository", () => {
 			"The proxy needs port two.": "undone",
 			"The port is 2.": "undone",
 		});
-		const other = clone(root);
-		expect(await (await enter(other)).sync()).toMatchObject({ got: 3 });
 	});
 
 	const [major = 0, minor = 0] = execFileSync("git", ["version"], { encoding: "utf8" })
@@ -126,8 +129,8 @@ describe("the repository", () => {
 		sh(root, "revert", "--no-edit", "HEAD");
 		await learn(memory, "The port is 1.", { ties: ["server.ts#port"] });
 		const part = clone(root, "--filter=blob:none");
-		const theirs = await enter(part);
-		await theirs.sync();
+		same(root, part);
+		await enter(root);
 		renameSync(root, `${root}-gone`);
 		try {
 			// Another process, that has read nothing yet.
@@ -143,17 +146,18 @@ describe("the repository", () => {
 		}
 	});
 
-	test("the log in a shallow clone is whole, and goes back", async () => {
+	test("a shallow clone knows what the others know, and tells them what it learns", async () => {
 		const root = repo({ "server.ts": server(1) });
 		const memory = await enter(root);
 		await learn(memory, "The port is 1.", { ties: ["server.ts#port"] });
 		commit(root, { "b.txt": "b\n" });
 		await learn(memory, "File b matters to nobody.");
-		const short = await enter(clone(root, "--depth=1"));
-		await short.sync();
+		const shallow = clone(root, "--depth=1");
+		same(root, shallow);
+		await enter(root);
+		const short = await enter(shallow);
 		expect(await states(short)).toEqual({ "The port is 1.": "holds", "File b matters to nobody.": "holds" });
 		await learn(short, "Learned in the shallow clone.");
-		expect(await short.sync()).toEqual({ sent: 1, got: 0 });
 		expect((await states(memory))["Learned in the shallow clone."]).toBe("holds");
 	});
 
@@ -200,28 +204,6 @@ describe("the repository", () => {
 		const [mine, theirs] = [await states(memory), await states(await enter(one))];
 		expect(mine).toEqual({ "The proxy needs port two.": "holds" });
 		expect(theirs).toEqual({ "The proxy needs port two.": "elsewhere" });
-	});
-
-	test("nobody has told git who they are, and git notes every ref", async () => {
-		const root = repo();
-		sh(root, "config", "user.useConfigOnly", "true");
-		sh(root, "config", "core.logAllRefUpdates", "always");
-		sh(root, "config", "transfer.fsckObjects", "true");
-		const other = clone(root);
-		for (const [key, value] of [
-			["user.useConfigOnly", "true"],
-			["core.logAllRefUpdates", "always"],
-			["transfer.fsckObjects", "true"],
-		])
-			sh(other, "config", key!, value!);
-		const [a, b] = [await enter(root), await enter(other)];
-		await learn(a, "Learned on the first machine.");
-		await learn(b, "Learned on the second machine.");
-		expect(await b.sync()).toEqual({ sent: 1, got: 1 });
-		expect(Object.keys(await states(a)).sort()).toEqual([
-			"Learned on the first machine.",
-			"Learned on the second machine.",
-		]);
 	});
 });
 
@@ -335,44 +317,5 @@ describe("other people's machines", () => {
 			"Far away.": "replaced",
 			"The setting is two.": "holds",
 		});
-	});
-
-	test("two machines write, one throws the shared log away, and nothing is lost", async () => {
-		const hub = join(temp(), "hub.git");
-		const root = repo({ "server.ts": server(1) });
-		execFileSync("git", ["clone", "-q", "--bare", root, hub], { stdio: "pipe" });
-		const [a, b] = [await enter(clone(hub)), await enter(clone(hub))];
-		const port = await learn(a, "The port is 1.", { ties: ["server.ts#port"] });
-		await a.sync();
-		await b.sync();
-		await learn(b, "Learned on b.");
-		await a.refute(port, "It isn't.", me);
-		await b.confirm(port, me);
-		await b.sync();
-		// Someone force-pushes a log of their own.
-		const c = clone(hub);
-		await learn(await enter(c), "Learned on c.");
-		sh(c, "push", "-q", "--force", "origin", "refs/crosstie/log:refs/crosstie/log");
-		await a.sync();
-		await b.sync();
-		await a.sync();
-		expect(await states(a)).toEqual(await states(b));
-		expect(Object.keys(await states(a)).sort()).toEqual(["Learned on b.", "Learned on c.", "The port is 1."]);
-	});
-
-	test("a log that is something else, and one that was deleted", async () => {
-		const hub = repo();
-		const root = clone(hub);
-		const memory = await enter(root);
-		await learn(memory, "The printer is on the first floor.");
-		sh(hub, "update-ref", "refs/crosstie/log", sh(hub, "rev-parse", "HEAD:a.txt"));
-		await expect(memory.sync()).rejects.toThrow(/isn't a log/);
-		sh(hub, "update-ref", "refs/crosstie/log", sh(hub, "rev-parse", "HEAD"));
-		await memory.sync();
-		expect(await states(memory)).toEqual({ "The printer is on the first floor.": "holds" });
-		sh(hub, "update-ref", "-d", "refs/crosstie/log");
-		await memory.sync();
-		expect(sh(hub, "cat-file", "-t", "refs/crosstie/log")).toBe("commit");
-		expect(await states(memory)).toEqual({ "The printer is on the first floor.": "holds" });
 	});
 });

@@ -17,7 +17,8 @@ export type Host = (typeof hosts)[number];
 
 export const LINES = `## Project memory
 
-- Before you plan or edit, call \`recall\` (Crosstie) with the files you will touch.
+- Before you plan or edit, call \`recall\` (Crosstie) with the files you will touch. To know what was decided about the product, call \`ask\`.
+- If a decision is missing or doesn't work in the code, call \`question\`. Don't decide it yourself.
 - When you learn something the code doesn't say (a decision and why, a rule, an approach that failed), call \`remember\`, tied to the code it is about.
 - A piece marked \`check\` may be out of date: look at the code, then \`confirm\` or \`refute\` it.
 `;

@@ -14,12 +14,24 @@ process.on("warning", (warning) => {
 	if (warning.name !== "ExperimentalWarning") for (const listener of warn) listener(warning);
 });
 
-const HELP = `Crosstie: project memory that follows the code
+const HELP = `Crosstie: one place that says what is true for a project
+
+  ask [SUBJECT or AREA or WORDS]
+                          the current answer, why, and what is open; with nothing, all of it
+  decide SUBJECT ANSWER [--why TEXT] [--value VALUE] [--against TEXT]... [--source LINK]...
+         [--from ID]... [--replaces ID]
+                          settle a subject, like pricing.free-tier. It has one answer at a time
+  question SUBJECT TEXT [--why TEXT] [--from ID]...
+                          ask for a decision, or object to one
+  map [--port PORT]       see it all in a browser
+  projects                every project on this machine
+  join PROJECT            put this repository in a project, with what is known about it
 
   init [claude] [codex] [cursor] [--write]
                           what your coding tools need to use it; --write adds it
   remember CLAIM --kind KIND [--why TEXT] [--tie PATH#NAME]... [--slot NAME --value VALUE]
-           [--from ID]... [--replaces ID]... [--proof COMMAND]
+           [--from ID]... [--replaces ID]... [--proof COMMAND] [--wide]
+                          about the code here; --wide: about the whole project
                           kinds: fact decision rule failed question howto
   recall [WORDS] [--file PATH]... [--task ID] [--budget TOKENS] [--at COMMIT] [--all]
   since RUN               what changed since that run last looked (recall --run RUN)
@@ -38,10 +50,12 @@ const HELP = `Crosstie: project memory that follows the code
   prove [ID]... [--yes] [--trust-all]
                           run the proofs of pieces to check. Asks first
   graph [ID or PATH] [--depth N]
-  sync [REMOTE]           exchange the memory with a git remote
-  mcp [FOLDER]            serve it to a coding tool
+  export > FILE, import FILE
+                          a copy of all of it, or the way to another machine
+  mcp [FOLDER] [--as product|coding]
+                          serve it to an agent. A product agent decides, a coding agent (the default) asks
 
-Any command: --json for programs, --repo FOLDER for another repository.
+Any command: --json for programs, --repo FOLDER for another repository, --project NAME without one.
 Ids can be shortened. Exits 0 when fine, 1 when the answer is no, 2 when it couldn't be done.`;
 
 const options = {
@@ -68,6 +82,12 @@ const options = {
 	yes: { type: "boolean" },
 	"trust-all": { type: "boolean" },
 	depth: { type: "string" },
+	project: { type: "string" },
+	as: { type: "string" },
+	against: { type: "string", multiple: true },
+	source: { type: "string", multiple: true },
+	port: { type: "string" },
+	wide: { type: "boolean" },
 	to: { type: "string" },
 } as const;
 type Options = ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>["values"];
@@ -75,7 +95,28 @@ type Options = ReturnType<typeof parseArgs<{ options: typeof options; allowPosit
 /** The options each command takes. Another one is a mistake, and a mistake in silence is worse. */
 const takes: Record<string, (keyof Options)[]> = {
 	init: ["write"],
-	remember: ["kind", "why", "tie", "slot", "value", "from", "replaces", "proof", "task", "run"],
+	ask: [],
+	decide: ["why", "value", "against", "source", "from", "replaces", "task", "run"],
+	question: ["why", "from", "task", "run"],
+	map: ["port"],
+	projects: [],
+	join: [],
+	export: [],
+	import: [],
+	remember: [
+		"wide",
+		"source",
+		"kind",
+		"why",
+		"tie",
+		"slot",
+		"value",
+		"from",
+		"replaces",
+		"proof",
+		"task",
+		"run",
+	],
 	recall: ["file", "task", "budget", "at", "all", "run"],
 	since: [],
 	show: ["at"],
@@ -88,8 +129,7 @@ const takes: Record<string, (keyof Options)[]> = {
 	landed: ["to"],
 	prove: ["yes", "trust-all"],
 	graph: ["depth", "at"],
-	sync: [],
-	mcp: [],
+	mcp: ["as"],
 };
 
 /** Something the person can put right. Shown without a stack. */
@@ -146,7 +186,7 @@ async function main(): Promise<number> {
 	if (!Object.hasOwn(takes, name) || !allowed)
 		throw new Refused(`There is no command "${name}". See crosstie --help.`);
 	for (const option of Object.keys(values) as (keyof Options)[]) {
-		if (!["json", "repo", ...allowed].includes(option)) {
+		if (!["json", "repo", "project", ...allowed].includes(option)) {
 			throw new Refused(`"${name}" doesn't take --${option}. See crosstie --help.`);
 		}
 	}
@@ -158,7 +198,11 @@ async function main(): Promise<number> {
 		confirm: 1,
 		landed: 1,
 		graph: 1,
-		sync: 1,
+		map: 0,
+		projects: 0,
+		join: 1,
+		export: 0,
+		import: 1,
 		mcp: 1,
 	};
 	const limit = (most as Record<string, number>)[name];
@@ -175,14 +219,42 @@ async function main(): Promise<number> {
 	const { Git } = await import("./git.ts");
 	const { details, lineOf, short, changeOf } = await import("./tools.ts");
 	const folder = values.repo ?? (name === "mcp" ? rest[0] : undefined) ?? process.cwd();
-	const git = await Git.open(folder);
+	const { home, Ledger, projectOf, projects } = await import("./ledger.ts");
+	if (name === "projects") {
+		const all = projects();
+		if (values.json) console.log(JSON.stringify(all, null, 2));
+		else if (!all.length) console.log("There is no project yet.");
+		for (const { name, pieces, repos } of values.json ? [] : all) {
+			console.log(`${paint("bold", name)}  ${plural(pieces, "piece")}`);
+			for (const repo of repos) console.log(paint("dim", `  ${repo.name}  ${repo.path}`));
+		}
+		return 0;
+	}
+	let here = await Git.open(folder).catch((error: Error) => {
+		if (values.project || name === "map") return null;
+		if (!/not a git repository/.test(error.message)) throw error;
+		throw new Refused(`${folder} is not in a git repository. Say which project: --project NAME.`);
+	});
+	if (
+		here &&
+		values.project &&
+		(await projectOf(here))?.toLowerCase() !== values.project.trim().toLowerCase()
+	) {
+		here.close();
+		here = null;
+	}
+	if (name === "map") return await showMap(values.project ?? (here && (await projectOf(here))), values);
+	const needsCode = ["init", "check", "landed", "prove", "join"].includes(name);
+	if (!here && (needsCode || values.tie || values.file || values.at))
+		throw new Refused("That is about code, so it needs a repository of this project. Go to its folder.");
+	const git = here;
 	let crosstie: Crosstie | null = null;
 	const memory = async () => {
-		crosstie ??= await open(folder);
+		crosstie ??= await open(git ? folder : null, values.project ? { project: values.project } : {});
 		return crosstie;
 	};
 	const json = (value: unknown) => console.log(JSON.stringify(value, null, 2));
-	const proofs = new Proofs(join(git.common, "crosstie"));
+	const proofs = new Proofs(git ? join(git.common, "crosstie") : home());
 
 	/** Who writes. A person sits at a terminal; anything else is a program, most likely an agent. */
 	const signature = async (): Promise<By> => {
@@ -192,7 +264,7 @@ async function main(): Promise<number> {
 			CROSSTIE_RUN: run,
 			CROSSTIE_TASK: task,
 		} = process.env;
-		const user = await git.run(["config", "--get", "user.name"]).then(
+		const user = await (git?.run(["config", "--get", "user.name"]) ?? Promise.resolve("")).then(
 			(text) => text.trim(),
 			() => "",
 		);
@@ -218,14 +290,93 @@ async function main(): Promise<number> {
 
 	try {
 		switch (name) {
+			case "ask": {
+				const found = await (await memory()).ask(rest.join(" "));
+				if (values.json) json(found);
+				else console.log(visible(found.text));
+				return found.found.length || found.questions.length ? 0 : 1;
+			}
+			case "decide": {
+				const subject = need(0, "a subject, like pricing.free-tier");
+				const answer = need(1, "the answer") && rest.slice(1).join(" ");
+				const { why, value, against, source, from, replaces } = values;
+				const result = await (await memory()).decide({
+					subject,
+					answer,
+					by: await signature(),
+					...(why && { why }),
+					...(value !== undefined && { value }),
+					...(against && { against }),
+					...(source && { sources: source }),
+					...(from && { from }),
+					...(replaces && { replaces }),
+				});
+				if (values.json) json(result);
+				else if (result.status === "known")
+					console.log(`That is the answer already: ${paint("cyan", short(result.piece.id))}`);
+				else if (result.status === "answered") {
+					console.log(
+						`${visible(subject)} has an answer. To change it, add --replaces ${short(result.current.piece.id)}`,
+					);
+					list([result.current]);
+				} else {
+					console.log(`Decided, as ${paint("cyan", short(result.piece.id))}.`);
+					if (result.falls.length) console.log("These rested on the old answer:");
+					list(result.falls);
+					if (result.conflicts.length) console.log("It may contradict:");
+					list(result.conflicts);
+				}
+				return result.status === "answered" ? 1 : 0;
+			}
+			case "question": {
+				const slot = need(0, "a subject, like pricing.free-tier");
+				const claim = need(1, "the question") && rest.slice(1).join(" ");
+				const { why, from } = values;
+				const result = await (await memory()).remember({
+					kind: "question",
+					scope: "project",
+					claim,
+					slot,
+					by: await signature(),
+					...(why && { why }),
+					...(from && { from }),
+				});
+				if (values.json) json(result);
+				else
+					console.log(
+						`${result.status === "known" ? "Asked already" : "Asked"}: ${paint("cyan", short(result.piece.id))}`,
+					);
+				return 0;
+			}
+			case "join":
+			case "export":
+			case "import": {
+				const ledger = await Ledger.open(git, values.project);
+				try {
+					if (name === "export") for (const line of await ledger.lines()) console.log(line);
+					else if (name === "join") {
+						ledger.join(need(0, "the name of a project"));
+						console.log(`This repository is part of ${ledger.project} now.`);
+					} else {
+						const { got, damaged } = ledger.import(readFileSync(need(0, "a file"), "utf8").split("\n"));
+						if (values.json) json({ got, damaged });
+						else console.log(`Got ${plural(got, "event")}.`);
+						for (const { reason } of damaged) console.error(`Left out a line: ${reason}.`);
+						return damaged.length ? 1 : 0;
+					}
+					return 0;
+				} finally {
+					ledger.close();
+				}
+			}
 			case "init": {
 				const { command, hosts, setups, write } = await import("./init.ts");
 				const unknown = rest.find((host) => !(hosts as readonly string[]).includes(host));
 				if (unknown) throw new Refused(`"${unknown}" isn't one of ${hosts.join(", ")}.`);
 				const start = command(join(import.meta.dirname, "cli.ts"));
 				const wanted = rest.length ? hosts.filter((host) => rest.includes(host)) : hosts;
-				const all = setups(git.root, start, wanted);
-				if (values.write) for (const setup of all) write(git.root, setup);
+				const all = setups(git!.root, start, wanted);
+				if (values.write) for (const setup of all) write(git!.root, setup);
 				if (values.json) {
 					json(all.map(({ path, add, next, problem }) => ({ path, add, there: !next && !problem, problem })));
 					return 0;
@@ -255,14 +406,16 @@ async function main(): Promise<number> {
 					CROSSTIE_TASK: task,
 				} = process.env;
 				const signed = Object.fromEntries(
-					Object.entries({ agent, model, run, task }).filter(([, value]) => value),
+					Object.entries({ agent, model, run, task, role: values.as }).filter(([, value]) => value),
 				);
+				if (values.as && !["product", "coding"].includes(values.as))
+					throw new Refused(`--as is product or coding, not "${values.as}".`);
 				// Its proofs don't count as this person's: a model wrote them, maybe after reading something it shouldn't have.
 				await serve(await memory(), signed);
 				return 0;
 			}
 			case "remember": {
-				const { kind, why, tie, slot, value, from, replaces, proof } = values;
+				const { kind, why, tie, slot, value, from, replaces, proof, wide, source } = values;
 				const kinds: Kind[] = ["fact", "decision", "rule", "failed", "question", "howto"];
 				const claim = rest.join(" ");
 				if (!claim.trim()) need(0, "a claim");
@@ -271,8 +424,10 @@ async function main(): Promise<number> {
 					kind: kind as Kind,
 					claim,
 					by: await signature(),
+					...(wide && { scope: "project" as const }),
+					...(source && { sources: source }),
 					...(why && { why }),
-					...(tie && { ties: tie.map((name) => fromTop(git.root, name)) }),
+					...(tie && { ties: tie.map((name) => fromTop(git!.root, name)) }),
 					...(slot && { slot }),
 					...(value !== undefined && { value }),
 					...(from && { from }),
@@ -296,9 +451,9 @@ async function main(): Promise<number> {
 			}
 			case "recall": {
 				const budget = whole(values.budget, "budget");
-				const files = values.file?.map((name) => fromTop(git.root, name));
+				const files = values.file?.map((name) => fromTop(git!.root, name));
 				for (const [i, file] of (files ?? []).entries()) {
-					if (!existsSync(resolve(git.root, fileIn(git.root, file))))
+					if (!existsSync(resolve(git!.root, fileIn(git!.root, file))))
 						console.error(
 							visible(`There is no ${values.file![i]} here now. Looking for what is known of it.`),
 						);
@@ -385,7 +540,7 @@ async function main(): Promise<number> {
 				return 0;
 			}
 			case "check": {
-				const files = rest.length ? await paths(git, rest) : await changed(git);
+				const files = rest.length ? await paths(git!, rest) : await changed(git!);
 				const all = (await (await memory()).standing()).filter(({ state }) => state === "check");
 				const hit = all.filter(({ cause, piece }) =>
 					(cause?.ties ?? piece.ties).some((tie) =>
@@ -439,13 +594,13 @@ async function main(): Promise<number> {
 			}
 			case "landed": {
 				const find = async (name: string) => {
-					const found = await git.info(`${name}^{commit}`);
+					const found = await git!.info(`${name}^{commit}`);
 					if (!found) throw new Refused(`There is no branch or commit "${name}" in this repository.`);
 					return found.oid;
 				};
 				const branch = need(0, "a branch, or the id of its last commit");
 				const [last, to] = [await find(branch), await find(values.to ?? "HEAD")];
-				const from = (await git.run(["rev-list", last, `^${to}`, "--"])).split("\n").filter(Boolean);
+				const from = (await git!.run(["rev-list", last, `^${to}`, "--"])).split("\n").filter(Boolean);
 				if (!from.length)
 					throw new Refused(`${branch} is part of ${short(to)} already. There is nothing to say.`);
 				const { run: _, ...by } = await signature();
@@ -466,7 +621,7 @@ async function main(): Promise<number> {
 				return 0;
 			}
 			case "prove":
-				return await prove(await memory(), git.root, proofs, rest, values, json);
+				return await prove(await memory(), git!.root, proofs, rest, values, json);
 			case "graph": {
 				const depth = whole(values.depth, "depth");
 				const { nodes, edges } = await (await memory()).graph({
@@ -498,21 +653,22 @@ async function main(): Promise<number> {
 				}
 				return 0;
 			}
-			case "sync": {
-				const { sent, got } = await (await memory()).sync(rest[0]);
-				if (values.json) json({ sent, got });
-				else
-					console.log(
-						sent || got ? `Sent ${plural(sent, "event")}, got ${got}.` : "Both sides have the same.",
-					);
-				return 0;
-			}
 		}
 		return 2;
 	} finally {
 		(crosstie as Crosstie | null)?.close();
-		git.close();
+		git?.close();
 	}
+}
+
+/** Runs until someone stops it. */
+async function showMap(project: string | null, values: Options): Promise<number> {
+	const { serveMap } = await import("./map/server.ts");
+	const { url } = await serveMap(values.port === undefined ? 0 : whole(values.port, "port"));
+	const address = `${url}/${project ? `?${new URLSearchParams({ project })}` : ""}`;
+	if (values.json) console.log(JSON.stringify({ url: address }));
+	else console.log(`The map is at ${address}\nCtrl+C stops it.`);
+	return new Promise(() => {});
 }
 
 /** The file in "src/a.ts#name" or "src/a.ts:10-20". A name can have those signs in it too. */

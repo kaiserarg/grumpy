@@ -9,8 +9,8 @@ export type Place =
 	| { is: "undone"; by: string }
 	/** `after`: we stand on an older commit. `other`: another branch. `missing`: git doesn't have it. */
 	| { is: "elsewhere"; why: "after" | "other" | "missing" }
-	/** A shallow clone: its history ends before the answer. */
-	| { is: "unknown" };
+	/** A shallow clone: its history ends before the answer. Or a repository that isn't on this machine. */
+	| { is: "unknown"; repo?: string };
 
 /** A point in the history, and on the clock for what happened on the same commit or on parallel ones. */
 export type Moment = { commit?: string; on: string };
@@ -32,13 +32,15 @@ export type Facts = {
 	places: ReadonlyMap<string, Place>;
 	/** By tieKey(). A tie that isn't there is the same as it was. */
 	ties: ReadonlyMap<string, TieFact>;
+	/** Repositories of the project that aren't on this machine, with their names. Their code can't be looked at. */
+	away?: ReadonlyMap<string, string>;
 	/** Is commit `a` in the history of commit `b`? Asked only about commits that are here. */
 	isAncestor(a: string, b: string): boolean;
 };
 
 /** A tie and the commit it was made on: the same hash can be unfinished work on one and committed on another. */
-export const tieKey = (tie: Tie, at: string) =>
-	JSON.stringify([tie.path, tie.symbol, tie.lines, tie.hash, at]);
+export const tieKey = (tie: Tie, { at, repo }: { at: string; repo?: string }) =>
+	JSON.stringify([tie.path, tie.symbol, tie.lines, tie.hash, at, repo]);
 
 type Confirm = Extract<Event, { t: "confirm" }>;
 type Refute = Extract<Event, { t: "refute" }>;
@@ -86,18 +88,27 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 		if (event.by.trust !== "outside" || !runs.has(event.run)) runs.set(event.run, event);
 	}
 
-	const place = (at: string): Place =>
-		at === "" ? { is: "here", commit: "" } : (facts.places.get(at) ?? { is: "elsewhere", why: "missing" });
-	const tieFact = (tie: Tie, at: string): TieFact => facts.ties.get(tieKey(tie, at)) ?? { state: "same" };
+	const place = ({ at, repo }: { at: string; repo?: string }): Place => {
+		const away = repo === undefined ? undefined : facts.away?.get(repo);
+		if (away !== undefined) return { is: "unknown", repo: away };
+		return at === ""
+			? { is: "here", commit: "" }
+			: (facts.places.get(at) ?? { is: "elsewhere", why: "missing" });
+	};
+	const tieFact = (tie: Tie, event: Piece | Confirm): TieFact =>
+		facts.ties.get(tieKey(tie, event)) ?? { state: "same" };
 	const broken = (event: Piece | Confirm) =>
-		event.ties.filter((tie) => !["same", "moved"].includes(tieFact(tie, event.at).state));
+		event.ties.filter((tie) => !["same", "moved"].includes(tieFact(tie, event).state));
 	/** When an event entered this history, or null when it isn't part of it. Untouched code vouches for itself. */
 	const entered = (event: Piece | Confirm | Refute): Moment | null => {
-		const where = place(event.at);
+		// About the project as a whole: no commit has a say in it, only the clock.
+		if ((event.t === "piece" ? event : pieces.get(event.piece))?.scope) return { on: event.on };
+		const where = place(event);
 		if (where.is === "here") return { commit: where.commit, on: event.on };
+		if (where.is === "unknown" && where.repo !== undefined) return null;
 		if (event.t === "refute" || event.ties.length === 0 || broken(event).length > 0) return null;
 		const last = event.ties
-			.map((tie) => tieFact(tie, event.at).changed?.commit)
+			.map((tie) => tieFact(tie, event).changed?.commit)
 			.filter((commit) => commit !== undefined);
 		return { commit: newestCommit(last), on: event.on };
 	};
@@ -148,7 +159,7 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 
 		const when = entered(piece);
 		if (!when) {
-			states.set(piece.id, notHere(piece, place(piece.at)));
+			states.set(piece.id, notHere(piece, place(piece)));
 			continue;
 		}
 
@@ -187,7 +198,7 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 	shake();
 	return [...pieces.values()].map((piece) => {
 		const { state, because, cause, confirmed } = states.get(piece.id)!;
-		const now = state === "holds" ? piece.ties.flatMap((tie) => tieFact(tie, piece.at).now ?? []) : [];
+		const now = state === "holds" ? piece.ties.flatMap((tie) => tieFact(tie, piece).now ?? []) : [];
 		return {
 			piece,
 			state,
@@ -211,7 +222,9 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 		if (where.is === "unknown") {
 			return {
 				state: "check",
-				because: `This clone is shallow, so git can't tell whether commit ${short(piece.at)}, where it was learned, is part of this history.`,
+				because: where.repo
+					? `It is about code in ${where.repo}, which isn't on this machine.`
+					: `This clone is shallow, so git can't tell whether commit ${short(piece.at)}, where it was learned, is part of this history.`,
 				fell: { on: "" },
 			};
 		}
@@ -235,7 +248,7 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 
 		const base = last && last.ties.length > 0 ? last : seen.at(-1)!;
 		const ties = broken(base);
-		const known = ties.map((tie) => ({ tie, ...tieFact(tie, base.at) }));
+		const known = ties.map((tie) => ({ tie, ...tieFact(tie, base) }));
 		const back = known.find((fact) => fact.undone);
 		if (back?.undone) {
 			const { commit, by } = back.undone;
@@ -303,14 +316,21 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 		}
 		const slots = new Map<string, Id[]>();
 		for (const id of present.keys()) {
-			const { slot } = pieces.get(id)!;
-			if (slot && !retired.has(id)) push(slots, slot, id);
+			const { slot, scope, repo = "" } = pieces.get(id)!;
+			// What was decided, and what each repository's code says, are kept apart: when they differ, both are news.
+			if (slot && !retired.has(id)) push(slots, scope ? slot : `${repo}\0${slot}`, id);
 		}
-		for (const ids of slots.values()) {
-			if (ids.length < 2) continue;
+		for (const all of slots.values()) {
+			if (all.length < 2) continue;
+			// A question answers nothing. It stays open until an answer comes after it.
+			const ids = all.filter((id) => pieces.get(id)!.kind !== "question");
+			if (!ids.length) continue;
 			const trusted = ids.filter((id) => pieces.get(id)!.by.trust !== "outside");
 			const winner = newest((trusted.length > 0 ? trusted : ids).map(item))!.id;
-			for (const id of ids) if (id !== winner) retired.set(id, winner);
+			for (const id of all) {
+				const open = pieces.get(id)!.kind === "question" && !isLater(item(winner), item(id));
+				if (id !== winner && !open) retired.set(id, winner);
+			}
 		}
 		for (const [id, by] of retired) {
 			const [old, now] = [pieces.get(id)!, pieces.get(by)!];
@@ -342,6 +362,8 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 			for (const next of resting.get(id) ?? []) {
 				const own = states.get(next)!;
 				if (own.state !== "holds" && own.state !== "shaken") continue;
+				// What is decided is the same for everyone, whichever branch they happen to be on.
+				if (pieces.get(next)!.scope && state === "elsewhere") continue;
 				if (next === id || vouched.get(next)?.some(({ when }) => knew(when, fell))) continue;
 				if (own.state === "shaken") {
 					if (!own.cause!.pieces!.includes(id)) own.cause!.pieces!.push(id);

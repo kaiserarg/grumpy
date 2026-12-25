@@ -1,18 +1,52 @@
 # Crosstie
 
-Project memory for coding agents that follows the code: small pieces of knowledge, tied to the code they describe and to each other. Git decides which of them hold on the commit you are on, so nothing has to be kept up to date by hand. [How it works](docs/design.md), and [what it gains and costs](docs/bench.md).
+The one place that says what is true for a project. Agents that decide about the product write there, agents that code read it, and you can see all of it on a map. [How it works](docs/design.md), and [what following the code gains and costs](docs/bench.md).
 
 It works by itself, and [Roundhouse](../roundhouse) uses it.
 
 ## Start
 
-You need git 2.36 and Node 22.18, or newer. In this repository, run `pnpm install`, then put the command on your PATH:
+You need Node 22.18 and, for what is about code, git 2.36, or newer. In this repository, run `pnpm install`, then put the command on your PATH:
 
 ```sh
 mkdir -p ~/.local/bin && ln -s "$PWD/crosstie/src/cli.ts" ~/.local/bin/crosstie
 ```
 
-In a project of yours:
+## Decide, and ask
+
+```sh
+crosstie decide pricing.trial "The trial lasts 14 days." --value 14 \
+  --why "Most teams weren't set up after a week." --against "30 days: nobody starts before the last week"
+crosstie ask pricing.trial   # the answer, why, what was turned down, and what is still open
+crosstie ask pricing         # everything about pricing
+crosstie ask                 # everything
+crosstie map                 # the same, in a browser
+```
+
+A subject has one answer at a time. Whoever wants to change it has to name the answer they replace, so nobody overturns a decision they haven't read. What rested on the old answer is listed, in other decisions and in code, and marked until someone has looked at it.
+
+## Projects
+
+Everything is in one database on your machine, `~/.crosstie/crosstie.db`. `CROSSTIE_HOME` puts it in another folder. A repository starts as a project of its own, and all its clones and worktrees share that. To put several in one project, go to each and run `crosstie join NAME`. Without a repository, add `--project NAME` to any command. `crosstie projects` lists them.
+
+## Two kinds of agents
+
+|                    | Product: `crosstie mcp --as product` | Coding: `crosstie mcp`                           |
+| ------------------ | ------------------------------------ | ------------------------------------------------ |
+| Mostly             | Writes and reads                     | Reads                                            |
+| Decisions          | `decide`, and change them            | `ask` for them. `question` one that doesn't work |
+| Writes down        | Findings, rules, ideas that failed   | What the code is like, tied to the code          |
+| Needs a repository | No, with `--project NAME`            | Yes                                              |
+
+```sh
+crosstie init          # shows what Claude Code, Codex and Cursor need for coding
+crosstie init --write  # adds it: an MCP server, and a few lines in AGENTS.md
+claude mcp add product -- crosstie mcp --as product --project NAME   # an agent that decides
+```
+
+Name one to get only that: `crosstie init claude --write`. Codex reads a project's `.codex/config.toml` only if you trust that project. The role is what an agent is started with. It keeps honest agents to their part. It doesn't stop a program on your machine that wants to get around it.
+
+## Notes about code
 
 ```sh
 crosstie remember "The port is fixed, because the proxy in front only knows this one" \
@@ -20,7 +54,7 @@ crosstie remember "The port is fixed, because the proxy in front only knows this
 crosstie recall port
 ```
 
-`src/server.ts#port` is the function or constant `port` in that file. A tie can also be a file (`src/server.ts`) or lines of it (`src/server.ts:10-20`). Type paths as you would for git, from the folder you are in.
+`src/server.ts#port` is the function or constant `port` in that file. A tie can also be a file (`src/server.ts`) or lines of it (`src/server.ts:10-20`). Type paths as you would for git, from the folder you are in. With `--from ID`, a note rests on a decision, and hears of it when that changes.
 
 Now change that function, and ask what your change touches:
 
@@ -30,22 +64,15 @@ crosstie check
 
 It lists the piece and exits with 1. After you commit, `crosstie log --state check` still has it. If it is still true, `crosstie confirm ID`. If not, `crosstie refute ID "why"`. Switch to a branch where the code didn't change, and the piece holds there without a word from you.
 
-## With Claude Code, Codex and Cursor
-
-```sh
-crosstie init          # shows what each of them needs
-crosstie init --write  # adds it: an MCP server, and three lines in AGENTS.md
-```
-
-Name one to get only that: `crosstie init claude --write`. They get six tools: `recall`, `since`, `remember`, `confirm`, `refute` and `show`. Codex reads a project's `.codex/config.toml` only if you trust that project.
-
 ## With others
 
-The memory is in git, on the ref `refs/crosstie/log`. A normal push doesn't send it, `crosstie sync` does, both ways. Whoever can push to the remote can write to the memory you get back, so read it as you would read their code:
+The database is on one machine, for every agent there. `crosstie export > FILE` writes a project out, and `crosstie import FILE` adds it to a project on another machine. Doing it again adds only what is new. Notes about code find their repository again if both were cloned from the same place.
 
 - What came from a web page or an issue is marked `from outside`.
 - A piece may carry a proof, a shell command. `crosstie prove` shows each one and asks first. `--yes` answers only for proofs that were typed on your machine or that you agreed to before. A proof that a model wrote is always asked about.
-- Withdrawing a piece stops it from being used. It stays in git's history, so don't put secrets in it.
+- Withdrawing a piece stops it from being used. It stays in the database, so don't put secrets in it.
+
+If you used Crosstie when it kept its log in git, on `refs/crosstie/log`: that is read into the database by itself, and nothing is written there any more.
 
 ## When git is not simple
 

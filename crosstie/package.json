@@ -2,7 +2,7 @@
 	"name": "crosstie",
 	"private": true,
 	"version": "0.1.0",
-	"description": "Project memory that follows the code",
+	"description": "One place that says what is true for a project",
 	"license": "MIT",
 	"type": "module",
 	"exports": {

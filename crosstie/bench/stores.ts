@@ -1,7 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
+import type { NewEvent } from "../src/events.ts";
 import type { Git } from "../src/git.ts";
 import { open } from "../src/index.ts";
-import { Log, type NewEvent } from "../src/log.ts";
+import { Ledger } from "../src/ledger.ts";
 import { tokensIn } from "../src/text.ts";
 import { openTies, TieError } from "../src/ties.ts";
 import type { Tie } from "../src/types.ts";
@@ -148,15 +149,15 @@ export async function crosstie(
 	events: NewEvent[],
 	slots: boolean,
 ): Promise<Store & { close(): void }> {
-	const log = await Log.open(git);
-	const written = await log.append(
+	const log = await Ledger.open(git);
+	const written = (await log.append(
 		slots
 			? events
 			: events.map((event) => {
 					const { slot: _slot, value: _value, ...rest } = event as Extract<NewEvent, { t: "piece" }>;
 					return rest;
 				}),
-	);
+	))!;
 	log.close();
 	const byId = new Map(written.map(({ id }, i) => [id, notes[i]!]));
 	const memory = await open(git.root);

@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
+import { idOf } from "../src/events.ts";
 import { Git } from "../src/git.ts";
-import { idOf } from "../src/log.ts";
 import { openStanding, type Standings, type TieReader } from "../src/standing.ts";
 import type { Event, Standing, Tie } from "../src/types.ts";
 import { by, repo, sh } from "./repo.ts";

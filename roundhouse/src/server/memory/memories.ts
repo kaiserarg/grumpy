@@ -1,7 +1,7 @@
 // One open Crosstie per project. A repository that has no memory yet gets one the first time something is written.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { type By, type Crosstie, open } from "crosstie";
+import { type By, type Crosstie, isKnown as knows, open } from "crosstie";
 import type { Commit, Line, MemoryProject } from "../../shared/memory.ts";
 import type { Hub } from "../hub.ts";
 
@@ -51,11 +51,7 @@ const git = async (path: string, ...args: string[]) =>
 	(await run("git", ["-c", "core.fsmonitor=false", ...args], { cwd: path, maxBuffer: 1 << 26 })).stdout;
 
 /** Whether something was ever written down about it. Doesn't open the memory. */
-export const isKnown = (path: string): Promise<boolean> =>
-	git(path, "show-ref", "--verify", "--quiet", "refs/crosstie/log").then(
-		() => true,
-		() => false,
-	);
+export const isKnown = (path: string): Promise<boolean> => knows(path).catch(() => false);
 
 const STOPS = 60;
 

@@ -1,8 +1,44 @@
-# Crosstie: project memory that follows the code
+# Crosstie: one place that says what is true
 
-Agents keep a project's context in documents: a CLAUDE.md, a plan, a progress file. Someone has to keep rewriting them, they go stale silently, and they say the same thing on every branch. Crosstie has no documents. It keeps small **pieces** of knowledge, tied to the code they describe and to each other, and works out from git which of them hold _right now, on this commit_.
+Agents keep a project's context in documents: a plan, a spec, a CLAUDE.md. Someone has to keep rewriting them, they go stale silently, and two of them disagree. Crosstie has no documents. It keeps small **pieces**, tied to each other and to the code they describe, and works out from those which of them hold _right now_.
 
-## The idea
+## Two kinds of truth
+
+|             | About the project                  | About code                             |
+| ----------- | ---------------------------------- | -------------------------------------- |
+| For example | "The trial lasts 14 days."         | "The limit is checked in `invite`."    |
+| Written by  | Product agents and people          | Coding agents, mostly                  |
+| Depends on  | The last decision                  | The commit you are on                  |
+| Replaced by | A newer answer to the same subject | A newer piece, or a change of the code |
+
+A piece about the project (`scope: "project"`) has no commit and no ties to code. It is the same on every branch and in every repository. A piece about code belongs to a repository, and git decides whether it holds. They meet in `from`: a note about code can rest on a decision, so changing the decision points at the code to look at.
+
+**A subject has one answer.** `pricing.trial` is a subject, `pricing` the area it is in. `decide` refuses a second answer unless it names the one it replaces. The database checks that again in the same transaction that writes it, so of two agents that settle a subject at once, one does and the other is told. Old answers stay, with their reasons.
+
+**Coding agents ask.** They can't write, refute or withdraw what is true for the project. `question` puts a question or an objection beside the subject. It stays open until an answer comes after it, also when that is the same answer again.
+
+**Code can disagree.** When a note about code has the same subject and another value than the decision, `ask` and the map show both.
+
+**A premise that is only elsewhere doesn't shake a decision.** What is decided would otherwise depend on the branch of whoever asks. A premise about code that _changed_ does put a decision in doubt, and that is seen from the folder it is looked at in.
+
+## Why not in git
+
+It was, on a ref of its own. That fits what agents learn about code, and still does: git is still asked which of that holds. It doesn't fit decisions:
+
+|                             | On a git ref                                                             | In one database            |
+| --------------------------- | ------------------------------------------------------------------------ | -------------------------- |
+| One answer                  | Each clone has its own until someone syncs, and then both answers are in | Checked when it is written |
+| Several repositories        | One log each                                                             | One project                |
+| Agents without a repository | Left out                                                                 | Work as well               |
+| A public repository         | Whoever clones it can fetch what you decided                             | Stays with you             |
+| Goes along with a clone     | Yes, with `sync`                                                         | No: `export` and `import`  |
+| Other machines              | Yes, through the remote                                                  | Not yet: one machine       |
+
+SQLite, because it is in Node, needs no server, and many processes can use one file. A graph database would add a server or a dependency for what a few hundred to some thousand pieces don't need: the graph is walked in memory.
+
+## What holds
+
+What follows is about pieces about code, unless it says otherwise.
 
 > What the project knows is a function of two things: an append-only log of pieces, and the commit you are standing on.
 
@@ -55,7 +91,7 @@ What follows from this:
 | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | [MemStrata, arXiv 2608.20685](https://arxiv.org/abs/2608.20685) | The same subject with a new value retires the old one by rule, not by similarity (`slot`) |
 | [PACMI, arXiv 2610.05732](https://arxiv.org/abs/2610.05732)     | When a premise falls, what rests on it is marked too (`because`)                          |
-| [Rekal, arXiv 2607.14390](https://arxiv.org/abs/2607.14390)     | Git as the only transport                                                                 |
+| [Rekal, arXiv 2607.14390](https://arxiv.org/abs/2607.14390)     | Memory that belongs to a repository                                                       |
 | [Agensh](https://github.com/microsoft/agensh)                   | Short typed notes shared by a team, and failed attempts as first-class knowledge          |
 
 We found no system that computes validity from the commit graph, so branch, merge, revert and time travel apply to memory. "We found none" is a statement about one night's search, not proof that none exists.
@@ -66,7 +102,23 @@ One event per line, canonical JSON (keys sorted, no spaces). An event's id is th
 
 ```ts
 type Event =
-	| { t: "piece"; kind; claim; why?; slot?; value?; ties; from: string[]; proof?; at; by; on }
+	| {
+			t: "piece";
+			kind;
+			scope?: "project";
+			claim;
+			why?;
+			slot?;
+			value?;
+			against?: string[];
+			sources?: string[];
+			ties;
+			from: string[];
+			proof?;
+			at;
+			by;
+			on;
+	  }
 	| { t: "confirm"; piece; ties; at; by; on; how: "read" | "proof" | "person" }
 	| { t: "refute"; piece; reason; at; by; on }
 	| { t: "withdraw"; piece?; run?; reason; by; on }
@@ -76,18 +128,26 @@ type Event =
 
 - `kind`: `fact`, `decision`, `rule`, `failed` (tried, doesn't work), `question`, `howto`.
 - `claim`: one sentence, at most 240 characters, that makes sense on its own. `why`: the reason or the detail, at most 2000.
-- `slot` and `value`: `server.port` and `8787`. A later piece with the same slot replaces the earlier one on every commit where both are present.
+- `slot` and `value`: the subject, and what it comes down to if that is one value. For a decision, `pricing.trial` and `14`. `against` has what was turned down, `sources` where it comes from. For code, `server.port` and `8787`. A later piece with the same slot replaces the earlier one on every commit where both are present.
 - `ties`: what in the code it is about. `{ path, symbol?, lines?, hash }`. The hash covers the symbol's text (or the lines, or the whole file) with whitespace folded, so reformatting doesn't disturb it, and a function that only moved is found again by its name or by its hash.
 - **A tie covers no more than the claim needs, where the claim leaves no doubt.** "open in src/a.ts takes a path" can only be made false by the signature of `open`, so such a tie gets `signature: true`, and an edit in the body doesn't put it in `check`. "port in src/a.ts is 8787", tied to the whole file, is tied to `port`. `aim.ts` decides, by a small grammar that has to account for every word: what something is called, where it is, which parameters it takes, or a name and its value. Anything else, a piece that isn't a `fact`, and one with a `why`, stays tied to all that its writer named. Signatures are known for JavaScript, TypeScript and Python. A Crosstie from before this compares such a tie with the whole symbol, so there it is in `check`.
-- `from`: ids of the pieces it rests on. `at`: the commit it was learned on, empty in a repository without commits. `on`: time, ISO 8601. `by`: `{ agent, model?, run?, task?, trust }`, where trust is `person`, `agent` or `outside` (it came from a web page or an issue). `outside` pieces are never served as instructions.
+- `from`: ids of the pieces it rests on. `at`: the commit it was learned on, empty in a repository without commits. `on`: time, ISO 8601. `by`: `{ agent, model?, run?, task?, trust, role? }`, where trust is `person`, `agent` or `outside` (it came from a web page or an issue). `outside` pieces are never served as instructions.
 
-**Where it lives.** In git, on the ref `refs/crosstie/log`, never in the working tree: no file to update, no merge conflicts, no noise in diffs. `crosstie sync` fetches and pushes that ref and merges by union. What is under `.git/crosstie/` is derived, and can be deleted: the index of the log, what each commit did and was built on, and what each version of a file has in it. All of that never changes once it is known, but for the history of a shallow clone or of replaced commits, which is read again.
+**Where it lives.** In `~/.crosstie/crosstie.db`, one table of events for all projects, only ever added to. Beside each event is the repository it was written in. That isn't part of the event or its id. A repository is known by a mark in its `.git` folder (`crosstie/id`), by where it is, and by where it was cloned from. So clones and worktrees are one, and it keeps its memory when it is moved or gets a remote. Each repository is looked at where it is on this machine. If it isn't there, what is known about its code is in `check`.
 
-Inside the ref, an event is a line in `2026-07/14/k.jsonl`: its day, then the first character of its id. Lines are sorted, so the tree depends on the set of events and nothing else. Two clones with the same events have the same tree, joining two logs is a union of lines, and an append writes one small file. Lines that can't be used (cut off, forged, from a newer version) stay where they are, and are reported. An append moves the ref only if it is still where it was, and tries again otherwise, so processes that write at once lose nothing.
+The rest of `.git/crosstie/` is derived, and can be deleted: what each commit did and was built on, and what each version of a file has in it. All of that never changes once it is known, but for the history of a shallow clone or of replaced commits, which is read again.
+
+A log on `refs/crosstie/log`, from an older Crosstie, is taken over when the repository is opened, and again when it has grown. Lines that can't be used (cut off, forged) are left out.
 
 **Uncommitted work.** `at` is HEAD, and `ties` hash the working tree. While HEAD hasn't moved past `at`, ties compare with the working tree.
 
-## Reading it
+## Asking
+
+`ask(question?)` finds, in this order: the subject by its name, with its one answer, why, what was turned down, open questions, code that differs, and earlier answers; an area, with all its answers; the closest pieces by words, through `recall`; and with no question, everything by subject.
+
+`picture(on?)` gives every piece as it stands, or stood at some moment: the events up to then, and for code the last commit before it. The map draws that. It is a page that Crosstie serves on this machine only. It can't change anything. What a card rests on is to its left, areas are rows, and choosing a card lights up all it leans on and all that leans on it.
+
+## Reading for a task
 
 `recall({ query?, files?, task?, budget })` returns the pieces worth reading, within a token budget:
 
@@ -99,7 +159,7 @@ Inside the ref, an event is a line in `2026-07/14/k.jsonl`: its day, then the fi
 
 What `recall` writes for an agent: rules and dead ends of the files first, then the rest in the order it was learned. A piece that isn't `holds` says so and why. Text with trust `outside` comes last, quoted line by line, and never as a rule. The start of an id is enough wherever an id is asked for.
 
-`since(run)` returns only what changed since that run last looked: first the pieces it was shown or wrote that no longer stand as they did, then what is new. What a run knew is kept in `.git/crosstie/looks`, because it also depends on uncommitted work. Without that file it is worked out from the log. That is how a long-running agent stays current without re-reading anything.
+`since(run)` returns only what changed since that run last looked: first the pieces it was shown or wrote that no longer stand as they did, then what is new. What a run knew is kept in `~/.crosstie/looks`, because it also depends on uncommitted work. Without that file it is worked out from the events. That is how a long-running agent stays current without re-reading anything.
 
 ## Writing it
 
@@ -108,8 +168,9 @@ What `recall` writes for an agent: rules and dead ends of the files first, then 
 ## Surfaces
 
 - Library: `import { open } from "crosstie"`.
-- CLI: `crosstie init | remember | recall | since | show | why | log | check | confirm | refute | withdraw | landed | prove | graph | sync`.
-- MCP server: `crosstie mcp`, so Claude Code, Codex, Cursor and others share one memory.
+- CLI: `crosstie --help` lists the commands.
+- The map: `crosstie map`.
+- MCP server: `crosstie mcp` for coding, `crosstie mcp --as product` for deciding, so Claude Code, Codex, Cursor and others share one memory.
 
 ## Does it work?
 

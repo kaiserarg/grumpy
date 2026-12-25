@@ -246,12 +246,12 @@ describe("since", () => {
 		});
 	});
 
-	test("works in another clone of the log, from what the run was shown", async () => {
-		const { root, memory } = await start();
+	test("works when its notes are gone, from what the run was shown", async () => {
+		const { memory } = await start();
 		const id = await learn(memory, "The mail server needs TLS", { by: other });
 		await memory.recall({ query: "mail", run: "r" });
 		const { rmSync } = await import("node:fs");
-		rmSync(join(root, ".git/crosstie/looks"), { recursive: true });
+		rmSync(join(process.env.CROSSTIE_HOME!, "looks"), { recursive: true });
 		await memory.refute(id, "It is on the same host", other);
 		expect((await memory.since("r")).changes).toMatchObject([
 			{ piece: { id }, before: "holds", now: "refuted" },
