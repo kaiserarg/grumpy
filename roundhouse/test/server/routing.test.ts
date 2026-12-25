@@ -6,7 +6,7 @@ import { gather } from "../../src/server/router/facts.ts";
 import { feedback, outcome } from "../../src/server/router/learn.ts";
 import { failed, restUntil, wake } from "../../src/server/router/rest.ts";
 import type { RunRequest } from "../../src/shared/llm.ts";
-import { addModel, collect, testApp, testHub, user } from "./helpers.ts";
+import { addModel, busy, collect, testApp, testHub, user } from "./helpers.ts";
 
 const who = { type: "chat", id: "c1" } as const;
 const ask = (text: string, more: Partial<RunRequest> = {}): RunRequest => ({
@@ -145,11 +145,9 @@ test("is quick with 200 models and a full ledger", async () => {
 	expect(facts.models).toHaveLength(200);
 	// The last 20 of 50 rows: 230 to 249.
 	expect(facts.models[0]!.speed).toEqual({ firstMs: 240, perSecond: 50 });
-	const times = Array.from({ length: 20 }, () => {
-		const started = performance.now();
-		choose(gather(hub, request, "code", "auto"));
-		return performance.now() - started;
-	}).sort((a, b) => a - b);
+	const times = Array.from({ length: 20 }, () =>
+		busy(() => choose(gather(hub, request, "code", "auto"))),
+	).sort((a, b) => a - b);
 	// Measured at 4 ms. Generous, because tests share a machine.
 	expect(times[10]!).toBeLessThan(40);
 	expect(JSON.stringify(choose(facts)).length).toBeLessThan(10_000);
