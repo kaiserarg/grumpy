@@ -449,7 +449,8 @@ test("words of the verdict carry the numbers, and noise is allowed for", () => {
 		output,
 	});
 	expect(judge(side("n", 92), side("c", 100), 0.1).verdict).toBe("same");
-	expect(judge(side("n", 92), side("c", 100), 0.02).verdict).toBe("worse");
+	expect(judge(side("n", 92), side("c", 100), 0.02).verdict).toBe("same");
+	expect(judge(side("n", 88), side("c", 100), 0.02).verdict).toBe("worse");
 	expect(judge(side("n", 200), side("c", 100), 0.4).verdict).toBe("noisy");
 	expect(judge(side("n", 200, 2), side("c", 100), 0.01).verdict).toBe("worse");
 	expect(judge(side("n", 120), side("c", 100), 0.02).words).toBe(

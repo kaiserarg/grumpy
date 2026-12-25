@@ -27,7 +27,7 @@ import { tryBuild } from "./trial.ts";
 import { check, fetchSource } from "./upstream.ts";
 
 type Work = {
-	/** Builds to try again, after the queued ones in the database. */
+	/** Builds to try again, before the queued ones in the database. */
 	again: string[];
 	active: { build: string; stop: AbortController } | null;
 	running: Promise<void> | null;
@@ -163,10 +163,13 @@ function pump(hub: Hub) {
 	if (work.running || hub.closing.aborted) return;
 	work.running = (async () => {
 		while (!hub.closing.aborted) {
-			const queued = hub.db.get<BuildRow>(
-				"SELECT * FROM builds WHERE state = 'queued' ORDER BY created_at, rowid LIMIT 1",
-			);
-			const again = queued ? undefined : work.again.shift();
+			// A trial takes a minute or two and a build up to an hour, so trials go first.
+			const again = work.again.shift();
+			const queued = again
+				? undefined
+				: hub.db.get<BuildRow>(
+						"SELECT * FROM builds WHERE state = 'queued' ORDER BY created_at, rowid LIMIT 1",
+					);
 			const id = queued?.id ?? again;
 			if (!id) return;
 			const stop = new AbortController();

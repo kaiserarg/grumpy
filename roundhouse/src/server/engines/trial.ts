@@ -22,8 +22,11 @@ const toRead = Array.from(
 	(_, day) => `On day ${day + 1} the station master wrote down ${day * 7 + 3} trains, and slept well.`,
 ).join("\n");
 
-/** A difference this small says nothing, even when two runs happened to agree. */
-const least = 0.05;
+/**
+ * A difference this small says nothing, even when two runs happened to agree: with two runs each, a real build of
+ * llama.cpp was once called slower by 5% on a shared machine, over a difference nobody would notice.
+ */
+const least = 0.1;
 /** With more noise than this, the machine was busy and the numbers can't be trusted. */
 const most = 0.25;
 
