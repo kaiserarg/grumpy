@@ -31,7 +31,7 @@ const listen = async (server: ReturnType<typeof createServer>) => {
 
 async function start(options: Parameters<typeof testHub>[0] & { quiet?: number; as?: Json } = {}) {
 	const { hub, calls } = testHub(options);
-	addModel(hub, "cloud/big", { tier: 3 });
+	addModel(hub, "cloud/big", { tier: 3, images: true });
 	const { key, app: made } = addApp(hub, NewApp.parse({ name: "Test", ...options.as }));
 	const root = options.quiet ? new Hono().route("/v1", gateway(hub, { quiet: options.quiet })) : app(hub);
 	const server = serve({ fetch: root.fetch, port: 0, hostname: "127.0.0.1" }) as ReturnType<

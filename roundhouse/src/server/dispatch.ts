@@ -12,6 +12,7 @@ import { reported } from "./quota/quotas.ts";
 import { choose } from "./router/choose.ts";
 import { gather } from "./router/facts.ts";
 import { kindOf } from "./router/kind.ts";
+import { failed, recovered } from "./router/rest.ts";
 import { token } from "./secrets.ts";
 
 const nothing: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -34,34 +35,12 @@ const worthAnother = new Set<ErrorCode>([
 export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<RunEvent> {
 	const mode = modeFor(hub, request);
 	const kind = request.kind ?? kindOf(request);
-	const facts = gather(hub, request, kind, mode);
-	const { considered, why } = choose(facts);
-	const here = new Set(facts.models.filter((model) => model.local).map((model) => model.id));
-	// Said twice on purpose: whatever the router does, a private request doesn't leave this machine.
-	const usable = considered.filter((one) => !one.out && (!request.private || here.has(one.model)));
-	if (!usable.length) {
-		// Out only because of a limit: say which, and when the first of them has room again.
-		const limited = considered
-			.map((one) => ({ why: one.out, quota: facts.models.find((model) => model.id === one.model)?.quota }))
-			.filter(({ why, quota }) => quota?.out && quota.out === why)
-			.sort((a, b) => (a.quota!.resetsAt ?? "~").localeCompare(b.quota!.resetsAt ?? "~"))[0]?.quota;
-		if (limited) {
-			yield {
-				type: "error",
-				code: "quota",
-				message: limited.out!,
-				retryAt: limited.resetsAt ?? undefined,
-			};
-			return;
-		}
-		const reason = considered.find((one) => one.model === request.model)?.out;
-		yield {
-			type: "error",
-			code: "no_model",
-			message: reason ?? "No model can take this. Add one on the Models page.",
-		};
+	const { considered, why, refusal } = choose(gather(hub, request, kind, mode));
+	if (refusal) {
+		yield { type: "error", ...refusal };
 		return;
 	}
+	const usable = considered.filter((one) => !one.out);
 	const decision: Decision = { id: token(), kind, mode, chosen: usable[0]!.model, why, considered };
 	yield { type: "routed", decision };
 	hub.bus.tell("routing", decision.id, { chosen: decision.chosen, kind });
@@ -126,7 +105,10 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			// Only to the model it was written for: another one would refuse what is meant for this one.
 			const raw =
 				request.raw && id === request.model && adapter.takes?.(to, request.raw) ? request.raw : undefined;
-			for await (const event of adapter.stream(to, { ...request, raw, signal })) {
+			// Apps ask for more than some models can write, and providers refuse that.
+			const maxOutput =
+				request.maxOutput && Math.min(request.maxOutput, model.maxOutput ?? request.maxOutput);
+			for await (const event of adapter.stream(to, { ...request, raw, maxOutput, signal })) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);
 					continue;
@@ -140,6 +122,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 						.slice(0, -1)
 						.map((one) => finish("error", one, `Declined. ${by.label} took over.`));
 					const row = finish("ok", answered);
+					recovered(hub, model);
 					noticed(hub, model.provider);
 					yield {
 						...rest,
@@ -167,6 +150,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			const billed = (error instanceof ProviderError && error.billed) || [cutShort()];
 			for (const one of billed)
 				finish(problem.code === "stopped" ? "stopped" : "error", one, problem.message);
+			failed(hub, model, problem);
 			noticed(hub, model.provider, problem.code);
 			const next = usable[index + 1];
 			if (!wrote && next && worthAnother.has(problem.code)) {
