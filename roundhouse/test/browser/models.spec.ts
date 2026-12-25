@@ -300,7 +300,10 @@ test("the first engine: one question, then it says how far it is and when it is 
 	state = "failed";
 	await page.goto("/models");
 	await expect(first).toContainText("The download answered 503.");
+	// Its answer sets the state too, so it has to be in before the next one is set.
+	const asking = page.waitForResponse("**/api/engines/*/release");
 	await first.getByRole("button", { name: "Try again" }).click();
+	await asking;
 	state = "ready";
 	await page.goto("/models");
 	await expect(page.getByRole("heading", { name: "Model files" })).toBeVisible();

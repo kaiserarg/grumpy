@@ -55,7 +55,7 @@ export const boardRoutes = (hub: Hub) => {
 			c.json(await look(hub, c.req.valid("json").path)),
 		)
 		.post("/projects", body(NewProject), async (c) => {
-			const { path, create: make, ...edit } = c.req.valid("json");
+			const { path, create: make, runsItsPrograms, ...edit } = c.req.valid("json");
 			let found = await look(hub, path);
 			if (!found.problem && !found.repository) {
 				if (!make)
@@ -64,6 +64,10 @@ export const boardRoutes = (hub: Hub) => {
 				found = await look(hub, path);
 			}
 			if (found.problem) throw new Refused(found.problem, 400);
+			if (found.programs.length && !runsItsPrograms)
+				throw new Refused(
+					`This repository's git settings start programs on your machine: ${found.programs.map(({ name }) => name).join(", ")}. Say yes to that first.`,
+				);
 			const target = edit.target ?? found.target;
 			await checkTarget(found.path, target);
 			const project = addProject(hub, found.path, { ...edit, target });

@@ -1,6 +1,7 @@
 // Codex as a worker: the person's own `codex`, with their sign-in and their plan.
 // https://learn.chatgpt.com/docs/non-interactive-mode, and exec_events.rs in github.com/openai/codex
 import { execFile } from "node:child_process";
+import { realpathSync } from "node:fs";
 import type { LogChoice } from "../../shared/logs.ts";
 import { costOf } from "../../shared/price.ts";
 import type { Assignment, Ended, Worker } from "../board/worker.ts";
@@ -74,6 +75,12 @@ export function codexArgs(run: Assignment, session: string | null): string[] {
 	const settings: [string, string][] = [
 		// Nobody is there to ask, so what its sandbox doesn't allow fails.
 		["approval_policy", toml("never")],
+		// The person may trust this project, and that covers its worktrees. But an agent can write a .codex folder
+		// here, with commands to run. A decision about this very folder comes before theirs.
+		[
+			"projects",
+			`{ ${[...new Set([run.worktree, realpathSync(run.worktree)])].map((path) => `${toml(path)} = { trust_level = "untrusted" }`).join(", ")} }`,
+		],
 		["sandbox_workspace_write.network_access", String(run.project.network)],
 		["mcp_servers.crosstie.command", toml(command)],
 		["mcp_servers.crosstie.args", toml(args)],
@@ -318,7 +325,12 @@ export class Reader {
 	async #diff(id: string, path: string) {
 		const ask = (args: string[]) =>
 			new Promise<string>((resolve) => {
-				const flags = ["diff", "--no-ext-diff", "--no-textconv", "--no-color"];
+				const flags = ["-c", "core.fsmonitor=false", "diff"].concat([
+					"--no-ext-diff",
+					"--no-textconv",
+					"--no-color",
+					"--ignore-submodules=all",
+				]);
 				const options = { cwd: this.#run.worktree, maxBuffer: 20_000_000, timeout: 20_000 };
 				// It exits with 1 when files differ.
 				execFile("git", [...flags, ...args], options, (_, stdout) => resolve(stdout));

@@ -48,7 +48,15 @@ export function confine(root: string, path: string): string {
 
 /** Git, for reading. Settings that would run a program from the worktree are turned off, because an agent wrote it. */
 export function git(root: string, args: string[], signal?: AbortSignal): Promise<string> {
-	const safe = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"];
+	const safe = [
+		"core.hooksPath=/dev/null",
+		"core.fsmonitor=false",
+		"core.quotePath=false",
+		// A submodule's folder holds settings of its own, which an agent can write.
+		"submodule.recurse=false",
+		"diff.ignoreSubmodules=all",
+		"log.showSignature=false",
+	].flatMap((setting) => ["-c", setting]);
 	return new Promise((done, fail) => {
 		execFile(
 			"git",

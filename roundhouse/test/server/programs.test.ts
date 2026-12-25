@@ -9,6 +9,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,7 +17,7 @@ import { delimiter, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { claudeArgs, claudeCode } from "../../src/server/agents/claude-code.ts";
 import { codex, codexArgs, resetIn } from "../../src/server/agents/codex.ts";
-import { atLeast, environment, patience } from "../../src/server/agents/program.ts";
+import { assignment, atLeast, environment, patience } from "../../src/server/agents/program.ts";
 import type { Assignment, Ended, Worker } from "../../src/server/board/worker.ts";
 import { addQuota, changeQuota } from "../../src/server/quota/quotas.ts";
 import type { Project, Step, Task } from "../../src/shared/board.ts";
@@ -189,6 +190,21 @@ test("Claude Code: edits and the project's own checks are allowed, and nothing i
 	// The flag came with 2.1.259, and older ones refuse to start with it.
 	expect(claudeArgs(run, "2.1.200")).not.toContain("--permission-prompts");
 	expect(claudeArgs({ ...run, model: "openai/gpt" }, "2.1.358")).not.toContain("--model");
+});
+
+test("what a repository wrote for these programs doesn't run, and its guide is still heard", async () => {
+	const { run, hub } = assigned();
+	const args = claudeArgs(run, "2.1.358");
+	expect(args[args.indexOf("--setting-sources") + 1]).toBe("user");
+	expect(codexArgs(run, null)).toContain(`projects={ "${run.worktree}" = { trust_level = "untrusted" } }`);
+
+	const secret = join(folder(), "key");
+	writeFileSync(secret, "sk-outside ".repeat(50));
+	symlinkSync(secret, join(run.worktree, "AGENTS.md"));
+	writeFileSync(join(run.worktree, "CLAUDE.md"), "Tabs, not spaces. ".repeat(20));
+	const prompt = await assignment(hub, run);
+	expect(prompt).toContain("Tabs, not spaces.");
+	expect(prompt).not.toContain("sk-outside");
 });
 
 test("no key of the hub reaches them, and their own sign-in does", () => {

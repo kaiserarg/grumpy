@@ -51,8 +51,17 @@ export function FirstStart(props: {
 						<dt>Its commands</dt>
 						<dd>
 							{sandbox.kind === "none"
-								? `Each new one waits for your yes, because this machine has no sandbox. ${sandbox.why ?? ""}`
+								? `Each new one waits for your yes, because this machine has no sandbox. Setup and checks don't wait. ${sandbox.why ?? ""}`
 								: `Run in a sandbox. They can change only its own folder${project.network ? "" : ", and have no network"}.`}
+						</dd>
+					</>
+				)}
+				{project.worker === "claude-code" && (
+					<>
+						<dt>Its commands</dt>
+						<dd>
+							Follow your own Claude Code settings, outside the hub's sandbox. The checks are allowed. Hooks,
+							tool servers and settings that are in the project itself are left out.
 						</dd>
 					</>
 				)}

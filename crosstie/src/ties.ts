@@ -206,7 +206,7 @@ export function openTies(where: string | Git): Ties {
 				"-z",
 				"--find-renames",
 				"--untracked-files=all",
-				"--ignore-submodules",
+				"--ignore-submodules=all",
 			]),
 		]);
 		const committed = tree ? await treeOf(git, tree) : new Map<string, string>();

@@ -40,6 +40,8 @@ export const NewProject = ProjectEdit.partial().extend({
 	path: z.string().trim().min(1).max(4096),
 	/** Make the folder and a git repository in it. */
 	create: z.boolean().optional(),
+	/** The person saw the programs that the repository's own settings name, and said yes. */
+	runsItsPrograms: z.boolean().optional(),
 });
 export type NewProject = z.infer<typeof NewProject>;
 export type Project = ProjectEdit & {
@@ -73,8 +75,11 @@ export type Look = {
 	/** Where the suggestions come from: "package.json". */
 	from: string | null;
 	clean: boolean;
+	/** Programs that this repository's own git settings start. Nothing here ran them yet. */
+	programs: Named[];
 	problem: string | null;
 };
+export type Named = { name: string; value: string };
 
 export const NewTask = z.object({
 	title,

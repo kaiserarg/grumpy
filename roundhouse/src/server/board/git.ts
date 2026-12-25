@@ -1,6 +1,6 @@
 // Git, run so that nothing in a repository or a worktree makes it run a program of theirs.
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export class GitError extends Error {
@@ -32,8 +32,15 @@ const always = [
 ].concat(
 	["-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "submodule.recurse=false"],
 	["-c", "diff.ignoreSubmodules=all", "-c", "core.quotePath=false", "-c", "advice.detachedHead=false"],
-	["-c", "merge.conflictStyle=merge", "-c", "rerere.enabled=false"],
+	["-c", "merge.conflictStyle=merge", "-c", "rerere.enabled=false", "-c", "log.showSignature=false"],
 );
+
+/**
+ * For status: only files git knows, and no look into submodules. Git runs itself in those, with the settings it finds
+ * there, and an agent can write a repository into such a folder. `.gitmodules` can overrule the setting above,
+ * but not the option.
+ */
+export const tracked = ["--porcelain", "--untracked-files=no", "--ignore-submodules=all"];
 
 /** Runs git and gives what it printed, without the last newline. Throws GitError. */
 export async function git(args: string[], at: At): Promise<string> {
@@ -77,6 +84,58 @@ export function gitCode(args: string[], at: At): Promise<{ code: number; out: st
 			reject(new GitError(args, code, Buffer.concat(err).toString("utf8") || text));
 		});
 	});
+}
+
+/** Where the index has a submodule. */
+export async function submodules(tree: Tree, env?: Record<string, string>): Promise<string[]> {
+	const links = (await git(["ls-files", "--stage", "-z"], { in: tree, env }))
+		.split("\0")
+		.filter((entry) => entry.startsWith("160000 "))
+		.map((entry) => entry.slice(entry.indexOf("\t") + 1));
+	return [...new Set(links)];
+}
+
+/**
+ * For commands without an option about submodules, such as merge, which starts others: says for each name in
+ * `.gitmodules` that it is to be left alone. A setting from the command line comes before that file.
+ */
+export async function leaveSubmodules(tree: Tree): Promise<Record<string, string>> {
+	const file = join(tree.path, ".gitmodules");
+	if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return {};
+	const { out } = await gitCode(
+		["config", "--file", file, "-z", "--name-only", "--get-regexp", "^submodule\\."],
+		{
+			in: tree,
+			ok: [1],
+		},
+	);
+	// Only the last dot ends the name: it may have dots in it.
+	const names = new Set(
+		out
+			.split("\0")
+			.filter(Boolean)
+			.map((key) => key.slice(0, key.lastIndexOf("."))),
+	);
+	const env: Record<string, string> = { GIT_CONFIG_COUNT: String(names.size) };
+	for (const [index, name] of [...names].entries()) {
+		env[`GIT_CONFIG_KEY_${index}`] = `${name}.ignore`;
+		env[`GIT_CONFIG_VALUE_${index}`] = "all";
+	}
+	return env;
+}
+
+/**
+ * Everything in the worktree, into the index. Not the submodules: `git add` has no option to stay out of them, and
+ * it would run git with the settings inside, outside any sandbox. A submodule that isn't a folder any more goes.
+ */
+export async function addAll(tree: Tree, env?: Record<string, string>) {
+	const still: string[] = [];
+	for (const path of await submodules(tree, env)) {
+		if (lstatSync(join(tree.path, path), { throwIfNoEntry: false })?.isDirectory()) still.push(path);
+		else await git(["update-index", "--force-remove", "--", path], { in: tree, env });
+	}
+	const out = still.map((path) => `:(exclude,top,literal)${path}`);
+	await git(["add", "--all", "--", ".", ...out], { in: tree, env });
 }
 
 export const commonDir = (folder: string) =>

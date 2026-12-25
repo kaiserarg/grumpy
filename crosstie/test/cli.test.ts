@@ -246,8 +246,21 @@ for (const mode of ["legacy", "auto"] as const) {
 		expect((await call("since")).text).toContain("platform team");
 		expect((await call("show", { id: "zzzzzz" })).isError).toBe(true);
 		expect((await call("remember", { kind: "nonsense", claim: "x" })).isError).toBe(true);
+		// A model can be talked into this by something it reads, so a person sees the command first.
+		await call("remember", {
+			kind: "fact",
+			claim: "The port is written once in server.ts",
+			ties: ["server.ts"],
+			proof: "touch ran",
+		});
+		writeFileSync(join(root, "server.ts"), "export const port = 1;\n");
+		expect(await run(root, "prove", "--yes")).toMatchObject({
+			code: 2,
+			err: expect.stringContaining("by a model"),
+		});
+		expect(existsSync(join(root, "ran"))).toBe(false);
 		await client.close();
-		const [, first] = JSON.parse((await run(root, "log", "--json")).out) as Standing[];
+		const [, , first] = JSON.parse((await run(root, "log", "--json")).out) as Standing[];
 		expect(first?.piece.by).toMatchObject({ agent: "some-editor", trust: "agent" });
 		expect(realpathSync(root)).toBe(root);
 	});

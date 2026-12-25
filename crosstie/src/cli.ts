@@ -257,7 +257,8 @@ async function main(): Promise<number> {
 				const signed = Object.fromEntries(
 					Object.entries({ agent, model, run, task }).filter(([, value]) => value),
 				);
-				await serve(await memory(), signed, (piece) => proofs.trust(piece));
+				// Its proofs don't count as this person's: a model wrote them, maybe after reading something it shouldn't have.
+				await serve(await memory(), signed);
 				return 0;
 			}
 			case "remember": {
@@ -530,7 +531,7 @@ function fromTop(root: string, text: string): string {
 /** Files that differ from the last commit, staged or not. */
 async function changed(git: import("./git.ts").Git): Promise<string[]> {
 	const args = (await git.info("HEAD"))
-		? ["diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", "HEAD", "--"]
+		? ["diff", "--name-only", "--no-renames", "--no-ext-diff", "--ignore-submodules=all", "-z", "HEAD", "--"]
 		: ["ls-files", "-z"];
 	return (await git.run(args)).split("\0").filter(Boolean);
 }
@@ -545,8 +546,8 @@ async function paths(git: import("./git.ts").Git, typed: string[]): Promise<stri
 }
 
 /**
- * The commands that were written, or agreed to, on this machine. A proof that came with a sync is someone
- * else's shell command. This list never leaves the machine, so nobody can put themselves on it.
+ * The commands that were written in this machine's terminal, or agreed to. A proof that came with a sync, or
+ * from a model, is someone else's shell command. This list never leaves the machine, so nobody can put themselves on it.
  */
 class Proofs {
 	#folder: string;
@@ -668,10 +669,10 @@ async function prove(
 		const yes = sure || (await ask(`Run ${some.length === 1 ? "it" : `these ${some.length}`} in ${root}?`));
 		(yes ? chosen : skipped).push(...some);
 	};
-	await decide(known, "Written on this machine:", values.yes || values["trust-all"]);
+	await decide(known, "Written or agreed to on this machine:", values.yes || values["trust-all"]);
 	await decide(
 		foreign,
-		"Not written on this machine. Read them before you agree, they run as you:",
+		"Written elsewhere, or by a model. Read them before you agree, they run as you:",
 		values["trust-all"],
 	);
 	for (const piece of chosen) proofs.trust(piece);
