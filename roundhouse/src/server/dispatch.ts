@@ -9,6 +9,7 @@ import { hold, release } from "./quota/holds.ts";
 import { record } from "./quota/ledger.ts";
 import { modeFor } from "./quota/mode.ts";
 import { reported } from "./quota/quotas.ts";
+import { redact, secretsMode } from "./redact.ts";
 import { choose } from "./router/choose.ts";
 import { gather } from "./router/facts.ts";
 import { kindOf } from "./router/kind.ts";
@@ -65,6 +66,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 	hub.bus.tell("routing", decision.id, { chosen: decision.chosen, kind });
 
 	const all = new Map(models(hub).map((model) => [model.id, model]));
+	let guard: ReturnType<typeof redact> | undefined;
 	const signal = request.signal ? AbortSignal.any([request.signal, hub.closing]) : hub.closing;
 	for (const [index, { model: id }] of usable.entries()) {
 		const model = all.get(id)!;
@@ -120,7 +122,19 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 		});
 		try {
 			const to = target(hub, model);
-			for await (const event of hub.adapters[to.protocol].stream(to, { ...request, signal })) {
+			let messages = request.messages;
+			let replaced = false;
+			if (!to.local) {
+				const first = guard === undefined;
+				guard ??= redact(hub, request);
+				if (guard?.count) {
+					replaced = secretsMode(hub, request.who.project) === "replace";
+					if (replaced) messages = guard.messages;
+					if (first) yield { type: "secrets", count: guard.count, kinds: guard.kinds, kept: replaced };
+				}
+			}
+			const stream = hub.adapters[to.protocol].stream(to, { ...request, messages, signal });
+			for await (const event of guard && replaced ? guard.answer(stream) : stream) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);
 					continue;

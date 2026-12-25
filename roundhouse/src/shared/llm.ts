@@ -116,6 +116,8 @@ export type RunEvent =
 	| { type: "routed"; decision: Decision }
 	/** The model before failed, before it wrote anything, and another takes over. */
 	| { type: "switched"; from: string; to: string; why: string }
+	/** Keys or passwords were found in what goes to a cloud model. `kept`: they were replaced, and didn't leave. */
+	| { type: "secrets"; count: number; kinds: string[]; kept: boolean }
 	| { type: "text"; text: string }
 	| { type: "thinking"; text: string }
 	| { type: "tool_call"; id: string; name: string; args: unknown }
