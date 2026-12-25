@@ -1,6 +1,6 @@
 // Adding, turning on and removing providers, and their keys.
 import { knownProviders } from "../../shared/known.ts";
-import { type NewKey, type NewProvider, type Provider } from "../../shared/model.ts";
+import type { NewKey, NewProvider, Provider } from "../../shared/model.ts";
 import type { Hub } from "../hub.ts";
 import { wake } from "../router/rest.ts";
 import { ProviderError } from "./adapter.ts";

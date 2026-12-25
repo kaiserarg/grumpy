@@ -21,7 +21,7 @@ test("point at a model, choose it with the keyboard, and turn it off and on agai
 	await expect(sonnet).toHaveCount(0);
 
 	await page.getByRole("link", { name: "Anthropic" }).click();
-	await page.getByText("Claude Sonnet 5.6").click();
+	await page.getByRole("row", { name: /Claude Sonnet 5.6/ }).getByText("Claude Sonnet 5.6").click();
 	await expect(page.getByRole("switch", { name: /Claude Sonnet 5.6/ })).toBeChecked();
 });
 
@@ -41,27 +41,30 @@ test("find one model among many and correct its price", async ({ page }) => {
 	await expect(page.getByRole("row").nth(1)).toContainText("0.25");
 	await page.getByRole("button", { name: "Edit Model 117" }).click();
 	await dialog.getByRole("button", { name: "Undo my changes" }).click();
-	await expect(page.getByRole("row").nth(1)).toContainText("1.2");
+	await expect(page.getByRole("row").nth(1)).toContainText("1.17");
 	await page.getByLabel("Search").fill("nothing like it");
 	await expect(page.getByText('No model matches "nothing like it".')).toBeVisible();
 });
 
-test("add an address, then remove it", async ({ page }) => {
-	await page.goto("/models");
-	await page.getByRole("button", { name: "Add an address" }).click();
-	const dialog = page.getByRole("dialog");
-	await dialog.getByLabel("Name").fill("Test box");
-	await dialog.getByLabel("Address").fill("https://me:secret@example.com");
-	await dialog.getByRole("button", { name: "Add address" }).click();
-	await expect(dialog.getByRole("alert")).toContainText("A key has its own field.");
-	await sound(page);
-	await dialog.getByLabel("Address").fill("https://models.example/v1");
-	await dialog.getByRole("button", { name: "Add address" }).click();
-	const row = page.getByRole("row", { name: /Test box/ });
-	await expect(row).toContainText("Working");
-	await row.getByRole("button", { name: "More for Test box" }).click();
-	await page.getByRole("menuitem", { name: "Remove from the list" }).click();
-	await expect(row).toHaveCount(0);
+test.describe("when the hub says no", () => {
+	test.use({ mayRefuse: true });
+	test("add an address, then remove it", async ({ page }) => {
+		await page.goto("/models");
+		await page.getByRole("button", { name: "Add an address" }).click();
+		const dialog = page.getByRole("dialog");
+		await dialog.getByLabel("Name").fill("Test box");
+		await dialog.getByLabel("Address").fill("https://me:secret@example.com");
+		await dialog.getByRole("button", { name: "Add address" }).click();
+		await expect(dialog.getByRole("alert")).toContainText("A key has its own field.");
+		await sound(page);
+		await dialog.getByLabel("Address").fill("https://models.example/v1");
+		await dialog.getByRole("button", { name: "Add address" }).click();
+		const row = page.getByRole("row", { name: /Test box/ });
+		await expect(row).toContainText("Working");
+		await row.getByRole("button", { name: "More for Test box" }).click();
+		await page.getByRole("menuitem", { name: "Remove from the list" }).click();
+		await expect(row).toHaveCount(0);
+	});
 });
 
 test("on a phone the drawing is stepped through", async ({ page }) => {
@@ -72,5 +75,6 @@ test("on a phone the drawing is stepped through", async ({ page }) => {
 	await shown.getByRole("button", { name: "Next model" }).click();
 	await expect(shown.getByRole("heading")).not.toHaveText(before!);
 	await page.goto("/models/openrouter");
+	await expect(page.getByRole("heading", { name: "OpenRouter" })).toBeVisible();
 	await sound(page);
 });

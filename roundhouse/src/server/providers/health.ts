@@ -1,7 +1,8 @@
 // Whether each provider answers, what it has, and which servers are running on this machine.
-import type { ErrorCode } from "../../shared/llm.ts";
+
 import { knownProviders } from "../../shared/known.ts";
-import { type Provider } from "../../shared/model.ts";
+import type { ErrorCode } from "../../shared/llm.ts";
+import type { Provider } from "../../shared/model.ts";
 import type { Hub } from "../hub.ts";
 import { reached } from "../router/rest.ts";
 import { type Listed, ProviderError } from "./adapter.ts";

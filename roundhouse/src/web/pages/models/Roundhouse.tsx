@@ -126,6 +126,7 @@ export function Roundhouse(props: {
 		const index = shown ? places.indexOf(shown) : 0;
 		const next = places[(index + by + places.length) % places.length];
 		if (next) choose(next.model.id);
+		point(undefined); // the keyboard wins over a mouse that was left lying there
 		return next;
 	};
 	const names = useRef(new Map<string, HTMLButtonElement>());
