@@ -2,11 +2,16 @@ import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect } from "@playwright/test";
 
 /** A signed-in page. The test fails if the page logged an error. */
-export const test = base.extend({
-	page: async ({ page }, use) => {
+export const test = base.extend<{ mayRefuse: boolean }>({
+	/** For a test in which the hub turns something down on purpose: browsers log every such answer. */
+	mayRefuse: [false, { option: true }],
+	page: async ({ page, mayRefuse }, use) => {
 		const problems: string[] = [];
 		page.on("pageerror", (error) => problems.push(error.message));
-		page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
+		page.on("console", (message) => {
+			const refused = /^Failed to load resource: .* status of (400|404|409|502)/.test(message.text());
+			if (message.type() === "error" && !(mayRefuse && refused)) problems.push(message.text());
+		});
 		await page.goto("/test-sign-in");
 		await use(page);
 		expect(problems, "errors in the browser's console").toEqual([]);
