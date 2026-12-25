@@ -110,6 +110,13 @@ export function Files({
 					</tbody>
 				</table>
 			)}
+			{files.length > 0 && !engines.some((engine) => engine.current) && (
+				<p>
+					<Lamp state="look">
+						Nothing can run these yet. Add an engine below, then build it or get the ready-made one.
+					</Lamp>
+				</p>
+			)}
 			{opened && open?.what === "settings" && (
 				<FileSettings file={opened} engines={engines} onClose={close} />
 			)}
