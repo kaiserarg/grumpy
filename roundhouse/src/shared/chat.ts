@@ -32,6 +32,8 @@ export type ChatMessage = {
 	rating: -1 | 0 | 1;
 	/** Words of thinking so far, while there is no text yet. */
 	thinking: number;
+	/** What it is waiting for, in words, such as a local model that is loading. */
+	waiting: string | null;
 };
 
 export type Thread = Conversation & {
@@ -41,7 +43,14 @@ export type Thread = Conversation & {
 };
 
 /** What the "answers" topic carries: `text` goes at position `at` of message `id`. */
-export type Grown = { id: number; at: number; text: string; thinking: number; model: string | null };
+export type Grown = {
+	id: number;
+	at: number;
+	text: string;
+	thinking: number;
+	model: string | null;
+	waiting: string | null;
+};
 
 /** What stands behind an answer, for whoever opens it. */
 export type Behind = {

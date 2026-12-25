@@ -25,7 +25,7 @@ export const useThread = (id: string) =>
 
 const grow = (event: LiveEvent) => {
 	if (event.topic !== "answers" || !event.id) return;
-	const { id, at, text, thinking, model } = event.data as Grown;
+	const { id, at, text, thinking, model, waiting } = event.data as Grown;
 	const thread = queries.getQueryData<Thread>(keyOf(event.id));
 	if (!thread) return;
 	const message = thread.messages.at(-1);
@@ -34,7 +34,7 @@ const grow = (event: LiveEvent) => {
 		return;
 	}
 	if (message.state !== "writing") return;
-	const next: ChatMessage = { ...message, text: message.text.slice(0, at) + text, thinking, model };
+	const next: ChatMessage = { ...message, text: message.text.slice(0, at) + text, thinking, model, waiting };
 	queries.setQueryData<Thread>(keyOf(event.id), {
 		...thread,
 		messages: [...thread.messages.slice(0, -1), next],
