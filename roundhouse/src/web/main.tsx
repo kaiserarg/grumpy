@@ -1,6 +1,6 @@
 import "./lib/strict.ts";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { StrictMode } from "react";
+import { lazy, StrictMode } from "react";
 import { RouterProvider as AriaRouter } from "react-aria-components";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, Outlet, useHref, useNavigate } from "react-router";
@@ -20,6 +20,8 @@ function Links() {
 	);
 }
 
+const Task = lazy(() => import("./pages/Task.tsx"));
+
 const router = createBrowserRouter([
 	{
 		element: <Links />,
@@ -32,6 +34,7 @@ const router = createBrowserRouter([
 						path: route.nested ? `${route.path}/*` : route.path,
 						element: <route.page />,
 					})),
+					{ path: "board/:project/:number", element: <Task /> },
 					{ path: "*", element: <Navigate to="/chat" replace /> },
 				],
 			},
