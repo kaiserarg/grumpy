@@ -127,7 +127,8 @@ const known: Record<string, Known> = {
 			const output = /^output:(\d+)$/.exec(path);
 			if (!output) {
 				const found = await read(desk.run.worktree, inRoot(desk, path), start, count, desk.cap);
-				desk.seen.add(normalize(inRoot(desk, path)));
+				// One line of it isn't enough to replace the rest.
+				if (start <= 1 && !found.includes("Go on with start:")) desk.seen.add(normalize(inRoot(desk, path)));
 				return found;
 			}
 			const whole = desk.outputs[Number(output[1]) - 1];
@@ -501,22 +502,29 @@ async function finish(desk: Desk, args: Args): Promise<Result> {
 	if (desk.unread())
 		return { text: "Not finished yet: a message came in. Read it below, then finish again.", ok: false };
 	// Said once for the same state of the work. The second time the agent knows better, or never will.
-	if (desk.refusedAt !== desk.changes) {
-		desk.refusedAt = desk.changes;
-		const changed =
-			(await git(run.worktree, ["status", "--porcelain", "--ignore-submodules=all"])) ||
-			(await git(run.worktree, ["diff", "--stat", "--no-ext-diff", "--ignore-submodules=all", run.base]));
-		if (!changed.trim())
+	const again = desk.refusedAt === desk.changes;
+	desk.refusedAt = desk.changes;
+	const changed =
+		(await git(run.worktree, ["status", "--porcelain", "--ignore-submodules=all"])) ||
+		(await git(run.worktree, ["diff", "--stat", "--no-ext-diff", "--ignore-submodules=all", run.base]));
+	if (!changed.trim()) {
+		// Small models say they did what they didn't. A person finds that out faster than a landing of nothing.
+		if (again)
 			return {
-				text: "Nothing in the project has changed. Do the task first. If it needs no change, call finish again and say why.",
-				ok: false,
+				text: "Your answer goes to the person.",
+				ok: true,
+				ends: { result: "stuck", why: `It changed nothing. It says: ${summary}` },
 			};
-		const checks = run.project.checks.trim();
-		if (checks && desk.checkedAt !== desk.changes)
-			return {
-				text: `The checks haven't passed since your last change. Run them: ${checks}\nIf they can't pass here, call finish again and say why.`,
-				ok: false,
-			};
+		return {
+			text: "Nothing in the project has changed. Do the task first. If it needs no change, call finish again and say why.",
+			ok: false,
+		};
 	}
+	const checks = run.project.checks.trim();
+	if (!again && checks && desk.checkedAt !== desk.changes)
+		return {
+			text: `The checks haven't passed since your last change. Run them: ${checks}\nIf they can't pass here, call finish again and say why.`,
+			ok: false,
+		};
 	return { text: "Finished.", ok: true, ends: { result: "done", summary } };
 }

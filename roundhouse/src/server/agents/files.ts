@@ -214,6 +214,14 @@ export async function edit(
 		old = old.replace(/^\s*\d+\t/gm, "");
 		next = next.replace(/^\s*\d+\t/gm, "");
 	}
+	let fitted = "";
+	if (!now.includes(old)) {
+		const same = reindent(now, old, next);
+		if (same) {
+			[old, next] = same;
+			fitted = " The spaces or tabs differed from yours, and were kept as they are in the file.";
+		}
+	}
 	const places = now.split(old).length - 1;
 	if (!places) throw new Problem(notThere(now, old, path));
 	if (old === next) throw new Problem("`old` and `new` are the same, so nothing would change.");
@@ -230,8 +238,45 @@ export async function edit(
 	return {
 		path,
 		diff: diff(now, after),
-		said: `Changed ${path}${places > 1 ? ` in ${places} places` : ""}.`,
+		said: `Changed ${path}${places > 1 ? ` in ${places} places` : ""}.${fitted}`,
 	};
+}
+
+/**
+ * Small models write spaces where the file has tabs. When the lines are there once apart from that, and each kind of
+ * indent stands for one other, this gives both texts with the file's own. Otherwise null.
+ */
+function reindent(body: string, old: string, next: string): [string, string] | null {
+	const lines = body.split("\n");
+	const wanted = old.replace(/\n+$/, "").split("\n");
+	const at = lines.flatMap((_, i) =>
+		wanted.every((line, j) => lines[i + j] !== undefined && lines[i + j]!.trim() === line.trim()) ? [i] : [],
+	);
+	if (at.length !== 1) return null;
+	const there = lines.slice(at[0], at[0]! + wanted.length);
+	const indent = (line: string) => /^[ \t]*/.exec(line)![0];
+	const means = new Map<string, string>();
+	for (const [i, line] of wanted.entries()) {
+		if (!line.trim()) continue;
+		const [mine, real] = [indent(line), indent(there[i]!)];
+		if ((means.get(mine) ?? real) !== real) return null;
+		means.set(mine, real);
+	}
+	const [step, real] = [...means].filter(([mine]) => mine).sort(([a], [b]) => a.length - b.length)[0] ?? [];
+	const fit = (line: string) => {
+		const mine = indent(line);
+		const known = means.get(mine);
+		if (known !== undefined) return known + line.slice(mine.length);
+		// Deeper than anything in `old`: as many steps as it has there.
+		const steps = step ? mine.length / step.length : 0;
+		return step && real !== undefined && step.repeat(steps) === mine
+			? real.repeat(steps) + line.slice(mine.length)
+			: line;
+	};
+	// `old` may end after its last line's newline, which the file has too unless that is its very last line.
+	const end = old.endsWith("\n") && at[0]! + wanted.length < lines.length ? "\n" : "";
+	const text = end || !old.endsWith("\n") ? next : next.replace(/\n$/, "");
+	return [there.join("\n") + end, text.split("\n").map(fit).join("\n")];
 }
 
 function notThere(body: string, old: string, path: string): string {
