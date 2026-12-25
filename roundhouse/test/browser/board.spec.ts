@@ -32,8 +32,8 @@ for (const [width, colorScheme] of [
 
 test("says who is on what, what waits, and what needs a person", async ({ page }) => {
 	await open(page);
-	await expect(card(page, "Search stations")).toContainText("Agent");
-	await expect(card(page, "Search stations")).toContainText("pnpm vitest run test/search.test.ts");
+	await expect(card(page, "Search harbours")).toContainText("Agent");
+	await expect(card(page, "Search harbours")).toContainText("pnpm vitest run test/search.test.ts");
 	await expect(card(page, "Show delays")).toContainText("After");
 	await expect(card(page, "Upgrade to the new")).toContainText("Needs a yes");
 	await expect(card(page, "Export the timetable")).toContainText("Ready for you");
@@ -41,7 +41,7 @@ test("says who is on what, what waits, and what needs a person", async ({ page }
 	await expect(page.getByRole("link", { name: /Board/ }).locator(".count")).toBeVisible();
 	// Pointing at one shows what it hangs on, both ways.
 	await card(page, "Add a table for delays").hover();
-	await expect(card(page, "Search stations").locator(".tie")).toBeVisible();
+	await expect(card(page, "Search harbours").locator(".tie")).toBeVisible();
 	await expect(card(page, "Show delays").locator(".tie")).toBeVisible();
 	await expect(card(page, "Map view").locator(".tie")).toHaveCount(0);
 });

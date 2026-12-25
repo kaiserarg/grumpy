@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Hub } from "../hub.ts";
+import { removeFolder } from "../remove.ts";
 import { branchSha, checkouts, commonDir, contains, git, gitCode, sha, type Tree, treeAt } from "./git.ts";
 
 export const treePath = (hub: Hub, project: string, name: string | number) =>
@@ -109,7 +110,7 @@ export async function openTree(
 		rmSync(join(there.gitDir, "index.lock"), { force: true });
 		return there;
 	}
-	if (existsSync(path)) rmSync(path, { recursive: true, force: true });
+	await removeFolder(path);
 	mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
 	await git(["worktree", "prune"], { in: project.path });
 	if ("detached" in at)
@@ -128,7 +129,7 @@ export async function closeTree(project: { path: string }, path: string) {
 	if (existsSync(project.path)) {
 		await gitCode(["worktree", "remove", "--force", "--force", path], { in: project.path, ok: [1, 128] });
 	}
-	rmSync(path, { recursive: true, force: true });
+	await removeFolder(path);
 	if (existsSync(project.path)) await gitCode(["worktree", "prune"], { in: project.path, ok: [1, 128] });
 }
 

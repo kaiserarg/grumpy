@@ -5,8 +5,7 @@ const expect = soon.configure({ timeout: 20_000 });
 
 test.describe.configure({ timeout: 90_000 });
 test.beforeEach(async ({ page }) => {
-	await page.request.get("/test-memory", { timeout: 80_000 });
-	await page.goto("/memory/ferry");
+	await page.goto("/memory/timetable");
 	await expect(page.locator(".memory-picture .light")).toHaveCount(18);
 	await expect(page.locator(".memory-legend .holds strong")).not.toHaveText("0");
 });

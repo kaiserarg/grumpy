@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished } from "vitest";
@@ -6,6 +6,7 @@ import { app } from "../../src/server/app.ts";
 import { signInPath } from "../../src/server/guard.ts";
 import { type Hub, openHub } from "../../src/server/hub.ts";
 import { saveModel } from "../../src/server/providers/models.ts";
+import { removeFolder } from "../../src/server/remove.ts";
 import type { RunEvent } from "../../src/shared/llm.ts";
 import type { Model } from "../../src/shared/model.ts";
 import { fake } from "./fake.ts";
@@ -26,7 +27,7 @@ export function testHub(
 	});
 	onTestFinished(async () => {
 		await hub.close();
-		rmSync(home, { recursive: true, force: true });
+		await removeFolder(home);
 	});
 	const provider = (id: string, local: number) =>
 		hub.db.run(

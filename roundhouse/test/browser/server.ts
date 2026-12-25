@@ -8,12 +8,14 @@ import { signInPath } from "../../src/server/guard.ts";
 import { openHub } from "../../src/server/hub.ts";
 import { hash } from "../../src/server/secrets.ts";
 import { fake } from "../server/fake.ts";
-import { seedMemory } from "./memory.ts";
+import { makeSample } from "./memory.ts";
 import { seed } from "./seed.ts";
 
 // A key to offer on the first page. It is never used: the providers here are pretend.
 process.env.OPENAI_API_KEY = "pretend-key-for-the-browser-tests";
 const port = Number(process.env.PORT ?? 4190);
+
+const sample = await makeSample();
 
 /** A hub of its own, so tests that run side by side don't see what the others did. */
 function open() {
@@ -23,7 +25,7 @@ function open() {
 		home: mkdtempSync(join(tmpdir(), "roundhouse-browser-")),
 		adapters: { openai: adapter, anthropic: adapter },
 	});
-	seed(hub);
+	seed(hub, sample);
 	return { hub, fetch: app(hub).fetch };
 }
 const hubs = [open()];
@@ -51,11 +53,6 @@ serve({
 		}
 		const index = /test-hub=(\d+)/.exec(request.headers.get("cookie") ?? "")?.[1] ?? 0;
 		const mine = hubs[Number(index)] ?? hubs[0]!;
-		// A project with a past, for who asks. The first one takes seconds to make.
-		if (new URL(request.url).pathname === "/test-memory") {
-			await seedMemory(mine.hub);
-			return new Response("ready");
-		}
 		// Someone who was never asked about the logs of their other tools.
 		if (new URL(request.url).pathname === "/test-no-logs") {
 			mine.hub.db.run("DELETE FROM ledger WHERE source <> 'hub'");

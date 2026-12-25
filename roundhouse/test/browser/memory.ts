@@ -1,11 +1,10 @@
-// A small project with a past, for the Memory page: branches, a merge, a revert, and what agents learned on the way.
+// A small project with a past, for the board and the Memory page: branches, a merge, a revert, and what agents learned on the way.
 import { execFile, execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { type By, type Crosstie, open, type RememberInput } from "crosstie";
-import type { Hub } from "../../src/server/hub.ts";
 
 const server = (port: number, extra = "") => `import { book } from "./book.ts";
 
@@ -53,29 +52,50 @@ export function search(day: string, limit = ${limit}) {
 export const crossings: { day: string; at: string }[] = [];
 `;
 
-let sample: Promise<string> | undefined;
-/** Made once, in a process of its own, because it turns the clock back. */
-async function makeSample(): Promise<string> {
-	const root = mkdtempSync(join(tmpdir(), "ferry-"));
-	await promisify(execFile)(process.execPath, [import.meta.filename, root]);
-	return root;
+const exported = `import { crossings } from "./search.ts";
+
+const quoted = (text: string) => (/[",\\r\\n]/.test(text) ? \`"\${text.replaceAll('"', '""')}"\` : text);
+
+/** One line for each crossing, as spreadsheets read it. */
+export function toCsv(rows = crossings): string {
+	return ["day,at", ...rows.map((row) => [row.day, row.at].map(quoted).join(","))].join("\\r\\n");
 }
-/** Gives a hub its own copy of the sample project. */
-export async function seedMemory(hub: Hub): Promise<void> {
-	sample ??= makeSample();
-	const root = join(mkdtempSync(join(tmpdir(), "ferry-copy-")), "ferry");
-	cpSync(await sample, root, { recursive: true });
-	hub.db.run(
-		"INSERT OR IGNORE INTO projects (id, name, path, created_at) VALUES ('ferry', 'Ferry', ?, ?)",
-		root,
-		new Date().toISOString(),
-	);
-	hub.bus.tell("projects");
+`;
+const exportTest = `import assert from "node:assert/strict";
+import { test } from "node:test";
+import { toCsv } from "../src/search/export.ts";
+
+test("a comma stays inside its field", () => {
+	assert.equal(toCsv([{ day: "2026-05-01", at: "9,30" }]), 'day,at\\r\\n2026-05-01,"9,30"');
+});
+`;
+const upload = `/** Sends again what was cut off, a little later each time. */
+export async function upload(send: () => Promise<Response>, tries = 4): Promise<Response> {
+	for (let n = 1; ; n++) {
+		const answer = await send().catch((error) => {
+			if (n === tries) throw error;
+			return null;
+		});
+		if (answer && (answer.status < 500 || n === tries)) return answer;
+		await new Promise((go) => setTimeout(go, 250 * 2 ** n));
+	}
+}
+`;
+
+/** Where it is, and the commits that tasks on the board are about, by their first line. */
+export type Sample = { path: string; commits: Record<string, { sha: string; at: string }> };
+
+/** Made in a process of its own, because it turns the clock back. Takes seconds, so once is enough for all hubs. */
+export async function makeSample(): Promise<Sample> {
+	const path = join(mkdtempSync(join(tmpdir(), "roundhouse-sample-")), "timetable");
+	mkdirSync(path);
+	const { stdout } = await promisify(execFile)(process.execPath, [import.meta.filename, path]);
+	return { path, commits: JSON.parse(stdout) };
 }
 if (process.argv[1] === import.meta.filename) await make(process.argv[2]!);
 
 async function make(root: string): Promise<void> {
-	let clock = Date.now() - 9 * 86_400_000;
+	let clock = Date.now() - 74 * 3_600_000;
 	const git = (...args: string[]) =>
 		execFileSync("git", ["-c", "user.name=Sam", "-c", "user.email=sam@example.com", ...args], {
 			cwd: root,
@@ -90,6 +110,12 @@ async function make(root: string): Promise<void> {
 	const later = (hours: number) => {
 		clock += hours * 3_600_000;
 	};
+	const commits: Sample["commits"] = {};
+	const note = (subject: string) => {
+		const sha = git("rev-parse", "HEAD");
+		commits[subject] = { sha, at: new Date(clock).toISOString() };
+		return sha;
+	};
 	const commit = (subject: string, files: Record<string, string>) => {
 		later(5);
 		for (const [path, text] of Object.entries(files)) {
@@ -98,7 +124,7 @@ async function make(root: string): Promise<void> {
 		}
 		git("add", "-A");
 		git("commit", "-qm", subject);
-		return git("rev-parse", "HEAD");
+		return note(subject);
 	};
 	const agent = (n: number, run: string, task: string): By => ({
 		agent: `Agent ${n}`,
@@ -276,7 +302,19 @@ async function make(root: string): Promise<void> {
 			ties: ["src/server/server.ts#greeting"],
 			by: first,
 		});
+
+		// What agents have ready for a person to look at.
+		clock = Date.now() - 50 * 60_000 - 5 * 3_600_000;
+		git("switch", "-qc", "task/4-export-the-timetable-as-csv");
+		commit("Export the timetable as CSV", {
+			"src/search/export.ts": exported,
+			"test/export.test.ts": exportTest,
+		});
+		git("switch", "-qc", "task/5-retry-uploads-that-were-cut-off", "main");
+		commit("Retry uploads that were cut off", { "src/store/upload.ts": upload });
+		git("switch", "-q", "main");
 	} finally {
 		memory?.close();
 	}
+	process.stdout.write(JSON.stringify(commits));
 }

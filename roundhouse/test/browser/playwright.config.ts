@@ -15,6 +15,8 @@ export default defineConfig({
 		command: `node_modules/.bin/vite build --logLevel warn && PORT=${port} node test/browser/server.ts`,
 		cwd: "../..",
 		url: `http://127.0.0.1:${port}/`,
+		// The build and the sample project take a while on a busy machine.
+		timeout: 240_000,
 		reuseExistingServer: false,
 	},
 });

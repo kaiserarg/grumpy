@@ -1,6 +1,7 @@
 // A project with a real repository and a task in every state, for the task page.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Hub } from "../../src/server/hub.ts";
 import type { Step } from "../../src/shared/board.ts";
@@ -21,9 +22,13 @@ export async function append(path: string, chunk: Buffer, at: number) {
 `;
 const queue = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i};`).join("\n");
 
-export function seedTasks(hub: Hub) {
-	const path = join(hub.home, "downloads");
-	mkdirSync(path, { recursive: true });
+type Repository = { path: string; base: string; head: string };
+let repository: Repository | undefined;
+
+/** Git takes most of the time a hub's data needs, so the repository is made once, and copied for each. */
+function makeRepository(): Repository {
+	const path = join(mkdtempSync(join(tmpdir(), "roundhouse-downloads-")), "downloads");
+	mkdirSync(path);
 	const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" };
 	const git = (...args: string[]) =>
 		execFileSync("git", ["-c", "user.name=Seed", "-c", "user.email=seed@example.com", ...args], {
@@ -62,6 +67,14 @@ export function seedTasks(hub: Hub) {
 	git("commit", "-q", "-m", "Check a file before going on");
 	const head = git("rev-parse", "HEAD");
 	git("switch", "-q", "main");
+	return { path, base, head };
+}
+
+export function seedTasks(hub: Hub) {
+	repository ??= makeRepository();
+	const { base, head } = repository;
+	const path = join(hub.home, "downloads");
+	cpSync(repository.path, path, { recursive: true });
 
 	const now = hub.now().getTime();
 	const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();

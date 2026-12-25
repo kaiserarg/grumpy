@@ -1,11 +1,12 @@
 // A repository to work on, and a worker that needs no model.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { onTestFinished } from "vitest";
 import type { Assignment, Ended, Worker } from "../../src/server/board/worker.ts";
+import { removeFolder } from "../../src/server/remove.ts";
 
 export function sh(cwd: string, command: string): string {
 	return execFileSync("sh", ["-c", command], {
@@ -23,7 +24,7 @@ export function put(folder: string, files: Record<string, string>) {
 }
 export function repo(files: Record<string, string> = { "README.md": "# A project\n" }): string {
 	const path = mkdtempSync(join(tmpdir(), "board-repo-"));
-	onTestFinished(() => rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+	onTestFinished(() => removeFolder(path));
 	sh(path, "git init -q -b main && git config user.name Person && git config user.email person@example.com");
 	put(path, files);
 	sh(path, "git add -A && git commit -q -m Start");

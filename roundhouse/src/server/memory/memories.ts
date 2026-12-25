@@ -11,7 +11,7 @@ const all = new WeakMap<Hub, Map<string, Opened>>();
 export const person: By = { agent: "You", trust: "person" };
 
 export const projects = (hub: Hub) =>
-	hub.db.all<MemoryProject>("SELECT id, name, path FROM projects ORDER BY name");
+	hub.db.all<MemoryProject>("SELECT id, name, path FROM projects ORDER BY created_at, id");
 
 /** The memory of a project's own folder. Agents in worktrees open theirs there: same log, another commit. */
 export function memoryOf(hub: Hub, project: MemoryProject): Promise<Crosstie> {

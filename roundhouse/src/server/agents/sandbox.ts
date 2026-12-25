@@ -2,19 +2,12 @@
 // Inside, only the worktree can be written. Home folders, the hub's folder and sockets are not there at all,
 // the environment starts empty, and there is no network unless the caller allows it.
 import { spawn } from "node:child_process";
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	realpathSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { Hub } from "../hub.ts";
+import { removeFolder } from "../remove.ts";
 
 export type SandboxKind = "bwrap" | "seatbelt" | "none";
 /** `why` says what is missing, in words for a person, when the kind is "none". */
@@ -127,7 +120,7 @@ async function tryOut(hub: Pick<Hub, "home">): Promise<Sandbox> {
 					: "sandbox-exec is missing from this Mac.",
 		};
 	} finally {
-		rmSync(folder, { recursive: true, force: true });
+		await removeFolder(folder);
 	}
 }
 function reason(kind: SandboxKind, output: string) {
@@ -159,8 +152,8 @@ async function start(hub: Pick<Hub, "home">, kind: SandboxKind, input: Command):
 	const cache = input.cache && real(input.cache);
 	// Without the private /tmp that bubblewrap makes, a command gets a folder of its own, which is also its home.
 	const scratch = kind === "bwrap" ? null : real(mkdtempSync(join(tmpdir(), "rh-run-")));
-	const undo: (() => void)[] = [];
-	if (scratch) undo.push(() => rmSync(scratch, { recursive: true, force: true }));
+	const undo: (() => void | Promise<void>)[] = [];
+	if (scratch) undo.push(() => removeFolder(scratch));
 	try {
 		const plan: Plan = { hub: real(hub.home), root, cwd, cache, network: !!input.network, scratch, undo };
 		const shell = [existsSync("/bin/bash") ? "/bin/bash" : "/bin/sh", "-c", input.command];
@@ -172,7 +165,7 @@ async function start(hub: Pick<Hub, "home">, kind: SandboxKind, input: Command):
 					: shell;
 		return { ...(await watch(line, cwd, environment({ ...input, cache }, scratch), input)), sandbox: kind };
 	} finally {
-		for (const work of undo) work();
+		for (const work of undo) await work();
 	}
 }
 
@@ -320,7 +313,7 @@ type Plan = {
 	cache?: string;
 	network: boolean;
 	scratch: string | null;
-	undo: (() => void)[];
+	undo: (() => void | Promise<void>)[];
 };
 
 /** Toolchains people keep in their home folder. Only what runs, not the folders beside it that hold sign-ins. */
@@ -402,7 +395,7 @@ function bubblewrap(plan: Plan): string[] {
 		const config = configWithSignIn(git.common);
 		if (config) {
 			const folder = mkdtempSync(join(tmpdir(), "rh-git-"));
-			plan.undo.push(() => rmSync(folder, { recursive: true, force: true }));
+			plan.undo.push(() => removeFolder(folder));
 			const lines = config.text.split("\n").filter((line) => !signIn.test(line));
 			writeFileSync(join(folder, "config"), lines.join("\n"), { mode: 0o600 });
 			args.push("--ro-bind", join(folder, "config"), config.path);

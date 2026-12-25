@@ -2,7 +2,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
-import { chromium } from "playwright";
+import { chromium, type Request } from "playwright";
 
 const [out = "shots", ...paths] = process.argv.slice(2);
 const port = Number(process.env.PORT ?? 4180);
@@ -13,7 +13,7 @@ const server = spawn(process.execPath, ["test/browser/server.ts"], {
 	stdio: "inherit",
 });
 try {
-	for (let i = 0; i < 50 && !(await fetch(`http://127.0.0.1:${port}/`).catch(() => null)); i++)
+	for (let i = 0; i < 600 && !(await fetch(`http://127.0.0.1:${port}/`).catch(() => null)); i++)
 		await wait(100);
 	const browser = await chromium.launch();
 	for (const [name, width, height, colorScheme] of [
@@ -23,11 +23,21 @@ try {
 	] as const) {
 		const page = await browser.newPage({ viewport: { width, height }, colorScheme });
 		await page.goto(`http://127.0.0.1:${port}/test-sign-in`);
-		if (paths.some((path) => path.startsWith("memory")))
-			await page.request.get(`http://127.0.0.1:${port}/test-memory`);
+		// The page is ready when it has asked for nothing for a while. The stream of events never ends.
+		let asked = Date.now();
+		const open = new Set<Request>();
+		page.on("request", (request) => {
+			if (!request.url().endsWith("/api/events")) open.add(request);
+		});
+		const over = (request: Request) => {
+			open.delete(request);
+			asked = Date.now();
+		};
+		page.on("requestfinished", over);
+		page.on("requestfailed", over);
 		for (const path of paths) {
 			await page.goto(`http://127.0.0.1:${port}/${path}`);
-			await wait(700);
+			for (let i = 0; i < 300 && (open.size || Date.now() - asked < 700); i++) await wait(100);
 			await page.screenshot({ path: `${out}/${path.replaceAll("/", "-")}-${name}.png` });
 		}
 	}

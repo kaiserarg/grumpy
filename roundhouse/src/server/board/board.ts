@@ -1,12 +1,13 @@
 // A team of equals: free agents take the best ready task, and nobody hands out work.
 // The database is the truth. What is in memory here is only how to reach the work that is running.
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import type { Move, Project, Step } from "../../shared/board.ts";
 import { run as runCommand } from "../agents/sandbox.ts";
 import type { Hub } from "../hub.ts";
+import { removeFolder } from "../remove.ts";
 import { outcome } from "../router/learn.ts";
 import { token } from "../secrets.ts";
 import { branchSha, commonDir, contains, git, type Tree, treeAt } from "./git.ts";
@@ -926,8 +927,8 @@ export class Board {
 			}
 			await closeTree(project, treePath(hub, id, "landing"));
 		}
-		rmSync(join(hub.home, "worktrees", id), { recursive: true, force: true });
-		rmSync(join(hub.home, "cache", id), { recursive: true, force: true });
+		await removeFolder(join(hub.home, "worktrees", id));
+		await removeFolder(join(hub.home, "cache", id));
 		hub.db.run("DELETE FROM projects WHERE id = ?", id);
 		this.#idle.delete(id);
 		hub.bus.tell("projects", id);
