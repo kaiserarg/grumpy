@@ -7,6 +7,7 @@ import type { Assignment, Ended, Worker } from "../board/worker.ts";
 import { dispatch } from "../dispatch.ts";
 import type { Hub } from "../hub.ts";
 import { models, providers } from "../providers/models.ts";
+import { modeFor } from "../quota/mode.ts";
 import { token } from "../secrets.ts";
 import { brief, rules } from "./brief.ts";
 import { type Desk, type Result, type ToolCall, tools, use } from "./tools.ts";
@@ -25,10 +26,13 @@ type Failed = Extract<RunEvent, { type: "error" }>;
 export const hubWorker: Worker = {
 	name: "hub",
 	missing(hub, project) {
-		const able = usable(hub);
+		const mode = modeFor(hub, { who: { type: "task", id: "", project: project.id } });
+		const able = usable(hub).filter((model) => mode !== "local" || model.local);
 		if (project.model !== "auto" && !able.some((model) => model.id === project.model))
-			return `${project.model} is turned off, has no key, or can't call tools. Choose another model for this project.`;
+			return `${project.model} is turned off, has no key, can't call tools, or isn't on this machine while the mode is Local only. Choose another model for this project.`;
 		if (able.length) return null;
+		if (mode === "local" && usable(hub).length)
+			return "The mode is Local only, and no model on this machine can use tools. Add one on the Models page, or change the mode.";
 		// Many local servers don't say what their models can do.
 		const mute = ready(hub);
 		return mute.length

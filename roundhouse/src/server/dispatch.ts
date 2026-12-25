@@ -29,6 +29,21 @@ const worthAnother = new Set<ErrorCode>([
 	"unknown",
 ]);
 
+/** After `failed` gave up with `code`, whether this one can still be expected to manage. */
+function mayDoBetter(other: Model, failed: Model, code: ErrorCode): boolean {
+	// The key or the connection is the provider's, except that every model on our own engines has a server of its own.
+	if (code === "auth" || code === "unreachable")
+		return other.provider !== failed.provider || other.provider === "engine";
+	return code !== "too_long" || other.context >= failed.context;
+}
+
+/** What the ledger keeps for the model that stood in: why it was its turn, not what was said of the first. */
+const tookOver = (decision: Decision, from: Model, to: Model, why: string): Decision => ({
+	...decision,
+	chosen: to.id,
+	why: `${from.label} couldn't answer, and ${to.label} was the next best. ${why}`,
+});
+
 /**
  * The one door: every model call goes through here, whoever makes it.
  * Picks a model, streams its answer, moves to the next best if it fails before writing anything, and writes it down.
@@ -42,16 +57,17 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 		yield { type: "error", ...refusal };
 		return;
 	}
-	const usable = considered.filter((one) => !one.out);
-	const decision: Decision = { id: token(), kind, mode, chosen: usable[0]!.model, why, considered };
+	const all = new Map(models(hub).map((model) => [model.id, model]));
+	/** Still worth trying, best first. */
+	let left = considered.flatMap((one) => (one.out ? [] : [all.get(one.model)!]));
+	let decision: Decision = { id: token(), kind, mode, chosen: left[0]!.id, why, considered };
 	yield { type: "routed", decision };
 	hub.bus.tell("routing", decision.id, { chosen: decision.chosen, kind });
 
-	const all = new Map(models(hub).map((model) => [model.id, model]));
 	let guard: ReturnType<typeof redact> | undefined;
 	const signal = request.signal ? AbortSignal.any([request.signal, hub.closing]) : hub.closing;
-	for (const [index, { model: id }] of usable.entries()) {
-		const model = all.get(id)!;
+	for (let model = left.shift(); model; model = left.shift()) {
+		const { id } = model;
 		let started = performance.now();
 		let loan: Loan | undefined;
 		let firstMs: number | null = null;
@@ -63,9 +79,10 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 		const held = hold(hub, request, model, decision);
 		if ("out" in held) {
 			// Others took the last of it since the choice was made.
-			const next = usable[index + 1];
+			const next = left[0];
 			if (next) {
-				yield { type: "switched", from: id, to: next.model, why: held.out };
+				yield { type: "switched", from: id, to: next.id, why: held.out };
+				decision = tookOver(decision, model, next, held.out);
 				continue;
 			}
 			yield { type: "error", code: "quota", message: held.out, retryAt: held.resetsAt ?? undefined };
@@ -120,6 +137,9 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				// Loading happens once; the ledger's times are about the model.
 				started = performance.now();
 			}
+			// The router ruled these out already. Looked at once more here, because what left can't be taken back.
+			if (!to.local && (request.private || mode === "local"))
+				throw new ProviderError("no_model", `${model.label} runs in the cloud, and this has to stay here.`);
 			const adapter = hub.adapters[to.protocol];
 			// Only to the model it was written for: another one would refuse what is meant for this one.
 			let raw =
@@ -184,7 +204,8 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 					};
 					return;
 				}
-				wrote = true;
+				// Thinking alone can be thrown away and done again, except by an app that was shown it.
+				wrote ||= event.type !== "thinking" || request.who.type === "app";
 				if (event.type === "raw") {
 					written += event.wrote ?? 0;
 					answer = event.id ?? answer;
@@ -213,9 +234,11 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				finish(problem.code === "stopped" ? "stopped" : "error", one, problem.message);
 			failed(hub, model, problem);
 			noticed(hub, model.provider, problem.code);
-			const next = usable[index + 1];
+			left = left.filter((other) => mayDoBetter(other, model, problem.code));
+			const next = left[0];
 			if (!wrote && next && worthAnother.has(problem.code)) {
-				yield { type: "switched", from: id, to: next.model, why: problem.message };
+				yield { type: "switched", from: id, to: next.id, why: problem.message };
+				decision = tookOver(decision, model, next, problem.message);
 				continue;
 			}
 			yield {
