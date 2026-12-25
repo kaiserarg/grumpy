@@ -46,13 +46,11 @@ export async function ask(hub: Hub, at: ReturnType<typeof address>): Promise<Lis
 			await openRouterKey(at.baseUrl, at.key, signal);
 		return await hub.adapters[at.protocol].list(at, signal);
 	} catch (error) {
-		if (error instanceof ProviderError) {
-			if (at.key) error.message = error.message.replaceAll(at.key, "(the key)");
-			throw error;
-		}
-		throw signal.aborted
-			? new ProviderError("timeout", "It took too long to answer.")
-			: new ProviderError("unreachable", "Nothing useful answers at that address.");
+		if (signal.aborted) throw new ProviderError("timeout", "It took too long to answer.");
+		if (!(error instanceof ProviderError))
+			throw new ProviderError("unreachable", "Nothing useful answers at that address.");
+		if (at.key) error.message = error.message.replaceAll(at.key, "(the key)");
+		throw error;
 	}
 }
 

@@ -159,6 +159,7 @@ export function target(hub: Hub, model: Model): Target & { protocol: "anthropic"
 	return {
 		...address(hub, hub.db.get("SELECT * FROM providers WHERE id = ?", model.provider)!),
 		name: model.name,
+		maxOutput: model.maxOutput,
 	};
 }
 
