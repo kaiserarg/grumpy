@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import type { Id, Line, MemoryProject, Piece, Stands } from "../../shared/memory.ts";
+import type { Id, Line, ListedProject, Piece, Stands } from "../../shared/memory.ts";
 import { api, read, useLive } from "../lib/data.ts";
 import { Button, Empty, Page, Problem, Section, Select, say } from "../ui/index.tsx";
 import { Details } from "./memory/Details.tsx";
@@ -39,7 +39,9 @@ export default function Memory() {
 			</Page>
 		);
 	}
-	const project = projectId ? projects.data.find((one) => one.id === projectId) : projects.data[0]!;
+	const project = projectId
+		? projects.data.find((one) => one.id === projectId)
+		: (projects.data.find((one) => one.here) ?? projects.data[0]!);
 	if (!project) {
 		return (
 			<Page title="Memory">
@@ -55,7 +57,30 @@ export default function Memory() {
 			</Page>
 		);
 	}
+	if (!project.here) {
+		return (
+			<Page title="Memory" tools={<Projects chosen={project} all={projects.data} />}>
+				<Empty action={<Button onPress={() => projects.refetch()}>Look again</Button>}>
+					The folder of {project.name} isn't at <code>{project.path}</code> any more. Its memory is kept in
+					that repository, so it shows here again once the folder is back.
+				</Empty>
+			</Page>
+		);
+	}
 	return <Known key={project.id} project={project} projects={projects.data} pieceId={pieceId || undefined} />;
+}
+
+function Projects({ chosen, all }: { chosen: ListedProject; all: ListedProject[] }) {
+	const navigate = useNavigate();
+	return (
+		<Select
+			label="Project"
+			hideLabel
+			value={chosen.id}
+			onChange={(id) => navigate(`/memory/${id}`)}
+			options={all.map(({ id, name, path }) => ({ id, label: name, note: path }))}
+		/>
+	);
 }
 
 const standsKey = (project: string, at: string | null) => ["memory", project, "stands", at ?? "now"];
@@ -64,7 +89,7 @@ const readStands = (project: string, at: string | null) =>
 		api.memory[":project"].stands.$get({ param: { project }, query: at ? { at } : {} }),
 	) as Promise<Stands>;
 
-function Known(props: { project: MemoryProject; projects: MemoryProject[]; pieceId: string | undefined }) {
+function Known(props: { project: ListedProject; projects: ListedProject[]; pieceId: string | undefined }) {
 	const { project, pieceId } = props;
 	const navigate = useNavigate();
 	const client = useQueryClient();
@@ -97,7 +122,14 @@ function Known(props: { project: MemoryProject; projects: MemoryProject[]; piece
 		() => [...commits.map((commit) => commit.id as string | null), ...(withNow ? [null] : [])],
 		[commits, withNow],
 	);
-	const wanted = search.get("at");
+	// The address follows a moment after a step, so the place on the line is kept here: quick steps must all count.
+	const address = search.get("at");
+	const [wanted, setWanted] = useState(address);
+	const written = useRef<{ at: string | null } | null>(null);
+	useEffect(() => {
+		if (written.current === null) setWanted(address);
+		else if (written.current.at === address) written.current = null;
+	}, [address]);
 	const found = wanted ? ids.findIndex((id) => id?.startsWith(wanted)) : -1;
 	const at = found >= 0 ? found : Math.max(0, ids.length - 1);
 	const commit = ids[at] ?? null;
@@ -139,8 +171,11 @@ function Known(props: { project: MemoryProject; projects: MemoryProject[]; piece
 	const go = (to: number) => {
 		const next = new URLSearchParams(search);
 		const id = ids[to];
-		if (to === ids.length - 1 || !id) next.delete("at");
-		else next.set("at", id.slice(0, 12));
+		const place = to === ids.length - 1 || !id ? null : id.slice(0, 12);
+		if (place === null) next.delete("at");
+		else next.set("at", place);
+		if (place !== wanted) written.current = place === address ? null : { at: place };
+		setWanted(place);
 		setSearch(next, { replace: true });
 	};
 	const query = search.size > 0 ? `?${search}` : "";
@@ -168,13 +203,7 @@ function Known(props: { project: MemoryProject; projects: MemoryProject[]; piece
 			title="Memory"
 			tools={
 				<>
-					<Select
-						label="Project"
-						hideLabel
-						value={project.id}
-						onChange={(id) => navigate(`/memory/${id}`)}
-						options={props.projects.map(({ id, name, path }) => ({ id, label: name, note: path }))}
-					/>
+					<Projects chosen={project} all={props.projects} />
 					{line.data && line.data.branches.length > 1 && (
 						<Select
 							label="Branch"

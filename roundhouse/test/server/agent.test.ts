@@ -165,6 +165,14 @@ describe("the loop", () => {
 		expect(seen(calls[4])).toContain("Exit code 0.");
 	});
 
+	test("saying it is done without doing anything goes to a person", async () => {
+		const { start } = desk([answer("", [finish]), answer("", [finish])]);
+		expect(await start().done).toEqual({
+			result: "stuck",
+			why: "It changed nothing. It says: Added a line.",
+		});
+	});
+
 	test("stops in the middle, and goes on from the saved history", async () => {
 		const at = desk([
 			answer("", [third]),
@@ -387,7 +395,7 @@ describe("files", () => {
 		writeFileSync(join(root, "f.js"), body);
 		const go = (old: string, next: string, all = false) => edit(root, "f.js", old, next, all);
 		await expect(go("\treturn 1;", "\treturn 2;")).rejects.toThrow("2 times, at lines 2, 5");
-		await expect(go("function a() {\n    return 1;", "x")).rejects.toThrow("function a() {\n\treturn 1;");
+		await expect(go("  function a() {\n  return 1;", "x")).rejects.toThrow("function a() {\n\treturn 1;");
 		await expect(go("function a() {\n\treturn 9;\n", "x")).rejects.toThrow(
 			"This part is closest:\n1\tfunction a() {",
 		);
@@ -397,6 +405,29 @@ describe("files", () => {
 		// Copied together with the line numbers.
 		await go("1\tfunction a() {\n2\t\treturn 1;", "1\tfunction a() {\n2\t\treturn 2;");
 		expect(readFileSync(join(root, "f.js"), "utf8")).toBe(body.replace("1;", "2;"));
+	});
+
+	test("edit takes spaces for the file's tabs, when it is clear what was meant", async () => {
+		const root = place();
+		writeFileSync(join(root, "f.js"), "function a() {\n\treturn 1;\n}\nfunction b() {\n\treturn 2;\n}\n");
+		const { said } = await edit(
+			root,
+			"f.js",
+			"function a() {\n  return 1;\n}\n",
+			"function a() {\n  if (x) {\n    return 3;\n  }\n  return 1;\n}\n",
+			false,
+		);
+		expect(said).toContain("spaces or tabs");
+		expect(readFileSync(join(root, "f.js"), "utf8")).toBe(
+			"function a() {\n\tif (x) {\n\t\treturn 3;\n\t}\n\treturn 1;\n}\nfunction b() {\n\treturn 2;\n}\n",
+		);
+	});
+
+	test("lines deleted that way leave no empty one behind", async () => {
+		const root = place();
+		writeFileSync(join(root, "f.py"), "a\n\tb\nc\n");
+		await edit(root, "f.py", "  b\n", "", false);
+		expect(readFileSync(join(root, "f.py"), "utf8")).toBe("a\nc\n");
 	});
 
 	test("keeps Windows line ends, the file's mode, and other links to the same file", async () => {

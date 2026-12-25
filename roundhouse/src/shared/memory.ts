@@ -4,6 +4,8 @@ import { z } from "zod";
 export type { Event, Id, Kind, Piece, State, Tie } from "crosstie";
 
 export type MemoryProject = { id: string; name: string; path: string };
+/** `here` is false when the project's folder was moved or deleted. */
+export type ListedProject = MemoryProject & { here: boolean };
 export type Commit = { id: string; subject: string; on: string };
 /** The recent commits of a branch, oldest first: the stops of the slider. */
 export type Line = {
