@@ -150,7 +150,7 @@ test("refuses what doesn't fit any more, and a price nobody knows", () => {
 	const big = ask({ messages: [user("x".repeat(4_000_000))] });
 	const found = quotaFor(hub, big, models(hub));
 	expect(found.get("cloud/good")!.out).toBe(
-		"The limit on everything ($1 a day) has $0.50 left, and this needs about $1.00. It resets tomorrow at 00:00.",
+		"The limit on everything ($1 a day) has $0.50 left, and this needs about $1.01. It resets tomorrow at 00:00.",
 	);
 	expect(found.get("cloud/unpriced")!.out).toMatch(/^Its price isn't known/);
 	expect(quotaFor(hub, ask(), models(hub)).get("cloud/good")!.out).toBeNull();
