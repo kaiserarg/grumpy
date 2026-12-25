@@ -17,6 +17,8 @@ export type Hub = {
 	adapters: Record<"anthropic" | "openai", Adapter>;
 	/** Replaceable in tests. */
 	now: () => Date;
+	/** From 0 to 1. The router tries alternatives by it; tests hold it at 0.5, which tries nothing. */
+	random: () => number;
 	/** Aborted when the hub shuts down. Long work (builds, agents, downloads) must stop on it. */
 	closing: AbortSignal;
 	close: () => Promise<void>;
@@ -25,7 +27,13 @@ export type Hub = {
 };
 
 export function openHub(
-	options: { home?: string; memory?: boolean; adapters?: Partial<Hub["adapters"]>; now?: () => Date } = {},
+	options: {
+		home?: string;
+		memory?: boolean;
+		adapters?: Partial<Hub["adapters"]>;
+		now?: () => Date;
+		random?: () => number;
+	} = {},
 ): Hub {
 	const home = options.home ?? process.env.ROUNDHOUSE_HOME ?? join(homedir(), ".roundhouse");
 	const db = new Db(options.memory ? ":memory:" : join(home, "roundhouse.db"));
@@ -38,6 +46,7 @@ export function openHub(
 		home,
 		adapters: { anthropic, openai, ...options.adapters },
 		now: options.now ?? (() => new Date()),
+		random: options.random ?? Math.random,
 		closing: controller.signal,
 		onClose: (work) => closers.push(work),
 		async close() {

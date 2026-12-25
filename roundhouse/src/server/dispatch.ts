@@ -7,6 +7,7 @@ import { reported } from "./quota/quotas.ts";
 import { choose } from "./router/choose.ts";
 import { gather } from "./router/facts.ts";
 import { kindOf } from "./router/kind.ts";
+import { answered, failed } from "./router/rest.ts";
 import { token } from "./secrets.ts";
 
 const nothing: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -29,17 +30,12 @@ const worthAnother = new Set<ErrorCode>([
 export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<RunEvent> {
 	const mode = request.mode ?? hub.db.setting<Mode>("mode", "auto");
 	const kind = request.kind ?? kindOf(request);
-	const { considered, why } = choose(gather(hub, request, kind, mode));
-	const usable = considered.filter((one) => !one.out);
-	if (!usable.length) {
-		const reason = considered.find((one) => one.model === request.model)?.out;
-		yield {
-			type: "error",
-			code: "no_model",
-			message: reason ?? "No model can take this. Add one on the Models page.",
-		};
+	const { considered, why, refusal } = choose(gather(hub, request, kind, mode));
+	if (refusal) {
+		yield { type: "error", ...refusal };
 		return;
 	}
+	const usable = considered.filter((one) => !one.out);
 	const decision: Decision = { id: token(), kind, mode, chosen: usable[0]!.model, why, considered };
 	yield { type: "routed", decision };
 	hub.bus.tell("routing", decision.id, { chosen: decision.chosen, kind });
@@ -64,7 +60,10 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			});
 		try {
 			const to = target(hub, model);
-			for await (const event of hub.adapters[to.protocol].stream(to, { ...request, signal })) {
+			// Apps ask for more than some models can write, and providers refuse that.
+			const maxOutput =
+				request.maxOutput && Math.min(request.maxOutput, model.maxOutput ?? request.maxOutput);
+			for await (const event of hub.adapters[to.protocol].stream(to, { ...request, maxOutput, signal })) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);
 					continue;
@@ -72,6 +71,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				firstMs ??= Math.round(performance.now() - started);
 				if (event.type === "done") {
 					const row = finish("ok", event.usage);
+					answered(hub, model);
 					yield { ...event, cost: row.cost, model: id, ledger: row.id };
 					return;
 				}
@@ -86,6 +86,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 					? error
 					: new ProviderError("unknown", error instanceof Error ? error.message : String(error));
 			finish(problem.code === "stopped" ? "stopped" : "error", nothing, problem.message);
+			failed(hub, model, problem);
 			const next = usable[index + 1];
 			if (!wrote && next && worthAnother.has(problem.code)) {
 				yield { type: "switched", from: id, to: next.model, why: problem.message };

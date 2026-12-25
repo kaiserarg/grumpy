@@ -19,6 +19,7 @@ export function testHub(options: { script?: Parameters<typeof fake>[0]; now?: ()
 		home,
 		adapters: { openai: adapter, anthropic: adapter },
 		now: options.now,
+		random: () => 0.5,
 	});
 	onTestFinished(async () => {
 		await hub.close();
