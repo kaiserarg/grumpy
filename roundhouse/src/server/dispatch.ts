@@ -112,10 +112,14 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				// Loading happens once; the ledger's times are about the model.
 				started = performance.now();
 			}
+			const adapter = hub.adapters[to.protocol];
+			// Only to the model it was written for: another one would refuse what is meant for this one.
+			const raw =
+				request.raw && id === request.model && adapter.takes?.(to, request.raw) ? request.raw : undefined;
 			// Apps ask for more than some models can write, and providers refuse that.
 			const maxOutput =
 				request.maxOutput && Math.min(request.maxOutput, model.maxOutput ?? request.maxOutput);
-			for await (const event of hub.adapters[to.protocol].stream(to, { ...request, maxOutput, signal })) {
+			for await (const event of adapter.stream(to, { ...request, raw, maxOutput, signal })) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);
 					continue;
@@ -144,7 +148,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				}
 				wrote = true;
 				if (event.type === "text" || event.type === "thinking") written += event.text.length;
-				else written += JSON.stringify(event.args ?? null).length;
+				else if (event.type === "tool_call") written += JSON.stringify(event.args ?? null).length;
 				yield event;
 			}
 			throw new ProviderError("unknown", "The answer stopped before it was finished.");
@@ -169,6 +173,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				code: problem.code,
 				message: problem.message,
 				retryAt: problem.retryAt?.toISOString(),
+				raw: problem.raw,
 			};
 			return;
 		} finally {
