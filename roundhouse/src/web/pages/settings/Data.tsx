@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Backup } from "../../../shared/settings.ts";
 import { api, queries, read, useLive } from "../../lib/data.ts";
 import { bytes, count } from "../../lib/words.ts";
-import { Button, Dialog, Field, Problem, say } from "../../ui/index.tsx";
+import { Button, Dialog, Field, Loading, Problem, say } from "../../ui/index.tsx";
 import { Row } from "./Row.tsx";
 import { sayProblem } from "./use.ts";
 
@@ -40,7 +40,7 @@ export default function Data() {
 		...kept,
 	});
 	if (isError) return <Problem error={error} retry={refetch} />;
-	if (!data) return <div aria-busy="true" />;
+	if (!data) return <Loading />;
 	return (
 		<div className="settings-rows">
 			<Row name="Where it is" about="All of it is in one folder on this computer that only you can read.">

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Landing, Project } from "../../../shared/board.ts";
 import { ago, duration } from "../../lib/words.ts";
-import { Empty, Lamp, Select, type State } from "../../ui/index.tsx";
+import { Empty, Lamp, Loading, Select, type State } from "../../ui/index.tsx";
 import { useEnd, useOutput } from "./data.ts";
 
 function words({ state, land, reason }: Landing): [State, string] {
@@ -72,7 +72,7 @@ function Output({ landing }: { landing: Landing }) {
 	const text = useOutput(landing);
 	// The end is where a failure is.
 	const { pane, scrolled } = useEnd<HTMLPreElement>();
-	if (text === null) return <div aria-busy="true" />;
+	if (text === null) return <Loading />;
 	if (!text.trim()) {
 		return <p className="quiet">{landing.endedAt ? "It wrote nothing." : "Nothing written yet."}</p>;
 	}
