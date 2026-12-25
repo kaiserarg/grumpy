@@ -55,10 +55,8 @@ test("lines of .env, passwords in addresses, sign-in headers", () => {
 		["export STRIPE_TOKEN='abc123def456'", "abc123def456"],
 		["postgres://app:p4ssw0rd99@db.example/main", "p4ssw0rd99"],
 		["curl -H 'Authorization: Bearer 0123456789abcdefgh'", "0123456789abcdefgh"],
-		[
-			"aws_secret_access_key = wJalrXUtnFEMIK7MDENGbPxRfiCYzzzzzzzzzzzz",
-			"wJalrXUtnFEMIK7MDENGbPxRfiCYzzzzzzzzzzzz",
-		],
+		// Put together here, so that secret scanners don't take it for a real one.
+		[`aws_secret_access_key = ${letters.slice(0, 40)}`, letters.slice(0, 40)],
 	];
 	for (const [line, secret] of hidden) {
 		const redaction = hide(line!);
