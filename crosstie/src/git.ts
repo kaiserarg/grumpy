@@ -97,7 +97,13 @@ export class Git {
 		if (major < 2 || (major === 2 && minor < 36)) {
 			throw new Error(`Crosstie needs git 2.36 or newer. This is ${version.trim()}.`);
 		}
-		return new Git(await ask("--show-toplevel"), await ask("--git-common-dir"));
+		const top = await ask("--show-toplevel").catch((error: Error) => {
+			if (!/must be run in a work tree/.test(error.message)) throw error;
+			throw new Error(
+				"There are no files here, only git's own. Go to a folder where a branch is checked out.",
+			);
+		});
+		return new Git(top, await ask("--git-common-dir"));
 	}
 
 	/** Runs git and gives what it printed. Rejects with a GitError when it fails. */
