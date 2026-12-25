@@ -84,7 +84,7 @@ describe("recall", () => {
 		const found = ask(all, { query: "port" });
 		expect(claims(found)).toEqual([now.claim, doubt.claim]);
 		expect(found.text).toContain(
-			`fact, check: The port is read from the settings. (a.ts#port)\n  check: a.ts#port`,
+			`check: The port is read from the settings. (a.ts#port)\n  check: a.ts#port`,
 		);
 		expect(found.text).toContain("look before you rely on it");
 		expect(claims(ask(all, { query: "port", all: true }))).toContain(old.claim);

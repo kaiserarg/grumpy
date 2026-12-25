@@ -190,7 +190,7 @@ function page(entries: Entry[], left: number): string {
 	}).filter(Boolean);
 	const notes: string[] = [];
 	if (entries.some(({ state }) => state === "check" || state === "shaken"))
-		notes.push("Marked check or shaken: look before you rely on it, then confirm or refute it.");
+		notes.push("Marked check or shaken: look before you rely on it, then confirm or refute.");
 	if (left) notes.push(`${left} more did not fit.`);
 	if (notes.length) blocks.push(notes.join(" "));
 	return blocks.join("\n\n");
@@ -204,17 +204,36 @@ const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 const clip = (text: string, most: number) =>
 	text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text;
 
-/** One piece as an agent reads it: "[k3f9a2bc] rule: Tests use no network. (test/helpers.ts)". */
+/** Whether the sentence names this code already. Saying it twice costs tokens and tells nothing. */
+const named = (claim: string, { path, symbol, lines }: Piece["ties"][number]) => {
+	const own = symbol?.split(".").at(-1);
+	return !lines && claim.includes(path) && (!own || claim.replaceAll(path, "").includes(own));
+};
+/** For a piece about one thing: "changed since a1b2c3d". The thing itself is named beside it. */
+const fate = ({ piece, state, because = "", cause }: Standing) =>
+	state === "check" && piece.ties.length === 1 && cause?.ties?.length === 1
+		? /(?:changed|gone)(?: since commit \w+)?(?=\.$)/.exec(because)?.[0].replace("commit ", "")
+		: undefined;
+
+/**
+ * One piece as an agent reads it: "[k3f9a2bc] rule: Tests use no network. (test/helpers.ts)". Most are facts, so
+ * that goes without saying.
+ */
 export function entry(standing: Standing, withWhy = true): string {
 	const { piece, state } = standing;
 	const outside = piece.by.trust === "outside";
 	const kind = outside ? "says" : piece.by.trust === "person" ? `${piece.kind}, from a person` : piece.kind;
-	const ties = piece.ties.slice(0, 3).map(place);
-	if (piece.ties.length > 3) ties.push(`${piece.ties.length - 3} more`);
+	const claim = oneLine(piece.claim);
+	const unnamed = piece.ties.filter((tie) => !named(claim, tie));
+	const notes = unnamed.slice(0, 3).map(place);
+	if (unnamed.length > 3) notes.push(`${unnamed.length - 3} more`);
+	const change = fate(standing);
+	if (change) notes.push(change);
+	const marks = [kind === "fact" ? "" : kind, state === "holds" ? "" : state].filter(Boolean).join(", ");
 	const lines = [
-		`[${short(piece.id)}] ${kind}${state === "holds" ? "" : `, ${state}`}: ${sentence(oneLine(piece.claim))}${ties.length ? ` (${ties.join(", ")})` : ""}`,
+		`[${short(piece.id)}] ${marks && `${marks}: `}${sentence(claim)}${notes.length ? ` (${notes.join(", ")})` : ""}`,
 	];
-	if (state !== "holds" && standing.because)
+	if (state !== "holds" && standing.because && !change)
 		lines.push(`  ${state}: ${clip(oneLine(standing.because), 240)}`);
 	if (withWhy && piece.why) lines.push(`  why: ${clip(oneLine(piece.why), 280)}`);
 	return lines.map((line) => (outside ? `> ${line}` : line)).join("\n");

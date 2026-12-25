@@ -3,6 +3,7 @@
 import { type Commits, type Did, type Patch, type Step, stepKey } from "./commits.ts";
 import type { Place } from "./decide.ts";
 import type { Git } from "./git.ts";
+import type { Graph } from "./graph.ts";
 
 /** A squash or a rebase that someone recorded. */
 export type Landing = { from: string[]; to: string };
@@ -13,6 +14,9 @@ const LOOK = 400;
 const TIPS = 200;
 /** Commits to read beyond the oldest one asked about: a roll back to an older state shows only there. */
 const BEYOND = 100;
+
+/** Bytes to spend on remembering who is built on whom. */
+const MARKS = 50_000_000;
 
 /** What git noted on this machine about work that got another id. */
 export type Traces = {
@@ -25,6 +29,7 @@ export class History {
 	readonly here: string | null;
 	#git: Git;
 	#commits: Commits;
+	#graph: Graph;
 	#shallow: boolean;
 	/** Newest first, and never a parent before its child. */
 	#ids: string[] = [];
@@ -53,35 +58,34 @@ export class History {
 	#landings = 0;
 	#placed = 0;
 
-	private constructor(git: Git, commits: Commits, here: string | null, shallow: boolean) {
+	private constructor(git: Git, commits: Commits, graph: Graph, here: string | null, shallow: boolean) {
 		this.#git = git;
+		this.#graph = graph;
 		this.#commits = commits;
 		this.here = here;
 		this.#shallow = shallow;
 	}
 
-	static async read(git: Git, commits: Commits, here: string | null, shallow: boolean): Promise<History> {
-		const history = new History(git, commits, here, shallow);
+	static async read(
+		git: Git,
+		commits: Commits,
+		graph: Graph,
+		here: string | null,
+		shallow: boolean,
+	): Promise<History> {
+		const history = new History(git, commits, graph, here, shallow);
 		if (!here) return history;
-		const lines = (await git.run(["rev-list", "--topo-order", "--parents", here, "--"])).split("\n");
-		lines.pop();
-		const ids = lines.map((line, i) => {
-			const space = line.indexOf(" ");
-			const id = space < 0 ? line : line.slice(0, space);
-			history.#index.set(id, i);
-			return id;
-		});
-		history.#ids = ids;
-		history.#line = new Array(ids.length).fill(-1);
-		for (let i = 0; i < lines.length; i++) {
-			const parents: number[] = [];
-			for (const id of lines[i]!.split(" ").slice(1)) {
-				const parent = history.#index.get(id);
-				if (parent !== undefined) parents.push(parent);
-			}
-			history.#parents.push(parents);
+		await graph.know([here]);
+		const order = graph.history(here);
+		const count = order.length;
+		const placeOf = new Map(order.map((at, i) => [at, i]));
+		history.#ids = order.map((at) => graph.ids[at]!);
+		history.#index = new Map(history.#ids.map((id, i) => [id, i]));
+		history.#parents = order.map((at) => graph.parents[at]!.map((parent) => placeOf.get(parent)!));
+		history.#line = new Array(count).fill(-1);
+		for (let i = 0; i < count; i++) {
 			if (history.#line[i] === -1) history.#line[i] = i;
-			const first = parents[0];
+			const first = history.#parents[i]![0];
 			if (first !== undefined && history.#line[first] === -1) history.#line[first] = history.#line[i]!;
 		}
 		return history;
@@ -96,6 +100,24 @@ export class History {
 	ancestors(): Set<string> {
 		return new Set(this.#ids);
 	}
+	/** The commit it was built on. */
+	parent(commit: string) {
+		return this.#parent(commit);
+	}
+	/** The newest commits that aren't merges, with the files each changed. */
+	async changes(most: number): Promise<string[][]> {
+		const newest: string[] = [];
+		let at = 0;
+		for (; at < this.#ids.length && newest.length < most; at++)
+			// Where a shallow clone ends, a commit looks as if it added every file.
+			if (this.#parents[at]!.length < 2 && !(this.#shallow && !this.#parents[at]!.length))
+				newest.push(this.#ids[at]!);
+		await this.#commits.did(
+			newest.map((commit) => ({ commit })),
+			this.#parent,
+		);
+		return this.#commits.changed(newest);
+	}
 	/** Higher is older. */
 	position(commit: string) {
 		return this.#index.get(commit);
@@ -105,20 +127,24 @@ export class History {
 		return x !== undefined && y !== undefined && this.#reaches(y, x);
 	}
 
+	/** For a commit, which others it was built on, worked out down to the oldest one that was asked about. */
+	#below = new Map<number, { marks: Uint8Array; next: number }>();
 	#reaches(from: number, to: number): boolean {
 		if (to < from) return false;
 		if (this.#line[from] === this.#line[to]) return true;
-		const seen = new Set([from]);
-		const stack = [from];
-		while (stack.length > 0) {
-			for (const parent of this.#parents[stack.pop()!]!) {
-				if (parent > to || seen.has(parent)) continue;
-				if (parent === to || this.#line[parent] === this.#line[to]) return true;
-				seen.add(parent);
-				stack.push(parent);
-			}
+		let below = this.#below.get(from);
+		if (!below) {
+			// The marks start at `from`: nothing before it can be below it.
+			below = { marks: new Uint8Array(this.#ids.length - from), next: from };
+			below.marks[0] = 1;
+			if (this.#below.size * this.#ids.length > MARKS) this.#below.clear();
+			this.#below.set(from, below);
 		}
-		return false;
+		const { marks } = below;
+		// Parents come after their children, so whoever is before `to` has said all there is to say.
+		for (; below.next < to; below.next++)
+			if (marks[below.next - from]) for (const parent of this.#parents[below.next]!) marks[parent - from] = 1;
+		return marks[to - from] === 1;
 	}
 	/** Everything in the history of one commit that isn't in the history of the other. */
 	#between(commit: number, kept: number): number[] {
@@ -420,15 +446,10 @@ export class History {
 		let tips = [...new Set(refs)].filter((commit) => !this.#index.has(commit));
 		if (tips.length > TIPS) tips = [];
 		tips = [...new Set([...tips, ...left.filter((commit) => !this.#index.has(commit))])];
-		const input = `${[...there, ...tips].join("\n")}\n^${this.here}\n`;
-		const list = await this.#git.run(["rev-list", "--topo-order", "--parents", "--stdin"], { input });
-		const order: string[] = [];
-		for (const line of list.split("\n")) {
-			if (!line) continue;
-			const [commit, ...parents] = line.split(" ") as [string, ...string[]];
-			order.push(commit);
-			this.#abroad.set(commit, parents);
-		}
+		await this.#graph.know([...there, ...tips]);
+		const beyond = this.#graph.beyond([...there, ...tips], (id) => this.#index.has(id));
+		for (const [commit, parents] of beyond) this.#abroad.set(commit, parents);
+		const order = [...beyond.keys()];
 		/** The newest commit here that a commit was built on. */
 		const base = new Map<string, number>();
 		for (const commit of order.toReversed()) {

@@ -6,7 +6,14 @@ export type Trust = "person" | "agent" | "outside";
 export type By = { agent: string; model?: string; run?: string; task?: string; trust: Trust };
 
 /** What in the code a piece is about. `hash` covers the symbol, the lines or the file, with whitespace folded. */
-export type Tie = { path: string; symbol?: string; lines?: [number, number]; hash: string };
+export type Tie = {
+	path: string;
+	symbol?: string;
+	lines?: [number, number];
+	/** Only the signature of the symbol: what the claim says can't be made false by its body. */
+	signature?: true;
+	hash: string;
+};
 /** A tie as a caller gives it: the hash is worked out. "src/a.ts", "src/a.ts#name" and "src/a.ts:10-20" also work. */
 export type TieInput = string | Omit<Tie, "hash">;
 
