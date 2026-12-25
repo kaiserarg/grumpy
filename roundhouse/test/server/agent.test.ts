@@ -3,7 +3,8 @@ import { existsSync, linkSync, mkdirSync, readFileSync, statSync, symlinkSync, w
 import { join } from "node:path";
 import { open } from "crosstie";
 import { describe, expect, onTestFinished, test } from "vitest";
-import { confine, diff, edit, list, read, search, write } from "../../src/server/agents/files.ts";
+import { definitions, doubled, lost } from "../../src/server/agents/definitions.ts";
+import { confine, diff, edit, list, plainText, read, search, write } from "../../src/server/agents/files.ts";
 import { hubWorker } from "../../src/server/agents/loop.ts";
 import { understand } from "../../src/server/agents/tools.ts";
 import type { Assignment, Ended } from "../../src/server/board/worker.ts";
@@ -117,7 +118,97 @@ const seen = (call: { messages: Message[] } | undefined) => JSON.stringify(call?
 const third = ["edit_file", { path: "a.txt", old: "two\n", new: "two\nthree\n" }] as [string, unknown];
 const finish = ["finish", { summary: "Added a line." }] as [string, unknown];
 
+describe("definitions", () => {
+	test("in the languages people use, and not what only looks like one", () => {
+		const names = (body: string) => definitions(body).map((one) => one.name);
+		expect(
+			names(`export default async function load(a) {
+export const add = (a: number, b = 2): number => a + b;
+const twice = async function () {
+class Stack<T> extends Base {
+	static async #pushAll(items: T[]): Promise<void> {
+	get size() {
+	constructor(private x) {
+export type Name = string;
+test("adds two", () => {
+	if (x) {
+	for (const a of b) {
+	return call(x);
+// function no() {
+const plain = 3;
+	} else if (y) {`),
+		).toEqual("load add twice Stack #pushAll size constructor Name".split(" ").concat('"adds two"'));
+		expect(names("def a(self):\n    async def b():\nclass C(D):\n    x = a(1)\n# def no():")).toEqual([
+			"a",
+			"b",
+			"C",
+		]);
+		expect(names("func (s *Stack) Push(x int) {\nfunc New() *Stack {\ntype Stack struct {")).toEqual([
+			...["Push", "New", "Stack"],
+		]);
+		expect(names("pub(crate) fn run(&self) -> u8 {\nimpl Foo for Bar {\nstruct Bar {")).toEqual([
+			"run",
+			"Bar",
+		]);
+		expect(names("public static void main(String[] args) {\nint add(int a, int b) {\n  add(1, 2);")).toEqual([
+			...["main", "add"],
+		]);
+	});
+
+	test("lost, but not when it was renamed or moved", () => {
+		const two = "function a() {\n\treturn 1;\n}\nfunction b(x) {\n\treturn x;\n}\n";
+		expect(lost(two, two.replace("a()", "first()"))).toEqual([]);
+		expect(
+			lost(two, two.replace("function b(x) {\n\treturn x;", "function sum(x, y) {\n\treturn x + y;")),
+		).toEqual(["b"]);
+		expect(lost(two, two.replace("b(x)", "b(x, y)"))).toEqual([]);
+		expect(doubled(two, `${two}function a() {\n}\n`)).toEqual([{ name: "a", line: 1 }]);
+		// Overloads, and methods of the same name in two classes.
+		expect(
+			doubled(
+				"function a(x: string): void;\n",
+				"function a(x: string): void;\nfunction a(x: number): void;\nfunction a(x: any) {\n",
+			),
+		).toEqual([]);
+		expect(doubled("class A {\n\trun() {\n", "class A {\n\trun() {\nclass B {\n\trun() {\n")).toEqual([]);
+	});
+
+	test("a long line of anything takes no time", () => {
+		const began = performance.now();
+		for (const part of ["a ", "a<", "const x = (", "public ", "a.b "])
+			definitions(`${part.repeat(190)}\n`.repeat(200));
+		expect(performance.now() - began).toBeLessThan(1500);
+	});
+});
+
 describe("the loop", () => {
+	test("an edit that drops a function is refused once, and made when it is meant", async () => {
+		const body = "function a() {\n\treturn 1;\n}\n\nfunction b() {\n\treturn 2;\n}\n";
+		const drop = [
+			"edit_file",
+			{ path: "f.js", old: "function b() {\n\treturn 2;", new: "function c() {\n\treturn 3;" },
+		];
+		const whole = ["write_file", { path: "f.js", content: "function c() {\n\treturn 3;\n}\n" }];
+		const remove = ["edit_file", { path: "f.js", old: "\nfunction b() {\n\treturn 2;\n}\n", new: "" }];
+		const { start, worktree, calls } = desk([
+			answer("", [["write_file", { path: "f.js", content: body }]]),
+			answer("", [drop as [string, unknown]]),
+			answer("", [whole as [string, unknown]]),
+			answer("", [remove as [string, unknown]]),
+			answer("", [
+				["edit_file", { path: "f.js", old: "\treturn 1;\n}\n", new: "\treturn 1;\n}\nfunction a() {\n}\n" }],
+			]),
+			answer("", [whole as [string, unknown]]),
+			answer("", [whole as [string, unknown]]),
+			answer("", [finish]),
+		]);
+		expect((await start().done).result).toBe("done");
+		expect(seen(calls[2])).toContain("would remove b from f.js");
+		expect(seen(calls[3])).toContain("f.js has a, b now, and your text doesn't");
+		expect(seen(calls[5])).toContain("f.js has a at line 1 already");
+		expect(readFileSync(join(worktree, "f.js"), "utf8")).toBe("function c() {\n\treturn 3;\n}\n");
+	});
+
 	test("reads, edits, finishes, and shows each step", async () => {
 		const { start, worktree, steps, calls } = desk([
 			answer("I'll look.", [
@@ -407,6 +498,49 @@ describe("files", () => {
 		// Copied together with the line numbers.
 		await go("1\tfunction a() {\n2\t\treturn 1;", "1\tfunction a() {\n2\t\treturn 2;");
 		expect(readFileSync(join(root, "f.js"), "utf8")).toBe(body.replace("1;", "2;"));
+		// The same with a space for the tab, and all of it on one line, as Qwen3 1.7B does.
+		await go("4 function b() {", "4 function b(x) {");
+		expect(readFileSync(join(root, "f.js"), "utf8")).toContain("\nfunction b(x) {\n");
+		await expect(go("4 function b(x) {", "4 function b() { 5   return 3; 6 } 7")).rejects.toThrow(
+			"without any numbers",
+		);
+	});
+
+	test("a file sent on one line, or with line numbers, is written as it was meant", () => {
+		const file = 'a("x\\t");\n\tb();\n\nc();\n';
+		expect(plainText(JSON.stringify(file).slice(1, -1))).toBe(file);
+		const numbers = 'a("x\\t");\n\tb();\n\nc();'.split("\n").map((line, i) => `${i + 1}\t${line}`);
+		expect(plainText(numbers.join("\n"))).toBe(file);
+		for (const fine of ['print("a\\nb\\nc\\n")', "1 egg\n3 cups\n4 pans\n", "a\n"])
+			expect(plainText(fine)).toBe(fine);
+	});
+
+	test("an edit that was made already isn't made twice", async () => {
+		const root = place();
+		const body = "function a() {\n\treturn 1;\n}\n";
+		writeFileSync(join(root, "f.js"), body);
+		const [old, next] = [body, `${body}\nfunction b() {\n\treturn 2;\n}\n`];
+		await edit(root, "f.js", old, next, false);
+		await expect(edit(root, "f.js", old, next, false)).rejects.toThrow("has `new` already, from line 1");
+		// Also with spaces for tabs, and when `old` is gone.
+		const spaces = (text: string) => text.replaceAll("\t", "  ");
+		await expect(edit(root, "f.js", spaces(old), spaces(next), true)).rejects.toThrow("already");
+		await edit(root, "f.js", "\treturn 1;", "\treturn 10;", false);
+		await expect(edit(root, "f.js", "  return 1;", "  return 10;", false)).rejects.toThrow(
+			"has `new` already, from line 2, and `old` is gone",
+		);
+		expect(readFileSync(join(root, "f.js"), "utf8")).toBe(next.replace("1;", "10;"));
+	});
+
+	test("when the text to replace isn't there, the closest place and what differs are said", async () => {
+		const root = place();
+		writeFileSync(
+			join(root, "f.js"),
+			"function a() {\n\treturn 1;\n}\n\nfunction b(x) {\n\treturn x * 2;\n}\n",
+		);
+		const wrong = edit(root, "f.js", "}\n\nfunction b(x) {\n\treturn x + x;\n}", "x", false);
+		await expect(wrong).rejects.toThrow(/5\tfunction b\(x\) \{\n6\t\treturn x \* 2;/);
+		await expect(wrong).rejects.toThrow("Line 6 is not what you wrote, which was: return x + x;");
 	});
 
 	test("edit takes spaces for the file's tabs, when it is clear what was meant", async () => {

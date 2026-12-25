@@ -7,7 +7,8 @@ import type { Tool } from "../../shared/llm.ts";
 import type { Assignment } from "../board/worker.ts";
 import type { Hub } from "../hub.ts";
 import { approve } from "./approve.ts";
-import { type Change, edit, git, list, numbered, Problem, read, search, write } from "./files.ts";
+import { doubled, lost } from "./definitions.ts";
+import { type Change, edit, git, list, numbered, Problem, plainText, read, search, write } from "./files.ts";
 import { cacheOf, run as inSandbox, sandbox } from "./sandbox.ts";
 
 /** What a run's tools share. */
@@ -24,6 +25,8 @@ export type Desk = {
 	outputs: string[];
 	/** Files it has read or written, so it doesn't replace one it never looked at. */
 	seen: Set<string>;
+	/** What it was warned of. Doing it again is taken for meaning it. */
+	warned: Set<string>;
 	/** Counts changes, so finish knows whether the checks ran since the last one. */
 	changes: number;
 	checkedAt: number;
@@ -73,6 +76,34 @@ const changed = (desk: Desk, id: string, { path, diff, said }: Change) => {
 	desk.run.emit({ type: "edit", id, path, diff });
 	return said;
 };
+
+/** Refuses once what is hardly ever meant: a function that goes missing, or is there twice. */
+const careful =
+	(desk: Desk, path: string, whole: boolean, deletes = false) =>
+	(before: string, after: string) => {
+		const once = (what: string, names: string[], problem: string) => {
+			const key = `${what} ${normalize(path)} ${names.join(" ")}`;
+			if (!names.length || desk.warned.has(key)) return;
+			desk.warned.add(key);
+			throw new Problem(problem);
+		};
+		const list = (names: string[]) =>
+			names.length > 6 ? `${names.slice(0, 6).join(", ")} and ${names.length - 6} more` : names.join(", ");
+		const gone = deletes ? [] : lost(before, after);
+		once(
+			"lost",
+			gone,
+			whole
+				? `Not written: ${path} has ${list(gone)} now, and your text doesn't. Send everything the file should contain, or change a part of it with edit_file. If the task is to remove that, send the same again.`
+				: `Not changed: this would remove ${list(gone)} from ${path}, which is in \`old\` and not in \`new\`. To keep it, put it in \`new\` too, beside what you add. If the task is to remove it, send the same edit again.`,
+		);
+		const twice = doubled(before, after);
+		once(
+			"twice",
+			twice.map((one) => one.name),
+			`Not changed: ${path} has ${twice.map(({ name, line }) => `${name} at line ${line}`).join(", ")} already, and this would add it a second time. Read the file. If something is wrong with it, change it there. If it is right, go on.`,
+		);
+	};
 
 const known: Record<string, Known> = {
 	list_files: {
@@ -157,7 +188,14 @@ const known: Record<string, Known> = {
 			changed(
 				desk,
 				id,
-				await edit(desk.run.worktree, inRoot(desk, args.path), str(args.old), str(args.new), yes(args.all)),
+				await edit(
+					desk.run.worktree,
+					inRoot(desk, args.path),
+					str(args.old),
+					str(args.new),
+					yes(args.all),
+					careful(desk, inRoot(desk, args.path), false, !str(args.new).trim()),
+				),
 			),
 	},
 	write_file: {
@@ -172,7 +210,7 @@ const known: Record<string, Known> = {
 			const body =
 				typeof args.content === "object" && args.content
 					? `${JSON.stringify(args.content, null, 2)}\n`
-					: str(args.content);
+					: plainText(str(args.content));
 			if (!desk.seen.has(normalize(path))) {
 				const there = await read(desk.run.worktree, path, 1, 10_000, desk.cap).catch(() => null);
 				desk.seen.add(normalize(path));
@@ -181,7 +219,7 @@ const known: Record<string, Known> = {
 						`Not written: ${path} exists and has this in it. To change or add something use edit_file. To replace all of it, call write_file again.\n${there}`,
 					);
 			}
-			return changed(desk, id, await write(desk.run.worktree, path, body));
+			return changed(desk, id, await write(desk.run.worktree, path, body, careful(desk, path, true)));
 		},
 	},
 	run: {
@@ -475,7 +513,7 @@ async function command(desk: Desk, line: string, minutes: number, id: string): P
 			? `Killed after ${minutes} minutes. It has to end by itself: no servers, no watch mode.`
 			: ran.ended === "stopped"
 				? "Stopped."
-				: `Exit code ${ran.code}.`;
+				: `Exit code ${ran.code}.${isCheck && ran.code === 0 ? " The checks pass. If what done means is true, call finish." : ""}`;
 	const hint =
 		ran.code !== 0 && !project.network && noNetwork.test(ran.output)
 			? " Commands have no network here. Work with what is installed, or ask_person."
