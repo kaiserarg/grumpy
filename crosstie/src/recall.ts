@@ -229,6 +229,7 @@ export function entry(standing: Standing, withWhy = true): string {
 	if (unnamed.length > 3) notes.push(`${unnamed.length - 3} more`);
 	const change = fate(standing);
 	if (change) notes.push(change);
+	if (standing.now) notes.push(`now in ${standing.now.slice(0, 3).map(oneLine).join(", ")}`);
 	const marks = [kind === "fact" ? "" : kind, state === "holds" ? "" : state].filter(Boolean).join(", ");
 	const lines = [
 		`[${short(piece.id)}] ${marks && `${marks}: `}${sentence(claim)}${notes.length ? ` (${notes.join(", ")})` : ""}`,

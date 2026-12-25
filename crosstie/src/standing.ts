@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Commits, type Touch } from "./commits.ts";
-import { decide, type Facts, type Place, type TieFact, tieKey } from "./decide.ts";
+import { decide, type Facts, type Place, type TieFact, tieKey, tieName } from "./decide.ts";
 import type { Git } from "./git.ts";
 import { History, type Landing } from "./history.ts";
 import { traces } from "./reflog.ts";
@@ -19,7 +19,7 @@ export type TieReader = {
 		items: { tie: Tie; from?: string }[],
 		at?: string,
 		how?: How,
-	): Promise<{ state: TieFact["state"]; path?: string }[]>;
+	): Promise<{ state: TieFact["state"]; path?: string; symbol?: string }[]>;
 	/** Starts to look at what is on disk, to give to the check that comes right after. */
 	look?(): NonNullable<How["looked"]>;
 	/** Is the tied code in this version of the file? */
@@ -157,13 +157,19 @@ async function gather(
 	const facts = new Map<string, TieFact>();
 	const stale: { key: string; tie: Tie; at: string; path?: string }[] = [];
 	items.forEach(({ tie, at }, i) => {
-		const { state, path } = checked[i]!;
+		const { state, path, symbol } = checked[i]!;
+		const away = path !== undefined && (path !== tie.path || (symbol ?? tie.symbol) !== tie.symbol);
+		const now =
+			away && (state === "same" || state === "moved") ? tieName({ ...tie, path, symbol }) : undefined;
 		const key = tieKey(tie, at);
 		const isHere = at === "" || places.get(at)?.is === "here";
 		if (state === "changed" || state === "gone") stale.push({ key, tie, at, path });
-		else if (isHere) return;
+		else if (isHere) {
+			if (now) facts.set(key, { state, now });
+			return;
+		}
 		const newest = touches(tie.path)[0]?.commit;
-		facts.set(key, { state, ...(newest && { changed: { commit: newest, on: "" } }) });
+		facts.set(key, { state, ...(now && { now }), ...(newest && { changed: { commit: newest, on: "" } }) });
 	});
 
 	const edited = onDisk && stale.length > 0 && premises.size > 0 ? await editedFiles(git) : new Set();

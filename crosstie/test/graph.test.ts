@@ -155,3 +155,27 @@ test("work that isn't committed counts, also where the commit's answer is known"
 	sh(root, "checkout", "-q", "b.ts");
 	expect(await state()).toBe("holds");
 });
+
+test("a piece whose code went elsewhere holds, and says where it is now", async () => {
+	const long = "export function price(count: number) {\n\tconst base = 100;\n\treturn base * count + 7;\n}\n";
+	const root = repo({ "a.ts": `export const x = 1;\n${long}` });
+	const memory = await open(root);
+	onTestFinished(() => memory.close());
+	const claim = "price in a.ts has a fixed part";
+	const { piece } = await memory.remember({ kind: "decision", claim, ties: ["a.ts#price"], by });
+	const told = async (at?: string) => (await memory.recall({ query: "price", ...(at && { at }) })).text;
+	expect(await told()).not.toContain("now in");
+	sh(root, "mv", "a.ts", "b.ts");
+	sh(root, "commit", "-qm", "Another name");
+	expect(await told()).toContain(`${claim}. (now in b.ts#price)`);
+	writeFileSync(join(root, "b.ts"), "export const x = 1;\n");
+	writeFileSync(join(root, "c.ts"), long);
+	sh(root, "add", "-A");
+	sh(root, "commit", "-qm", "Its own file");
+	expect(await memory.show(piece.id)).toMatchObject({ state: "holds", now: ["c.ts#price"] });
+	expect(await told()).toContain("now in c.ts#price");
+	expect(await told("HEAD~2")).not.toContain("now in");
+	writeFileSync(join(root, "c.ts"), long.replace("100", "200"));
+	expect(await told()).toContain("check");
+	expect(await told()).not.toContain("now in");
+});

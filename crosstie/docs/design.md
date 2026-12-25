@@ -32,6 +32,7 @@ How the harder cases are decided:
 
   A squash that was changed on the way in, without a `landed` event, can't be recognised: a piece without ties learned on that branch is then `elsewhere`, and says so.
 - **Reverts** are found by git's own words in the message, by GitHub's ("Reverts owner/repo#12"), by a patch that is the exact inverse, or by a commit after which every file is as it was some commits ago. The revert of a merge undoes its whole branch. Reverting the revert, or doing the change again, brings the pieces back. Several commits taken back in one, with other work in between and no word of it in the message, aren't seen: tied pieces are then in `check`, others still hold.
+- **Code that only moved** still holds its pieces, and they say where it is now: the sentence may name the old place.
 - **Which is newer** follows the history first. Only for commits on parallel branches, or for one commit, the clock decides.
 - **A confirmation clears `shaken`** when it was made after the premise fell. Until something else falls, the piece stands on its own.
 - **`outside` pieces and events** never replace, refute, confirm or withdraw what a person or an agent wrote.

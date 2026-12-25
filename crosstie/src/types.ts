@@ -53,6 +53,8 @@ export type Standing = {
 	because?: string;
 	/** For shaken: the premise that fell. For replaced: the newer piece. For check: the ties that differ. */
 	cause?: { pieces?: Id[]; ties?: Tie[]; commit?: string };
+	/** Where code it is tied to went, when it isn't where the piece says: "src/b.ts#name". */
+	now?: string[];
 	/** Last time someone or something confirmed it on this commit's history. */
 	confirmed?: { at: string; on: string; how: string };
 };

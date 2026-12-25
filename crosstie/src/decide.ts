@@ -17,6 +17,8 @@ export type Moment = { commit?: string; on: string };
 
 export type TieFact = {
 	state: "same" | "moved" | "changed" | "gone";
+	/** Where it is, when that isn't where the tie says. */
+	now?: string;
 	/** The last change of its file here. */
 	changed?: Moment;
 	/** The code it describes came with `commit`, and `by` reverted that. */
@@ -185,9 +187,11 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 	shake();
 	return [...pieces.values()].map((piece) => {
 		const { state, because, cause, confirmed } = states.get(piece.id)!;
+		const now = state === "holds" ? piece.ties.flatMap((tie) => tieFact(tie, piece.at).now ?? []) : [];
 		return {
 			piece,
 			state,
+			...(now.length > 0 && { now }),
 			...(because && { because }),
 			...(cause && { cause }),
 			...(confirmed && { confirmed }),
