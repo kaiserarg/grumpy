@@ -1,6 +1,6 @@
 import { type ComponentType, lazy, Suspense } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router";
-import { Page } from "../ui/index.tsx";
+import { Loading, Page } from "../ui/index.tsx";
 import "./Settings.css";
 
 /** Each has its own file in pages/settings and its own address. */
@@ -8,6 +8,7 @@ const sections: { path: string; name: string; page: ComponentType }[] = [
 	{ path: "general", name: "General", page: lazy(() => import("./settings/General.tsx")) },
 	{ path: "agents", name: "Agents", page: lazy(() => import("./settings/Agents.tsx")) },
 	{ path: "notices", name: "Notices", page: lazy(() => import("./settings/Notices.tsx")) },
+	{ path: "routing", name: "Routing", page: lazy(() => import("./settings/Routing.tsx")) },
 	{ path: "apps", name: "Other apps", page: lazy(() => import("./settings/Apps.tsx")) },
 	{ path: "plans", name: "Plans", page: lazy(() => import("./settings/Plans.tsx")) },
 	{ path: "data", name: "Data", page: lazy(() => import("./settings/Data.tsx")) },
@@ -23,7 +24,7 @@ export default function Settings() {
 					</NavLink>
 				))}
 			</nav>
-			<Suspense fallback={<div aria-busy="true" />}>
+			<Suspense fallback={<Loading>Opening…</Loading>}>
 				<Routes>
 					{sections.map(({ path, page: Section }) => (
 						<Route key={path} path={path} element={<Section />} />

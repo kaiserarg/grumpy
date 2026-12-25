@@ -61,4 +61,4 @@ pnpm e2e      # the pages in a real browser
 LAB=~/lab pnpm --filter roundhouse test   # also tests that run a real llama-server
 ```
 
-[AGENTS.md](../AGENTS.md) has the rules for the code, and [docs/look.md](docs/look.md) those for the pages.
+[AGENTS.md](../AGENTS.md) has the rules for the code, and [docs/look.md](docs/look.md) those for the pages. [docs/security.md](docs/security.md) says what was tried against the hub, and what isn't covered.

@@ -4,6 +4,7 @@ import type { Hub } from "../hub.ts";
 import { models, providers } from "../providers/models.ts";
 import { quotaFor } from "../quota/quotas.ts";
 import type { Facts } from "./choose.ts";
+import { pickOf } from "./corrections.ts";
 import { estimate } from "./kind.ts";
 import { fade } from "./learn.ts";
 import { restUntil } from "./rest.ts";
@@ -103,6 +104,7 @@ export function gather(hub: Hub, request: RunRequest, kind: Kind, mode: Mode): F
 		wanted,
 		fallback: !!request.fallback,
 		avoid: request.avoid ?? [],
+		pick: pickOf(hub, kind),
 		floor: request.floor ?? 0,
 		needs: {
 			context: estimate(request),

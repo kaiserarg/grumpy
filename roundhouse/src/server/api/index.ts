@@ -1,5 +1,6 @@
 // Every /api route. A subject has its own file; this one only joins them.
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { Hub } from "../hub.ts";
 import { approvals } from "./approvals.ts";
 import { appRoutes } from "./apps.ts";
@@ -19,8 +20,17 @@ import { routing } from "./routing.ts";
 import { settingsRoutes } from "./settings.ts";
 import { usageRoutes } from "./usage.ts";
 
+/** Enough for every form on the page. Only a conversation takes pictures, and has a limit of its own. */
+const usual = bodyLimit({
+	maxSize: 2 * 1024 * 1024,
+	onError: (c) => c.json({ error: "That is too much to send at once." }, 413),
+});
+
 export const api = (hub: Hub) =>
 	new Hono()
+		.use((c, next) =>
+			c.req.path.startsWith("/api/chat/") || c.req.path === "/api/chat" ? next() : usual(c, next),
+		)
 		.route("/events", events(hub))
 		.route("/models", modelRoutes(hub))
 		.route("/chat", chat(hub))

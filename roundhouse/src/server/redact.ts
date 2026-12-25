@@ -11,12 +11,17 @@ import { token } from "./secrets.ts";
 const prefix = "RH_SECRET_";
 const marker = /RH_SECRET_[0-9a-f]{12}/g;
 
-/** Shapes that are keys and hardly ever anything else. A `secret` group is the part to hide, where it isn't all. */
+/**
+ * Shapes that are keys and hardly ever anything else. A `secret` group is the part to hide, where it isn't all.
+ * Files and web pages choose what is searched here, so no shape may read the same stretch again from each of its
+ * places: 100 kB written for that would stop the hub for minutes. attacks.test.ts tries it.
+ */
 const shapes: [kind: string, shape: RegExp][] = [
 	[
 		"private key",
-		/-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]{1,20000}?-----END (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:\s+[A-Za-z0-9+/=]{40,})+)/g,
+		/-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----(?:(?:[^-]|-(?!----)){1,20000}?-----END (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:\s+[A-Za-z0-9+/=]{40,})+)/g,
 	],
+	["key of this hub", /\brh-[\w-]{32}(?![\w-])/g],
 	["Anthropic key", /\bsk-ant-[\w-]{20,}/g],
 	["OpenRouter key", /\bsk-or-[\w-]{20,}/g],
 	["OpenAI key", /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g],
@@ -24,7 +29,7 @@ const shapes: [kind: string, shape: RegExp][] = [
 	["AWS key", /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
 	[
 		"AWS key",
-		/aws_?(?:secret_?)?(?:access_?key|session_?token)\w*["']?\s*[=:]\s*["']?(?<secret>[A-Za-z0-9/+=]{40,})/gi,
+		/aws_?(?:secret_?)?(?:access_?key|session_?token)\w{0,40}["']?\s*[=:]\s*["']?(?<secret>[A-Za-z0-9/+=]{40,})/gi,
 	],
 	["GitHub token", /\bgh[pousr]_[A-Za-z0-9]{36,}|\bgithub_pat_[A-Za-z0-9_]{40,}/g],
 	["GitLab token", /\bgl(?:pat|ptt|dt|rt|cbt|oas)-[\w-]{20,}/g],
@@ -37,7 +42,7 @@ const shapes: [kind: string, shape: RegExp][] = [
 	["SendGrid key", /\bSG\.[\w-]{16,}\.[\w-]{30,}/g],
 	["age key", /\bAGE-SECRET-KEY-1[A-Z0-9]{50,}/g],
 	["Azure key", /\b(?:AccountKey|SharedAccessKey)=(?<secret>[A-Za-z0-9+/]{40,}={0,2})/g],
-	["signed token", /\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{16,}/g],
+	["signed token", /(?<![\w-])eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{16,}/g],
 	[
 		"password in an address",
 		/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'<>]{0,100}:(?<secret>[^\s/@"'<>${}*]{4,200})@/gi,
@@ -48,9 +53,12 @@ const shapes: [kind: string, shape: RegExp][] = [
 	],
 	[
 		"value in .env",
-		/^[ \t]*(?:export[ \t]+)?(?:[A-Z0-9]+_)*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|PWD|CREDENTIALS?|APIKEY)(?:_[A-Z0-9]+)*[ \t]*=[ \t]*["']?(?<secret>[^\s"'`#$(){}<>\\]{8,})/gm,
+		/^[ \t]*(?:export[ \t]+)?(?<name>[A-Z0-9_]{3,100})[ \t]*=[ \t]*["']?(?<secret>[^\s"'`#$(){}<>\\]{8,})/gm,
 	],
 ];
+
+/** The names in a .env file that say that the value is one. */
+const secretName = /(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|PWD|CREDENTIALS?|APIKEY)(?:_|$)/;
 
 /** Where only the place says that it is a secret, the value has to look like one too: digits and letters, no path. */
 function looksSecret(kind: string, value: string) {
@@ -68,6 +76,8 @@ function* find(text: string): Generator<{ kind: string; secret: string }> {
 	for (const [kind, shape] of shapes)
 		for (const match of text.matchAll(shape)) {
 			const secret = match.groups?.secret ?? match[0].trimEnd();
+			const { name } = match.groups ?? {};
+			if (name !== undefined && !secretName.test(name)) continue;
 			if (looksSecret(kind, secret)) yield { kind, secret };
 		}
 }
@@ -110,6 +120,8 @@ export class Redaction {
 	readonly messages: Message[];
 	readonly kinds: string[];
 	#secrets = new Map<string, string>(); // marker → secret
+	/** Puts markers into anything else that goes along, such as the tools. */
+	readonly hide: <T>(value: T) => T;
 
 	constructor(salt: string, messages: Message[], alsoIn?: unknown) {
 		const markers = new Map<string, string>(); // secret → marker
@@ -129,6 +141,7 @@ export class Redaction {
 		this.kinds = [...kinds];
 		if (!markers.size) {
 			this.messages = messages;
+			this.hide = (value) => value;
 			return;
 		}
 		// By its text and not by its shape: the same secret may stand somewhere where it doesn't look like one.
@@ -140,6 +153,7 @@ export class Redaction {
 			"g",
 		);
 		const hide = (text: string) => text.replace(all, (secret) => markers.get(secret) ?? secret);
+		this.hide = <T>(value: T) => change(value, hide) as T;
 		this.messages = messages.map((message) => ({
 			...message,
 			content: message.content.map((part) => changePart(part, hide)),
@@ -215,14 +229,17 @@ export function secretsMode(hub: Hub, project?: string): SecretsMode {
 }
 
 /** What a cloud model may see of this request. Null when nobody wants it looked at. */
-export function redact(hub: Hub, request: Pick<RunRequest, "messages" | "who" | "raw">): Redaction | null {
+export function redact(
+	hub: Hub,
+	request: Pick<RunRequest, "messages" | "who" | "raw" | "tools" | "format">,
+): Redaction | null {
 	if (secretsMode(hub, request.who.project) === "off") return null;
 	let salt = hub.db.setting("secrets_salt", "");
 	if (!salt) {
 		salt = token();
 		hub.db.set("secrets_salt", salt);
 	}
-	return new Redaction(salt, request.messages, request.raw?.body);
+	return new Redaction(salt, request.messages, [request.raw?.body, request.tools, request.format]);
 }
 
 /** Whether something in this request has to be replaced before it goes to a cloud model. */

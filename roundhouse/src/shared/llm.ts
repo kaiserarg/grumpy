@@ -128,6 +128,8 @@ export type Considered = {
 export type Decision = {
 	id: string;
 	kind: Kind;
+	/** One sentence on why it was taken for that kind. Not there when whoever asked said the kind. */
+	because?: string;
 	mode: Mode;
 	chosen: string;
 	/** One plain sentence: "Best at code for you, and 62% of this week's quota is left." */

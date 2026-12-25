@@ -16,6 +16,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { Backup, DataState } from "../shared/settings.ts";
 import { type Db, migrationNames } from "./db.ts";
 import type { Hub } from "./hub.ts";
+import { hash, token } from "./secrets.ts";
 
 export class BackupProblem extends Error {}
 
@@ -96,6 +97,29 @@ export function restoreNext(home: string, name: string) {
 
 export const cancelRestore = (home: string) => rmSync(waiting(home), { force: true });
 
+/** Who may come in stays as it is now: the backup knows app keys that ended since, and browsers from back then. */
+function keepOut(now: DatabaseSync, path: string) {
+	const list = (db: DatabaseSync, key: string): string[] => {
+		const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key);
+		return row ? JSON.parse(String(row.value)) : [];
+	};
+	const back = new DatabaseSync(path);
+	try {
+		const set = back.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)");
+		const ended = [...new Set([...list(now, "ended_keys"), ...list(back, "ended_keys")])];
+		back.exec("BEGIN");
+		set.run("sessions", JSON.stringify(list(now, "sessions")));
+		set.run("sign_in", '""');
+		set.run("ended_keys", JSON.stringify(ended));
+		// The app stays in the list, with a key that nobody has. A person can give it a new one.
+		const change = back.prepare("UPDATE apps SET key_hash = ?, key_hint = '' WHERE key_hash = ?");
+		for (const one of ended) change.run(hash(token()), one);
+		back.exec("COMMIT");
+	} finally {
+		back.close();
+	}
+}
+
 /**
  * Before the database is opened. What was there becomes a backup itself, so this can be undone the same way.
  * Stopped halfway, it starts over at the next start: the marker goes last.
@@ -111,11 +135,12 @@ export function applyRestore(home: string, now = new Date()): { from: string; ke
 		const old = new DatabaseSync(path);
 		try {
 			copyOut(old, home, kept);
+			copyFileSync(source, `${path}.new`);
+			keepOut(old, `${path}.new`);
 		} finally {
 			old.close();
 		}
-	}
-	copyFileSync(source, `${path}.new`);
+	} else copyFileSync(source, `${path}.new`);
 	for (const end of ["-wal", "-shm"]) rmSync(path + end, { force: true });
 	renameSync(`${path}.new`, path);
 	cancelRestore(home);
@@ -152,7 +177,7 @@ export function forgetRequestsBefore(hub: Hub, at: string): number {
 }
 
 /** Settings that only mean something to this hub, or let someone in. */
-const ownSettings = new Set(["sign_in", "sessions", "secrets_salt", "catalog", "notices_push"]);
+const ownSettings = new Set(["sign_in", "sessions", "ended_keys", "secrets_salt", "catalog", "notices_push"]);
 const skipped = /^(migrations|usage_hours|quota_holds|sqlite_.*)$/;
 const secretColumn = /(^|_)(sealed|hash|secret)$/;
 

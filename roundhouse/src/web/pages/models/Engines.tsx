@@ -98,6 +98,8 @@ function OneEngine({
 	const have = upstream && engine.builds.find((build) => build.sha === upstream.sha);
 	const missing = machine?.tools.filter((tool) => !tool.found) ?? [];
 	const canBuild = !!machine?.canBuild;
+	const differ =
+		canBuild && engine.canRelease && machine.releaseWords && machine.releaseWords !== machine.backendWords;
 	return (
 		<div className="models-engine">
 			<div className="head">
@@ -172,7 +174,12 @@ function OneEngine({
 					)}
 				</p>
 			)}
-			{!canBuild && missing.length > 0 && <Missing tools={missing} />}
+			{differ && !have && (
+				<p className="quiet">
+					Built here it uses the {machine.backendWords}. The ready-made one: {machine.releaseWords}.
+				</p>
+			)}
+			{missing.length > 0 && <Missing tools={missing} canBuild={canBuild} />}
 			{engine.builds.length > 0 && (
 				<table className="table models-builds">
 					<thead>
@@ -197,10 +204,10 @@ function OneEngine({
 	);
 }
 
-function Missing({ tools }: { tools: Machine["tools"] }) {
+function Missing({ tools, canBuild }: { tools: Machine["tools"]; canBuild: boolean }) {
 	return (
 		<div className="models-missing">
-			<p>To build from source, this machine still needs:</p>
+			<p>{canBuild ? "To use the graphics card:" : "To build from source, this machine still needs:"}</p>
 			<dl>
 				{tools.map((tool) => (
 					<div key={tool.name}>
@@ -223,7 +230,7 @@ function BuildRow({ build, engine, onOpen }: { build: Build; engine: Shown; onOp
 		building: ["work", build.origin === "release" ? "Downloading" : "Building"],
 		trying: ["work", "Being tried"],
 		ready: used ? ["go", "In use"] : ["idle", "Ready"],
-		failed: ["halt", "Failed"],
+		failed: build.error === "Cancelled." ? ["idle", "Cancelled"] : ["halt", "Failed"],
 		removed: ["idle", "Removed"],
 	};
 	const [state, word] = states[build.state];
@@ -243,7 +250,7 @@ function BuildRow({ build, engine, onOpen }: { build: Build; engine: Shown; onOp
 				) : (
 					<Lamp state={state}>{word}</Lamp>
 				)}
-				{build.error && <small>{build.error}</small>}
+				{build.error && build.error !== "Cancelled." && <small>{build.error}</small>}
 			</td>
 			<td>
 				{build.trial ? (
@@ -269,7 +276,7 @@ function BuildRow({ build, engine, onOpen }: { build: Build; engine: Shown; onOp
 								act(read(api.engines.builds[":id"].promote.$post({ param })), `${build.label} is in use now.`)
 							}
 						>
-							{worse ? "Use it anyway" : "Use it"}
+							{engine.previous === build.id ? "Go back to it" : worse ? "Use it anyway" : "Use it"}
 						</Button>
 					)}
 					{busy && (
@@ -424,6 +431,8 @@ function News({ engine, onClose }: { engine: Shown; onClose: () => void }) {
 	);
 }
 
+export const noEngines =
+	"The hub can't build or download engines on Windows yet. Start Ollama or LM Studio instead: the hub finds them by itself.";
 const followHelp = "branch:NAME, tag:PATTERN (# is any number) or commit:SHA";
 
 function AddEngine(props: { recipes: RecipeInfo[]; machines: Record<string, Machine>; onClose: () => void }) {
@@ -435,6 +444,18 @@ function AddEngine(props: { recipes: RecipeInfo[]; machines: Record<string, Mach
 	const [autoBuild, setAutoBuild] = useState(false);
 	if (!recipe || !machine) return null;
 	const own = repo.trim() === recipe.repo;
+	const missing = machine.tools.filter((tool) => !tool.found);
+	if (!machine.canBuild && !machine.canRelease && !missing.length)
+		return (
+			<Dialog
+				open
+				onClose={props.onClose}
+				title="Add an engine"
+				actions={<Button onPress={props.onClose}>Close</Button>}
+			>
+				<p>{noEngines}</p>
+			</Dialog>
+		);
 	return (
 		<Ask
 			title="Add an engine"
@@ -468,7 +489,7 @@ function AddEngine(props: { recipes: RecipeInfo[]; machines: Record<string, Mach
 					? "Building runs this project's code on my machine. That is fine."
 					: "I trust this repository. Building runs its code on my machine."}
 			</Switch>
-			{!machine.canBuild && <Missing tools={machine.tools.filter((tool) => !tool.found)} />}
+			{missing.length > 0 && <Missing tools={missing} canBuild={machine.canBuild} />}
 		</Ask>
 	);
 }

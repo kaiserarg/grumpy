@@ -27,7 +27,10 @@ function Start() {
 	const [adding, setAdding] = useState(false);
 	if (board.data?.projects.length) {
 		const { projects } = board.data;
-		const last = projects.find((one) => one.id === localStorage.getItem(lastProject)) ?? projects[0]!;
+		const last =
+			projects.find((one) => one.id === localStorage.getItem(lastProject)) ??
+			projects.find((one) => one.needsYou) ??
+			projects[0]!;
 		return <Navigate to={`/board/${last.id}`} replace />;
 	}
 	return (
