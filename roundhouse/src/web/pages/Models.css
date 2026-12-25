@@ -197,6 +197,126 @@
 	font-size: 13.5px;
 }
 
+/* Files and engines */
+.models-part,
+.models-engine {
+	display: grid;
+	gap: 10px;
+	grid-template-columns: minmax(0, 1fr);
+	padding-top: 12px;
+}
+.models-part > .head,
+.models-engine > .head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px 16px;
+}
+.models-part .buttons,
+.models-engine .buttons {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+.models-text {
+	max-width: 70ch;
+}
+:is(.models-files, .models-builds, .models-repos, .models-repo-files) small {
+	display: block;
+	font-size: 13px;
+	color: var(--ink-2);
+}
+:is(.models-files, .models-builds) td.do {
+	vertical-align: middle;
+}
+:is(.models-files, .models-builds) .do > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-block: -4px;
+}
+:is(.models-files, .models-builds) .do .button {
+	margin-block: 0;
+}
+.models-files th:first-child {
+	width: 28%;
+}
+.models-files th:nth-child(2) {
+	width: 30%;
+}
+.models-builds th:first-child {
+	width: 20%;
+}
+.models-builds th:nth-child(2) {
+	width: 22%;
+}
+.models-builds th:nth-child(3) {
+	width: 34%;
+}
+.models-path {
+	overflow-wrap: anywhere;
+}
+.models-link {
+	padding: 0;
+	min-height: 28px;
+	color: var(--link);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	white-space: normal;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+.models-log {
+	margin: 0;
+	padding: 12px;
+	max-height: 60vh;
+	min-height: 160px;
+	overflow: auto;
+	background: var(--field);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.models-news {
+	display: grid;
+}
+.models-news li {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr) max-content;
+	gap: 16px;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--rule);
+}
+.models-trial td {
+	vertical-align: top;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.models-trial .lamp {
+	display: flex;
+	margin-top: 4px;
+	font-size: 13px;
+}
+.models-missing {
+	display: grid;
+	gap: 6px;
+}
+.models-missing dl {
+	display: grid;
+	gap: 4px;
+}
+.models-missing dl > div {
+	display: grid;
+	grid-template-columns: 96px minmax(0, 1fr);
+	gap: 12px;
+}
+.models-missing dt {
+	font-weight: 640;
+}
+
 /* One provider's models */
 .models-back {
 	padding-bottom: 4px;
@@ -270,5 +390,36 @@
 	}
 	.models-providers .lamp {
 		white-space: normal;
+	}
+	/* Each row becomes a small block: what it is, how it is, what to do. */
+	:is(.models-files, .models-builds) thead {
+		display: none;
+	}
+	:is(.models-files, .models-builds) tr {
+		display: grid;
+		gap: 6px;
+		padding: 12px 0;
+		border-bottom: 1px solid var(--rule);
+	}
+	:is(.models-files, .models-builds) td {
+		padding: 0;
+		border: 0;
+		text-align: left;
+	}
+	:is(.models-files, .models-builds) td:empty {
+		display: none;
+	}
+	:is(.models-files, .models-builds) .do > div {
+		justify-content: flex-start;
+		margin: 0;
+	}
+	.models-repos .when {
+		display: none;
+	}
+	.models-news li {
+		grid-template-columns: max-content minmax(0, 1fr);
+	}
+	.models-news li > :last-child {
+		grid-column: 2;
 	}
 }
