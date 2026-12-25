@@ -190,6 +190,10 @@ test("a project's settings are changed, and it is taken off the board", async ({
 	const sure = page.getByRole("dialog", { name: "Take yard-signs off the board?" });
 	await expect(sure.getByRole("button", { name: "Keep it" })).toBeFocused();
 	await sure.getByRole("button", { name: "Take it off" }).click();
-	await expect(page).toHaveURL(/\/board\/timetable$/);
-	await expect(page.getByRole("button", { name: /yard-signs/ })).toHaveCount(0);
+	// To another project, whichever comes first.
+	await expect(page).toHaveURL(/\/board\/(?!yard-signs)[\w-]+$/);
+	await expect(page.getByText("yard-signs is off the board.")).toBeVisible();
+	await page.getByRole("button", { name: "Project", exact: false }).first().click();
+	await expect(page.getByRole("option", { name: "website" })).toBeVisible();
+	await expect(page.getByRole("option", { name: "yard-signs" })).toHaveCount(0);
 });
