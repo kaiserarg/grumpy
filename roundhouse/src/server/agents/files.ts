@@ -272,7 +272,10 @@ export async function edit(
 				: "";
 		throw new Problem(hint + notThere(now, old, next, path));
 	}
-	if (old === next) throw new Problem("`old` and `new` are the same, so nothing would change.");
+	if (old === next)
+		throw new Problem(
+			"`old` and `new` are the same, so nothing would change. Put the text as it should become in `new`.",
+		);
 	if (places > 1 && !all) {
 		const at: number[] = [];
 		for (let i = now.indexOf(old); i >= 0; i = now.indexOf(old, i + old.length))
@@ -284,7 +287,7 @@ export async function edit(
 	// Small models send an edit again that worked. When `new` has `old` in it, that would add it a second time.
 	if (places === 1 && next.includes(old) && now.includes(next))
 		throw new Problem(
-			`Nothing to change: ${path} has \`new\` already, from line ${now.slice(0, now.indexOf(next)).split("\n").length}. Go on with what is left to do.`,
+			`Nothing to change: ${path} has \`new\` already, from line ${now.slice(0, now.indexOf(next)).split("\n").length}. This part is done. Next, run the checks, or call finish if they passed.`,
 		);
 	const after = now.split(old).join(next);
 	look?.(now, after);
@@ -349,7 +352,7 @@ function notThere(body: string, old: string, next: string, path: string): string
 		.map((line) => line.trim());
 	const done = next.trim().length > 5 ? placeOf(body, next) : -1;
 	if (done >= 0)
-		return `Nothing to change: ${path} has \`new\` already, from line ${done + 1}, and \`old\` is gone. Go on with what is left to do.`;
+		return `Nothing to change: ${path} has \`new\` already, from line ${done + 1}, and \`old\` is gone. This part is done. Next, run the checks, or call finish if they passed.`;
 	const at = lines.findIndex((_, i) => wanted.every((line, j) => bare[i + j] === line));
 	if (at >= 0)
 		return `\`old\` is not in ${path} exactly: the spaces or tabs differ. The lines there are:\n${lines.slice(at, at + wanted.length).join("\n")}\nCopy them as they are.`;
@@ -371,7 +374,11 @@ function notThere(body: string, old: string, next: string, path: string): string
 		return `\`old\` is not in ${path}. This part is closest, from line ${from + 1}:\n${part.join("\n")}\n\n${differs}Copy the text exactly as it is there.`;
 	}
 	const start = numbered(body, 1, 40, 1500, path, true);
-	return `\`old\` is not in ${path}. Copy lines that are in the file. To add something, put the line before it in \`old\`, and the same line with the new ones after it in \`new\`. The file starts like this:\n${start}`;
+	const last = lines.findLast((line) => line.trim())?.slice(0, 200);
+	const how = last
+		? `To add something at the end, send this last line as \`old\`, and the same line followed by yours as \`new\`:\n${last}`
+		: "Use write_file.";
+	return `Nothing in \`old\` is in ${path}. \`old\` has to be text that is in the file now, not text you want to add. ${how}\n\nThe file starts like this:\n${start}`;
 }
 
 export async function write(root: string, path: string, body: string, look?: Look): Promise<Change> {

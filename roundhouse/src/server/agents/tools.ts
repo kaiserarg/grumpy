@@ -79,7 +79,12 @@ const changed = (desk: Desk, id: string, { path, diff, said }: Change) => {
 	return said;
 };
 
-/** Refuses once what is hardly ever meant: a function that goes missing, or is there twice. */
+/** How many more braces open than close. Those in strings count too, so it only means something as a comparison. */
+const open = (body: string) => (body.match(/\{/g)?.length ?? 0) - (body.match(/\}/g)?.length ?? 0);
+/** Taken out as a whole, and not just its first line. */
+const wholePart = (old: string, next: string) => !next.trim() && old.trim().includes("\n") && !open(old);
+
+/** Refuses once what is hardly ever meant: a function that goes missing or is there twice, a brace too few. */
 const careful =
 	(desk: Desk, path: string, whole: boolean, deletes = false) =>
 	(before: string, after: string) => {
@@ -105,6 +110,12 @@ const careful =
 			twice.map((one) => one.name),
 			`Not changed: ${path} has ${twice.map(({ name, line }) => `${name} at line ${line}`).join(", ")} already, and this would add it a second time. Read the file. If something is wrong with it, change it there. If it is right, go on.`,
 		);
+		if (before.trim() && !open(before) && open(after))
+			once(
+				"braces",
+				[String(open(after))],
+				`Not ${whole ? "written" : "changed"}: ${path} would have ${Math.abs(open(after))} more \`${open(after) > 0 ? "{" : "}"}\` than \`${open(after) > 0 ? "}" : "{"}\`. Look at the last lines of ${whole ? "your text" : "`old` and `new`"} and send it again.`,
+			);
 	};
 
 const known: Record<string, Known> = {
@@ -196,7 +207,7 @@ const known: Record<string, Known> = {
 					str(args.old),
 					str(args.new),
 					yes(args.all),
-					careful(desk, inRoot(desk, args.path), false, !str(args.new).trim()),
+					careful(desk, inRoot(desk, args.path), false, wholePart(str(args.old), str(args.new))),
 				),
 			),
 	},

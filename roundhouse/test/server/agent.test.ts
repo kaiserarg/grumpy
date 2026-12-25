@@ -210,6 +210,8 @@ describe("the loop", () => {
 			answer("", [
 				["edit_file", { path: "f.js", old: "\treturn 1;\n}\n", new: "\treturn 1;\n}\nfunction a() {\n}\n" }],
 			]),
+			answer("", [["edit_file", { path: "f.js", old: "function a() {\n", new: "" }]]),
+			answer("", [["edit_file", { path: "f.js", old: "\treturn 1;\n}", new: "\treturn 4;\n" }]]),
 			answer("", [whole as [string, unknown]]),
 			answer("", [whole as [string, unknown]]),
 			answer("", [finish]),
@@ -218,6 +220,8 @@ describe("the loop", () => {
 		expect(seen(calls[2])).toContain("would remove b from f.js");
 		expect(seen(calls[3])).toContain("f.js has a, b now, and your text doesn't");
 		expect(seen(calls[5])).toContain("f.js has a at line 1 already");
+		expect(seen(calls[6])).toContain("would remove a from f.js");
+		expect(seen(calls[7])).toContain("f.js would have 1 more `{` than `}`");
 		expect(readFileSync(join(worktree, "f.js"), "utf8")).toBe("function c() {\n\treturn 3;\n}\n");
 	});
 
@@ -504,7 +508,7 @@ describe("files", () => {
 		await expect(go("function a() {\n\treturn 9;\n", "x")).rejects.toThrow(
 			"This part is closest, from line 1:\nfunction a() {",
 		);
-		await expect(go("nothing like it", "x")).rejects.toThrow("Copy lines that are in the file");
+		await expect(go("nothing like it", "x")).rejects.toThrow("not text you want to add");
 		await expect(edit(root, "g/a.txt", "x", "y", false)).rejects.toThrow("Did you mean a.txt?");
 		expect(readFileSync(join(root, "f.js"), "utf8")).toBe(body);
 		// Copied together with the line numbers.
