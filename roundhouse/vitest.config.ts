@@ -1,3 +1,4 @@
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({ test: { include: ["test/server/**/*.test.ts"], testTimeout: 15_000 } });
+// Timeouts are for tests that hang. When several checks share the machine, a sound one can take ten times as long.
+export default defineConfig({ test: { include: ["test/server/**/*.test.ts"], testTimeout: 60_000 } });

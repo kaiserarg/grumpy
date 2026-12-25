@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import type { Move, Project, Step } from "../../shared/board.ts";
+import { workerNames } from "../../shared/task.ts";
 import { run as runCommand } from "../agents/sandbox.ts";
 import type { Hub } from "../hub.ts";
+import { modeFor } from "../quota/mode.ts";
 import { outcome } from "../router/learn.ts";
 import { token } from "../secrets.ts";
 import { branchSha, commonDir, contains, git, gitCode, type Tree, treeAt } from "./git.ts";
@@ -265,7 +267,12 @@ export class Board {
 				const worker = hub.workers[name];
 				missing.set(
 					name,
-					worker ? await worker.missing(hub, project) : "This worker isn't part of this version yet.",
+					!worker
+						? "This worker isn't part of this version yet."
+						: name !== "hub" &&
+								modeFor(hub, { who: { type: "task", id: "", project: project.id } }) === "local"
+							? `${workerNames[name]} works in the cloud, and the mode is Local only. Let the hub's own agent work here, or change the mode.`
+							: await worker.missing(hub, project),
 				);
 			}
 			const no = missing.get(name);
