@@ -26,7 +26,7 @@ import {
 } from "../../src/server/engines/builds.ts";
 import { addEngine, look } from "../../src/server/engines/follow.ts";
 import { progressOf, whatWentWrong } from "../../src/server/engines/log.ts";
-import { cleanEnv } from "../../src/server/engines/process.ts";
+import { cleanEnv, run } from "../../src/server/engines/process.ts";
 import { llama } from "../../src/server/engines/recipe.ts";
 import { github } from "../../src/server/engines/release.ts";
 import { judge, patience } from "../../src/server/engines/trial.ts";
@@ -261,7 +261,7 @@ test("cancelling ends everything the build started, and the next in the queue go
 	expect(only(hub).builds.find((one) => one.id === next)?.state).toBe("queued");
 	expect((await call(`/api/engines/builds/${hanging}/cancel`, { method: "POST" })).status).toBe(200);
 	await idle(hub);
-	expect(alive(child)).toBe(false);
+	await vi.waitFor(() => expect(alive(child)).toBe(false), 2000);
 	expect(only(hub).builds.map((one) => [one.id, one.state, one.error])).toEqual([
 		[next, "ready", null],
 		[hanging, "failed", "Cancelled."],
@@ -280,9 +280,30 @@ test("closing the hub stops a build and leaves no process", async () => {
 	await requestBuild(hub, await add(hub));
 	await vi.waitFor(() => expect(child).toBeGreaterThan(0), 10_000);
 	await hub.close();
-	expect(alive(child)).toBe(false);
+	// Killed by now, though a busy machine may need a moment to clear it away.
+	await vi.waitFor(() => expect(alive(child)).toBe(false), 2000);
 	// The helper closes it again at the end; that has to be harmless here.
 	hub.close = async () => {};
+});
+
+test("stopping a command also ends a child that doesn't listen", async () => {
+	const stop = new AbortController();
+	let child = 0;
+	const script = `sh -c 'trap "" TERM; echo ready >&2; exec sleep 300' >/dev/null 2>"$0" & echo "child $!"; wait`;
+	const said = join(mkdtempSync(join(tmpdir(), "stubborn-")), "said");
+	onTestFinished(() => rmSync(dirname(said), { recursive: true, force: true }));
+	const ran = run("sh", ["-c", script, said], {
+		signal: stop.signal,
+		line: (text) => {
+			child ||= Number(/child (\d+)/.exec(text)?.[1] ?? 0);
+		},
+	});
+	const stopped = expect(ran).rejects.toThrow("Stopped");
+	await vi.waitFor(() => expect(readFileSync(said, "utf8")).toContain("ready"), 10_000);
+	await vi.waitFor(() => expect(child).toBeGreaterThan(0), 10_000);
+	stop.abort();
+	await stopped;
+	await vi.waitFor(() => expect(alive(child)).toBe(false), 2000);
 });
 
 test("what a killed hub left running is stopped, but not a stranger with the same number", async () => {
