@@ -9,17 +9,14 @@ import { split } from "../board/split.ts";
 import {
 	addProject,
 	addTask,
-	callsOf,
+	detailOf,
 	editProject,
 	editTask,
 	type LandingRow,
 	landing,
-	landingsOf,
-	messagesOf,
 	projectBy,
 	projects,
 	Refused,
-	runsOf,
 	steps,
 	taskBy,
 	taskNumber,
@@ -125,13 +122,7 @@ export const boardRoutes = (hub: Hub) => {
 		)
 		.get("/projects/:project/tasks/:number", (c) => {
 			const task = taskNumber(hub, c.req.param("project"), number(c, "number"));
-			return c.json({
-				task,
-				runs: runsOf(hub, task.id),
-				calls: callsOf(hub, task.id),
-				landings: landingsOf(hub, task.id),
-				messages: messagesOf(hub, task.id),
-			});
+			return c.json(detailOf(hub, task));
 		})
 		.patch("/tasks/:id", body(TaskPatch), (c) => {
 			editTask(hub, number(c), c.req.valid("json"));

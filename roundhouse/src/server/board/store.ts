@@ -18,6 +18,7 @@ import {
 	type Step,
 	type StepRow,
 	type Task,
+	type TaskDetail,
 	type TaskMessage,
 	type TaskPatch,
 	type TaskState,
@@ -358,21 +359,28 @@ export function taskNumber(hub: Hub, project: string, number: number): Task {
 	if (!row) throw new Refused("There is no such task.", 404);
 	return toTasks(hub, [row])[0]!;
 }
-export const runsOf = (hub: Hub, task: number) =>
+const runsOf = (hub: Hub, task: number) =>
 	hub.db.all<RunRow>("SELECT * FROM runs WHERE task = ? ORDER BY started_at DESC, rowid DESC", task).map(run);
-export const callsOf = (hub: Hub, task: number) =>
+const callsOf = (hub: Hub, task: number) =>
 	hub.db.all<RunCalls>(
 		`SELECT r.id AS run, l.model, count(*) AS calls FROM runs r JOIN ledger l ON l.thread = r.id
 		WHERE r.task = ? GROUP BY r.id, l.model ORDER BY calls DESC, l.model`,
 		task,
 	);
-export const landingsOf = (hub: Hub, task: number) =>
+const landingsOf = (hub: Hub, task: number) =>
 	hub.db.all<LandingRow>("SELECT * FROM landings WHERE task = ? ORDER BY id DESC", task).map(landing);
-export const messagesOf = (hub: Hub, task: number) =>
+const messagesOf = (hub: Hub, task: number) =>
 	hub.db.all<TaskMessage>(
 		'SELECT id, sender AS "from", receiver AS "to", text, at FROM agent_messages WHERE task = ? ORDER BY id',
 		task,
 	);
+export const detailOf = (hub: Hub, task: Task): TaskDetail => ({
+	task,
+	runs: runsOf(hub, task.id),
+	calls: callsOf(hub, task.id),
+	landings: landingsOf(hub, task.id),
+	messages: messagesOf(hub, task.id),
+});
 export function steps(
 	hub: Hub,
 	id: string,
