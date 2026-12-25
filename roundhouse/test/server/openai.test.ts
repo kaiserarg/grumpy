@@ -445,6 +445,11 @@ test("OpenAI: failing and running out of room in the middle", async () => {
 	});
 });
 
+test("a refusal says who declined", async () => {
+	const { run } = await serve((response) => sse(response, [delta({ refusal: "No." }), delta({}, "stop")]));
+	expect(await run()).toMatchObject({ text: "No.", done: { stop: "refusal", note: "acme declined this." } });
+});
+
 test("errors get the right code, a time to try again, and never the key", async () => {
 	const cases: [number, unknown, Record<string, string>, string][] = [
 		[401, { error: { message: `Incorrect API key provided: ${KEY}`, code: "invalid_api_key" } }, {}, "auth"],

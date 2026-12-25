@@ -120,6 +120,7 @@ export async function* responses(caller: Caller, target: Target, call: Call): As
 		stop: called ? "tool" : stop,
 		message,
 		usage: usage ?? guessUsage(call.messages, message),
+		...(!called && stop === "refusal" ? { note: `${caller.name} declined this.` } : {}),
 	};
 }
 
@@ -130,6 +131,8 @@ function request(target: Target, call: Call): Record<string, unknown> {
 		input: history(target, call.messages),
 		stream: true,
 		store: false,
+		// Sends requests that start the same to the same machine there, where their beginning is cached.
+		...(call.thread ? { prompt_cache_key: call.thread } : {}),
 		...(call.maxOutput ? { max_output_tokens: Math.max(16, call.maxOutput) } : {}),
 		...(thinks || call.effort
 			? { reasoning: { ...(call.effort ? { effort: call.effort } : {}), summary: "auto" } }

@@ -151,7 +151,13 @@ async function* chat(caller: Caller, target: Target, call: Call): AsyncGenerator
 			: finish === "length"
 				? "length"
 				: "end";
-	yield { type: "done", stop, message, usage: usage ?? guessUsage(call.messages, message) };
+	yield {
+		type: "done",
+		stop,
+		message,
+		usage: usage ?? guessUsage(call.messages, message),
+		...(stop === "refusal" ? { note: `${caller.name} declined this.` } : {}),
+	};
 }
 
 function count(usage: NonNullable<Chunk["usage"]>): Usage {
