@@ -7,6 +7,7 @@ import { boardRoutes } from "./board.ts";
 import { chat } from "./chat.ts";
 import { engineRoutes } from "./engines.ts";
 import { events } from "./events.ts";
+import { files } from "./files.ts";
 import { modelRoutes } from "./models.ts";
 import { quotaRoutes } from "./quotas.ts";
 import { routing } from "./routing.ts";
@@ -16,11 +17,12 @@ export const api = (hub: Hub) =>
 		.route("/events", events(hub))
 		.route("/models", modelRoutes(hub))
 		.route("/chat", chat(hub))
+		.route("/files", files(hub))
+		.route("/apps", appRoutes(hub))
+		.route("/routing", routing(hub))
+		.route("/quotas", quotaRoutes(hub))
 		.route("/approvals", approvals(hub))
 		.route("/board", boardRoutes(hub))
-		.route("/quotas", quotaRoutes(hub))
-		.route("/routing", routing(hub))
-		.route("/apps", appRoutes(hub))
 		.route("/engines", engineRoutes(hub));
 
 export type Api = ReturnType<typeof api>;
