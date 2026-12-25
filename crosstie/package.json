@@ -6,7 +6,8 @@
 	"license": "MIT",
 	"type": "module",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./tools": "./src/tools.ts"
 	},
 	"bin": {
 		"crosstie": "./src/cli.ts"
@@ -14,5 +15,12 @@
 	"scripts": {
 		"typecheck": "tsc",
 		"test": "vitest run"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/server": "^2.6.0",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@modelcontextprotocol/client": "^2.6.0"
 	}
 }
