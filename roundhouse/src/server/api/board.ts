@@ -1,6 +1,14 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
-import { Move, NewProject, NewTask, ProjectPatch, ProposedList, TaskPatch } from "../../shared/board.ts";
+import {
+	Move,
+	NewProject,
+	NewTask,
+	ProjectPatch,
+	ProposedList,
+	TaskPatch,
+	WorkerName,
+} from "../../shared/board.ts";
 import { boardOf } from "../board/board.ts";
 import { taskDiff } from "../board/diff.ts";
 import { GitError } from "../board/git.ts";
@@ -89,6 +97,17 @@ export const boardRoutes = (hub: Hub) => {
 		.delete("/projects/:project", async (c) => {
 			await board.removeProject(c.req.param("project"));
 			return c.json({ ok: true });
+		})
+		.get("/projects/:project/workers", async (c) => {
+			const project = one(c.req.param("project"));
+			const all = WorkerName.options.map(async (name) => {
+				const worker = hub.workers[name];
+				return {
+					name,
+					missing: worker ? await worker.missing(hub, project) : "Not part of this version yet.",
+				};
+			});
+			return c.json({ workers: await Promise.all(all) });
 		})
 		.post("/projects/:project/check", async (c) => {
 			await board.tryCommands(c.req.param("project"));
