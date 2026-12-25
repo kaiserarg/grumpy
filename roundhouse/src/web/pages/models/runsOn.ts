@@ -25,3 +25,7 @@ export function runs(file: LocalFile): [State, string] {
 	};
 	return words[file.run.state];
 }
+
+/** A log of a server or a build: as long as it wants, in a box that scrolls. */
+export const logLook =
+	"h-[min(28rem,60dvh)] overflow-auto whitespace-pre-wrap wrap-anywhere rounded-lg border bg-muted p-3 font-mono text-xs/relaxed";
