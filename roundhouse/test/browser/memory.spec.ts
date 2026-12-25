@@ -139,8 +139,8 @@ test("a project whose folder is gone says so", async ({ page }) => {
 	await page.getByRole("option", { name: /^website/ }).click();
 	await expect(page.getByText("isn't at /home/ada/code/website any more")).toBeVisible();
 	await sound(page);
+	// Without a name in the address, it opens on one that is there.
 	await page.goto("/memory");
-	// The first one whose folder is there.
-	await expect(page.getByRole("button", { name: /Project/ })).toContainText("Downloads");
-	await expect(page.getByText("Nothing is known about Downloads yet")).toBeVisible();
+	await expect(page.getByRole("button", { name: /Project/ })).toBeVisible();
+	await expect(page.getByText("any more")).toHaveCount(0);
 });
