@@ -26,33 +26,37 @@ export function Checks({ landings, project }: { landings: Landing[]; project: Pr
 	const one = all.find(({ id }) => String(id) === chosen) ?? all[0];
 	if (!one) {
 		return (
-			<Empty>
-				{project.checks.trim() ? (
-					<>
-						When an agent says it is done, this runs on its work merged with {project.target}:{" "}
-						<code className="commands">{project.checks.trim()}</code>
-					</>
-				) : (
-					"This project has no checks. Add the commands that must pass before anything lands, in the project's settings on the board."
-				)}
-			</Empty>
+			<div className="p-4">
+				<Empty>
+					{project.checks.trim() ? (
+						<>
+							When an agent says it is done, this runs on its work merged with {project.target}:
+							<code className="mt-2 block whitespace-pre-wrap text-foreground">{project.checks.trim()}</code>
+						</>
+					) : (
+						"This project has no checks. Add the commands that must pass before anything lands, in the project's settings on the board."
+					)}
+				</Empty>
+			</div>
 		);
 	}
 	const [state, said] = words(one);
 	const took = one.startedAt && one.endedAt ? Date.parse(one.endedAt) - Date.parse(one.startedAt) : null;
 	return (
-		<div className="task-checks">
-			<div className="bar">
-				<p>
-					<Lamp state={state}>{said}</Lamp>{" "}
-					<span className="quiet dense">
-						{[took !== null && duration(took), ago(one.endedAt ?? one.createdAt)].filter(Boolean).join(", ")}
-					</span>
-				</p>
+		<div className="flex flex-col @4xl:h-full">
+			<div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-1.5">
+				<Lamp state={state} className="font-medium">
+					{said}
+				</Lamp>
+				<span className="text-muted-foreground">
+					{[took !== null && duration(took), ago(one.endedAt ?? one.createdAt)].filter(Boolean).join(", ")}
+				</span>
 				{all.length > 1 && (
 					<Select
 						label="Which checks"
 						hideLabel
+						small
+						className="ml-auto w-auto min-w-0"
 						value={String(one.id)}
 						onChange={setChosen}
 						options={all.map((other) => ({
@@ -61,8 +65,8 @@ export function Checks({ landings, project }: { landings: Landing[]; project: Pr
 						}))}
 					/>
 				)}
+				{one.note && <p className="wrap-anywhere w-full pb-1">{one.note}</p>}
 			</div>
-			{one.note && <p>{one.note}</p>}
 			<Output key={one.id} landing={one} />
 		</div>
 	);
@@ -72,13 +76,22 @@ function Output({ landing }: { landing: Landing }) {
 	const text = useOutput(landing);
 	// The end is where a failure is.
 	const { pane, scrolled } = useEnd<HTMLPreElement>();
-	if (text === null) return <Loading />;
+	if (text === null)
+		return (
+			<div className="p-4">
+				<Loading />
+			</div>
+		);
 	if (!text.trim()) {
-		return <p className="quiet">{landing.endedAt ? "It wrote nothing." : "Nothing written yet."}</p>;
+		return (
+			<p className="p-4 text-muted-foreground">
+				{landing.endedAt ? "It wrote nothing." : "Nothing written yet."}
+			</p>
+		);
 	}
 	return (
 		<pre
-			className="out whole"
+			className="wrap-anywhere min-h-0 flex-1 overflow-auto whitespace-pre-wrap px-4 py-3 text-[0.8125rem]/relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @max-4xl:max-h-[70dvh]"
 			ref={pane}
 			// biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to reach it
 			tabIndex={0}

@@ -1,12 +1,15 @@
-import { X } from "@phosphor-icons/react";
-import { useState } from "react";
+import { cn } from "cn";
+import { XIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Priority, Project, Task, TaskDetail, TaskPatch, WorkerName } from "../../../shared/board.ts";
 import type { Model } from "../../../shared/model.ts";
 import { Markdown } from "../../chat/Markdown.tsx";
-import { count, moneyOf, short } from "../../lib/words.ts";
-import { Button, Dialog, Field, IconButton, Lamp, Select, type State } from "../../ui/index.tsx";
+import { ago, count, moneyOf, short } from "../../lib/words.ts";
+import { Button, Dialog, Field, IconButton, Lamp, Section, Select, type State } from "../../ui/index.tsx";
 import { act, change, resume, stop, useLearned } from "./data.ts";
+import { type Stop, stops } from "./line.ts";
 
 const workers: Record<WorkerName, string> = {
 	hub: "Roundhouse",
@@ -21,6 +24,7 @@ export function Side(props: {
 	tasks: Task[];
 	models: Model[];
 	label: (model: string) => string;
+	className?: string;
 }) {
 	const { detail, project, tasks, label } = props;
 	const { task, runs } = detail;
@@ -33,29 +37,40 @@ export function Side(props: {
 	const callsIn = (run?: string) =>
 		detail.calls.reduce((sum, one) => sum + (!run || one.run === run ? one.calls : 0), 0);
 	return (
-		<aside className="task-side" aria-label="About the task">
-			<section>
-				<header>
-					<h2>What done means</h2>
-					{!landed && (
-						<Button small look="bare" onPress={() => setDialog("task")}>
+		<aside
+			aria-label="About the task"
+			className={cn(
+				"relative grid grid-cols-[minmax(0,1fr)] content-start gap-7 px-4 pt-3.5 pb-8 @4xl:overflow-y-auto @4xl:border-l @max-4xl:border-t",
+				props.className,
+			)}
+			// It scrolls, and a landed task has nothing in it to focus
+			tabIndex={landed ? 0 : undefined}
+		>
+			<Section
+				title="What done means"
+				className="gap-1.5"
+				tools={
+					!landed && (
+						<Button small look="bare" className="-mr-2.5" onPress={() => setDialog("task")}>
 							Edit
 						</Button>
-					)}
-				</header>
+					)
+				}
+			>
 				{task.doneWhen.trim() ? (
-					<Markdown text={task.doneWhen.trim()} whole />
+					<div className="[&_.chat-prose]:text-sm! [&_.chat-prose_:is(ol,ul)]:pl-4.5!">
+						<Markdown text={task.doneWhen.trim()} whole />
+					</div>
 				) : (
-					<p className="quiet">Not written down. An agent goes by the title alone.</p>
+					<p className="text-muted-foreground">Not written down. An agent goes by the title alone.</p>
 				)}
-			</section>
+			</Section>
 			{needs.length > 0 && (
-				<section>
-					<h2>Waits for</h2>
-					<ul className="needs">
+				<Section title="Waits for" className="gap-1.5">
+					<ul className="grid gap-2.5">
 						{needs.map((one) => (
-							<li key={one.id}>
-								<Link to={`/board/${project.id}/${one.number}`}>
+							<li key={one.id} className="wrap-anywhere grid gap-0.5">
+								<Link to={`/board/${project.id}/${one.number}`} className={link}>
 									#{one.number} {one.title}
 								</Link>
 								<Lamp state={one.state === "landed" ? "go" : one.state === "working" ? "work" : "idle"}>
@@ -64,72 +79,66 @@ export function Side(props: {
 							</li>
 						))}
 					</ul>
-				</section>
+				</Section>
 			)}
-			<section>
-				<header>
-					<h2>Who works on it</h2>
-					{!landed && (
-						<Button small look="bare" onPress={() => setDialog("who")}>
+			<Section
+				title="Who works on it"
+				className="gap-1.5"
+				tools={
+					!landed && (
+						<Button small look="bare" className="-mr-2.5" onPress={() => setDialog("who")}>
 							Change
 						</Button>
-					)}
-				</header>
-				<p>
+					)
+				}
+			>
+				<p className="wrap-anywhere">
 					{workers[worker]}
-					{worker === "hub" && <span className="quiet">, model {label(model)}</span>}
+					{worker === "hub" && <span className="text-muted-foreground">, model {label(model)}</span>}
 				</p>
-			</section>
+			</Section>
+			<Way detail={detail} project={project} />
 			<Learned project={project.id} number={task.number} />
 			{runs.length > 0 && (
-				<section>
-					<h2>What it cost</h2>
-					<table className="table">
-						<thead>
-							<tr>
-								<th>Try</th>
-								{detail.calls.length > 0 && <th className="num">Calls</th>}
-								<th className="num">Tokens</th>
-								<th className="num">Dollars</th>
-							</tr>
-						</thead>
-						<tbody>
+				<Section title="What it cost" className="gap-0.5">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Try</TableHead>
+								{detail.calls.length > 0 && <TableHead className={num}>Calls</TableHead>}
+								<TableHead className={num}>Tokens</TableHead>
+								<TableHead className={num}>Dollars</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
 							{[...runs]
 								.sort((a, b) => a.startedAt.localeCompare(b.startedAt))
 								.map((run, index) => (
-									<tr key={run.id}>
-										<td>
+									<TableRow key={run.id}>
+										<TableCell className="py-1.5">
 											{index + 1}, {run.agent}
-										</td>
-										{detail.calls.length > 0 && <td className="num">{count(callsIn(run.id))}</td>}
-										<td className="num">{short(run.tokens)}</td>
-										<td className="num">{moneyOf(run).replace("$", "")}</td>
-									</tr>
+										</TableCell>
+										{detail.calls.length > 0 && (
+											<TableCell className={num}>{count(callsIn(run.id))}</TableCell>
+										)}
+										<TableCell className={num}>{short(run.tokens)}</TableCell>
+										<TableCell className={num}>{moneyOf(run).replace("$", "")}</TableCell>
+									</TableRow>
 								))}
-						</tbody>
-						{runs.length > 1 && (
-							<tfoot>
-								<tr>
-									<td>
-										<strong>Together</strong>
-									</td>
-									{detail.calls.length > 0 && (
-										<td className="num">
-											<strong>{count(callsIn())}</strong>
-										</td>
-									)}
-									<td className="num">
-										<strong>{short(task.tokens)}</strong>
-									</td>
-									<td className="num">
-										<strong>{moneyOf(task).replace("$", "")}</strong>
-									</td>
-								</tr>
-							</tfoot>
-						)}
-					</table>
-					{used.length > 0 && <p className="quiet small">{used.map(label).join(", ")}</p>}
-				</section>
+							{runs.length > 1 && (
+								<TableRow className="font-medium">
+									<TableCell className="py-1.5">Together</TableCell>
+									{detail.calls.length > 0 && <TableCell className={num}>{count(callsIn())}</TableCell>}
+									<TableCell className={num}>{short(task.tokens)}</TableCell>
+									<TableCell className={num}>{moneyOf(task).replace("$", "")}</TableCell>
+								</TableRow>
+							)}
+						</TableBody>
+					</Table>
+					{used.length > 0 && (
+						<p className="pt-1.5 text-muted-foreground text-xs">{used.map(label).join(", ")}</p>
+					)}
+				</Section>
 			)}
 			{dialog === "task" && <EditTask task={task} tasks={tasks} onClose={() => setDialog(null)} />}
 			{dialog === "who" && (
@@ -142,6 +151,53 @@ export function Side(props: {
 				/>
 			)}
 		</aside>
+	);
+}
+
+const num = "py-1.5 text-right whitespace-nowrap";
+const link = "underline-offset-3 hover:underline";
+
+const signs: Record<Stop["state"], State> = { done: "go", now: "work", bad: "halt", ahead: "idle" };
+/** From claimed to landed: how far it is, and how long each part took. */
+function Way({ detail, project }: { detail: TaskDetail; project: Project }) {
+	const [now, setNow] = useState(Date.now);
+	const going = !!detail.task.run;
+	useEffect(() => {
+		if (!going) return;
+		setNow(Date.now());
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, [going]);
+	return (
+		<Section title="Where it is" className="gap-2">
+			<ol className="grid gap-1.5" aria-label="Where it is">
+				{stops(detail, project, now).map((stop) => (
+					<li
+						key={stop.name}
+						className="flex items-start gap-2 leading-5"
+						aria-current={stop.state === "now" ? "step" : undefined}
+					>
+						<Lamp
+							// A review goes on when a person does something, not by itself.
+							state={stop.state === "now" && stop.name === "Review" ? "look" : signs[stop.state]}
+							className={cn("w-22 shrink-0", stop.state === "ahead" && "text-muted-foreground")}
+						>
+							{stop.name}
+						</Lamp>
+						<span className="wrap-anywhere min-w-0 flex-1 text-muted-foreground">{stop.words}</span>
+						{stop.at && (
+							<time
+								className="shrink-0 text-muted-foreground text-xs/5"
+								dateTime={stop.at}
+								title={new Date(stop.at).toLocaleString("en-US")}
+							>
+								{ago(stop.at, now)}
+							</time>
+						)}
+					</li>
+				))}
+			</ol>
+		</Section>
 	);
 }
 
@@ -159,19 +215,20 @@ function Learned({ project, number }: { project: string; number: number }) {
 	const { data } = useLearned(project, number);
 	if (!data?.length) return null;
 	return (
-		<section>
-			<h2>What it learned</h2>
-			<ul className="learned">
+		<Section title="What it learned" className="gap-1.5">
+			<ul className="grid gap-2.5">
 				{data.map(({ piece, state }) => (
-					<li key={piece.id}>
-						<Link to={`/memory/${project}/${piece.id}`}>{piece.claim}</Link>
+					<li key={piece.id} className="wrap-anywhere grid gap-0.5">
+						<Link to={`/memory/${project}/${piece.id}`} className={link}>
+							{piece.claim}
+						</Link>
 						<Lamp state={(standing[state] ?? standing.elsewhere!)[0]}>
 							{(standing[state] ?? standing.elsewhere!)[1]}
 						</Lamp>
 					</li>
 				))}
 			</ul>
-		</section>
+		</Section>
 	);
 }
 
@@ -240,7 +297,7 @@ function EditTask({ task, tasks, onClose }: { task: Task; tasks: Task[]; onClose
 					{ id: "3", label: "Whenever" },
 				]}
 			/>
-			<div className="task-needs-edit">
+			<div className="grid gap-1.5">
 				{(others.length > 0 || needs.length > 0) && (
 					<Select
 						label="Waits for"
@@ -254,14 +311,14 @@ function EditTask({ task, tasks, onClose }: { task: Task; tasks: Task[]; onClose
 					const one = tasks.find((other) => other.id === id);
 					const name = one ? `#${one.number} ${one.title}` : `A task that is gone`;
 					return (
-						<div key={id}>
-							<span>{name}</span>
+						<div key={id} className="flex items-center justify-between gap-3 border-b py-1">
+							<span className="wrap-anywhere min-w-0">{name}</span>
 							<IconButton
 								small
 								label={`Don't wait for ${name}`}
 								onPress={() => setNeeds(needs.filter((n) => n !== id))}
 							>
-								<X size={14} />
+								<XIcon />
 							</IconButton>
 						</div>
 					);
@@ -342,7 +399,7 @@ function Who(props: {
 				/>
 			)}
 			{task.run && (
-				<p className="quiet">
+				<p className="text-muted-foreground">
 					{task.run.agent} is on it now. It stops, and the next one goes on from what it left on the branch,{" "}
 					{count(task.run.tokens)} tokens in.
 				</p>
