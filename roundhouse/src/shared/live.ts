@@ -4,6 +4,7 @@ export type Topic =
 	| "conversations"
 	| "answers" // an answer being written; data: Grown in shared/chat.ts
 	| "usage"
+	| "logs" // reading what Claude Code and Codex keep
 	| "quotas"
 	| "routing" // data: { chosen, kind } of a request that was just routed
 	| "engines"
