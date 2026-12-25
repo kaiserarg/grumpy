@@ -46,6 +46,8 @@ const SHA = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
 const TIME = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}Z$/;
 const KINDS = ["fact", "decision", "rule", "failed", "question", "howto"];
 
+const STATES = ["holds", "check", "shaken", "replaced", "refuted", "undone", "elsewhere", "withdrawn"];
+
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
@@ -57,6 +59,7 @@ const isLine = (value: unknown, max = 500): value is string =>
 	isText(value, max) && !/[\u0000-\u001f\u007f]/.test(value);
 const isList = (value: unknown, of: (item: unknown) => boolean) => Array.isArray(value) && value.every(of);
 const isId = (value: unknown) => typeof value === "string" && ID.test(value);
+const isPage = (value: unknown) => typeof value === "string" && /^[a-z0-9-]{1,60}$/.test(value);
 const isSha = (value: unknown) => typeof value === "string" && SHA.test(value);
 /** Where it was learned. Empty in a repository that has no commit yet. */
 const isPlace = (value: unknown) => value === "" || isSha(value);
@@ -144,6 +147,19 @@ function wrong(event: unknown): string | null {
 			checks.run = isLine(event.run);
 			checks.pieces = isList(event.pieces, isId);
 			checks.at = isPlace(event.at);
+			break;
+		case "page":
+			checks.page = isPage(event.page);
+			checks.title = isLine(event.title, 200);
+			checks.question = maybe(event.question, (question) => isLine(question, 1000));
+			checks.body = isText(event.body, 20_000);
+			checks.cites = isList(
+				event.cites,
+				(cite) => isObject(cite) && isId(cite.id) && STATES.includes(cite.state as string),
+			);
+			break;
+		case "unpage":
+			checks.page = isPage(event.page);
 	}
 	const bad = Object.keys(checks).filter((field) => !checks[field]);
 	return bad.length ? `bad ${bad.join(", ")}` : null;

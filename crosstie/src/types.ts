@@ -59,7 +59,18 @@ export type Event =
 	| (Base & { t: "refute"; piece: Id; reason: string; at: string })
 	| (Base & { t: "withdraw"; piece?: Id; run?: string; reason: string })
 	| (Base & { t: "landed"; from: string[]; to: string })
-	| (Base & { t: "seen"; run: string; pieces: Id[]; at: string });
+	| (Base & { t: "seen"; run: string; pieces: Id[]; at: string })
+	/** A page for people. Written again, it is a new event with the same `page`. */
+	| (Base & {
+			t: "page";
+			page: string;
+			title: string;
+			question?: string;
+			body: string;
+			/** The facts it names, as they stood when it was written. */
+			cites: { id: Id; state: State }[];
+	  })
+	| (Base & { t: "unpage"; page: string });
 
 export type State =
 	"holds" | "check" | "shaken" | "replaced" | "refuted" | "undone" | "elsewhere" | "withdrawn";
@@ -178,9 +189,48 @@ export type Edge = {
 /** The project's memory at one moment, for whoever draws it. */
 export type Picture = { project: string; on: string; pieces: Standing[]; repos: Record<string, string> };
 
+export type PageInput = {
+	title: string;
+	/** What it answers. */
+	question?: string;
+	/** Headings, paragraphs and lists. After each statement the ids of its facts, like [a1b2c3d4]. */
+	body: string;
+	/** The page it is a new version of. */
+	page?: string;
+	by: By;
+};
+export type ListedPage = {
+	page: string;
+	title: string;
+	question?: string;
+	on: string;
+	by: By;
+	versions: number;
+	/** How many of its facts stand differently now. */
+	changed: number;
+};
+export type PageFact = {
+	id: Id;
+	claim: string;
+	/** How it stood when the page was written, and how it stands now. */
+	state: State;
+	now: State;
+	because?: string;
+	/** What took its place. */
+	newer?: { id: Id; claim: string };
+};
+export type Page = ListedPage & {
+	body: string;
+	facts: PageFact[];
+	/** Learned since, and about the same question. */
+	fresh: { id: Id; claim: string }[];
+};
+
 export interface Crosstie {
 	/** The name of the project. */
 	readonly project: string;
+	/** What someone who reads should know about how current this is, if anything. */
+	readonly notice: string | null;
 	/** Settles a subject. There is only ever one current answer. */
 	decide(input: DecideInput): Promise<Decided>;
 	/** What is true about a subject ("pricing.free-tier"), an area ("pricing"), some words, or everything. */
@@ -215,6 +265,12 @@ export interface Crosstie {
 		depth?: number;
 		limit?: number;
 	}): Promise<{ nodes: Node[]; edges: Edge[] }>;
+	/** Keeps a page for people. Refused when it names a fact that doesn't exist, or none. */
+	savePage(input: PageInput): Promise<Page>;
+	pages(): Promise<ListedPage[]>;
+	page(id: string): Promise<Page | null>;
+	/** False when there is no such page. */
+	dropPage(id: string, by: By): Promise<boolean>;
 	/** Tells when events were added, by this process or another. */
 	watch(listener: () => void): () => void;
 	close(): void;

@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import type { Sql } from "./sql.ts";
 import { oneLine, repeats, type Said, said, tokensIn } from "./text.ts";
 import type { By, Change, Id, Piece, Recalled, Standing, State } from "./types.ts";
 import { fileNode, type Ranker, symbolNode, taskNode } from "./web.ts";
@@ -14,39 +14,39 @@ export const trusts = (a: { by: By }, b: { by: By }) => TRUST[a.by.trust] - TRUS
 const parts = (text: string) =>
 	text.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2").replace(/[^\p{L}\p{N}]+/gu, " ");
 
-/** Full-text search over all pieces. In memory: 5,000 take some 50 ms, and nothing has to be kept in step on disk. */
+/** Full-text search over all pieces. Here that is in memory: 5,000 take some 50 ms, and nothing has to be kept in step. */
 export class Search {
-	#db = new DatabaseSync(":memory:");
-	#known = new Set<Id>();
-	#insert;
-	#find;
+	readonly #sql: Sql;
+	readonly #table: string;
+	readonly #known: Set<Id>;
 
-	constructor() {
-		this.#db.exec(
-			"CREATE VIRTUAL TABLE piece USING fts5(id UNINDEXED, claim, slot, code, why, tokenize = 'porter unicode61')",
+	/** On a host it is a table that stays, one for each project. */
+	constructor(sql: Sql, table = "piece") {
+		this.#sql = sql;
+		this.#table = table;
+		sql.exec(
+			`CREATE VIRTUAL TABLE IF NOT EXISTS ${table} USING fts5(id UNINDEXED, claim, slot, code, why, tokenize = 'porter unicode61')`,
 		);
-		this.#insert = this.#db.prepare("INSERT INTO piece VALUES (?, ?, ?, ?, ?)");
-		this.#find = this.#db.prepare(
-			"SELECT id, -bm25(piece, 0, 4, 4, 2, 1) AS score FROM piece WHERE piece MATCH ? ORDER BY score DESC, id",
-		);
+		this.#known = new Set(sql.all<{ id: Id }>(`SELECT id FROM ${table}`).map(({ id }) => id));
 	}
 
 	add(pieces: Piece[]) {
 		const fresh = pieces.filter(({ id }) => !this.#known.has(id));
 		if (!fresh.length) return;
-		this.#db.exec("BEGIN");
-		for (const piece of fresh) {
-			this.#known.add(piece.id);
-			const code = piece.ties.map(({ path, symbol = "" }) => `${path} ${symbol}`).join(" ");
-			this.#insert.run(
-				piece.id,
-				`${piece.claim} ${parts(piece.claim)}`,
-				`${piece.slot ?? ""} ${piece.value ?? ""}`,
-				`${code} ${parts(code)}`,
-				piece.why ?? "",
-			);
-		}
-		this.#db.exec("COMMIT");
+		this.#sql.transaction(() => {
+			for (const piece of fresh) {
+				const code = piece.ties.map(({ path, symbol = "" }) => `${path} ${symbol}`).join(" ");
+				this.#sql.run(
+					`INSERT INTO ${this.#table} VALUES (?, ?, ?, ?, ?)`,
+					piece.id,
+					`${piece.claim} ${parts(piece.claim)}`,
+					`${piece.slot ?? ""} ${piece.value ?? ""}`,
+					`${code} ${parts(code)}`,
+					piece.why ?? "",
+				);
+			}
+		});
+		for (const { id } of fresh) this.#known.add(id);
 	}
 
 	/** The best matches that `keep` lets through, the best one at 1. */
@@ -58,8 +58,11 @@ export class Search {
 		if (!words.length) return found;
 		// Quoted, so no word can be an operator.
 		let best = 0;
-		for (const row of this.#find.iterate(words.map((word) => `"${word}"`).join(" OR "))) {
-			const { id, score } = row as { id: Id; score: number };
+		const rows = this.#sql.all<{ id: Id; score: number }>(
+			`SELECT id, -bm25(${this.#table}, 0, 4, 4, 2, 1) AS score FROM ${this.#table} WHERE ${this.#table} MATCH ? ORDER BY score DESC, id`,
+			words.map((word) => `"${word}"`).join(" OR "),
+		);
+		for (const { id, score } of rows) {
 			if (!keep(id)) continue;
 			best ||= score;
 			// Matches on one common word are noise next to one that matches the question.
@@ -70,7 +73,7 @@ export class Search {
 	}
 
 	close() {
-		this.#db.close();
+		this.#sql.close();
 	}
 }
 const COMMON = new Set(

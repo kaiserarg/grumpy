@@ -1,73 +1,67 @@
-// Where everything is kept: one SQLite file per machine, for all projects and all agents. It isn't in git, because
-// what a team decided doesn't belong to a branch, to one repository, or to everyone who can clone that.
+// Where everything is kept on this machine: one SQLite file for all projects and all agents. It isn't in git, because
+// what a team decided doesn't belong to a branch, to one repository, or to everyone who can clone that. A project can
+// be shared through a host: then this is a copy of what is there, and only the host settles a subject.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { type Damaged, idOf, type NewEvent, parse } from "./events.ts";
+import type { NewEvent } from "./events.ts";
 import type { Git } from "./git.ts";
-import type { Event, Id } from "./types.ts";
+import { Away, Host, hostOf, type News } from "./host.ts";
+import {
+	checked,
+	Log,
+	nameOf,
+	type Read,
+	type Ready,
+	type Repo,
+	readLines,
+	SCHEMA,
+	type Settles,
+	SHARING,
+	VERSION,
+} from "./log.ts";
+import { type Sql, sqlite } from "./sql.ts";
+import type { Event } from "./types.ts";
+
+export type { Repo } from "./log.ts";
 
 /** The folder it is in. CROSSTIE_HOME puts it elsewhere. */
 export const home = () => process.env.CROSSTIE_HOME || join(homedir(), ".crosstie");
 
-const VERSION = 1;
-const SCHEMA = `
-	CREATE TABLE projects (
-		id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-		-- Goes up when events come in with an old number: then whoever counts on from the last one has to start over.
-		epoch INTEGER NOT NULL DEFAULT 0
-	) STRICT;
-	CREATE TABLE repos (
-		id TEXT PRIMARY KEY, project INTEGER NOT NULL REFERENCES projects, name TEXT NOT NULL, path TEXT NOT NULL,
-		-- The log that an older Crosstie kept in git, as far as it was taken over.
-		imported TEXT NOT NULL DEFAULT ''
-	) STRICT;
-	-- What a repository goes by: its folder, and where it was cloned from. It keeps its id when it gets a new remote.
-	CREATE TABLE keys (key TEXT PRIMARY KEY, repo TEXT NOT NULL REFERENCES repos) STRICT;
-	CREATE TABLE events (
-		seq INTEGER PRIMARY KEY AUTOINCREMENT, project INTEGER NOT NULL REFERENCES projects, id TEXT NOT NULL,
-		repo TEXT, t TEXT NOT NULL, slot TEXT, scope TEXT, json TEXT NOT NULL, UNIQUE (project, id)
-	) STRICT;
-	CREATE INDEX events_seq ON events (project, seq);
-	CREATE INDEX events_slot ON events (project, slot, seq) WHERE slot IS NOT NULL;
-`;
 /** Where an older Crosstie kept its log, in git. */
 export const REF = "refs/crosstie/log";
 const FILE = /^\d{4}-\d\d\/\d\d\/[a-z2-7]\.jsonl$/;
 const POLL = 1000;
+/** For how long what the host said last is new enough, for someone who asks, and for a page that is open. */
+const NEW = 2000;
+const NEW_ENOUGH = 15_000;
+/** How long to leave a host alone that didn't answer. */
+const REST = 15_000;
+/** What is sent at once, so no request is too big. */
+const LINES = 500;
+const BYTES = 2_000_000;
 
-export type Repo = { id: string; name: string; path: string };
-export type Project = { name: string; pieces: number; repos: Repo[] };
+export type Project = { name: string; pieces: number; repos: Repo[]; shared: string | null };
 
-function connect(): DatabaseSync {
+function connect(): Sql {
 	const folder = home();
 	const path = join(folder, "crosstie.db");
 	try {
 		// Decisions aren't for everyone who has an account on this machine.
 		mkdirSync(folder, { recursive: true, mode: 0o700 });
-		const db = new DatabaseSync(path);
-		db.exec("PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
-		transaction(db, () => {
-			const version = db.prepare("PRAGMA user_version").get()?.user_version as number;
+		const sql = sqlite(path);
+		sql.exec("PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+		sql.transaction(() => {
+			const version = Number(sql.all("PRAGMA user_version")[0]?.user_version);
 			if (version > VERSION) throw new Error("A newer Crosstie wrote it. Update this one.");
-			if (version === 0) db.exec(`${SCHEMA} PRAGMA user_version = ${VERSION}`);
+			if (version < 1) sql.exec(SCHEMA);
+			if (version < 2) sql.exec(SHARING);
+			if (version < VERSION) sql.exec(`PRAGMA user_version = ${VERSION}`);
 		});
-		return db;
+		return sql;
 	} catch (error) {
 		throw new Error(`Crosstie can't use its database, ${path}. ${(error as Error).message}`);
-	}
-}
-function transaction<T>(db: DatabaseSync, work: () => T): T {
-	db.exec("BEGIN IMMEDIATE");
-	try {
-		const result = work();
-		db.exec("COMMIT");
-		return result;
-	} catch (error) {
-		if (db.isTransaction) db.exec("ROLLBACK");
-		throw error;
 	}
 }
 
@@ -93,107 +87,85 @@ async function keysOf(git: Git): Promise<string[]> {
 }
 
 /** The first key counts most: this very repository. */
-function find(db: DatabaseSync, keys: string[]) {
-	const ask = db.prepare(
-		"SELECT r.id, r.name, r.path, p.name AS project FROM keys k JOIN repos r ON r.id = k.repo JOIN projects p ON p.id = r.project WHERE k.key = ?",
-	);
+function find(sql: Sql, keys: string[]) {
 	for (const key of keys) {
-		const found = ask.get(key) as (Repo & { project: string }) | undefined;
+		const [found] = sql.all<Repo & { project: string }>(
+			"SELECT r.id, r.name, r.path, p.name AS project FROM keys k JOIN repos r ON r.id = k.repo JOIN projects p ON p.id = r.project WHERE k.key = ?",
+			key,
+		);
 		if (found) return found;
 	}
 }
 
-type Row = { seq: number; repo: string | null; json: string };
+/** To be settled there, and kept here only if it was. */
+type Last = { ready: Ready[]; settles: { slot: string; since: number } };
+type Shared = { project: number; there: string; epoch: number; seq: number };
 
-/** The part of the database that is about one project. */
-export class Ledger {
-	readonly #db: DatabaseSync;
-	/** The repository we are in, if any. */
-	readonly repo: Repo | null;
-	#name: string;
-	#id: number | null = null;
-	#cache = { epoch: -1, seq: 0, byId: new Map<Id, Event>(), sorted: [] as Event[] };
+/** A project's log on this machine, and what connects it to a repository and to a host. */
+export class Ledger extends Log {
 	#listeners = new Set<() => void>();
 	#timer: NodeJS.Timeout | null = null;
-	#told = "";
+	#last = "";
 	#closed = false;
+	/** When we last heard from the host, when not to ask it again before, and what was wrong. */
+	#heard = 0;
+	#rest = 0;
+	#away: string | null = null;
+	#there = 0;
+	/** While what the host has is written here, it needn't be told of that. */
+	#coming = false;
+	#queue: Promise<unknown> = Promise.resolve();
 
 	readonly #keys: string[];
 	readonly #folder: string;
 
-	private constructor(db: DatabaseSync, name: string, repo: Repo | null, keys: string[] = [], folder = "") {
+	private constructor(sql: Sql, name: string, repo: Repo | null, keys: string[] = [], folder = "") {
+		super(sql, name, repo);
 		this.#folder = folder;
 		this.#keys = keys;
-		this.#db = db;
-		this.#name = name;
-		this.repo = repo;
 	}
 
 	/** Nothing is written until there is something to keep. */
 	static async open(git: Git | null, project = ""): Promise<Ledger> {
-		const db = connect();
+		const sql = connect();
 		try {
 			if (!git) {
 				if (!project) throw new Error("Say which project, or go to a folder that belongs to one.");
-				return new Ledger(db, nameOf(project), null);
+				return new Ledger(sql, nameOf(project), null);
 			}
 			const keys = await keysOf(git);
-			const known = find(db, keys);
+			const known = find(sql, keys);
 			const id = known?.id ?? keys.at(-1)!;
 			const name = basename(id.replace(/\/\.git$/, "")).replace(/\.git$/, "") || "project";
 			const repo = { id, name, path: git.root };
-			const ledger = new Ledger(db, known?.project ?? free(db, name), repo, keys, git.common);
+			const ledger = new Ledger(sql, known?.project ?? free(sql, name), repo, keys, git.common);
 			if (known) {
-				if (!existsSync(known.path)) db.prepare("UPDATE repos SET path = ? WHERE id = ?").run(git.root, id);
+				if (!existsSync(known.path)) sql.run("UPDATE repos SET path = ? WHERE id = ?", git.root, id);
 				ledger.#note();
 			}
 			await ledger.#takeOver(git);
 			return ledger;
 		} catch (error) {
-			db.close();
+			sql.close();
 			throw error;
 		}
 	}
 
-	get project() {
-		return this.#name;
-	}
-	#project(): { id: number; epoch: number } | null {
-		// By repository: someone may have moved it to another project since.
-		const row = this.repo
-			? this.#db
-					.prepare(
-						"SELECT p.id, p.name, p.epoch FROM repos r JOIN projects p ON p.id = r.project WHERE r.id = ?",
-					)
-					.get(this.repo.id)
-			: this.#db.prepare("SELECT id, name, epoch FROM projects WHERE name = ?").get(this.#name);
-		if (!row) return null;
-		this.#name = row.name as string;
-		if (this.#id !== row.id) this.#cache.epoch = -1;
-		this.#id = row.id as number;
-		return row as { id: number; epoch: number };
-	}
-	/** Only inside a transaction. */
-	#ensure(): number {
-		const there = this.#project();
+	protected override ensure(): number {
+		const there = this.row();
 		if (there) return there.id;
 		// Another folder of that name may have become a project since we were opened, and isn't ours.
-		if (this.repo) this.#name = free(this.#db, this.repo.name);
-		this.#db.prepare("INSERT OR IGNORE INTO projects (name) VALUES (?)").run(this.#name);
-		const { id } = this.#db.prepare("SELECT id FROM projects WHERE name = ?").get(this.#name) as {
-			id: number;
-		};
+		if (this.repo) this.name = free(this.sql, this.repo.name);
+		const id = super.ensure();
 		if (this.repo) {
-			this.#db
-				.prepare("INSERT INTO repos (id, project, name, path) VALUES (?, ?, ?, ?)")
-				.run(this.repo.id, id, this.repo.name, this.repo.path);
+			const { id: repo, name, path } = this.repo;
+			this.sql.run("INSERT INTO repos (id, project, name, path) VALUES (?, ?, ?, ?)", repo, id, name, path);
 			this.#note();
 		}
 		return id;
 	}
 	/** Notes what this repository goes by, where that is new. */
 	#note() {
-		const known = this.#db.prepare("SELECT 1 FROM keys WHERE key = ?");
 		const { id } = this.repo!;
 		if (this.#keys[0] !== id || !existsSync(join(this.#folder, MARK)))
 			try {
@@ -203,161 +175,261 @@ export class Ledger {
 				// A folder we may only read. Then it is known by where it is.
 			}
 		for (const key of new Set([id, ...this.#keys]))
-			if (!known.get(key))
-				this.#db.prepare("INSERT OR IGNORE INTO keys (key, repo) VALUES (?, ?)").run(key, this.repo!.id);
-	}
-	repos(): Repo[] {
-		const project = this.#project();
-		if (!project) return this.repo ? [this.repo] : [];
-		return this.#db
-			.prepare("SELECT id, name, path FROM repos WHERE project = ? ORDER BY name, id")
-			.all(project.id) as Repo[];
-	}
-
-	/** All events, by time and then id. Shared by all callers: don't change it. */
-	async events(): Promise<readonly Event[]> {
-		const project = this.#project();
-		if (!project) return this.#cache.sorted;
-		if (this.#cache.epoch !== project.epoch)
-			this.#cache = { epoch: project.epoch, seq: 0, byId: new Map(), sorted: [] };
-		const cache = this.#cache;
-		const rows = this.#db
-			.prepare("SELECT seq, repo, json FROM events WHERE project = ? AND seq > ? ORDER BY seq")
-			.all(project.id, cache.seq) as Row[];
-		if (!rows.length) return cache.sorted;
-		for (const { seq, repo, json } of rows) {
-			const event = JSON.parse(json) as Event;
-			cache.byId.set(event.id, repo === null ? event : { ...event, repo });
-			cache.seq = seq;
-		}
-		// A new list: who has the old one can see that something came.
-		cache.sorted = [...cache.byId.values()].sort((a, b) =>
-			a.on < b.on ? -1 : a.on > b.on ? 1 : a.id < b.id ? -1 : 1,
-		);
-		return cache.sorted;
-	}
-	/** The number of the last event that events() gave. */
-	get seen(): number {
-		return this.#cache.seq;
-	}
-
-	/**
-	 * Keeps events. With `unless`, only if nobody answered that subject since event number `since`: then it gives null
-	 * and has written nothing. Two agents can't both settle one question.
-	 */
-	async append(events: NewEvent[], unless?: { slot: string; since: number }): Promise<Event[] | null> {
-		const ready = events.map((event) => {
-			const { repo, ...said } = event as Event;
-			const id = idOf(said);
-			const json = JSON.stringify({ ...said, id });
-			const read = parse(json);
-			if ("reason" in read) throw new Error(`This can't be kept: ${read.reason}.`);
-			return { event: { ...read.event, ...(repo && { repo }) } as Event, json };
-		});
-		const done = transaction(this.#db, () => {
-			const project = this.#ensure();
-			if (
-				unless &&
-				this.#db
-					.prepare("SELECT 1 FROM events WHERE project = ? AND slot = ? AND scope = 'project' AND seq > ?")
-					.get(project, unless.slot, unless.since)
-			)
-				return false;
-			for (const { event, json } of ready) this.#insert(project, event, json);
-			return true;
-		});
-		if (!done) return null;
-		this.#tell();
-		return ready.map(({ event }) => event);
-	}
-	#insert(project: number, event: Event, json: string) {
-		const { slot = null, scope = null } = event.t === "piece" ? event : {};
-		return this.#db
-			.prepare(
-				"INSERT OR IGNORE INTO events (project, id, repo, t, slot, scope, json) VALUES (?, ?, ?, ?, ?, ?, ?)",
-			)
-			.run(project, event.id, event.repo ?? null, event.t, slot, scope, json).changes;
+			if (!this.sql.all("SELECT 1 FROM keys WHERE key = ?", key).length)
+				this.sql.run("INSERT OR IGNORE INTO keys (key, repo) VALUES (?, ?)", key, id);
 	}
 
 	/** An older Crosstie kept its log in git. What is there is taken over, also when it grew since the last time. */
 	async #takeOver(git: Git) {
+		const { id } = this.repo!;
 		const tip = await git.info(REF);
 		if (tip?.type !== "commit") return;
-		const taken = this.#db.prepare("SELECT imported FROM repos WHERE id = ?").get(this.repo!.id)?.imported;
-		if (taken === tip.oid) return;
+		if (this.sql.all("SELECT 1 FROM repos WHERE id = ? AND imported = ?", id, tip.oid).length) return;
 		const lines: string[] = [];
 		for (const path of (await git.run(["ls-tree", "-r", "-z", "--name-only", tip.oid])).split("\0"))
 			if (FILE.test(path))
 				lines.push(...((await git.read(`${tip.oid}:${path}`))?.data.toString() ?? "").split("\n"));
-		this.#take(lines, this.repo!.id);
-		this.#db.prepare("UPDATE repos SET imported = ? WHERE id = ?").run(tip.oid, this.repo!.id);
-	}
-	#take(lines: string[], repo?: string): { got: number; damaged: Damaged[] } {
-		const damaged: Damaged[] = [];
-		const events: Event[] = [];
-		for (const line of lines) {
-			if (!line.trim()) continue;
-			const read = parse(line);
-			if ("reason" in read) damaged.push({ path: "", reason: read.reason, line });
-			else events.push(read.event);
-		}
-		const got = transaction(this.#db, () => {
-			const project = this.#ensure();
-			let got = 0;
-			for (const event of events) {
-				const { repo: own, ...said } = event;
-				const where = own ?? (event.t === "piece" && event.scope ? undefined : repo);
-				got += Number(this.#insert(project, { ...event, repo: where }, JSON.stringify(said)));
-			}
-			return got;
-		});
-		if (got) this.#tell();
-		return { got, damaged };
-	}
-
-	/** One line of JSON per event, to keep a copy or take it to another machine. */
-	async lines(): Promise<string[]> {
-		return (await this.events()).map((event) => JSON.stringify(event));
-	}
-	/** Adds what such a copy has and this project hasn't. Without a repository named, code is that of this one. */
-	import(lines: string[]) {
-		return this.#take(lines, this.repo?.id);
+		this.take(lines, id);
+		this.sql.run("UPDATE repos SET imported = ? WHERE id = ?", tip.oid, id);
 	}
 
 	/** Moves this repository, and what is known about it, to another project. */
 	join(project: string) {
 		if (!this.repo) throw new Error("There is no repository here to move.");
+		const { id: repo } = this.repo;
 		const name = nameOf(project);
-		transaction(this.#db, () => {
-			const from = this.#ensure();
-			this.#db.prepare("INSERT OR IGNORE INTO projects (name) VALUES (?)").run(name);
-			const { id: to } = this.#db.prepare("SELECT id FROM projects WHERE name = ?").get(name) as {
-				id: number;
-			};
+		this.sql.transaction(() => {
+			const from = this.ensure();
+			this.sql.run("INSERT OR IGNORE INTO projects (name) VALUES (?)", name);
+			const { id: to } = this.sql.all<{ id: number }>("SELECT id FROM projects WHERE name = ?", name)[0]!;
 			if (from === to) return;
-			this.#db.prepare("UPDATE repos SET project = ? WHERE id = ?").run(to, this.repo!.id);
-			const left = this.#db.prepare("SELECT 1 FROM repos WHERE project = ?").get(from);
+			this.sql.run("UPDATE repos SET project = ? WHERE id = ?", to, repo);
+			const left = this.sql.all("SELECT 1 FROM repos WHERE project = ? LIMIT 1", from).length > 0;
 			// The last one takes the project's own decisions along. Otherwise they stay where they were made.
 			const which = left ? "project = ? AND repo = ?" : "project = ?";
-			const values = left ? [from, this.repo!.id] : [from];
-			this.#db.prepare(`UPDATE OR IGNORE events SET project = ? WHERE ${which}`).run(to, ...values);
-			this.#db.prepare(`DELETE FROM events WHERE ${which}`).run(...values);
-			this.#db.prepare("UPDATE projects SET epoch = epoch + 1 WHERE id IN (?, ?)").run(from, to);
-			if (!left) this.#db.prepare("DELETE FROM projects WHERE id = ?").run(from);
+			const values = left ? [from, repo] : [from];
+			this.sql.run(`UPDATE OR IGNORE events SET project = ? WHERE ${which}`, to, ...values);
+			this.sql.run(`DELETE FROM events WHERE ${which}`, ...values);
+			this.sql.run("UPDATE projects SET epoch = epoch + 1 WHERE id IN (?, ?)", from, to);
+			if (this.sql.all("SELECT 1 FROM shared WHERE project = ?", to).length) this.#sendAll(to);
+			if (!left) {
+				for (const table of ["unsent", "shared"])
+					this.sql.run(`DELETE FROM ${table} WHERE project = ?`, from);
+				this.sql.run("DELETE FROM projects WHERE id = ?", from);
+			}
 		});
-		this.#project();
-		this.#tell();
+		this.row();
+		this.told();
+	}
+
+	/** The name this project has on the host, if it is shared. */
+	get shared(): string | null {
+		return this.#shared()?.there ?? null;
+	}
+	#shared(): Shared | null {
+		const project = this.row();
+		if (!project) return null;
+		return (
+			this.sql.all<Shared>(
+				"SELECT project, there, epoch, seq FROM shared WHERE project = ?",
+				project.id,
+			)[0] ?? null
+		);
+	}
+	/** Shares it under that name, and brings together what is here and what is there already. */
+	async share(there: string): Promise<void> {
+		const name = nameOf(there);
+		this.sql.transaction(() => {
+			const project = this.ensure();
+			this.sql.run("INSERT OR REPLACE INTO shared (project, there) VALUES (?, ?)", project, name);
+			this.#sendAll(project);
+		});
+		try {
+			await this.#sync(60_000);
+		} catch (error) {
+			this.unshare();
+			throw error;
+		}
+	}
+	/** What is here and there stays, but from now on they go their own ways. */
+	unshare() {
+		const shared = this.#shared();
+		if (!shared) return;
+		this.sql.transaction(() => {
+			for (const table of ["unsent", "shared"])
+				this.sql.run(`DELETE FROM ${table} WHERE project = ?`, shared.project);
+		});
+		this.#away = null;
+	}
+	/** What a run was shown is of no use to anyone elsewhere. */
+	#sendAll(project: number) {
+		this.sql.run(
+			"INSERT OR IGNORE INTO unsent SELECT project, seq FROM events WHERE project = ? AND t <> 'seen'",
+			project,
+		);
+	}
+	protected override insert(project: number, event: Event, json: string): boolean {
+		const added = super.insert(project, event, json);
+		if (added && !this.#coming && event.t !== "seen")
+			this.sql.run(
+				"INSERT OR IGNORE INTO unsent SELECT e.project, e.seq FROM events e JOIN shared s ON s.project = e.project WHERE e.project = ? AND e.id = ?",
+				project,
+				event.id,
+			);
+		return added;
+	}
+
+	override get notice() {
+		return this.#away && `The shared memory can't be reached, so this may be out of date. ${this.#away}`;
+	}
+	override async events(): Promise<readonly Event[]> {
+		await this.#meet(NEW);
+		this.#there = this.#shared()?.seq ?? 0;
+		return this.read();
+	}
+	override get seen(): Read {
+		return { ...super.seen, there: this.#there };
+	}
+	/** Hears what is new on the host, if the last time is longer ago. Without it, we go by what we have. */
+	async #meet(age: number, wait = 5000) {
+		const now = Date.now();
+		if (now - this.#heard < age || now < this.#rest || !this.#shared()) return;
+		await this.#sync(wait).catch((error: Error) => {
+			if (!(error instanceof Away)) throw error;
+		});
+	}
+
+	override async append(events: NewEvent[], unless?: Settles): Promise<Event[] | null> {
+		const ready = events.map(checked);
+		if (!this.#shared()) {
+			if (!this.write(ready, unless)) return null;
+		} else if (unless) {
+			const { slot, since } = unless;
+			try {
+				if (!(await this.#sync(15_000, { ready, settles: { slot, since: since.there ?? 0 } }))) return null;
+			} catch (error) {
+				if (!(error instanceof Away)) throw error;
+				throw new Error(
+					`Nothing was written. This project is shared, and a subject can only be settled where everyone sees it. ${error.message}`,
+				);
+			}
+		} else {
+			this.write(ready);
+			if (ready.some(({ event }) => event.t !== "seen")) await this.#meet(0);
+		}
+		return ready.map(({ event }) => event);
+	}
+
+	/** Sends what the host hasn't got and takes what we haven't. False when it wouldn't let us settle that. */
+	#sync(wait: number, last?: Last): Promise<boolean> {
+		const work = async () => {
+			try {
+				const kept = await this.#exchange(wait, last);
+				this.#heard = Date.now();
+				this.#rest = 0;
+				this.#away = null;
+				return kept;
+			} catch (error) {
+				if (error instanceof Away) {
+					this.#rest = Date.now() + REST;
+					this.#away = error.message;
+				}
+				throw error;
+			}
+		};
+		const mine = this.#queue.then(work, work);
+		this.#queue = mine.catch(() => {});
+		return mine;
+	}
+	async #exchange(wait: number, last?: Last): Promise<boolean> {
+		const kept = hostOf(home());
+		if (!kept) throw new Away("This computer isn't connected to it. Connect it: crosstie host ADDRESS");
+		const host = new Host(kept);
+		for (;;) {
+			const shared = this.#shared();
+			if (!shared) return true;
+			const { project, there, epoch, seq } = shared;
+			const unsent = this.sql.all<{ seq: number; repo: string | null; json: string }>(
+				"SELECT e.seq, e.repo, e.json FROM unsent u JOIN events e ON e.seq = u.seq WHERE u.project = ? ORDER BY u.seq LIMIT ?",
+				project,
+				LINES,
+			);
+			let size = 0;
+			const some = unsent.filter(({ json }, i) => {
+				size += json.length;
+				return i === 0 || size < BYTES;
+			});
+			// What it settles may rest on what we haven't sent yet, so that goes first.
+			const settle = !some.length && last ? last : undefined;
+			const lines = settle
+				? settle.ready.map(({ event }) => JSON.stringify(event))
+				: some.map(({ repo, json }) =>
+						repo === null ? json : JSON.stringify({ ...JSON.parse(json), repo }),
+					);
+			const repos = this.repos().map(({ id, name }) => ({ id, name }));
+			const news = await host.sync(
+				{ project: there, epoch, seq, lines, repos, ...(settle && { settles: settle.settles }) },
+				wait,
+			);
+			if (this.#closed) throw new Away("It was closed meanwhile.");
+			const sent = some.map((row) => row.seq);
+			this.#take(shared, news, sent);
+			if (settle) {
+				if (news.kept) this.#from(() => this.write(settle.ready));
+				return news.kept;
+			}
+			const more = this.sql.all("SELECT 1 FROM unsent WHERE project = ? LIMIT 1", project).length > 0;
+			if (!news.more && !more && !last) return true;
+		}
+	}
+	#from<T>(work: () => T): T {
+		this.#coming = true;
+		try {
+			return work();
+		} finally {
+			this.#coming = false;
+		}
+	}
+	#take({ project, epoch }: Shared, news: News, sent: number[]) {
+		const { events } = readLines(news.lines);
+		this.#from(() =>
+			this.sql.transaction(() => {
+				// Unshared or moved meanwhile.
+				if (!this.sql.all("SELECT 1 FROM shared WHERE project = ?", project).length) return;
+				for (const { id, name } of news.repos) {
+					this.sql.run(
+						"INSERT OR IGNORE INTO repos (id, project, name, path) VALUES (?, ?, ?, '')",
+						id,
+						project,
+						name,
+					);
+					// So it is known when it is cloned here.
+					this.sql.run("INSERT OR IGNORE INTO keys (key, repo) VALUES (?, ?)", id, id);
+				}
+				for (const event of events) {
+					const { repo: _, ...said } = event;
+					this.insert(project, event, JSON.stringify(said));
+				}
+				for (const seq of sent)
+					this.sql.run("DELETE FROM unsent WHERE project = ? AND seq = ?", project, seq);
+				this.sql.run("UPDATE shared SET epoch = ?, seq = ? WHERE project = ?", news.epoch, news.seq, project);
+				// It started over, so it may not have what we sent before.
+				if (epoch !== -1 && epoch !== news.epoch) this.#sendAll(project);
+			}),
+		);
+		if (events.length) this.told();
 	}
 
 	/** Tells when events were added, by this process or another. */
-	watch(listener: () => void): () => void {
+	override watch(listener: () => void): () => void {
 		const mine = () => listener();
 		this.#listeners.add(mine);
 		if (!this.#timer) {
-			this.#told = this.#mark();
-			const look = () => {
+			this.#last = this.#mark();
+			const look = async () => {
 				try {
-					this.#tell();
+					await this.#meet(NEW_ENOUGH);
+					if (!this.#closed) this.told();
 				} catch {
 					// Someone had the database for long. We look again.
 				}
@@ -371,49 +443,42 @@ export class Ledger {
 		};
 	}
 	#mark(): string {
-		const project = this.#project();
+		const project = this.row();
 		if (!project) return "";
-		const last = this.#db.prepare("SELECT max(seq) AS seq FROM events WHERE project = ?").get(project.id);
+		const [last] = this.sql.all("SELECT max(seq) AS seq FROM events WHERE project = ?", project.id);
 		return `${project.id} ${project.epoch} ${last?.seq ?? 0}`;
 	}
 	#stop() {
 		if (this.#timer) clearTimeout(this.#timer);
 		this.#timer = null;
 	}
-	#tell() {
+	protected override told() {
 		if (!this.#timer) return;
 		const mark = this.#mark();
-		if (mark === this.#told) return;
-		this.#told = mark;
+		if (mark === this.#last) return;
+		this.#last = mark;
 		for (const listener of [...this.#listeners]) queueMicrotask(listener);
 	}
 
-	close() {
+	override close() {
 		if (this.#closed) return;
 		this.#closed = true;
 		this.#stop();
 		this.#listeners.clear();
-		this.#db.close();
+		this.sql.close();
 	}
 }
 
-function nameOf(text: string): string {
-	const name = text.trim();
-	if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,79}$/u.test(name))
-		throw new Error("A project's name has letters, digits, spaces, dots and dashes, and at most 80 of them.");
-	return name;
-}
 /** Two folders called "web" are two projects, until someone joins them. */
-function free(db: DatabaseSync, wanted: string): string {
+function free(sql: Sql, wanted: string): string {
 	const name =
 		wanted
 			.replace(/[^\p{L}\p{N} ._-]+/gu, "-")
 			.replace(/^[^\p{L}\p{N}]+/u, "")
 			.slice(0, 60) || "project";
-	const taken = db.prepare("SELECT 1 FROM projects WHERE name = ?");
 	for (let i = 1; ; i++) {
 		const next = i === 1 ? name : `${name}-${i}`;
-		if (!taken.get(next)) return next;
+		if (!sql.all("SELECT 1 FROM projects WHERE name = ?", next).length) return next;
 	}
 }
 
@@ -421,31 +486,28 @@ function free(db: DatabaseSync, wanted: string): string {
 export async function projectOf(git: Git): Promise<string | null> {
 	const keys = await keysOf(git);
 	if (!existsSync(join(home(), "crosstie.db"))) return null;
-	const db = connect();
+	const sql = connect();
 	try {
-		return find(db, keys)?.project ?? null;
+		return find(sql, keys)?.project ?? null;
 	} finally {
-		db.close();
+		sql.close();
 	}
 }
 
 /** Every project there is on this machine. */
 export function projects(): Project[] {
 	if (!existsSync(join(home(), "crosstie.db"))) return [];
-	const db = connect();
+	const sql = connect();
 	try {
-		const repos = db.prepare("SELECT id, name, path FROM repos WHERE project = ? ORDER BY name, id");
-		return db
-			.prepare(
-				"SELECT p.id, p.name, (SELECT count(*) FROM events WHERE project = p.id AND t = 'piece') AS pieces FROM projects p ORDER BY p.name",
+		return sql
+			.all<{ id: number; name: string; pieces: number; shared: string | null }>(
+				"SELECT p.id, p.name, s.there AS shared, (SELECT count(*) FROM events WHERE project = p.id AND t = 'piece') AS pieces FROM projects p LEFT JOIN shared s ON s.project = p.id ORDER BY p.name",
 			)
-			.all()
-			.map(({ id, name, pieces }) => ({
-				name: name as string,
-				pieces: pieces as number,
-				repos: repos.all(id as number) as Repo[],
+			.map(({ id, ...project }) => ({
+				...project,
+				repos: sql.all<Repo>("SELECT id, name, path FROM repos WHERE project = ? ORDER BY name, id", id),
 			}));
 	} finally {
-		db.close();
+		sql.close();
 	}
 }
