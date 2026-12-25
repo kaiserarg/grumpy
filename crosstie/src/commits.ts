@@ -196,7 +196,14 @@ export class Commits {
 		const args = ["diff-tree", "--stdin", "--always", "-r", "-z", "-M", "-l2000", "--name-status"];
 		const plain = PLAIN.filter((arg) => arg !== "--no-renames");
 		const input = fresh.map((commit) => `${stepLine({ commit }, parent)}\n`).join("");
-		const words = (await this.#git.run([...args, ...plain], { input })).split("\0");
+		let words: string[];
+		try {
+			words = (await this.#git.run([...args, ...plain], { input })).split("\0");
+		} catch (error) {
+			// A partial clone without its remote can't compare files. Without a new name they count as gone.
+			if (!(error instanceof GitError)) throw error;
+			return out;
+		}
 		let files: Map<string, string> | undefined;
 		for (let i = 0; i < words.length; i++) {
 			const word = words[i]!;
