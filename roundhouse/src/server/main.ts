@@ -6,10 +6,12 @@ import { signInPath } from "./guard.ts";
 import { openHub } from "./hub.ts";
 import { startProviders } from "./providers/health.ts";
 import { settleHolds } from "./quota/holds.ts";
+import { startLogs } from "./quota/logs.ts";
 
 const port = Number(process.env.PORT ?? 4100);
 const hub = openHub();
 startProviders(hub);
+startLogs(hub);
 const server = serve({ fetch: app(hub).fetch, port, hostname: "127.0.0.1" }, () => {
 	settleHolds(hub); // once we have the port, no other hub is using this database
 	boardOf(hub).start();
