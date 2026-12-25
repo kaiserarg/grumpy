@@ -6,8 +6,8 @@ import { dispatch } from "../../src/server/dispatch.ts";
 import { type AdapterEvent, type Call, ProviderError } from "../../src/server/providers/adapter.ts";
 import { modeFor, setMode } from "../../src/server/quota/mode.ts";
 import type { ErrorCode, Message, RunRequest } from "../../src/shared/llm.ts";
-import { fakeWorker, repo, until } from "./board.ts";
-import { addModel, collect, testHub, user } from "./helpers.ts";
+import { fakeWorker, put, repo, sh, until } from "./board.ts";
+import { addModel, collect, testApp, testHub, user } from "./helpers.ts";
 
 const who = { type: "chat", id: "c1" } as const;
 const ask = (text: string, more: Partial<RunRequest> = {}): RunRequest => ({
@@ -183,6 +183,45 @@ test("Claude Code gets no task of a Local only project", async () => {
 	setMode(hub, null, { type: "project", id: project.id });
 	board.kick();
 	await until("it starts", () => runs.length);
+});
+
+test("switching to Local only stops Claude Code at work, and keeps what it did", async () => {
+	const { worker, runs } = fakeWorker((run) => {
+		put(run.worktree, { "half.txt": "half" });
+		return new Promise(() => {});
+	});
+	const path = repo();
+	const { hub } = testHub({ workers: { "claude-code": worker } });
+	const project = addProject(hub, path, { target: "main", agents: 1, worker: "claude-code", review: true });
+	const board = boardOf(hub);
+	const task = addTask(hub, project.id, { title: "Something private" });
+	board.start();
+	await until("it works", () => runs.length);
+	setMode(hub, "local", { type: "project", id: project.id });
+	const ended = await until("it stopped", () =>
+		hub.db.get<{ note: string }>("SELECT note FROM runs WHERE task = ? AND ended_at IS NOT NULL", task.id),
+	);
+	expect(ended.note).toMatch(/switched to Local only/);
+	expect(hub.db.get("SELECT state, stuck FROM tasks WHERE id = ?", task.id)).toEqual({
+		state: "ready",
+		stuck: null,
+	});
+	expect(sh(path, `git show ${runs[0]!.branch}:half.txt`)).toBe("half");
+	await until("it says why it waits", () => board.idle(project.id));
+	expect(runs).toHaveLength(1);
+});
+
+test("an answer from the cloud stops when its conversation is made private", async () => {
+	const { hub, call } = await testApp();
+	addModel(hub, "cloud/good");
+	const started = await call("/api/chat", { json: { text: "slow" } });
+	const { id } = (await started.json()) as { id: string };
+	const state = () =>
+		hub.db.get<{ state: string }>("SELECT state FROM messages WHERE conversation = ? ORDER BY id DESC", id)!
+			.state;
+	await until("it writes", () => state() === "writing");
+	expect((await call(`/api/chat/${id}`, { method: "PATCH", json: { private: true } })).status).toBe(200);
+	await until("it stopped", () => state() === "stopped");
 });
 
 test("a program can't ask its way out of Local only", () => {

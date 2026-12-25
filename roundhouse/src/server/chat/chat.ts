@@ -261,6 +261,10 @@ export class Chats {
 			+stays,
 			id,
 		);
+		// What the provider has can't be taken back, but it says no more, and no other cloud model takes over.
+		const live = this.#live.get(id);
+		if (stays && !before.private && !models(this.#hub).find((one) => one.id === live?.model)?.local)
+			live?.stop.abort();
 		bus.tell("conversations", id);
 	}
 
