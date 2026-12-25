@@ -2,6 +2,7 @@ export type Topic =
 	| "models"
 	| "providers"
 	| "conversations"
+	| "answers" // an answer being written; data: Grown in shared/chat.ts
 	| "usage"
 	| "quotas"
 	| "routing" // data: { chosen, kind } of a request that was just routed
