@@ -82,6 +82,7 @@ export function usage(hub: Hub) {
 			});
 		}
 	});
+	hub.db.set("logs", { "claude-code": true });
 	const limit = (quota: NewQuota) => addQuota(hub, NewQuota.parse(quota));
 	limit({ label: "Budget", scope: { type: "all" }, unit: "dollars", amount: 40, span: "month" });
 	limit({
