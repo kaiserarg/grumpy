@@ -52,7 +52,9 @@ test("a repeating task is added, changed, made now, and turned off", async ({ pa
 	await page.getByRole("option", { name: "On weekdays" }).click();
 	await page.getByLabel("Time", { exact: true }).fill("05:30");
 	await page.getByRole("button", { name: "Add it" }).click();
-	const row = page.getByRole("row", { name: /Check the links/ });
+	// The board behind it has rows too.
+	const dialog = page.getByRole("dialog");
+	const row = dialog.getByRole("row", { name: /Check the links/ });
 	await expect(row).toContainText("On weekdays, 05:30");
 	await expect(row).toContainText("Never yet");
 	const more = async (item: string) => {
@@ -66,8 +68,8 @@ test("a repeating task is added, changed, made now, and turned off", async ({ pa
 	await more("Change");
 	await task.fill("Check all links");
 	await page.getByRole("button", { name: "Save" }).click();
-	await expect(page.getByRole("row", { name: /Check all links/ })).toBeVisible();
-	await page.getByRole("button", { name: "Close", exact: true }).click();
+	await expect(dialog.getByRole("row", { name: /Check all links/ })).toBeVisible();
+	await page.keyboard.press("Escape");
 	await expect(page.getByRole("region", { name: /^Ready/ })).toContainText("Check the links");
 });
 
