@@ -1,6 +1,7 @@
 import type { Decision, ErrorCode, Mode, RunEvent, RunRequest, Usage } from "../shared/llm.ts";
 import type { Hub } from "./hub.ts";
 import { ProviderError } from "./providers/adapter.ts";
+import { noticed } from "./providers/health.ts";
 import { models, target } from "./providers/models.ts";
 import { record } from "./quota/ledger.ts";
 import { reported } from "./quota/quotas.ts";
@@ -72,6 +73,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				firstMs ??= Math.round(performance.now() - started);
 				if (event.type === "done") {
 					const row = finish("ok", event.usage);
+					noticed(hub, model.provider);
 					yield { ...event, cost: row.cost, model: id, ledger: row.id };
 					return;
 				}
@@ -86,6 +88,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 					? error
 					: new ProviderError("unknown", error instanceof Error ? error.message : String(error));
 			finish(problem.code === "stopped" ? "stopped" : "error", nothing, problem.message);
+			noticed(hub, model.provider, problem.code);
 			const next = usable[index + 1];
 			if (!wrote && next && worthAnother.has(problem.code)) {
 				yield { type: "switched", from: id, to: next.model, why: problem.message };
