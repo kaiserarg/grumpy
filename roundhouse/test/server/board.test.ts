@@ -275,6 +275,34 @@ test("with review on, nothing lands before a person says so, and what they looke
 	expect((await ask<{ needsYou: number }>("")).needsYou).toBe(0);
 });
 
+test("what was written during a review goes back with the work, and calls are counted by run and model", async () => {
+	const { add, ask, url, runs, hub } = await setup(
+		(run) => write(run, { [`${run.attempt}.txt`]: "x" }) as undefined,
+		{ review: true },
+	);
+	const { id } = await add("Careful");
+	await until("it waits for a person", async () => {
+		const { task } = await ask<TaskDetail>(`${url}/tasks/1`);
+		return task.state === "review" && task.landing?.state === "passed";
+	});
+	await ask(`/tasks/${id}/message`, { text: "In French too" });
+	await ask(`/tasks/${id}/back`, { note: "Say please" });
+	await until("someone is on it again", () => runs.length === 2);
+	expect(runs[1]!.feedback).toMatch(/Say please[\s\S]*In French too/);
+
+	for (const model of ["a/one", "a/two", "a/one"])
+		hub.db.run(
+			"INSERT INTO ledger (at, model, provider, who_type, who_id, thread, status) VALUES ('2026-01-01', ?, 'a', 'task', ?, ?, 'ok')",
+			model,
+			String(id),
+			runs[0]!.id,
+		);
+	expect((await ask<TaskDetail>(`${url}/tasks/1`)).calls).toEqual([
+		{ run: runs[0]!.id, model: "a/one", calls: 2 },
+		{ run: runs[0]!.id, model: "a/two", calls: 1 },
+	]);
+});
+
 test("stop keeps the work, and the task waits for a person", async () => {
 	const { add, ask, reaches, runs, path } = await setup(async (run) => {
 		if (run.attempt) return undefined;

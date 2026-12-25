@@ -181,7 +181,15 @@ export type Task = {
 	cost: number;
 };
 export type TaskMessage = { id: number; from: string; to: string | null; text: string; at: string };
-export type TaskDetail = { task: Task; runs: Run[]; landings: Landing[]; messages: TaskMessage[] };
+/** How often a run called each model. Only the hub's own agents call through the hub. */
+export type RunCalls = { run: string; model: string; calls: number };
+export type TaskDetail = {
+	task: Task;
+	runs: Run[];
+	calls: RunCalls[];
+	landings: Landing[];
+	messages: TaskMessage[];
+};
 
 /** Something that happened in a run. Kept in run_events, except `delta`, which is only sent to open pages. */
 export type Step =

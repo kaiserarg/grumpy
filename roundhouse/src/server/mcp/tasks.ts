@@ -4,17 +4,7 @@ import { z } from "zod";
 import { Priority, type Task, type TaskDetail } from "../../shared/board.ts";
 import { stateNames } from "../../shared/task.ts";
 import { boardOf } from "../board/board.ts";
-import {
-	addTask,
-	editTask,
-	landingsOf,
-	messagesOf,
-	projects,
-	Refused,
-	runsOf,
-	taskNumber,
-	tasks,
-} from "../board/store.ts";
+import { addTask, detailOf, editTask, projects, Refused, taskNumber, tasks } from "../board/store.ts";
 import type { Hub } from "../hub.ts";
 
 /** Written on the task, so that a person sees where it came from. The ending keeps an app from passing as a person. */
@@ -161,15 +151,7 @@ export const taskTools: TaskTool[] = [
 		run(hub, _, { project, number }) {
 			const { id } = projectOf(hub, project);
 			const task = taskNumber(hub, id, number);
-			return whole(
-				{
-					task,
-					runs: runsOf(hub, task.id),
-					landings: landingsOf(hub, task.id),
-					messages: messagesOf(hub, task.id),
-				},
-				new Map(tasks(hub, id).map((one) => [one.id, one])),
-			);
+			return whole(detailOf(hub, task), new Map(tasks(hub, id).map((one) => [one.id, one])));
 		},
 	}),
 	tool({

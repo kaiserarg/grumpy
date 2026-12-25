@@ -1,6 +1,7 @@
 import DOMPurify from "dompurify";
 import { memo, useLayoutEffect, useRef } from "react";
 import { type Block, type Blocks, html, split } from "./blocks.ts";
+import "./prose.css";
 
 const clean = (block: Block) =>
 	DOMPurify.sanitize(html(block), {

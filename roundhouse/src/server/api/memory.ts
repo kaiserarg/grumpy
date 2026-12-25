@@ -1,8 +1,10 @@
+import { existsSync } from "node:fs";
 import type { Crosstie } from "crosstie";
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 import type { z } from "zod";
 import {
+	type ListedProject,
 	type MemoryProject,
 	NewPiece,
 	type PieceDetail,
@@ -64,7 +66,9 @@ export const memoryRoutes = (hub: Hub) => {
 	const memory = (id: string): Promise<Crosstie> => told(memoryOf(hub, project(id)));
 
 	const routes = new Hono()
-		.get("/", (c) => c.json(projects(hub)))
+		.get("/", (c) =>
+			c.json(projects(hub).map((one): ListedProject => ({ ...one, here: existsSync(one.path) }))),
+		)
 		.get("/:project/line", branch, async (c) => {
 			const { path } = project(c.req.param("project"));
 			const line = await told(lineOf(path, c.req.valid("query").branch));
