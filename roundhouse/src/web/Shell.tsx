@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { NavLink, Outlet } from "react-router";
 import { api, read, useLive } from "./lib/data.ts";
+import { ModeFoot } from "./Mode.tsx";
 import { routes } from "./routes.tsx";
 import { Toasts } from "./ui/index.tsx";
 import "./shell.css";
@@ -24,7 +25,7 @@ export function Shell() {
 						))}
 					</ul>
 				</nav>
-				<div className="foot" />
+				<ModeFoot />
 			</header>
 			<Suspense fallback={<main className="page" aria-busy="true" />}>
 				<Outlet />

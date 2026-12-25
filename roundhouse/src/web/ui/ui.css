@@ -323,6 +323,7 @@ textarea.input {
 
 /* Table: a timetable */
 .table-wrap {
+	position: relative; /* or its hidden text sticks out of the page */
 	overflow-x: auto;
 }
 .table {
