@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import type { Falls, Line, Piece, PieceDetail, Proof, Stands } from "../../src/shared/memory.ts";
 import { diff } from "../../src/web/pages/memory/diff.ts";
-import { foldersOf, layout } from "../../src/web/pages/memory/layout.ts";
+import { foldersOf, LINE, layout, TO_WORDS } from "../../src/web/pages/memory/layout.ts";
 import { testApp } from "./helpers.ts";
 
 /** A project with one commit, in a hub of its own. */
@@ -161,7 +161,7 @@ const piece = (id: string, path?: string, from: string[] = []): Piece => ({
 	by: { agent: "a", trust: "agent" },
 });
 
-test("the picture: no two pieces in one place, nothing outside, what rests on something above it", () => {
+test("the picture: no words on top of others, nothing outside, what rests on something follows it", () => {
 	const many = Array.from({ length: 500 }, (_, i) =>
 		piece(
 			String(i),
@@ -169,24 +169,44 @@ test("the picture: no two pieces in one place, nothing outside, what rests on so
 			i % 5 || i < 9 ? [] : [String(i - 8)],
 		),
 	);
-	for (const width of [358, 1150]) {
-		const plan = layout(many, width, () => true);
-		const places = [...plan.spots.values()];
-		expect(places.length).toBe(500);
-		expect(new Set(places.map(({ x, y }) => `${Math.round(x)} ${Math.round(y)}`)).size).toBe(500);
-		for (const { x, y } of places) {
-			expect(x).toBeGreaterThanOrEqual(0);
-			expect(x).toBeLessThanOrEqual(width);
-			expect(y).toBeGreaterThan(0);
-			expect(y).toBeLessThan(plan.height);
+	for (const width of [358, 740, 1150, 1900]) {
+		for (const read of [true, false]) {
+			const plan = layout(many, width, read);
+			expect(plan.dense).toBe(!read);
+			const boxes = [...plan.spots.values()].map(({ x, y, words, lines }) => ({
+				left: x - 10,
+				right: read ? x + TO_WORDS + words : x + 10,
+				top: y - 10,
+				bottom: y - 10 + lines * LINE,
+			}));
+			expect(boxes.length).toBe(500);
+			boxes.sort((a, b) => a.top - b.top);
+			boxes.forEach((a, i) => {
+				expect(a.left).toBeGreaterThanOrEqual(0);
+				expect(a.right).toBeLessThanOrEqual(width + 0.5);
+				expect(a.top).toBeGreaterThanOrEqual(0);
+				expect(a.bottom).toBeLessThanOrEqual(plan.height + 0.5);
+				for (const b of boxes.slice(i + 1)) {
+					if (b.top >= a.bottom) break;
+					expect(a.right <= b.left || b.right <= a.left).toBe(true);
+				}
+			});
+			expect(plan.ties.length).toBe(many.reduce((sum, { from }) => sum + from.length, 0));
 		}
 	}
-	const [a, b, c] = [piece("1", "a.ts"), piece("2", undefined, ["1"]), piece("3", "b.ts", ["2"])];
-	const { spots } = layout([a, b, c], 900, () => true);
-	expect(spots.get("2")!.y).toBeLessThan(spots.get("1")!.y);
-	expect(spots.get("3")!.y).toBeLessThan(spots.get("2")!.y);
-	// A circle, which someone else's log could hold.
-	expect(layout([piece("1", "a", ["2"]), piece("2", "a", ["1"])], 900, () => true).spots.size).toBe(2);
+	const chain = [piece("1", "a.ts"), piece("2", undefined, ["1"]), piece("3", undefined, ["2"])];
+	const wide = layout(chain, 900).spots;
+	expect(wide.get("2")!.x).toBeGreaterThan(wide.get("1")!.x);
+	expect(wide.get("3")).toMatchObject({ y: wide.get("1")!.y });
+	const narrow = layout(chain, 358).spots;
+	expect(narrow.get("3")!.y).toBeGreaterThan(narrow.get("2")!.y);
+	// Circles and very long chains, which someone else's log could hold.
+	expect(layout([piece("1", "a", ["2"]), piece("2", "a", ["1"])], 900).spots.size).toBe(2);
+	expect(layout([piece("1", undefined, ["2"]), piece("2", undefined, ["1"])], 900).spots.size).toBe(2);
+	const long = Array.from({ length: 3000 }, (_, i) => piece(String(i), "a", i ? [String(i - 1)] : []));
+	expect(layout(long, 900, true).spots.size).toBe(3000);
+	expect(layout(long.reverse(), 900, true).spots.size).toBe(3000);
+	expect(layout([], 900).height).toBe(0);
 });
 
 test("a deep tree of folders is joined until it can be read", () => {
@@ -204,14 +224,16 @@ test("a diff keeps what is the same", () => {
 	expect(signs("a", "a\nb")).toBe(" a|+b");
 });
 
-test("the list of projects says whose folder is gone", async () => {
-	const { hub, call } = await project();
+test("the list of projects says whose folder is gone, and which have a memory", async () => {
+	const { hub, call, add } = await project();
 	hub.db.run(
 		"INSERT INTO projects (id, name, path, created_at) VALUES ('g', 'Gone', '/nowhere/gone', '2026-01-01')",
 	);
 	const listed = await (await call("/api/memory")).json();
 	expect(listed).toMatchObject([
-		{ id: "g", here: false },
-		{ id: "p", here: true },
+		{ id: "g", here: false, known: false },
+		{ id: "p", here: true, known: false },
 	]);
+	await add("The port is 1.");
+	expect(await (await call("/api/memory")).json()).toMatchObject([{ known: false }, { known: true }]);
 });
