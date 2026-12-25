@@ -13,6 +13,7 @@
 	},
 	"scripts": {
 		"typecheck": "tsc",
-		"test": "vitest run"
+		"test": "vitest run",
+		"bench": "node bench/run.ts"
 	}
 }

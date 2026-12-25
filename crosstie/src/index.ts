@@ -67,6 +67,7 @@ class Memory implements Crosstie {
 	#searched: readonly Event[] | null = null;
 	#pairs: { head: string; pairs: Pair[] } | null = null;
 	#ranker: { key: string; ranker: Ranker } | null = null;
+	#then: { at: string; events: readonly Event[]; standings: Standing[]; until: number } | null = null;
 	#last = 0;
 	#queue: Promise<unknown> = Promise.resolve();
 
@@ -129,7 +130,16 @@ class Memory implements Crosstie {
 		return this.#stand(await this.#log.events(), await this.#commit(at));
 	}
 	async #stand(events: readonly Event[], at?: string): Promise<Standing[]> {
-		const standings = await this.#standing.at(events, at);
+		// Whoever looks back asks more than once about the same commit. Only what other branches brought in since
+		// could change the answer, so it is kept for a few seconds.
+		const then = this.#then;
+		if (at !== undefined && then?.at === at && then.events === events && Date.now() < then.until)
+			return then.standings;
+		const standings = this.#quoteless(await this.#standing.at(events, at));
+		if (at !== undefined) this.#then = { at, events, standings, until: Date.now() + 5000 };
+		return standings;
+	}
+	#quoteless(standings: Standing[]): Standing[] {
 		const outside = new Set<Id>();
 		for (const { piece } of standings) if (piece.by.trust === "outside") outside.add(piece.id);
 		if (!outside.size) return standings;
