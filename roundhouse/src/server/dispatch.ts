@@ -1,6 +1,7 @@
 import type { Decision, ErrorCode, Mode, RunEvent, RunRequest, Usage } from "../shared/llm.ts";
+import type { Model } from "../shared/model.ts";
 import type { Hub } from "./hub.ts";
-import { ProviderError } from "./providers/adapter.ts";
+import { type Billed, ProviderError } from "./providers/adapter.ts";
 import { models, target } from "./providers/models.ts";
 import { record } from "./quota/ledger.ts";
 import { reported } from "./quota/quotas.ts";
@@ -51,11 +52,22 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 		const started = performance.now();
 		let firstMs: number | null = null;
 		let wrote = false;
-		const finish = (status: "ok" | "error" | "stopped", usage: Usage, error?: string) =>
+		// The provider may have handed the request to a model of its own choice. Its name and price go in the ledger.
+		const ran = (name: string): Model =>
+			name === model.name
+				? model
+				: (all.get(`${model.provider}/${name}`) ?? {
+						...model,
+						id: `${model.provider}/${name}`,
+						name,
+						label: name,
+						price: { input: null, output: null, cacheRead: null, cacheWrite: null },
+					});
+		const finish = (status: "ok" | "error" | "stopped", { name, usage }: Billed, error?: string) =>
 			record(hub, {
 				request,
-				decision: { ...decision, chosen: id },
-				model,
+				decision: { ...decision, chosen: ran(name).id },
+				model: ran(name),
 				usage,
 				firstMs,
 				totalMs: Math.round(performance.now() - started),
@@ -71,8 +83,22 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				}
 				firstMs ??= Math.round(performance.now() - started);
 				if (event.type === "done") {
-					const row = finish("ok", event.usage);
-					yield { ...event, cost: row.cost, model: id, ledger: row.id };
+					const { billed = [{ name: model.name, usage: event.usage }], ...rest } = event;
+					const answered = billed.at(-1)!;
+					const by = ran(answered.name);
+					const before = billed
+						.slice(0, -1)
+						.map((one) => finish("error", one, `Declined. ${by.label} took over.`));
+					const row = finish("ok", answered);
+					yield {
+						...rest,
+						cost: before.reduce((sum, one) => sum + one.cost, row.cost),
+						model: by.id,
+						ledger: row.id,
+						note:
+							event.note ??
+							(by === model ? undefined : `${model.label} declined this, so ${by.label} answered.`),
+					};
 					return;
 				}
 				wrote = true;
@@ -85,7 +111,11 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				: error instanceof ProviderError
 					? error
 					: new ProviderError("unknown", error instanceof Error ? error.message : String(error));
-			finish(problem.code === "stopped" ? "stopped" : "error", nothing, problem.message);
+			const billed = (error instanceof ProviderError && error.billed) || [
+				{ name: model.name, usage: nothing },
+			];
+			for (const one of billed)
+				finish(problem.code === "stopped" ? "stopped" : "error", one, problem.message);
 			const next = usable[index + 1];
 			if (!wrote && next && worthAnother.has(problem.code)) {
 				yield { type: "switched", from: id, to: next.model, why: problem.message };
