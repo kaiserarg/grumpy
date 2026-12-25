@@ -84,6 +84,12 @@ export const memoryRoutes = (hub: Hub) => {
 			}
 			return c.json(stands);
 		})
+		/** What the runs of one task learned, as it stands now. `task` is its number in the project. */
+		.get("/:project/tasks/:task", async (c) => {
+			const standing = await told((await memory(c.req.param("project"))).standing());
+			const mine = standing.filter(({ piece }) => piece.by.task === c.req.param("task"));
+			return c.json(mine.map(({ piece, state, because }) => ({ piece, state, because })));
+		})
 		.get("/:project/pieces/:piece", commit, async (c) => {
 			const crosstie = await memory(c.req.param("project"));
 			const { at } = c.req.valid("query");
