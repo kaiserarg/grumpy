@@ -122,7 +122,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			// Apps ask for more than some models can write, and providers refuse that.
 			const maxOutput =
 				request.maxOutput && Math.min(request.maxOutput, model.maxOutput ?? request.maxOutput);
-			let messages = request.messages;
+			let { messages, tools, format } = request;
 			let replaced = false;
 			if (!to.local) {
 				const first = guard === undefined;
@@ -139,10 +139,12 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 							);
 						raw = undefined;
 						messages = guard.messages;
+						tools = guard.hide(tools);
+						format = guard.hide(format);
 					}
 				}
 			}
-			const stream = adapter.stream(to, { ...request, messages, raw, maxOutput, signal });
+			const stream = adapter.stream(to, { ...request, messages, tools, format, raw, maxOutput, signal });
 			for await (const event of guard && replaced ? guard.answer(stream) : stream) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);
