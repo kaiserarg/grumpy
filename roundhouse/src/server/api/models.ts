@@ -15,6 +15,7 @@ import {
 	setKey,
 } from "../providers/keys.ts";
 import { editModel, models, providers } from "../providers/models.ts";
+import { work } from "../providers/work.ts";
 import { body } from "./check.ts";
 
 const Change = z
@@ -52,6 +53,7 @@ export const modelRoutes = (hub: Hub) => {
 	return (
 		new Hono()
 			.get("/", (c) => c.json(everything()))
+			.get("/work", (c) => c.json(work(hub)))
 			.post("/look", (c) =>
 				answer(c, async () => {
 					await look(hub);
