@@ -3,9 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { memo, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import type { ChatMessage } from "../../shared/chat.ts";
-import { kindNames, modeNames } from "../../shared/llm.ts";
+import { modeNames } from "../../shared/llm.ts";
 import type { Model } from "../../shared/model.ts";
 import { api, read } from "../lib/data.ts";
+import { KindOf } from "../lib/KindOf.tsx";
 import { count, duration, moneyOf } from "../lib/words.ts";
 import { Button, IconButton, Lamp, Loading, Problem, say } from "../ui/index.tsx";
 import { roomFor } from "./Composer.tsx";
@@ -215,7 +216,11 @@ function Behind(props: { conversation: string; message: ChatMessage; usable: Usa
 	const shown = others.slice(0, 5);
 	return (
 		<div className="chat-behind">
-			{decision && <p>{decision.why}</p>}
+			{decision && (
+				<p>
+					{decision.why} {decision.because}
+				</p>
+			)}
 			{data.note?.split("\n").map((line) => (
 				<p key={line}>{line}</p>
 			))}
@@ -224,7 +229,13 @@ function Behind(props: { conversation: string; message: ChatMessage; usable: Usa
 					<>
 						<div>
 							<dt>Kind of work</dt>
-							<dd>{kindNames[decision.kind]}</dd>
+							<dd>
+								<KindOf
+									of={data.ledger !== null && state === "done" ? { ledger: data.ledger } : null}
+									kind={data.kind ?? decision.kind}
+									onChange={() => void refetch()}
+								/>
+							</dd>
 						</div>
 						<div>
 							<dt>Mode</dt>

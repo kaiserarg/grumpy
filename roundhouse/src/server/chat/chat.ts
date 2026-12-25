@@ -16,7 +16,7 @@ import {
 	type Thread,
 	titleOf,
 } from "../../shared/chat.ts";
-import type { Decision, Message, Part, Stop } from "../../shared/llm.ts";
+import type { Decision, Kind, Message, Part, Stop } from "../../shared/llm.ts";
 import { dispatch } from "../dispatch.ts";
 import type { Hub } from "../hub.ts";
 import { models } from "../providers/models.ts";
@@ -299,13 +299,16 @@ export class Chats {
 					cache_write: number;
 					first_ms: number | null;
 					total_ms: number | null;
+					kind: Kind | null;
 				}>(
-					"SELECT input, output, cache_read, cache_write, first_ms, total_ms FROM ledger WHERE id = ?",
+					"SELECT kind, input, output, cache_read, cache_write, first_ms, total_ms FROM ledger WHERE id = ?",
 					row.ledger,
 				)
 			: undefined;
 		return {
 			decision: row.decision ? (JSON.parse(row.decision) as Decision) : null,
+			ledger: used ? row.ledger : null,
+			kind: used?.kind ?? null,
 			note: row.note,
 			thinking: textOf(JSON.parse(row.body) as Message, "thinking"),
 			tokens: used
