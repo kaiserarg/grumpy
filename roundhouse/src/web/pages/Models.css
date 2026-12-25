@@ -242,8 +242,12 @@
 :is(.models-files, .models-builds) .do .button {
 	margin-block: 0;
 }
+:is(.models-files, .models-builds) th:last-child {
+	min-width: 150px;
+	width: 16%;
+}
 .models-files th:first-child {
-	width: 28%;
+	width: 26%;
 }
 .models-files th:nth-child(2) {
 	width: 30%;
@@ -255,7 +259,7 @@
 	width: 22%;
 }
 .models-builds th:nth-child(3) {
-	width: 34%;
+	width: 32%;
 }
 .models-path {
 	overflow-wrap: anywhere;
@@ -406,6 +410,7 @@
 		border: 0;
 		text-align: left;
 	}
+	.models-builds td.num,
 	:is(.models-files, .models-builds) td:empty {
 		display: none;
 	}

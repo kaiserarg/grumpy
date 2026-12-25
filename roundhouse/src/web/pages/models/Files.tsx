@@ -147,7 +147,7 @@ function FileRow({
 					/>
 				) : file.state === "failed" ? (
 					<>
-						<Lamp state="halt">{file.path && !file.repo ? "File missing" : "Not usable"}</Lamp>
+						<Lamp state="halt">{file.got < file.bytes ? "Download stopped" : "Can't be used"}</Lamp>
 						{file.error && <small>{file.error}</small>}
 					</>
 				) : (
