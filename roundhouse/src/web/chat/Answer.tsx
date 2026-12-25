@@ -1,0 +1,262 @@
+import { ArrowClockwise, CaretDown, Check, Copy, ThumbsDown, ThumbsUp } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import { memo, useState } from "react";
+import type { ChatMessage } from "../../shared/chat.ts";
+import { kindNames, modeNames } from "../../shared/llm.ts";
+import type { Model } from "../../shared/model.ts";
+import { api, read } from "../lib/data.ts";
+import { count, duration, money } from "../lib/words.ts";
+import { Button, IconButton, Lamp, Problem, say } from "../ui/index.tsx";
+import { roomFor } from "./Composer.tsx";
+import type { Usable } from "./data.ts";
+import { copy, Markdown } from "./Markdown.tsx";
+import { ModelMenu } from "./ModelMenu.tsx";
+
+export type Again = { model?: string; another?: boolean };
+
+const costOf = (message: ChatMessage, model: Model | undefined) =>
+	model?.local
+		? "free"
+		: !message.paid
+			? "in your plan"
+			: message.cost === null
+				? null
+				: message.cost === 0 && model?.price.input == null
+					? "cost unknown"
+					: money(message.cost);
+
+export const Answer = memo(function Answer(props: {
+	conversation: string;
+	message: ChatMessage;
+	usable: Usable;
+	/** Only the last answer can be tried again. */
+	last: boolean;
+	tokens: number;
+	onAgain: (how: Again) => void;
+	onSay: (text: string) => void;
+}) {
+	const { message, usable, onAgain } = props;
+	const [open, setOpen] = useState(false);
+	const [copied, setCopied] = useState(false);
+	const model = usable.list.find((one) => one.id === message.model);
+	const name = model?.label ?? message.model?.split("/").slice(1).join("/") ?? null;
+	const writing = message.state === "writing";
+	const larger =
+		message.error?.code === "too_long" ? roomFor(usable.list, props.tokens, message.model) : undefined;
+	const rate = (rating: 1 | -1) =>
+		read(
+			api.chat[":id"].messages[":message"].rating.$post({
+				param: { id: props.conversation, message: String(message.id) },
+				json: { rating: message.rating === rating ? 0 : rating },
+			}),
+		).catch((error: Error) => say(error.message));
+
+	return (
+		<div className="chat-answer">
+			<h2 className="sr">Answer</h2>
+			{message.text && <Markdown text={message.text} whole={!writing} />}
+			{writing && (
+				<p className="line">
+					<Lamp state="work">
+						{message.text
+							? `${name ?? "A model"} is writing`
+							: message.thinking
+								? `${name ?? "A model"} is thinking, ${count(message.thinking)} words so far`
+								: name
+									? `Waiting for ${name}`
+									: "Choosing a model"}
+					</Lamp>
+				</p>
+			)}
+			{message.state === "stopped" && (
+				<p className="line quiet">{message.error?.message ?? "You stopped this answer."}</p>
+			)}
+			{message.stop === "length" && (
+				<p className="line">
+					<span className="quiet">This is as long as {name ?? "the model"} writes at once.</span>
+					{props.last && (
+						<Button small onPress={() => props.onSay("Go on from where you stopped.")}>
+							Go on
+						</Button>
+					)}
+				</p>
+			)}
+			{message.stop === "refusal" && (
+				<p className="line quiet">{name ?? "The model"} declined to answer this.</p>
+			)}
+			{message.state === "failed" && message.error && (
+				<div className="failed">
+					<Problem error={message.error.message} retry={props.last ? () => onAgain({}) : undefined} />
+					{props.last && larger && (
+						<Button small onPress={() => onAgain({ model: larger.id })}>
+							Answer with {larger.label}, which has room for it
+						</Button>
+					)}
+				</div>
+			)}
+			{!writing && (message.model || message.text) && (
+				<div className="line under">
+					{message.model && (
+						<Button small look="bare" className="facts" aria-expanded={open} onPress={() => setOpen(!open)}>
+							<span>{name}</span>
+							{message.state === "done" && costOf(message, model) && <span>{costOf(message, model)}</span>}
+							{message.ms !== null && <span>{duration(message.ms)}</span>}
+							{model?.local && <span className="where">on this machine</span>}
+							<CaretDown size={12} aria-hidden />
+							<span className="sr">Why this model</span>
+						</Button>
+					)}
+					<span className="gap" />
+					{message.text && (
+						<IconButton
+							small
+							label={copied ? "Copied" : "Copy answer"}
+							onPress={async () => {
+								if (!(await copy(message.text))) return say("The browser didn't allow copying.");
+								setCopied(true);
+								setTimeout(() => setCopied(false), 1600);
+							}}
+						>
+							{copied ? <Check size={17} /> : <Copy size={17} />}
+						</IconButton>
+					)}
+					{props.last && (
+						<ModelMenu
+							label="Try again"
+							usable={usable}
+							first={[
+								{ id: "same", label: "Try again", note: "The same way as before" },
+								...(usable.list.length > 1
+									? [{ id: "another", label: "Another model", note: "Auto picks one that hasn't tried" }]
+									: []),
+							]}
+							onChoose={(id) =>
+								onAgain(id === "same" ? {} : id === "another" ? { another: true } : { model: id })
+							}
+							button={
+								<IconButton small label="Try again">
+									<ArrowClockwise size={17} />
+								</IconButton>
+							}
+						/>
+					)}
+					{message.state === "done" && message.cost !== null && (
+						<>
+							<IconButton
+								small
+								label="Good answer"
+								aria-pressed={message.rating === 1}
+								onPress={() => void rate(1)}
+							>
+								<ThumbsUp size={17} weight={message.rating === 1 ? "fill" : "regular"} />
+							</IconButton>
+							<IconButton
+								small
+								label="Bad answer"
+								aria-pressed={message.rating === -1}
+								onPress={() => void rate(-1)}
+							>
+								<ThumbsDown size={17} weight={message.rating === -1 ? "fill" : "regular"} />
+							</IconButton>
+						</>
+					)}
+				</div>
+			)}
+			{open && <Behind conversation={props.conversation} message={message} usable={usable} />}
+		</div>
+	);
+});
+
+/** Why this model, and what it took. */
+function Behind(props: { conversation: string; message: ChatMessage; usable: Usable }) {
+	const { id, state } = props.message;
+	const { data, error, refetch } = useQuery({
+		queryKey: ["chat", props.conversation, "behind", id, state],
+		queryFn: () =>
+			read(
+				api.chat[":id"].messages[":message"].behind.$get({
+					param: { id: props.conversation, message: String(id) },
+				}),
+			),
+	});
+	if (error) return <Problem error={error} retry={() => void refetch()} />;
+	if (!data) return <div className="chat-behind" aria-busy="true" />;
+	const { decision, tokens } = data;
+	const label = (model: string) => props.usable.list.find((one) => one.id === model)?.label ?? model;
+	const others = (decision?.considered ?? []).filter((one) => one.model !== decision?.chosen);
+	const shown = others.slice(0, 5);
+	return (
+		<div className="chat-behind">
+			{decision && <p>{decision.why}</p>}
+			{data.note?.split("\n").map((line) => (
+				<p key={line}>{line}</p>
+			))}
+			<dl>
+				{decision && (
+					<>
+						<div>
+							<dt>Kind of work</dt>
+							<dd>{kindNames[decision.kind]}</dd>
+						</div>
+						<div>
+							<dt>Mode</dt>
+							<dd>{modeNames[decision.mode]}</dd>
+						</div>
+					</>
+				)}
+				{tokens && (
+					<div>
+						<dt>Tokens read</dt>
+						<dd>
+							{count(tokens.input)}
+							{tokens.cached > 0 && `, ${count(tokens.cached)} from cache`}
+						</dd>
+					</div>
+				)}
+				{tokens && (
+					<div>
+						<dt>Tokens written</dt>
+						<dd>{count(tokens.output)}</dd>
+					</div>
+				)}
+				{data.firstMs !== null && (
+					<div>
+						<dt>First word after</dt>
+						<dd>{duration(data.firstMs)}</dd>
+					</div>
+				)}
+			</dl>
+			{shown.length > 0 && (
+				<div className="table-wrap">
+					<table className="table">
+						<thead>
+							<tr>
+								<th>Also considered</th>
+								<th className="num">Score</th>
+								<th>Why not</th>
+							</tr>
+						</thead>
+						<tbody>
+							{shown.map((one) => (
+								<tr key={one.model}>
+									<td>{label(one.model)}</td>
+									<td className="num">{one.out ? "" : Math.round(one.score * 100)}</td>
+									<td>{one.out ?? "Scored lower."}</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			)}
+			{others.length > shown.length && (
+				<p className="quiet">And {count(others.length - shown.length)} more.</p>
+			)}
+			{data.thinking && (
+				<details>
+					<summary>What it thought first</summary>
+					<p className="thought">{data.thinking}</p>
+				</details>
+			)}
+		</div>
+	);
+}
