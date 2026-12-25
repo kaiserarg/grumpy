@@ -268,6 +268,8 @@ export async function edit(
 			fitted = " The spaces or tabs differed from yours, and were kept as they are in the file.";
 		}
 	}
+	// What goes away can be found by its text alone, however its lines were broken.
+	if (!now.includes(old) && !next.trim()) old = looseLines(now, old) ?? old;
 	const places = now.split(old).length - 1;
 	if (!places) {
 		const number = /^\s*(\d+)(?=\D)/.exec(old);
@@ -302,6 +304,23 @@ export async function edit(
 		diff: diff(now, after),
 		said: `Changed ${path}${places > 1 ? ` in ${places} places` : ""}.${fitted}`,
 	};
+}
+
+/** The whole lines that say the same as `text` when no space, tab or line break counts, if they are there once. */
+function looseLines(body: string, text: string): string | null {
+	const bare = text.replace(/\s/g, "");
+	const lines = body.split("\n").map((line) => line.replace(/\s/g, ""));
+	const all = lines.join("");
+	const at = all.indexOf(bare);
+	if (bare.length < 10 || at < 0 || all.indexOf(bare, at + 1) >= 0) return null;
+	let [from, seen] = [0, 0];
+	while (seen < at || !lines[from]) seen += lines[from++]!.length;
+	if (seen !== at) return null;
+	let to = from;
+	while (seen < at + bare.length) seen += lines[to++]!.length;
+	if (seen !== at + bare.length) return null;
+	const found = body.split("\n").slice(from, to).join("\n");
+	return to < lines.length ? `${found}\n` : found;
 }
 
 /**

@@ -82,7 +82,7 @@ const changed = (desk: Desk, id: string, { path, diff, said }: Change) => {
 /** How many more braces open than close. Those in strings count too, so it only means something as a comparison. */
 const open = (body: string) => (body.match(/\{/g)?.length ?? 0) - (body.match(/\}/g)?.length ?? 0);
 /** Taken out as a whole, and not just its first line. */
-const wholePart = (old: string, next: string) => !next.trim() && old.trim().includes("\n") && !open(old);
+const wholePart = (old: string, next: string) => !next.trim() && /\n|\}$/.test(old.trim()) && !open(old);
 
 /** Refuses once what is hardly ever meant: a function that goes missing or is there twice, a brace too few. */
 const careful =

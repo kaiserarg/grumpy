@@ -190,7 +190,7 @@ describe("the loop", () => {
 			write("function c() {\n}\n"),
 			write("function c() {\n}\n"),
 			write(body.replaceAll("\n", " ")),
-			answer("", [["edit_file", { path: "f.js", old: "function b() {\n\treturn 2;\n}\n", new: "" }]]),
+			answer("", [["edit_file", { path: "f.js", old: "function b() { return 2; }", new: "" }]]),
 			answer("", [finish]),
 		]);
 		addModel(hub, "cloud/good", { tier: 1 });
@@ -548,6 +548,16 @@ describe("files", () => {
 		expect(plainText(numbers.join("\n"))).toBe(file);
 		for (const fine of ['print("a\\nb\\nc\\n")', "1 egg\n3 cups\n4 pans\n", "a\n"])
 			expect(plainText(fine)).toBe(fine);
+	});
+
+	test("text to take out is found however its lines are broken, and only as whole lines", async () => {
+		const root = place();
+		writeFileSync(join(root, "f.js"), "function a() {\n\treturn 1;\n}\n\nfunction b() {\n\treturn 2;\n}\n");
+		await edit(root, "f.js", "function b() { return 2; }", "", false);
+		expect(readFileSync(join(root, "f.js"), "utf8")).toBe("function a() {\n\treturn 1;\n}\n\n");
+		await expect(edit(root, "f.js", "a() { return 1; }", "", false)).rejects.toThrow(
+			"Nothing in `old` is in",
+		);
 	});
 
 	test("line breaks that were written out are made real in an edit, and those in quotes stay", async () => {
