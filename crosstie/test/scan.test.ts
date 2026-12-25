@@ -26,6 +26,16 @@ function g(): Array<{ x: 1 }> { return [] }`;
 		expect(hash("a.ts", text, "f")).not.toBe(hash("a.ts", text.replace("string;", "string | null;"), "f"));
 	});
 
+	test("a ! at the end of a line ends the field, and one inside goes on", () => {
+		const text = `class A {
+	#first = undefined!
+	#second = this.#first!
+		.name
+	run() {}
+}`;
+		expect(seen("a.ts", text)).toEqual(["A 1-6", "A.#first 2-2", "A.#second 3-4", "A.run 5-5"]);
+	});
+
 	test("classes: decorators, fields, accessors, private and computed names", () => {
 		const text = `@Component({ selector: "x" })
 export default class Foo<T extends { a: number }> extends Bar<{ b: 1 }> implements Baz {
