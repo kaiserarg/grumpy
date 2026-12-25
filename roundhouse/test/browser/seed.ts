@@ -1,10 +1,12 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addProject, addTask } from "../../src/server/board/store.ts";
 import { addApp } from "../../src/server/gateway/keys.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { addKnown } from "../../src/server/providers/health.ts";
 import { editModel, saveModel } from "../../src/server/providers/models.ts";
+import { conversations } from "./seed-chat.ts";
 
 /** What the browser tests and screenshots start with. Add to it for your page; keep what is there. */
 export function seed(hub: Hub) {
@@ -38,6 +40,7 @@ export function seed(hub: Hub) {
 	model("anthropic/claude-haiku-5-5", "Claude Haiku 5.5", 1, 0.1, 0.5, 1_000_000);
 	model("openrouter/deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash", 2, 0.1, 0.4, 1_000_000);
 	model("ollama/qwen3:1.7b", "Qwen3 1.7B", 1, 0, 0, 40_000);
+	conversations(hub);
 	addApp(hub, { name: "Claude Code", mode: null, private: false, limit: { amount: 5, span: "day" } });
 	const notes = addApp(hub, { name: "Notes", mode: "thrifty", private: true, limit: null });
 	hub.db.run("UPDATE apps SET used_at = ? WHERE id = ?", hub.now().toISOString(), notes.app.id);
@@ -283,3 +286,29 @@ function seedBoard(hub: Hub) {
 	add("Map view", "idea");
 	addProject(hub, "/home/ada/code/website", { target: "main" });
 }
+
+/** Logs of the tests' own, so none ever reads those of whoever runs it. One set for all hubs: it is an environment. */
+const logs = mkdtempSync(join(tmpdir(), "roundhouse-browser-logs-"));
+process.env.CLAUDE_CONFIG_DIR = join(logs, "claude");
+process.env.CODEX_HOME = join(logs, "codex");
+const folder = join(logs, "claude", "projects", "-work-shop");
+mkdirSync(folder, { recursive: true });
+writeFileSync(
+	join(folder, "seed.jsonl"),
+	[1, 2, 3]
+		.map((index) => ({
+			type: "assistant",
+			timestamp: new Date(Date.now() - index * 3_600_000).toISOString(),
+			cwd: "/work/shop",
+			sessionId: "seed",
+			requestId: `req_seed_${index}`,
+			message: {
+				id: `msg_seed_${index}`,
+				role: "assistant",
+				model: "claude-opus-5-6",
+				usage: { input_tokens: 1200, output_tokens: 300 },
+			},
+		}))
+		.map((line) => `${JSON.stringify(line)}\n`)
+		.join(""),
+);
