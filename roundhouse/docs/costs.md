@@ -30,4 +30,4 @@ It can still be passed by:
 - **Codex pointed at the hub**: its logs hold no such ids, so a session whose provider is called `roundhouse`, the name Settings gives it, is left out. Under another name it counts twice.
 - **A task that Codex works on** has the model and price from Codex's log when the hub may read it. Otherwise, with the model left to Codex, its cost shows as unknown.
 
-A day, week or month follows the clock of the time zone in Settings, also when clocks change. A day on the chart is the same day a limit counts.
+A day, week or month follows the clock of the time zone this machine is in, also when clocks change. A day on the chart is the same day a limit counts.
