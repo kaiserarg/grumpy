@@ -1,5 +1,6 @@
 // A new build has to earn its place: the same model, prompts and machine as the build in use, each twice.
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { basename } from "node:path";
 import type { Trial, TrialSide } from "../../shared/engine.ts";
 import type { Hub } from "../hub.ts";
@@ -46,7 +47,8 @@ async function round(build: Runnable, model: string, folder: string, signal: Abo
 		env: build.env,
 		model,
 		// A full-length context can take more memory than the model.
-		args: ["--ctx-size", "4096"],
+		// Half the processor: when one thread waits for a busy core, all the others wait for it.
+		args: ["--ctx-size", "4096", "--threads", String(Math.max(1, Math.floor(availableParallelism() / 2)))],
 		folder,
 		signal: AbortSignal.any([signal, late]),
 	});

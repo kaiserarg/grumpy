@@ -41,8 +41,14 @@ export function seed(hub: Hub) {
 	model("openrouter/deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash", 2, 0.1, 0.4, 1_000_000);
 	model("ollama/qwen3:1.7b", "Qwen3 1.7B", 1, 0, 0, 40_000);
 	conversations(hub);
-	addApp(hub, { name: "Claude Code", mode: null, private: false, limit: { amount: 5, span: "day" } });
-	const notes = addApp(hub, { name: "Notes", mode: "thrifty", private: true, limit: null });
+	addApp(hub, {
+		name: "Claude Code",
+		mode: null,
+		private: false,
+		projects: false,
+		limit: { amount: 5, span: "day" },
+	});
+	const notes = addApp(hub, { name: "Notes", mode: "thrifty", private: true, projects: false, limit: null });
 	hub.db.run("UPDATE apps SET used_at = ? WHERE id = ?", hub.now().toISOString(), notes.app.id);
 	seedModels(hub, model);
 	seedLocal(hub);
