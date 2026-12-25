@@ -1,0 +1,274 @@
+/* The roundhouse, from above */
+.models-house {
+	display: grid;
+	gap: 24px 32px;
+	grid-template-columns: minmax(0, 1fr);
+}
+.models-plan {
+	position: relative;
+}
+.models-plan > svg {
+	display: block;
+	position: absolute;
+	inset: 0;
+	touch-action: manipulation;
+}
+.models-plan .stall {
+	cursor: pointer;
+}
+.models-plan .floor {
+	fill: var(--field);
+}
+.models-plan .stall.shown .floor {
+	fill: var(--field-2);
+}
+.models-plan .wall {
+	fill: none;
+	stroke: var(--ink);
+	stroke-width: 1.5;
+	pointer-events: none;
+}
+.models-plan .track {
+	stroke: var(--ink-2);
+	stroke-width: 1.5;
+}
+.models-plan .engine {
+	fill: var(--ink);
+}
+.models-plan .stall.idle .engine {
+	fill: var(--field);
+	stroke: var(--ink-2);
+	stroke-width: 1.5;
+}
+.models-plan .stall.halt .engine {
+	fill: var(--halt);
+}
+.models-plan .stall.lit .engine {
+	fill: var(--work);
+	stroke: none;
+}
+.models-plan .way {
+	stroke: var(--work);
+	stroke-width: 3;
+}
+.models-plan .pit {
+	fill: var(--ground);
+	stroke: var(--ink);
+	stroke-width: 1.5;
+}
+.models-plan .bridge {
+	transition: transform 200ms var(--ease);
+}
+.models-plan .bridge rect {
+	fill: var(--field-2);
+	stroke: var(--ink);
+	stroke-width: 1.5;
+}
+.models-plan .bridge path {
+	stroke: var(--ink-2);
+	stroke-width: 1.5;
+}
+.models-plan .bridge.lit path {
+	stroke: var(--work);
+}
+.models-plan .bridge circle {
+	fill: var(--ink);
+}
+.models-plan .names button {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 3px;
+	background: none;
+	font-size: 14px;
+	font-stretch: 88%;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.models-plan .names button.home {
+	flex-direction: row-reverse;
+}
+.models-plan .names button > span:first-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.models-plan .names button.shown {
+	background: var(--field-2);
+	font-weight: 640;
+}
+.models-plan .names .lamp {
+	font-size: 12.5px;
+	font-weight: 400;
+	color: var(--ink-2);
+}
+.models-plan .side {
+	position: absolute;
+	padding: 0 6px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--ink-2);
+	white-space: nowrap;
+}
+.models-shown {
+	display: grid;
+	gap: 12px;
+	align-content: start;
+	padding-top: 14px;
+	border-top: 2px solid var(--ink);
+}
+.models-shown .head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+.models-shown .steps {
+	display: flex;
+}
+.models-shown .where {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+}
+.models-shown dl {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 6px 16px;
+}
+.models-shown dt {
+	font-size: 13px;
+	line-height: 22.5px;
+	font-weight: 600;
+	color: var(--ink-2);
+}
+.models-shown dd > span {
+	display: block;
+}
+.models-shown .do {
+	display: flex;
+	gap: 8px;
+}
+@media (min-width: 1320px) {
+	.models-house {
+		grid-template-columns: minmax(0, 1fr) 300px;
+		align-items: center;
+	}
+	.models-left {
+		grid-column: 1 / -1;
+	}
+}
+
+/* Providers */
+.models-providers small,
+.models-list small {
+	display: block;
+	font-size: 13px;
+	color: var(--ink-2);
+}
+.models-providers a {
+	font-weight: 640;
+}
+.models-providers th:first-child {
+	width: 30%;
+}
+.models-providers th:nth-child(2) {
+	width: 32%;
+}
+.models-providers th:nth-child(3) {
+	width: 14%;
+}
+.models-providers td.do {
+	vertical-align: middle;
+}
+.models-providers .do > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-block: -4px;
+}
+.models-providers .do .button {
+	margin-block: 0;
+}
+.models-foot {
+	font-size: 13.5px;
+}
+
+/* One provider's models */
+.models-back {
+	padding-bottom: 4px;
+}
+.models-find {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 12px 16px;
+}
+.models-find .field {
+	flex: 0 1 360px;
+}
+.models-list td.can,
+.models-list th.can {
+	padding-left: 24px;
+}
+.models-list .switch {
+	align-items: baseline;
+}
+.models-list .switch .track {
+	translate: 0 4px;
+}
+
+/* Dialogs */
+.models-form {
+	display: grid;
+	gap: 16px;
+}
+.models-form .pair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px 16px;
+}
+.models-form fieldset {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.models-form legend {
+	padding: 0 0 8px;
+	color: var(--ink-2);
+	font-size: 13px;
+}
+.models-form .can {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 24px;
+}
+
+@media (max-width: 700px) {
+	.models-list td.can,
+	.models-list th.can {
+		display: none;
+	}
+	.models-list th,
+	.models-list td,
+	.models-providers th,
+	.models-providers td {
+		padding-right: 10px;
+	}
+	.models-list th.num {
+		white-space: normal;
+	}
+	.models-list :is(th, td):nth-child(2),
+	.models-providers :is(th, td):nth-child(3) {
+		display: none;
+	}
+	.models-list .name {
+		overflow-wrap: anywhere;
+	}
+	.models-providers .lamp {
+		white-space: normal;
+	}
+}

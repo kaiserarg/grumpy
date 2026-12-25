@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
-import { knownProviders } from "../../shared/model.ts";
+import { knownProviders } from "../../shared/known.ts";
 import {
 	type AgentLimits,
 	agentLimits,

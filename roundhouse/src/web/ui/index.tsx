@@ -108,7 +108,7 @@ export function Select<K extends string>(props: {
 			onChange={(key) => key !== null && props.onChange(key as K)}
 			placeholder={props.placeholder}
 		>
-			{!props.hideLabel && <Label>{props.label}</Label>}
+			{!props.hideLabel && <Label className="label">{props.label}</Label>}
 			<AriaButton className="button">
 				<SelectValue>
 					{({ selectedText, defaultChildren, isPlaceholder }) =>
