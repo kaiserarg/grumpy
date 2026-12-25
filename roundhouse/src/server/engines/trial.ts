@@ -5,7 +5,7 @@ import type { Trial, TrialSide } from "../../shared/engine.ts";
 import type { Hub } from "../hub.ts";
 import { type BuildRow, engineRow, holdBuild, type Runnable, runnable } from "./builds.ts";
 import { Failed } from "./process.ts";
-import { startServer } from "./server.ts";
+import { runFolder, startServer } from "./server.ts";
 
 export const prompts: { ask: string; right: RegExp }[] = [
 	{ ask: "What is 2 + 2? Answer with the number only.", right: /\b(4|four)\b/i },
@@ -26,6 +26,12 @@ const least = 0.05;
 /** With more noise than this, the machine was busy and the numbers can't be trusted. */
 const most = 0.25;
 
+/** How long one answer, and one round with loading, may take. Replaceable in tests. */
+export const patience = { answer: 180_000, round: 15 * 60_000 };
+
+/** Too slow says nothing about a build when the machine is busy, so it is kept apart from not working. */
+class TooSlow extends Failed {}
+
 type Round = { answers: string[]; prompt: number; output: number };
 const middle = (numbers: number[]) => numbers.toSorted((a, b) => a - b)[Math.floor(numbers.length / 2)] ?? 0;
 const mean = (numbers: number[]) => numbers.reduce((sum, one) => sum + one, 0) / numbers.length;
@@ -33,15 +39,25 @@ const percent = (part: number) => `${Math.round(Math.abs(part) * 100)}%`;
 const speed = (value: number) => (value < 100 ? value.toFixed(1) : String(Math.round(value)));
 
 /** One start of one build: three answers, then three measurements. */
-async function round(build: Runnable, model: string, signal: AbortSignal): Promise<Round> {
-	const server = await startServer({ server: build.server, env: build.env, model, args: [], signal });
+async function round(build: Runnable, model: string, folder: string, signal: AbortSignal): Promise<Round> {
+	const late = AbortSignal.timeout(patience.round);
+	const server = await startServer({
+		server: build.server,
+		env: build.env,
+		model,
+		// A full-length context can take more memory than the model.
+		args: ["--ctx-size", "4096"],
+		folder,
+		signal: AbortSignal.any([signal, late]),
+	});
 	try {
+		await server.ready;
 		const ask = async (path: string, body: object) => {
 			const response = await fetch(`${server.url}${path}`, {
 				method: "POST",
 				headers: { "content-type": "application/json", authorization: `Bearer ${server.key}` },
 				body: JSON.stringify(body),
-				signal: AbortSignal.any([signal, AbortSignal.timeout(180_000)]),
+				signal: AbortSignal.any([signal, AbortSignal.timeout(patience.answer)]),
 			});
 			if (!response.ok) throw new Failed(`It answered ${response.status} to a simple request.`);
 			return (await response.json()) as Record<string, unknown>;
@@ -52,14 +68,16 @@ async function round(build: Runnable, model: string, signal: AbortSignal): Promi
 				messages: [{ role: "user", content }],
 				temperature: 0,
 				seed: 1,
-				max_tokens: 200,
+				max_tokens: 64,
 				chat_template_kwargs: { enable_thinking: false },
 			})) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
 			const said = body.choices?.[0]?.message;
 			answers.push((said?.content || said?.reasoning_content || "").trim().slice(0, 2000));
 		}
 		const samples: { prompt: number; output: number }[] = [];
-		for (let sample = 0; sample < 3; sample++) {
+		const started = performance.now();
+		// Three, unless the machine is so slow that a person would wait for minutes.
+		while (samples.length < 3 && performance.now() - started < 30_000) {
 			const body = (await ask("/completion", {
 				prompt: toRead,
 				n_predict: 48,
@@ -79,6 +97,8 @@ async function round(build: Runnable, model: string, signal: AbortSignal): Promi
 		};
 	} catch (error) {
 		if (signal.aborted || error instanceof Failed) throw error;
+		if (late.aborted || (error as Error).name === "TimeoutError")
+			throw new TooSlow("It took too long to answer.");
 		throw new Failed(`It stopped answering: ${error instanceof Error ? error.message : error}`);
 	} finally {
 		await server.stop();
@@ -121,11 +141,7 @@ const spread = ([one = 0, two = 0]: number[]) =>
 	one + two > 0 ? Math.abs(one - two) / ((one + two) / 2) : 0;
 
 /** The verdict on two builds that both ran. Pure, so its rules can be tested without a model. */
-export function judge(
-	next: TrialSide,
-	current: TrialSide,
-	noise: number,
-): Pick<Trial, "verdict" | "words"> {
+export function judge(next: TrialSide, current: TrialSide, noise: number): Pick<Trial, "verdict" | "words"> {
 	const reads = current.prompt ? next.prompt / current.prompt - 1 : 0;
 	const writes = current.output ? next.output / current.output - 1 : 0;
 	const numbers = `It writes ${speed(next.output)} tokens a second against ${speed(current.output)}, and reads ${speed(next.prompt)} against ${speed(current.prompt)}.`;
@@ -140,15 +156,22 @@ export function judge(
 			words: `Can't tell: the machine was too busy to measure. ${all} Try again when it's quiet.`,
 		};
 	const within = Math.max(noise, least);
-	const slower = [reads < -within && `reading by ${percent(reads)}`, writes < -within && `writing by ${percent(writes)}`]
+	const slower = [
+		reads < -within && `reading by ${percent(reads)}`,
+		writes < -within && `writing by ${percent(writes)}`,
+	]
 		.filter(Boolean)
 		.join(" and ");
 	if (slower) return { verdict: "worse", words: `Slower: ${slower}. ${all}` };
-	const faster = [reads > within && `reading by ${percent(reads)}`, writes > within && `writing by ${percent(writes)}`]
+	const faster = [
+		reads > within && `reading by ${percent(reads)}`,
+		writes > within && `writing by ${percent(writes)}`,
+	]
 		.filter(Boolean)
 		.join(" and ");
 	if (faster) return { verdict: "better", words: `Faster: ${faster}. ${all}` };
-	if (next.right > current.right) return { verdict: "better", words: `Better: more answers are right. ${all}` };
+	if (next.right > current.right)
+		return { verdict: "better", words: `Better: more answers are right. ${all}` };
 	return { verdict: "same", words: `As good as the one in use. ${all}` };
 }
 
@@ -182,8 +205,10 @@ export async function tryBuild(
 			? hub.db.get<BuildRow>("SELECT * FROM builds WHERE id = ? AND path IS NOT NULL", engine.current_build)
 			: undefined;
 	const sides = {
-		next: { at: runnable(hub, build)!, rounds: [] as Round[], problem: "" },
-		current: currentRow ? { at: runnable(hub, currentRow)!, rounds: [] as Round[], problem: "" } : null,
+		next: { at: runnable(hub, build)!, rounds: [] as Round[], problem: "", slow: false },
+		current: currentRow
+			? { at: runnable(hub, currentRow)!, rounds: [] as Round[], problem: "", slow: false }
+			: null,
 	};
 	const release = [holdBuild(hub, build.id), ...(currentRow ? [holdBuild(hub, currentRow.id)] : [])];
 	try {
@@ -192,13 +217,16 @@ export async function tryBuild(
 			for (const name of ["next", "current"] as const) {
 				const side = sides[name];
 				if (!side || side.problem) continue;
-				line(`Trying ${name === "next" ? "the new build" : "the build in use"} with ${base.model}, run ${run} of 2`);
+				line(
+					`Trying ${name === "next" ? "the new build" : "the build in use"} with ${base.model}, run ${run} of 2`,
+				);
 				try {
-					const one = await round(side.at, model, signal);
+					const one = await round(side.at, model, runFolder(hub.home), signal);
 					side.rounds.push(one);
 					line(`  writes ${speed(one.output)} tokens a second, reads ${speed(one.prompt)}`);
 				} catch (error) {
 					if (signal.aborted) throw error;
+					side.slow = error instanceof TooSlow;
 					side.problem = error instanceof Error ? error.message : String(error);
 					line(`  ${side.problem}`);
 				}
@@ -234,6 +262,14 @@ export async function tryBuild(
 			right: nextRounds !== null && isRight(nextRounds, index),
 		})),
 	};
+	if (sides.next.slow || sides.current?.slow) {
+		// Never a reason to switch: when only the one in use was slow, the machine was busy just then.
+		const words =
+			!sides.current?.slow && currentRounds
+				? `Slower: it didn't finish with ${base.model} in time, and the one in use did.`
+				: `Can't tell: ${base.model} took too long to answer. The machine may be busy. Try again when it's quiet.`;
+		return { ...result, verdict: !sides.current?.slow && currentRounds ? "worse" : "noisy", words };
+	}
 	if (!nextRounds) {
 		if (current && !currentRounds)
 			return {
@@ -244,6 +280,12 @@ export async function tryBuild(
 			};
 		return { ...result, verdict: "broken", words: `It can't run ${base.model}. ${sides.next.problem}` };
 	}
+	if (current && !currentRounds && sides.current?.rounds.length)
+		return {
+			...result,
+			verdict: "noisy",
+			words: `Can't tell: the build in use ran ${base.model} once and then failed. ${sides.current.problem} Try again.`,
+		};
 	if (!current || !currentRounds) {
 		const why = current ? `The one in use can't run ${base.model}. ` : "";
 		if (!next.right)

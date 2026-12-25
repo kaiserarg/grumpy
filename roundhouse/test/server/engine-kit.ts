@@ -4,16 +4,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished } from "vitest";
-import { token } from "../../src/server/secrets.ts";
 import { type Recipe, recipes } from "../../src/server/engines/recipe.ts";
 import { transports } from "../../src/server/engines/upstream.ts";
 import type { Hub } from "../../src/server/hub.ts";
+import { token } from "../../src/server/secrets.ts";
 
 export type Behavior = {
 	/** Tokens per second it claims. */
 	speed?: number;
 	/** What goes wrong. */
-	fault?: "no-start" | "nonsense" | "build-fails" | "build-hangs" | "loud" | "no-version";
+	fault?: "no-start" | "nonsense" | "build-fails" | "build-hangs" | "loud" | "no-version" | "hangs";
 };
 
 export const fakeServer = (behavior: Behavior) => `#!${process.execPath}
@@ -31,6 +31,7 @@ require("node:http").createServer(async (request, response) => {
 	for await (const chunk of request) body += chunk;
 	const send = (value) => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify(value)); };
 	if (request.url === "/health") return send({ status: "ok" });
+	if (behavior.fault === "hangs") return;
 	if (request.url === "/v1/chat/completions") {
 		const text = JSON.parse(body).messages.at(-1).content;
 		return send({ choices: [{ message: { role: "assistant", content: behavior.fault === "nonsense" ? "%%%%" : sane(text) } }] });
@@ -82,9 +83,7 @@ export function fakeUpstream() {
 			canBuild: true,
 			canRelease: false,
 		}),
-		steps: ({ source }) => [
-			{ words: "Build", command: "sh", args: [join(source, "build.sh"), source] },
-		],
+		steps: ({ source }) => [{ words: "Build", command: "sh", args: [join(source, "build.sh"), source] }],
 		releases: () => ["-bin-test.tar.gz"],
 	};
 	recipes.set("fake", recipe);

@@ -1,13 +1,29 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { idle, requestBuild, requestRelease, requestTrial, resume } from "../../src/server/engines/build.ts";
-import { buildFor, engines, goBack, holdBuild, promote, removeBuild } from "../../src/server/engines/builds.ts";
+import {
+	buildFor,
+	engines,
+	goBack,
+	holdBuild,
+	promote,
+	removeBuild,
+} from "../../src/server/engines/builds.ts";
 import { addEngine, look } from "../../src/server/engines/follow.ts";
 import { progressOf } from "../../src/server/engines/log.ts";
 import { cleanEnv } from "../../src/server/engines/process.ts";
@@ -52,7 +68,13 @@ test("only public https addresses and names git can't misread", () => {
 		"/home/me/repo",
 	])
 		expect(RepoAddress.safeParse(bad).success, bad).toBe(false);
-	for (const good of ["branch:master", "branch:feature/x-1", "tag:b#", "tag:v#.#.#", `commit:${"a".repeat(40)}`])
+	for (const good of [
+		"branch:master",
+		"branch:feature/x-1",
+		"tag:b#",
+		"tag:v#.#.#",
+		`commit:${"a".repeat(40)}`,
+	])
 		expect(Follow.safeParse(good).success, good).toBe(true);
 	for (const bad of ["master", "branch:--upload-pack=x", "branch:a..b", "tag:-x", "commit:abc", "branch:a b"])
 		expect(Follow.safeParse(bad).success, bad).toBe(false);
@@ -100,7 +122,12 @@ test("follow, build, compare, switch, go back", async () => {
 	});
 
 	const second = await build(hub, id);
-	expect(second.trial).toMatchObject({ verdict: "better", noise: 0, next: { output: 200 }, current: { output: 100 } });
+	expect(second.trial).toMatchObject({
+		verdict: "better",
+		noise: 0,
+		next: { output: 200 },
+		current: { output: 100 },
+	});
 	// It waits for a person, because nobody asked for switching by itself.
 	expect(only(hub).current).toBe(first.id);
 	promote(hub, second.id);
@@ -227,7 +254,10 @@ test("what a killed hub left running is stopped, but not a stranger with the sam
 	writeFileSync(join(folder, "running.pid"), String(ours));
 	await resume(hub);
 	await vi.waitFor(() => expect(alive(ours)).toBe(false));
-	expect(only(hub).builds[0]).toMatchObject({ state: "failed", error: expect.stringContaining("stopped in the middle") });
+	expect(only(hub).builds[0]).toMatchObject({
+		state: "failed",
+		error: expect.stringContaining("stopped in the middle"),
+	});
 });
 
 test("old builds go; the one in use, the one before, pinned and running ones stay", async () => {
@@ -249,7 +279,8 @@ test("old builds go; the one in use, the one before, pinned and running ones sta
 	const release = holdBuild(hub, made[1]!.id);
 	await next();
 	await next();
-	const there = () => made.filter((one) => only(hub).builds.some((left) => left.id === one.id)).map((one) => one.label);
+	const there = () =>
+		made.filter((one) => only(hub).builds.some((left) => left.id === one.id)).map((one) => one.label);
 	expect(there()).toEqual(["b1", "b2", "b3", "b4"]);
 	hub.db.run("UPDATE local_files SET pinned_build = NULL");
 	release();
@@ -257,7 +288,9 @@ test("old builds go; the one in use, the one before, pinned and running ones sta
 	await next();
 	expect(there()).toEqual(["b4", "b5"]);
 	expect(only(hub).bytes).toBe(only(hub).builds.reduce((sum, one) => sum + one.bytes, 0));
-	expect(readdirSync(join(hub.home, "engines", id)).filter((name) => /^[0-9a-f]{16}$/.test(name))).toHaveLength(2);
+	expect(
+		readdirSync(join(hub.home, "engines", id)).filter((name) => /^[0-9a-f]{16}$/.test(name)),
+	).toHaveLength(2);
 	expect(() => removeBuild(hub, made[4]!.id)).toThrow("in use");
 });
 
@@ -338,28 +371,47 @@ test("the project's own release: right checksum, right commit, and refused when 
 		);
 	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const real = github.api;
-	github.api = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const real = { ...github };
+	Object.assign(github, {
+		api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+		web: `file://${dirname(dirname(upstream.folder)).replace(/\/$/, "")}`,
+	});
 	onTestFinished(() => {
-		github.api = real;
+		Object.assign(github, real);
 		server.close();
 		rmSync(folder, { recursive: true });
 	});
 	const id = await add(hub);
-	// Releases are looked up by the address on GitHub, while git reads the test's own repository.
-	const { git } = upstream;
-	git("config", "--global", "--list");
-	hub.db.run("UPDATE engines SET repo = 'https://github.com/test/engine' WHERE id = ?", id);
-	vi.stubEnv("GIT_CONFIG_COUNT", "1");
-	const release = await import("../../src/server/engines/release.ts");
-	expect(release.mayHaveRelease({ repo: "https://github.com/test/engine" }, upstream.recipe)).toBe(true);
-	vi.unstubAllEnvs();
-	void [requestRelease, sha, digest, createHash];
+	const release = async () => {
+		const made = await requestRelease(hub, id);
+		await idle(hub);
+		return only(hub).builds.find((one) => one.id === made)!;
+	};
+	const changed = await release();
+	expect(changed).toMatchObject({
+		state: "failed",
+		error: expect.stringContaining("doesn't match the checksum"),
+	});
+	expect(existsSync(join(hub.home, "engines", id, `${sha.slice(0, 16)}-release`))).toBe(false);
 	digest = null;
+	await expect(requestRelease(hub, id)).rejects.toThrow("with a checksum");
+	digest = `sha256:${createHash("sha256").update(file).digest("hex")}`;
+	const good = await release();
+	expect(good).toMatchObject({ state: "ready", origin: "release", sha, label: "b1" });
+	expect(only(hub).current).toBe(good.id);
+	expect(existsSync(buildFor(hub, id)!.server)).toBe(true);
+	// The same commit can be built from source beside it.
+	expect(await build(hub, id)).toMatchObject({ state: "ready", origin: "source", sha });
 });
 
 test("words of the verdict carry the numbers, and noise is allowed for", () => {
-	const side = (build: string, output: number, right = 3) => ({ build, starts: true, right, prompt: 300, output });
+	const side = (build: string, output: number, right = 3) => ({
+		build,
+		starts: true,
+		right,
+		prompt: 300,
+		output,
+	});
 	expect(judge(side("n", 92), side("c", 100), 0.1).verdict).toBe("same");
 	expect(judge(side("n", 92), side("c", 100), 0.02).verdict).toBe("worse");
 	expect(judge(side("n", 200), side("c", 100), 0.4).verdict).toBe("noisy");
@@ -408,5 +460,43 @@ test("the routes: asks before running code, and says why something can't be done
 	});
 	expect((await call(`/api/engines/${id}`, { method: "DELETE" })).status).toBe(200);
 	expect(existsSync(join(hub.home, "engines", id))).toBe(false);
-	void requestTrial;
 });
+
+// LAB is a folder with bin/ (llama.cpp's programs) and gguf/ (Qwen3-0.6B-Q8_0.gguf).
+test.skipIf(!process.env.LAB)(
+	"with a real llama.cpp: the same build twice is as good as itself, or too noisy to tell",
+	async () => {
+		const lab = process.env.LAB!;
+		const { hub } = testHub();
+		const model = join(lab, "gguf/Qwen3-0.6B-Q8_0.gguf");
+		hub.db.run(
+			"INSERT INTO engines (id, name, recipe, repo, follow, created_at) VALUES ('e', 'llama.cpp', 'llama.cpp', 'https://github.com/ggml-org/llama.cpp', 'tag:b#', '2026')",
+		);
+		for (const [id, sha] of [
+			["now", "a"],
+			["new", "b"],
+		] as const)
+			hub.db.run(
+				"INSERT INTO builds (id, engine, sha, label, state, path, created_at) VALUES (?, 'e', ?, ?, 'ready', ?, '2026')",
+				id,
+				sha.repeat(40),
+				id,
+				join(lab, "bin"),
+			);
+		promote(hub, "now");
+		hub.db.run(
+			"INSERT INTO local_files (id, file, path, bytes, state, created_at) VALUES ('m', 'q.gguf', ?, ?, 'ready', '2026')",
+			model,
+			statSync(model).size,
+		);
+		requestTrial(hub, "new");
+		await idle(hub);
+		const made = only(hub).builds.find((one) => one.id === "new")!;
+		console.log(JSON.stringify(made.trial, null, 1));
+		expect(["same", "better", "worse", "noisy"]).toContain(made.trial?.verdict);
+		expect(made.trial?.next?.right).toBe(made.trial?.current?.right);
+		expect(made.trial?.next?.right).toBeGreaterThanOrEqual(2);
+		expect(made.trial?.next?.output).toBeGreaterThan(1);
+	},
+	600_000,
+);

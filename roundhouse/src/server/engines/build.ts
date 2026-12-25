@@ -9,8 +9,8 @@ import {
 	type BuildRow,
 	buildFolder,
 	buildRow,
-	type EngineRow,
 	EngineProblem,
+	type EngineRow,
 	engineFolder,
 	engineRow,
 	logPath,
@@ -126,7 +126,9 @@ export async function requestRelease(hub: Hub, engineId: string): Promise<string
 	try {
 		sha = await releaseCommit(engine, release.tag, hub.closing);
 	} catch {
-		throw new EngineProblem(`Couldn't find out which commit release ${release.tag} is. Try again in a minute.`);
+		throw new EngineProblem(
+			`Couldn't find out which commit release ${release.tag} is. Try again in a minute.`,
+		);
 	}
 	return enqueue(hub, engine, sha, release.tag, "release");
 }
@@ -305,7 +307,7 @@ async function finished(hub: Hub, id: string, trial: Trial) {
 	);
 	setState(hub, id, "ready");
 	const engine = engineRow(hub, buildRow(hub, id).engine);
-	const first = !engine.current_build && (trial.verdict === "alone" || trial.verdict === "untried");
+	const first = !engine.current_build && trial.verdict !== "broken";
 	const earned = engine.auto_promote && (trial.verdict === "better" || trial.verdict === "same");
 	if (first || earned) {
 		promote(hub, id);

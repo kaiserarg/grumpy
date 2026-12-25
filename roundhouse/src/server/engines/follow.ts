@@ -1,11 +1,10 @@
 // Engines themselves: adding, changing, removing, and looking at upstream now and then.
 import { rmSync } from "node:fs";
-import type { Machine, NewEngine, RecipeInfo } from "../../shared/engine.ts";
-import type { EngineChange } from "../../shared/engine.ts";
+import type { EngineChange, Machine, NewEngine, RecipeInfo } from "../../shared/engine.ts";
 import type { Hub } from "../hub.ts";
 import { token } from "../secrets.ts";
 import { requestBuild, resume } from "./build.ts";
-import { type EngineRow, EngineProblem, engineFolder, engineRow, engines, memory } from "./builds.ts";
+import { EngineProblem, type EngineRow, engineFolder, engineRow, engines, memory } from "./builds.ts";
 import { recipes } from "./recipe.ts";
 import { mayHaveRelease } from "./release.ts";
 import { check } from "./upstream.ts";
@@ -43,7 +42,8 @@ export async function addEngine(hub: Hub, wanted: NewEngine): Promise<string> {
 	hub.db.run(
 		"INSERT INTO engines (id, name, recipe, repo, follow, auto_build, auto_promote, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 		id,
-		wanted.name ?? (repo === recipe.repo ? recipe.name : new URL(repo).pathname.slice(1).replace(/\.git$/, "")),
+		wanted.name ??
+			(repo === recipe.repo ? recipe.name : new URL(repo).pathname.slice(1).replace(/\.git$/, "")),
 		recipe.id,
 		repo,
 		follow,
@@ -79,7 +79,10 @@ export async function changeEngine(hub: Hub, id: string, change: EngineChange) {
 
 export function removeEngine(hub: Hub, id: string) {
 	engineRow(hub, id);
-	const builds = hub.db.all<{ id: string; state: string }>("SELECT id, state FROM builds WHERE engine = ?", id);
+	const builds = hub.db.all<{ id: string; state: string }>(
+		"SELECT id, state FROM builds WHERE engine = ?",
+		id,
+	);
 	if (builds.some((build) => ["queued", "building", "trying"].includes(build.state)))
 		throw new EngineProblem("It is being built. Cancel that first.");
 	if (builds.some((build) => memory(hub).held.has(build.id)))
@@ -105,7 +108,8 @@ export async function look(hub: Hub) {
 		const engine = hub.db.get<EngineRow>("SELECT * FROM engines WHERE id = ?", row.id);
 		if (!engine?.auto_build || !engine.upstream_sha || engine.check_error) continue;
 		// Whatever became of it: a commit that failed or was removed isn't built again without being asked.
-		if (hub.db.get("SELECT 1 FROM builds WHERE engine = ? AND sha = ?", row.id, engine.upstream_sha)) continue;
+		if (hub.db.get("SELECT 1 FROM builds WHERE engine = ? AND sha = ?", row.id, engine.upstream_sha))
+			continue;
 		await requestBuild(hub, row.id).catch((error: unknown) => {
 			if (!(error instanceof EngineProblem)) throw error;
 			hub.db.run("UPDATE engines SET check_error = ? WHERE id = ?", error.message, row.id);
