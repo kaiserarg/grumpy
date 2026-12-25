@@ -21,9 +21,10 @@ const root = app(hub);
 serve({
 	port,
 	hostname: "127.0.0.1",
-	// Each visit to /test-sign-in is a browser of its own.
+	// Each visit to /test-sign-in is a browser of its own. Signed in right here: only the newest link works,
+	// so two browsers starting at once would spoil each other's.
 	fetch: (request) =>
 		new URL(request.url).pathname === "/test-sign-in"
-			? Response.redirect(`http://127.0.0.1:${port}${signInPath(hub)}`, 302)
+			? root.fetch(new Request(`http://127.0.0.1:${port}${signInPath(hub)}`, { headers: request.headers }))
 			: root.fetch(request),
 });
