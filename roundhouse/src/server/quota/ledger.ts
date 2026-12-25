@@ -31,8 +31,8 @@ export function record(hub: Hub, entry: Entry): { id: number; cost: number } {
 	const cost = costOf(model, usage);
 	const { id } = hub.db.run(
 		`INSERT INTO ledger (at, model, provider, who_type, who_id, project, kind, mode, decision,
-			input, output, cache_read, cache_write, cost, paid, first_ms, total_ms, status, error)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			input, output, cache_read, cache_write, cost, paid, first_ms, total_ms, status, error, thread)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		hub.now().toISOString(),
 		model.id,
 		model.provider,
@@ -52,6 +52,7 @@ export function record(hub: Hub, entry: Entry): { id: number; cost: number } {
 		entry.totalMs,
 		entry.status,
 		entry.error ?? null,
+		request.thread ?? null,
 	);
 	hub.bus.tell("usage", id);
 	return { id, cost };
