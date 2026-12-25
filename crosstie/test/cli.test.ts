@@ -100,6 +100,32 @@ test("paths as they are typed in a folder, and reasons without quotes", async ()
 	});
 });
 
+test("a squash that was changed on the way in is told by hand", async () => {
+	const root = repo();
+	sh(root, "switch", "-qc", "feature");
+	for (const name of ["one.txt", "two.txt"]) {
+		writeFileSync(join(root, name), "1\n");
+		sh(root, "add", "-A");
+		sh(root, "commit", "-qm", name);
+	}
+	const piece = await remember(root, "The numbers start at one", "--kind", "decision");
+	sh(root, "switch", "-q", "main");
+	writeFileSync(join(root, "main.txt"), "m\n");
+	sh(root, "merge", "-q", "--squash", "feature");
+	sh(root, "add", "-A");
+	sh(root, "commit", "-qm", "Feature, and more");
+	expect((await run(root, "recall", "numbers")).out).toContain("Nothing is known");
+	const said = await run(root, "landed", "feature");
+	expect(said).toMatchObject({ code: 0, out: expect.stringContaining("2 commits of feature") });
+	expect(said.out).toContain(piece.id.slice(0, 8));
+	expect((await run(root, "recall", "numbers")).out).toContain("The numbers start at one");
+	expect(await run(root, "landed", "main")).toMatchObject({
+		code: 2,
+		err: expect.stringContaining("already"),
+	});
+	expect(await run(root, "landed", "--to", "HEAD", "nope")).toMatchObject({ code: 2 });
+});
+
 test("a proof from someone else doesn't run because --yes was given", async () => {
 	const remote = temp();
 	sh(remote, "init", "-q", "--bare");

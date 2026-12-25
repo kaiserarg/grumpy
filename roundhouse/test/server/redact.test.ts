@@ -13,6 +13,7 @@ const upper = letters.slice(0, 26) + letters.slice(52);
 
 // Made up here, each time anew, so that nothing in this file looks like a key to a scanner.
 const make: Record<string, () => string> = {
+	hub: () => `rh-${random(32)}`,
 	anthropic: () => `sk-ant-${random(40)}`,
 	openai: () => `sk-proj-1${random(40)}`,
 	google: () => `AIza${random(35)}`,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Decision, ErrorCode, Stop } from "./llm.ts";
+import type { Decision, ErrorCode, Kind, Stop } from "./llm.ts";
 
 export type Conversation = {
 	id: string;
@@ -55,6 +55,9 @@ export type Grown = {
 /** What stands behind an answer, for whoever opens it. */
 export type Behind = {
 	decision: Decision | null;
+	/** The answer's row in the ledger, and the kind of work it counts as: not what it was taken for, once corrected. */
+	ledger: number | null;
+	kind: Kind | null;
 	note: string | null;
 	thinking: string;
 	tokens: { input: number; output: number; cached: number } | null;
@@ -99,7 +102,8 @@ const greeting =
 	/^(?:(?:hi|hey|hello|good (?:morning|afternoon|evening))(?: there| claude| everyone)?[\s,.!:-]+|(?:please|ok|okay|so|well)[\s,]+|(?:can|could|would|will) you (?:please |kindly )?(?=\w{3})|i(?:'d| would) like you to |i (?:want|need) you to )/i;
 
 /** A conversation's name, by rule: the first thing asked, without the politeness and the markup. */
-export function titleOf(text: string): string {
+export function titleOf(all: string): string {
+	const text = all.slice(0, 5000); // a name never needs more, and a whole pasted file could take minutes here
 	const prose = text.replace(/```[\s\S]*?(?:```|$)/g, "\n");
 	const lines = (prose.trim() ? prose : text.replace(/```\w*/g, "")).split("\n");
 	let line =

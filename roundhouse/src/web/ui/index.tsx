@@ -436,6 +436,14 @@ export function Section({
 		</section>
 	);
 }
+/** While something is read. Says so only when it takes long enough to wonder; nothing flashes past. */
+export function Loading({ children = "Reading…" }: { children?: string }) {
+	return (
+		<p className="loading" aria-busy="true">
+			{children}
+		</p>
+	);
+}
 /** Nothing here yet: what goes here, and the one button that puts it there. */
 export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
 	return (

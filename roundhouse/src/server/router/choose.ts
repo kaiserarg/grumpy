@@ -10,6 +10,8 @@ export type Facts = {
 	/** Another model may be used when the named one can't take it. */
 	fallback: boolean;
 	avoid: string[];
+	/** The model the person chose for this kind of work. It goes first whenever it can take the request. */
+	pick?: string | null;
 	/** The smallest tier that will do. */
 	floor: number;
 	/** Tokens. `output` is a guess by kind of work, or less when the request sets a lower limit. */
@@ -288,6 +290,8 @@ export function choose(facts: Facts): Choice {
 		.map(({ model }) => ({ model, ...scored(facts, model) }))
 		.sort((a, b) => b.score - a.score || (a.model.id < b.model.id ? -1 : 1));
 	const outs = judged.filter((one) => one.reason);
+	const chosen = usable.findIndex((one) => one.model.id === facts.pick);
+	if (chosen > 0) usable.unshift(...usable.splice(chosen, 1));
 	const considered: Considered[] = [
 		...usable.map(({ model, score, parts }) => ({ model: model.id, score, parts })),
 		...outs.map(({ model, reason }) => ({ model: model.id, score: 0, out: reason!.text })),
@@ -323,7 +327,7 @@ export function choose(facts: Facts): Choice {
 			near.reason!,
 		);
 	}
-	return { considered, why: explain(facts, usable), refusal: null };
+	return { considered, why: explain(facts, usable, outs), refusal: null };
 }
 
 const lower = (text: string) =>
@@ -355,9 +359,18 @@ const work: Record<Kind, string> = {
 };
 
 /** The one or two things that decided it, compared with the runner-up. */
-function explain(facts: Facts, usable: Scored[]): string {
+function explain(
+	facts: Facts,
+	usable: Scored[],
+	outs: { model: Candidate; reason: Reason | null }[],
+): string {
 	const [first, second] = usable as [Scored, Scored | undefined];
 	const kind = work[facts.kind];
+	if (first.model.id === facts.pick) return `You chose it for ${kind}.`;
+	const kept = outs.find((one) => one.model.id === facts.pick);
+	// The person's own choice was passed over, which they should hear before anything else.
+	if (kept)
+		return `${kept.model.label}, your choice for ${kind}, can't take this: ${lower(kept.reason!.text)} ${explain({ ...facts, pick: null }, usable, [])}`;
 	if (!second)
 		return facts.models.length === 1
 			? "It is the only model you have."
@@ -371,7 +384,7 @@ function explain(facts: Facts, usable: Scored[]): string {
 		second.model.quota.pressure > 0.3 && first.model.quota.pressure < second.model.quota.pressure;
 	const phrase: Record<keyof Parts, string> = {
 		quality: seen >= 5 ? `does best at ${kind} for you` : `is expected to do best at ${kind}`,
-		cost: first.model.local ? `costs nothing to run` : `costs less for ${kind}`,
+		cost: first.model.local ? "costs nothing to run" : `costs less than ${second.model.label}`,
 		speed: "answers sooner",
 		quota: first.model.quota.spare
 			? "has quota left that would be lost at the reset"
