@@ -290,7 +290,7 @@ textarea.input {
 	background: none;
 	text-align: center;
 	font-weight: 640;
-	outline-offset: -2px;
+	outline: none; /* the box around it has the ring */
 }
 
 /* Switch */

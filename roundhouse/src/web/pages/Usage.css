@@ -178,6 +178,7 @@
 	white-space: nowrap;
 }
 .usage-ledger .model .button {
+	align-items: baseline;
 	margin-left: -10px;
 	justify-content: start;
 	text-align: left;
@@ -190,6 +191,7 @@
 }
 .usage-ledger .model .button svg {
 	flex: none;
+	translate: 0 1px;
 }
 .usage-ledger > tbody > .detail > td {
 	padding: 12px 16px 20px;
