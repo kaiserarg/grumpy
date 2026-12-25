@@ -504,6 +504,7 @@ describe("files", () => {
 		await expect(go("4 function b(x) {", "4 function b() { 5   return 3; 6 } 7")).rejects.toThrow(
 			"without any numbers",
 		);
+		await expect(go("6}", "6}\nx")).rejects.toThrow("starts with the line number 6");
 	});
 
 	test("a file sent on one line, or with line numbers, is written as it was meant", () => {

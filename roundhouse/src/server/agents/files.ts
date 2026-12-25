@@ -251,7 +251,14 @@ export async function edit(
 		}
 	}
 	const places = now.split(old).length - 1;
-	if (!places) throw new Problem(notThere(now, old, next, path));
+	if (!places) {
+		const number = /^\s*(\d+)(?=\D)/.exec(old);
+		const hint =
+			number && now.includes(old.slice(number[0].length))
+				? `\`old\` starts with the line number ${number[1]}, which isn't part of the file. Leave numbers out of \`old\` and \`new\`.\n`
+				: "";
+		throw new Problem(hint + notThere(now, old, next, path));
+	}
 	if (old === next) throw new Problem("`old` and `new` are the same, so nothing would change.");
 	if (places > 1 && !all) {
 		const at: number[] = [];

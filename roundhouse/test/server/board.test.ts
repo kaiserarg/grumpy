@@ -436,22 +436,22 @@ test("one that hangs every time goes to a person", async () => {
 });
 
 test("one that talks for ever is stopped", async () => {
-	const { runs, row, later } = await clocked(async (run) => {
-		for (;;) {
+	const { runs, row, hub, board } = await clocked(async (run) => {
+		while (!run.signal.aborted) {
 			run.emit({ type: "said", text: "Let me think again." });
 			await wait(10);
-			if (run.signal.aborted) return undefined;
 		}
+		return undefined;
 	});
 	await until("it works", () => runs.length === 1);
-	later(4);
-	await wait(50);
-	for (let hour = 0; hour < 7; hour++) {
-		later(60 / 15);
-		await wait(20);
-		expect(row().state).toBe("working"); // Quiet it is not.
-	}
-	later(6 * 60);
+	const since = (at: string) => {
+		hub.db.run("UPDATE runs SET started_at = ?", at);
+		board.kick();
+	};
+	since("2026-01-01T04:30:00Z");
+	await wait(200);
+	expect(row().state).toBe("working");
+	since("2026-01-01T03:30:00Z");
 	await until("a person has to look", () => row().stuck);
 	expect(row().stuck).toContain("6 hours");
 });
