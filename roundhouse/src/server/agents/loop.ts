@@ -172,6 +172,9 @@ async function turns(
 	const room = () =>
 		model?.context ??
 		Math.min(longest, ...usable(hub).flatMap((one) => (one.tier < floor ? [] : [one.context])));
+	/** While the router hasn't chosen, the smallest that could be is the safe guess here too. */
+	const plain = () =>
+		(model?.tier ?? Math.min(...usable(hub).flatMap((one) => (one.tier < floor ? [] : [one.tier])))) < 2;
 	const desk: Desk = {
 		hub,
 		run,
@@ -188,6 +191,7 @@ async function turns(
 		outputs: [],
 		seen: new Set(),
 		warned: new Set(),
+		plain,
 		changes: 0,
 		checkedAt: -1,
 		refusedAt: -1,
@@ -204,7 +208,7 @@ async function turns(
 	// A better model starts from the task and the work, not from the thoughts of the one that failed.
 	const history = new History(hub, run.task.id, floor ? null : run.session);
 	const begin = async (handover?: string) => {
-		history.restart(said(await brief(hub, run, memory, fit(), handover)));
+		history.restart(said(await brief(hub, run, memory, fit(), plain(), handover)));
 		run.emit({ type: "session", id: history.id });
 	};
 	fit();

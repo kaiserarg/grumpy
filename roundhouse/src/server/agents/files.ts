@@ -168,8 +168,15 @@ async function nearest(root: string, path: string): Promise<string> {
 	return found.length ? ` Did you mean ${found.join(", ")}?` : " Use list_files to see what there is.";
 }
 
-/** Lines `start` to `start + count`, each with its number and a tab in front. */
-export function numbered(body: string, start: number, count: number, cap: number, name: string): string {
+/** Lines `start` to `start + count`, each with its number and a tab in front, unless `plain`. */
+export function numbered(
+	body: string,
+	start: number,
+	count: number,
+	cap: number,
+	name: string,
+	plain = false,
+): string {
 	const lines = body.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
 	if (!body) return `${name} is empty.`;
 	if (start > lines.length) return `${name} has only ${lines.length} lines.`;
@@ -178,7 +185,7 @@ export function numbered(body: string, start: number, count: number, cap: number
 	let at = first;
 	for (; at <= lines.length && at < first + count; at++) {
 		const line = lines[at - 1]!;
-		const row = `${at}\t${line.length > 2000 ? `${line.slice(0, 2000)}... (${line.length} characters)` : line}\n`;
+		const row = `${plain ? "" : `${at}\t`}${line.length > 2000 ? `${line.slice(0, 2000)}... (${line.length} characters)` : line}\n`;
 		if (out && out.length + row.length > cap) break;
 		out += row;
 	}
@@ -186,8 +193,14 @@ export function numbered(body: string, start: number, count: number, cap: number
 	return out.trimEnd();
 }
 
-export const read = async (root: string, path: string, start: number, count: number, cap: number) =>
-	numbered((await text(root, path)).body, start, count, cap, path);
+export const read = async (
+	root: string,
+	path: string,
+	start: number,
+	count: number,
+	cap: number,
+	plain = false,
+) => numbered((await text(root, path)).body, start, count, cap, path, plain);
 
 /**
  * What a small model meant when it sent a whole file on one line with \n written out, or with the line numbers that
@@ -349,15 +362,15 @@ function notThere(body: string, old: string, next: string, path: string): string
 	}
 	if (near >= 0 || most > 0) {
 		const from = Math.max(0, near - 2);
-		const part = lines.slice(from, near + wanted.length + 2).map((line, i) => `${from + i + 1}\t${line}`);
+		const part = lines.slice(from, near + wanted.length + 2);
 		const other = wanted.findIndex((line, j) => line && bare[near + j] !== line);
 		const differs =
 			other >= 0 && near + other >= 0 && near + other < lines.length
 				? `Line ${near + other + 1} is not what you wrote, which was: ${wanted[other]!.slice(0, 200)}\n`
 				: "";
-		return `\`old\` is not in ${path}. This part is closest:\n${part.join("\n")}\n${differs}Copy the text exactly, without the line numbers.`;
+		return `\`old\` is not in ${path}. This part is closest, from line ${from + 1}:\n${part.join("\n")}\n\n${differs}Copy the text exactly as it is there.`;
 	}
-	const start = numbered(body, 1, 40, 1500, path);
+	const start = numbered(body, 1, 40, 1500, path, true);
 	return `\`old\` is not in ${path}. Copy lines that are in the file. To add something, put the line before it in \`old\`, and the same line with the new ones after it in \`new\`. The file starts like this:\n${start}`;
 }
 

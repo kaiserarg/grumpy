@@ -182,6 +182,18 @@ const plain = 3;
 });
 
 describe("the loop", () => {
+	test("a small model sees files without line numbers, which it would copy", async () => {
+		const { start, calls, hub } = desk([
+			answer("", [["read_file", { path: "a.txt" }]]),
+			answer("", [third]),
+			answer("", [finish]),
+		]);
+		addModel(hub, "cloud/good", { tier: 1 });
+		await start().done;
+		expect(seen(calls[0])).toContain("```\\none\\ntwo\\n```");
+		expect(calls[1]!.messages.at(-1)).toMatchObject({ content: [{ content: "one\ntwo" }] });
+	});
+
 	test("an edit that drops a function is refused once, and made when it is meant", async () => {
 		const body = "function a() {\n\treturn 1;\n}\n\nfunction b() {\n\treturn 2;\n}\n";
 		const drop = [
@@ -360,7 +372,7 @@ describe("the loop", () => {
 		const over = answer("", [["write_file", { path: "./a.txt", content: "three\n" }]]);
 		const at = desk([over, over, answer("", [["read_file", { path: "a.txt" }]]), answer("", [finish])]);
 		await at.start().done;
-		expect(seen(at.calls[1])).toMatch(/Not written: \.\/a\.txt exists.*2\\ttwo/);
+		expect(seen(at.calls[1])).toMatch(/Not written: \.\/a\.txt exists.*one\\ntwo/);
 		expect(readFileSync(join(at.worktree, "a.txt"), "utf8")).toBe("three\n");
 	});
 
@@ -490,7 +502,7 @@ describe("files", () => {
 		await expect(go("\treturn 1;", "\treturn 2;")).rejects.toThrow("2 times, at lines 2, 5");
 		await expect(go("  function a() {\n  return 1;", "x")).rejects.toThrow("function a() {\n\treturn 1;");
 		await expect(go("function a() {\n\treturn 9;\n", "x")).rejects.toThrow(
-			"This part is closest:\n1\tfunction a() {",
+			"This part is closest, from line 1:\nfunction a() {",
 		);
 		await expect(go("nothing like it", "x")).rejects.toThrow("Copy lines that are in the file");
 		await expect(edit(root, "g/a.txt", "x", "y", false)).rejects.toThrow("Did you mean a.txt?");
@@ -540,7 +552,7 @@ describe("files", () => {
 			"function a() {\n\treturn 1;\n}\n\nfunction b(x) {\n\treturn x * 2;\n}\n",
 		);
 		const wrong = edit(root, "f.js", "}\n\nfunction b(x) {\n\treturn x + x;\n}", "x", false);
-		await expect(wrong).rejects.toThrow(/5\tfunction b\(x\) \{\n6\t\treturn x \* 2;/);
+		await expect(wrong).rejects.toThrow(/from line 1:[\s\S]*\nfunction b\(x\) \{\n\treturn x \* 2;/);
 		await expect(wrong).rejects.toThrow("Line 6 is not what you wrote, which was: return x + x;");
 	});
 

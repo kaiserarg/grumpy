@@ -25,6 +25,8 @@ export type Desk = {
 	outputs: string[];
 	/** Files it has read or written, so it doesn't replace one it never looked at. */
 	seen: Set<string>;
+	/** Show files without line numbers: small models copy those into their edits. */
+	plain: () => boolean;
 	/** What it was warned of. Doing it again is taken for meaning it. */
 	warned: Set<string>;
 	/** Counts changes, so finish knows whether the checks ran since the last one. */
@@ -141,7 +143,7 @@ const known: Record<string, Known> = {
 			),
 	},
 	read_file: {
-		about: "Read a file. Each line starts with its number and a tab, which are not part of the file.",
+		about: "Read a file. Where lines start with a number and a tab, those are not part of the file.",
 		args: {
 			path: text("File to read."),
 			start: { type: "integer", about: "First line. Default 1." },
@@ -157,14 +159,14 @@ const known: Record<string, Known> = {
 			const [path, start, count] = [str(args.path), num(args.start, 1), Math.max(1, num(args.count, 500))];
 			const output = /^output:(\d+)$/.exec(path);
 			if (!output) {
-				const found = await read(desk.run.worktree, inRoot(desk, path), start, count, desk.cap);
+				const found = await read(desk.run.worktree, inRoot(desk, path), start, count, desk.cap, desk.plain());
 				// One line of it isn't enough to replace the rest.
 				if (start <= 1 && !found.includes("Go on with start:")) desk.seen.add(normalize(inRoot(desk, path)));
 				return found;
 			}
 			const whole = desk.outputs[Number(output[1]) - 1];
 			if (whole === undefined) throw new Problem(`${path} is gone. Run the command again.`);
-			return numbered(whole, start, count, desk.cap, path);
+			return numbered(whole, start, count, desk.cap, path, true);
 		},
 	},
 	edit_file: {
@@ -212,7 +214,7 @@ const known: Record<string, Known> = {
 					? `${JSON.stringify(args.content, null, 2)}\n`
 					: plainText(str(args.content));
 			if (!desk.seen.has(normalize(path))) {
-				const there = await read(desk.run.worktree, path, 1, 10_000, desk.cap).catch(() => null);
+				const there = await read(desk.run.worktree, path, 1, 10_000, desk.cap, true).catch(() => null);
 				desk.seen.add(normalize(path));
 				if (there && !there.endsWith(" is empty."))
 					throw new Problem(
