@@ -1,6 +1,6 @@
 // The agent with a real small model on llama-server. LAB is a folder with bin/llama-server and gguf/*.gguf.
 // Whether a model this small gets the task right varies, so this only insists that the run ends in order.
-// LAB_MODEL picks the file, LAB_LOG prints the transcript.
+// LAB_MODEL picks the file, LAB_LIVE=1 shows the transcript as it happens.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -12,8 +12,8 @@ import type { Project, Step, Task } from "../../src/shared/board.ts";
 import { addModel, testHub } from "./helpers.ts";
 
 const lab = process.env.LAB;
-const file = process.env.LAB_MODEL ?? "Qwen3-1.7B-Q4_K_M.gguf";
-const minutes = 9;
+const file = process.env.LAB_MODEL ?? "Qwen3-0.6B-Q8_0.gguf";
+const minutes = Number(process.env.LAB_MINUTES ?? 9);
 
 test.skipIf(!lab)(
 	`a tiny task with ${file}`,
@@ -27,7 +27,7 @@ test.skipIf(!lab)(
 		const args = ["-m", `${lab}/gguf/${file}`, "--host", "127.0.0.1", "--port", String(port)];
 		const server = spawn(
 			`${lab}/bin/llama-server`,
-			[...args, "-c", "16384", "-np", "1", "-t", "4", "--jinja"],
+			[...args, "-c", "16384", "-np", "1", "-t", "2", "--jinja"],
 			{
 				stdio: "ignore",
 			},
@@ -89,14 +89,20 @@ test.skipIf(!lab)(
 				doneWhen: "math.js exports multiply(a, b), and math.test.js has a test for it that passes.",
 			} as Task,
 			signal: AbortSignal.timeout((minutes - 1) * 60_000),
-			emit: (step) => steps.push(step),
+			emit: (step) => {
+				steps.push(step);
+				if (process.env.LAB_LIVE)
+					process.stderr.write(
+						step.type === "delta"
+							? step.text
+							: `\n${Math.round(performance.now() / 1000)}s ${JSON.stringify(step).slice(0, 1200)}\n`,
+					);
+			},
 			beat: () => {},
 		});
 		const ended = await working.done;
-		if (process.env.LAB_LOG) {
-			for (const step of steps) if (step.type !== "delta") console.log(JSON.stringify(step).slice(0, 700));
-			console.log(ended, execFileSync("git", ["-C", worktree, "diff"]).toString());
-		}
+		if (process.env.LAB_LIVE)
+			process.stderr.write(`\n${JSON.stringify(ended)}\n${execFileSync("git", ["-C", worktree, "diff"])}\n`);
 		expect(steps.some((step) => step.type === "tool")).toBe(true);
 		expect(["done", "stuck", "stopped"]).toContain(ended.result);
 	},

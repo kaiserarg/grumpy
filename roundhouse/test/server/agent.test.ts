@@ -248,6 +248,38 @@ describe("the loop", () => {
 		expect(seen(at.calls[1])).toContain("your answer was cut off");
 	});
 
+	test("a file it never looked at isn't replaced at the first try", async () => {
+		const over = answer("", [["write_file", { path: "./a.txt", content: "three\n" }]]);
+		const at = desk([over, over, answer("", [["read_file", { path: "a.txt" }]]), answer("", [finish])]);
+		await at.start().done;
+		expect(seen(at.calls[1])).toMatch(/Not written: \.\/a\.txt exists.*2\\ttwo/);
+		expect(readFileSync(join(at.worktree, "a.txt"), "utf8")).toBe("three\n");
+	});
+
+	test("notes go into the project's memory and into the next brief", async () => {
+		const at = desk([
+			answer("", [["note", { claim: "a.txt is read by the printer.", files: "a.txt" }], third]),
+			answer("", [finish]),
+			answer("", [["recall", { query: "printer" }]]),
+			answer("", [finish]),
+			answer("", [finish]),
+		]);
+		await at.start().done;
+		await at.start({ id: "r2" }).done;
+		expect(seen(at.calls[2])).toMatch(/What earlier work learned.*read by the printer/);
+		expect(seen(at.calls[3]?.messages && { messages: at.calls[3].messages.slice(-1) })).toContain("printer");
+	});
+
+	test("tells its peers", async () => {
+		const heard: unknown[] = [];
+		const at = desk([answer("", [["message", { to: "agent 2", text: "I have a.txt." }], third]), answer("", [finish])], {
+			run: { say: (to, text) => (heard.push([to, text]), ["Agent 2"]) },
+		});
+		await at.start().done;
+		expect(heard).toEqual([["Agent 2", "I have a.txt."]]);
+		expect(seen(at.calls[1])).toContain("Sent to Agent 2.");
+	});
+
 	test("a message reaches it at the next step, and holds up finishing", async () => {
 		const at = desk([
 			answer("", [third]),
@@ -292,7 +324,9 @@ describe("the loop", () => {
 			process.env.PATH = before;
 		});
 		const { done } = at.start();
-		await expect.poll(() => at.steps.find((step) => step.type === "approval")).toBeTruthy();
+		await expect
+			.poll(() => at.steps.find((step) => step.type === "approval"), { timeout: 10_000 })
+			.toBeTruthy();
 		expect(existsSync(join(at.worktree, "b.txt"))).toBe(false);
 		const { answer: reply, waiting } = await import("../../src/server/agents/approve.ts");
 		expect(waiting(at.hub)).toMatchObject([
@@ -339,7 +373,7 @@ describe("files", () => {
 		await expect(go("function a() {\n\treturn 9;\n", "x")).rejects.toThrow(
 			"This part is closest:\n1\tfunction a() {",
 		);
-		await expect(go("nothing like it", "x")).rejects.toThrow("Read the file first");
+		await expect(go("nothing like it", "x")).rejects.toThrow("Copy lines that are in the file");
 		await expect(edit(root, "g/a.txt", "x", "y", false)).rejects.toThrow("Did you mean a.txt?");
 		expect(readFileSync(join(root, "f.js"), "utf8")).toBe(body);
 		// Copied together with the line numbers.

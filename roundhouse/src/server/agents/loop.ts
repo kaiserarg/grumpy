@@ -1,9 +1,8 @@
 // The hub's own agent: a model, its tools and a history that only grows, until the task is done or needs a person.
 import { setTimeout as wait } from "node:timers/promises";
 import { type Crosstie, open } from "crosstie";
-import type { Message, Part, RunEvent } from "../../shared/llm.ts";
+import type { Message, Part, RunEvent, RunRequest } from "../../shared/llm.ts";
 import type { Model } from "../../shared/model.ts";
-import { boardOf } from "../board/board.ts";
 import type { Assignment, Ended, Worker } from "../board/worker.ts";
 import { dispatch } from "../dispatch.ts";
 import type { Hub } from "../hub.ts";
@@ -152,16 +151,16 @@ async function turns(
 	const limits = { ...usual, ...hub.db.setting<Partial<Limits>>("agents", {}) };
 	const spent = { steps: 0, tokens: 0, dollars: 0 };
 	const began = performance.now();
-	const higher = run.returned >= 2 && run.model === "auto" ? aboveLast(hub, run) : [];
-	const avoid = new Set(higher);
-	if (higher.length)
+	const floor = tierNeeded(hub, run);
+	const avoid: string[] = [];
+	if (floor)
 		run.emit({ type: "note", text: `Sent back ${run.returned} times, so a more capable model takes over.` });
 
 	let model: Model | undefined = models(hub).find((one) => one.id === run.model);
 	// Unknown until the router has chosen. The smallest that could be chosen is the safe guess.
 	const room = () =>
 		model?.context ??
-		Math.min(longest, ...usable(hub).flatMap((one) => (avoid.has(one.id) ? [] : [one.context])));
+		Math.min(longest, ...usable(hub).flatMap((one) => (one.tier < floor ? [] : [one.context])));
 	const desk: Desk = {
 		hub,
 		run,
@@ -176,11 +175,12 @@ async function turns(
 		}),
 		cap: 0,
 		outputs: [],
+		seen: new Set(),
 		changes: 0,
 		checkedAt: -1,
 		refusedAt: -1,
 		waited: 0,
-		say: (to, text) => say(hub, run, to, text),
+		say: (to, text) => say(run, to, text),
 		unread: () => inbox.length > 0,
 	};
 	/** Characters: an eighth of the context for one answer, and half of it for the brief. */
@@ -190,7 +190,7 @@ async function turns(
 	};
 
 	// A better model starts from the task and the work, not from the thoughts of the one that failed.
-	const history = new History(hub, run.task.id, higher.length ? null : run.session);
+	const history = new History(hub, run.task.id, floor ? null : run.session);
 	const begin = async (handover?: string) => {
 		history.restart(said(await brief(hub, run, memory, fit(), handover)));
 		run.emit({ type: "session", id: history.id });
@@ -253,7 +253,13 @@ async function turns(
 			);
 		}
 
-		const answer = await ask(hub, run, history, avoid, signal);
+		const answer = await ask(
+			hub,
+			run,
+			history.messages,
+			{ avoid, floor, maxOutput: Math.min(32_000, Math.floor(room() / 4)) },
+			signal,
+		);
 		spent.steps++;
 		if (answer.type === "error") {
 			if (signal.aborted || answer.code === "stopped") return { result: "stopped" };
@@ -266,11 +272,6 @@ async function turns(
 				used = history.size();
 				clearing = false;
 				if (++tries > 3) return { result: "failed", why: answer.message };
-				continue;
-			}
-			if (answer.code === "no_model" && higher.length && avoid.size) {
-				// None of the better ones can take it now. The others are still better than nobody.
-				avoid.clear();
 				continue;
 			}
 			const end = await afterError(answer, ++tries, run, signal);
@@ -297,7 +298,7 @@ async function turns(
 					result: "stuck",
 					why: `The model declined to work on this.${words ? ` It said: ${words}` : ""}`,
 				};
-			avoid.add(answer.model);
+			avoid.push(answer.model);
 			continue;
 		}
 		history.add(answer.message);
@@ -372,14 +373,15 @@ async function turns(
 async function ask(
 	hub: Hub,
 	run: Assignment,
-	history: History,
-	avoid: Set<string>,
+	history: Message[],
+	/** `maxOutput` keeps a small model that thinks in circles from never answering. */
+	how: Pick<RunRequest, "avoid" | "floor" | "maxOutput">,
 	signal: AbortSignal,
 ): Promise<Done | Failed> {
 	const events = dispatch(hub, {
 		model: run.model,
-		avoid: [...avoid],
-		messages: [{ role: "system", content: [{ type: "text", text: rules }] }, ...history.messages],
+		...how,
+		messages: [{ role: "system", content: [{ type: "text", text: rules }] }, ...history],
 		tools,
 		kind: "agent",
 		thread: run.id,
@@ -423,17 +425,17 @@ async function afterError(
 	return null;
 }
 
-/** The models to leave out so that something more capable than last time is chosen. Empty when there is nothing better. */
-function aboveLast(hub: Hub, run: Assignment): string[] {
-	const last = hub.db.get<{ model: string | null }>(
+/** The tier that should do after work came back twice: one above the last model's. 0 when any will do, or nothing is better. */
+function tierNeeded(hub: Hub, run: Assignment): number {
+	if (run.returned < 2 || run.model !== "auto") return 0;
+	const last = hub.db.get<{ model: string }>(
 		"SELECT model FROM runs WHERE task = ? AND id <> ? AND model IS NOT NULL ORDER BY started_at DESC LIMIT 1",
 		run.task.id,
 		run.id,
 	)?.model;
 	const all = usable(hub);
 	const tier = all.find((model) => model.id === last)?.tier;
-	if (tier === undefined || !all.some((model) => model.tier > tier)) return [];
-	return all.filter((model) => model.tier <= tier).map((model) => model.id);
+	return tier !== undefined && all.some((model) => model.tier > tier) ? tier + 1 : 0;
 }
 
 /** A run that was cut off may have asked for tools and never heard back. Every call needs an answer before the next message. */
@@ -451,9 +453,9 @@ function mend(history: History) {
 		});
 }
 
-function say(hub: Hub, run: Assignment, to: string | null, text: string): string {
+function say(run: Assignment, to: string | null, text: string): string {
 	const receiver = to?.trim().replace(/^agent (?=\d+$)/i, "Agent ") || null;
-	const heard = boardOf(hub).say(run.project.id, run.agent, receiver, text, run.task.id);
+	const heard = run.say?.(receiver, text) ?? [];
 	if (heard.length) return `Sent to ${heard.join(", ")}.`;
 	return receiver ? `${receiver} isn't working now, so nobody read it.` : "Nobody else is working now.";
 }

@@ -212,9 +212,9 @@ export async function edit(
 		old = old.replace(/^\s*\d+\t/gm, "");
 		next = next.replace(/^\s*\d+\t/gm, "");
 	}
-	if (old === next) throw new Problem("`old` and `new` are the same, so nothing would change.");
 	const places = now.split(old).length - 1;
 	if (!places) throw new Problem(notThere(now, old, path));
+	if (old === next) throw new Problem("`old` and `new` are the same, so nothing would change.");
 	if (places > 1 && !all) {
 		const at: number[] = [];
 		for (let i = now.indexOf(old); i >= 0; i = now.indexOf(old, i + old.length))
@@ -248,7 +248,8 @@ function notThere(body: string, old: string, path: string): string {
 		const part = lines.slice(from, near + wanted.length + 2).map((line, i) => `${from + i + 1}\t${line}`);
 		return `\`old\` is not in ${path}. This part is closest:\n${part.join("\n")}\nCopy the text exactly, without the line numbers.`;
 	}
-	return `\`old\` is not in ${path}. Read the file first, then copy the lines to change exactly.`;
+	const start = numbered(body, 1, 40, 1500, path);
+	return `\`old\` is not in ${path}. Copy lines that are in the file. To add something, put the line before it in \`old\`, and the same line with the new ones after it in \`new\`. The file starts like this:\n${start}`;
 }
 
 export async function write(root: string, path: string, body: string): Promise<Change> {

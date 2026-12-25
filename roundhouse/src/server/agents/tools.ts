@@ -1,5 +1,6 @@
 // What the hub's own agent can do. Written so that a small local model can use it too: few tools, short descriptions,
 // flat arguments, common mistakes accepted, and answers that say what to do next.
+import { normalize } from "node:path";
 import type { By, Crosstie, Kind } from "crosstie";
 import type { Step } from "../../shared/board.ts";
 import type { Tool } from "../../shared/llm.ts";
@@ -21,6 +22,8 @@ export type Desk = {
 	cap: number;
 	/** Whole outputs of commands, read again as "output:1". */
 	outputs: string[];
+	/** Files it has read or written, so it doesn't replace one it never looked at. */
+	seen: Set<string>;
 	/** Counts changes, so finish knows whether the checks ran since the last one. */
 	changes: number;
 	checkedAt: number;
@@ -66,6 +69,7 @@ const kinds: Kind[] = ["fact", "decision", "rule", "failed", "question", "howto"
 
 const changed = (desk: Desk, id: string, { path, diff, said }: Change) => {
 	desk.changes++;
+	desk.seen.add(normalize(path));
 	desk.run.emit({ type: "edit", id, path, diff });
 	return said;
 };
@@ -121,7 +125,11 @@ const known: Record<string, Known> = {
 		async do(desk, args) {
 			const [path, start, count] = [str(args.path), num(args.start, 1), Math.max(1, num(args.count, 500))];
 			const output = /^output:(\d+)$/.exec(path);
-			if (!output) return read(desk.run.worktree, inRoot(desk, path), start, count, desk.cap);
+			if (!output) {
+				const found = await read(desk.run.worktree, inRoot(desk, path), start, count, desk.cap);
+				desk.seen.add(normalize(inRoot(desk, path)));
+				return found;
+			}
 			const whole = desk.outputs[Number(output[1]) - 1];
 			if (whole === undefined) throw new Problem(`${path} is gone. Run the command again.`);
 			return numbered(whole, start, count, desk.cap, path);
@@ -158,18 +166,22 @@ const known: Record<string, Known> = {
 		kind: "edit",
 		title: (args) => `Write ${str(args.path)}`,
 		also: { path: paths, content: ["contents", "text", "body", "data", "code"] },
-		do: async (desk, args, id) =>
-			changed(
-				desk,
-				id,
-				await write(
-					desk.run.worktree,
-					inRoot(desk, args.path),
-					typeof args.content === "object" && args.content
-						? `${JSON.stringify(args.content, null, 2)}\n`
-						: str(args.content),
-				),
-			),
+		async do(desk, args, id) {
+			const path = inRoot(desk, args.path);
+			const body =
+				typeof args.content === "object" && args.content
+					? `${JSON.stringify(args.content, null, 2)}\n`
+					: str(args.content);
+			if (!desk.seen.has(normalize(path))) {
+				const there = await read(desk.run.worktree, path, 1, 10_000, desk.cap).catch(() => null);
+				desk.seen.add(normalize(path));
+				if (there && !there.endsWith(" is empty."))
+					throw new Problem(
+						`Not written: ${path} exists and has this in it. To change or add something use edit_file. To replace all of it, call write_file again.\n${there}`,
+					);
+			}
+			return changed(desk, id, await write(desk.run.worktree, path, body));
+		},
 	},
 	run: {
 		about:
