@@ -6,6 +6,8 @@
 	gap: 8px;
 	min-height: 36px;
 	padding: 0 14px;
+	max-width: 100%;
+	overflow: clip;
 	border: 1px solid var(--rule);
 	border-radius: 3px;
 	background: var(--ground);
@@ -132,6 +134,10 @@ textarea.input {
 	width: 100%;
 	justify-content: space-between;
 	font-weight: 500;
+}
+.select .react-aria-SelectValue {
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 .select .button svg {
 	flex: none;
@@ -284,7 +290,7 @@ textarea.input {
 	background: none;
 	text-align: center;
 	font-weight: 640;
-	outline-offset: -2px;
+	outline: none; /* the box around it has the ring */
 }
 
 /* Switch */
@@ -348,6 +354,7 @@ textarea.input {
 	max-height: 100%;
 	overflow: auto;
 	background: var(--ground);
+	border: 1px solid var(--rule); /* at night a shadow alone shows no edge */
 	border-radius: 3px;
 	box-shadow: var(--float);
 }
@@ -391,6 +398,9 @@ textarea.input {
 	border-bottom: 1px solid var(--rule);
 	vertical-align: baseline;
 }
+.table :is(td:first-child, th[scope="row"], strong) {
+	overflow-wrap: anywhere;
+}
 .table .num {
 	text-align: right;
 	font-stretch: 88%;
@@ -405,6 +415,9 @@ textarea.input {
 }
 .table .button {
 	margin-block: -6px;
+}
+.table td > .button.icon {
+	vertical-align: -5px; /* an icon has no baseline of its own */
 }
 
 /* Lamp: a shape, a color and a word */
@@ -457,6 +470,11 @@ textarea.input {
 	justify-content: space-between;
 	gap: 12px;
 	font-size: 13.5px;
+}
+.meter .words span:first-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .meter .bar {
 	position: relative;
@@ -533,7 +551,19 @@ textarea.input {
 	justify-items: start;
 	gap: 14px;
 	max-width: 52ch;
-	padding-block: 28px;
+	padding-block: 12px 28px;
+}
+.page > .empty {
+	padding-top: 0; /* the page's own gap is above it */
+}
+.loading {
+	color: var(--ink-2);
+	animation: arrive 150ms var(--ease) 500ms backwards;
+}
+@keyframes arrive {
+	from {
+		opacity: 0;
+	}
 }
 .problem {
 	display: flex;

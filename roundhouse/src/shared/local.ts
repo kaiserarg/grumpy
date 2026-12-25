@@ -85,6 +85,8 @@ export type RepoFile = z.infer<typeof RepoFile>;
 
 export const Download = z.object({ repo: z.string().max(200), file: z.string().max(400) });
 export const OwnFile = z.object({ path: z.string().min(1).max(4000) });
+/** How long a model may stay loaded without being used. 0: for good. */
+export const Idle = z.object({ minutes: z.number().int().min(0).max(1440) });
 export const FileChange = z.object({
 	engine: z.string().nullable().optional(),
 	pinnedBuild: z.string().nullable().optional(),

@@ -1,6 +1,6 @@
 // One llama-server process: start it, know when it is ready, know why it stopped, and never leave it behind.
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -94,8 +94,11 @@ export async function startServer(options: StartOptions): Promise<LocalServer> {
 	const url = `http://127.0.0.1:${port}`;
 	const env: Record<string, string> = {};
 	for (const [name, value] of Object.entries(process.env)) if (value && passed.test(name)) env[name] = value;
+	mkdirSync(options.folder, { recursive: true, mode: 0o700 });
+	// Some forks don't read LLAMA_API_KEY, and an argument can be seen by every program here.
+	const keyFile = join(options.folder, `${port}.key`);
+	writeFileSync(keyFile, `${key}\n`, { mode: 0o600 });
 	Object.assign(env, options.env, {
-		LLAMA_API_KEY: key,
 		// As settings instead of arguments, because an older build or a fork refuses arguments it doesn't know.
 		LLAMA_ARG_UI: "0",
 		LLAMA_ARG_CORS_ORIGINS: "localhost",
@@ -103,7 +106,10 @@ export async function startServer(options: StartOptions): Promise<LocalServer> {
 	});
 	const child = spawn(
 		options.server,
-		["--model", options.model, "--host", "127.0.0.1", "--port", String(port), ...(options.args ?? [])],
+		[
+			...["--model", options.model, "--host", "127.0.0.1", "--port", String(port)],
+			...["--api-key-file", keyFile, ...(options.args ?? [])],
+		],
 		{ detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], env },
 	);
 	const lines: string[] = [];
@@ -126,7 +132,6 @@ export async function startServer(options: StartOptions): Promise<LocalServer> {
 	if (pid) {
 		ours.add(pid);
 		release = guard(pid);
-		mkdirSync(options.folder, { recursive: true, mode: 0o700 });
 		const note = { pid, server: options.server, model: options.model, port, hub: process.pid };
 		writeFileSync(file, JSON.stringify({ ...note, hubCommand }), { mode: 0o600 });
 	}
@@ -146,6 +151,7 @@ export async function startServer(options: StartOptions): Promise<LocalServer> {
 		release();
 		ours.delete(pid);
 		rmSync(file, { force: true });
+		rmSync(keyFile, { force: true });
 		options.signal?.removeEventListener("abort", onAbort);
 	});
 
@@ -153,13 +159,56 @@ export async function startServer(options: StartOptions): Promise<LocalServer> {
 		while (!gone) {
 			const answer = await fetch(`${url}/health`, { signal: AbortSignal.timeout(2000) }).catch(() => null);
 			void answer?.body?.cancel();
-			if (answer?.ok && !gone) return;
+			if (answer?.ok && !gone) {
+				rmSync(keyFile, { force: true });
+				if (await isOpen(url)) {
+					await stop();
+					throw new Error(
+						"This engine's build answers without a key, so other programs and pages could use it. It was stopped.",
+					);
+				}
+				return;
+			}
 			await Promise.race([wait(150), exited]);
 		}
 		throw new Error(reason(lines, await exited));
 	})();
 	ready.catch(() => {});
 	return { pid, url, key, ready, exited, log: () => [...lines], stop };
+}
+
+const helps = new Map<string, Promise<string>>();
+/** What a build says about its own arguments. Builds never change, so each is asked once. */
+export function help(server: string, env: Record<string, string> = {}): Promise<string> {
+	let said = helps.get(server);
+	if (!said) {
+		const path = process.env.PATH ?? "";
+		said = promisify(execFile)(server, ["--help"], {
+			timeout: 10_000,
+			maxBuffer: 1 << 22,
+			env: { PATH: path, ...env },
+		}).then(
+			({ stdout }) => stdout,
+			(error: { stdout?: string }) => {
+				helps.delete(server);
+				return error.stdout ?? "";
+			},
+		);
+		helps.set(server, said);
+	}
+	return said;
+}
+
+/** Whether it does work for someone without the key. */
+async function isOpen(url: string): Promise<boolean> {
+	const answer = await fetch(`${url}/tokenize`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: '{"content":"a"}',
+		signal: AbortSignal.timeout(5000),
+	}).catch(() => null);
+	void answer?.body?.cancel();
+	return answer?.ok === true;
 }
 
 /** Why a server stopped, in words, from what it wrote last. */
@@ -213,6 +262,12 @@ export async function sweep(folder: string): Promise<number> {
 		names = readdirSync(folder).filter((name) => /^\d+\.json$/.test(name));
 	} catch {
 		return 0;
+	}
+	for (const name of readdirSync(folder).filter((one) => one.endsWith(".key"))) {
+		// Read and deleted while a model loads, so one this old belongs to nobody.
+		const path = join(folder, name);
+		const age = Date.now() - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+		if (age > 60 * 60_000) rmSync(path, { force: true });
 	}
 	for (const name of names) {
 		const path = join(folder, name);

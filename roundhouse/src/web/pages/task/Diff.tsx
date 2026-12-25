@@ -2,7 +2,7 @@ import { CaretDown, CaretRight, ChatText } from "@phosphor-icons/react";
 import { Fragment, memo, useMemo, useState } from "react";
 import type { DiffFile, Task } from "../../../shared/board.ts";
 import { count } from "../../lib/words.ts";
-import { Button, Choice, Empty, Field, IconButton, Problem } from "../../ui/index.tsx";
+import { Button, Choice, Empty, Field, IconButton, Loading, Problem } from "../../ui/index.tsx";
 import { fileDiff, useDiff } from "./data.ts";
 import { hunks, type Line, pairs } from "./patch.ts";
 
@@ -216,12 +216,16 @@ function File(props: {
 
 const Counts = ({ file }: { file: Pick<DiffFile, "added" | "removed"> }) => (
 	<span className="counts dense">
-		<span className="add">
-			<span className="sr">Lines added: </span>+{count(file.added)}
-		</span>
-		<span className="cut">
-			<span className="sr">Lines removed: </span>−{count(file.removed)}
-		</span>
+		{file.added > 0 && (
+			<span className="add">
+				<span className="sr">Lines added: </span>+{count(file.added)}
+			</span>
+		)}
+		{file.removed > 0 && (
+			<span className="cut">
+				<span className="sr">Lines removed: </span>−{count(file.removed)}
+			</span>
+		)}
 	</span>
 );
 
@@ -236,7 +240,7 @@ export function Changes(props: {
 	const diff = useDiff(task.id);
 	const [view, setView] = useState<"one" | "split">("one");
 	if (diff.error) return <Problem error={diff.error} retry={diff.refetch} />;
-	if (!diff.data) return <div aria-busy="true" />;
+	if (!diff.data) return <Loading>Reading the changes…</Loading>;
 	const { files } = diff.data;
 	if (!files.length) {
 		return <Empty>{task.run ? "No file has changed yet." : "Nothing has changed."}</Empty>;

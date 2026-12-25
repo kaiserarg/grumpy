@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Mode } from "./llm.ts";
 
 export const TaskState = z.enum(["idea", "ready", "working", "review", "landed"]);
 export type TaskState = z.infer<typeof TaskState>;
@@ -29,6 +30,8 @@ export const ProjectEdit = z.object({
 	/** Agents' commands and checks may use the network. */
 	network: z.boolean(),
 	checkMinutes: z.number().int().min(1).max(240),
+	/** How models are chosen for its work. Null: the hub's mode. */
+	mode: Mode.nullable(),
 });
 export type ProjectEdit = z.infer<typeof ProjectEdit>;
 export const ProjectPatch = ProjectEdit.partial();
