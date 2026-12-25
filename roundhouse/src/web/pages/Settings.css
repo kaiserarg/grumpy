@@ -2,7 +2,6 @@
 	display: flex;
 	gap: 24px;
 	overflow-x: auto;
-	min-height: max-content; /* or a page taller than the screen squeezes it to nothing */
 	border-bottom: 1px solid var(--rule);
 	margin-top: -12px;
 }

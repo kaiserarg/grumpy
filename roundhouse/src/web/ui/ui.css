@@ -514,6 +514,7 @@ textarea.input {
 	gap: 32px;
 	align-content: start;
 	grid-template-columns: minmax(0, 1fr);
+	grid-auto-rows: max-content; /* or a page taller than the screen squeezes what can scroll sideways to nothing */
 }
 .page > header {
 	display: flex;
