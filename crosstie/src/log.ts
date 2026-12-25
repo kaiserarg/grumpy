@@ -85,6 +85,7 @@ function isTie(tie: unknown) {
 		isPath(tie.path) &&
 		isLine(tie.hash) &&
 		maybe(tie.symbol, isLine) &&
+		maybe(tie.signature, (signature) => signature === true) &&
 		maybe(
 			tie.lines,
 			(lines) =>
