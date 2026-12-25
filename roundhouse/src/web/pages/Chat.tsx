@@ -74,7 +74,7 @@ function New(props: {
 				<h1>Chat</h1>
 			</header>
 			{props.state === "error" && <Problem error={props.error} />}
-			{props.state === "ready" && !list.length && <NoModels />}
+			{props.state === "ready" && !list.length && <NoModels providers={props.usable.providers} />}
 			{list.length > 0 && (
 				<>
 					<Composer

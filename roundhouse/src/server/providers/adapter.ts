@@ -3,10 +3,13 @@ import type { Effort, ErrorCode, Message, Raw, RawError, Stop, Tool, Usage } fro
 /** Where a call goes. `name` is what the provider calls the model. */
 export type Target = {
 	provider: string;
+	/** What people call the provider, for error messages. */
+	called?: string;
 	baseUrl: string;
 	key: string | null;
 	name: string;
-	local: boolean /** The most it can write in one answer, when known. */;
+	local: boolean;
+	/** The most it can write in one answer, when known. */
 	maxOutput?: number | null;
 };
 

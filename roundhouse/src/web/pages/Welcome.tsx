@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
-import { useNavigate } from "react-router";
+import { type FormEvent, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import type { NewKey } from "../../shared/model.ts";
 import { api, read, useLive } from "../lib/data.ts";
 import { count } from "../lib/words.ts";
@@ -17,6 +17,9 @@ export default function Welcome() {
 		mutationFn: () => read(api.models.look.$post()),
 		onSettled: () => models.refetch(),
 	});
+	// What the hub knows may be a minute old, and someone who just started a server is looking here.
+	const { mutate: lookNow } = look;
+	useEffect(() => lookNow(), [lookNow]);
 	const done = useMutation({
 		mutationFn: () => read(api.settings.$patch({ json: { welcomed: true } })),
 		// Whether or not it could be written down, nobody should be stuck here.
@@ -34,6 +37,7 @@ export default function Welcome() {
 	const ready = providers.filter(
 		(one) => one.enabled && (one.hasKey || !one.needsKey) && one.health === "ok",
 	);
+	const loading = providers.filter((one) => one.enabled && one.health === "loading");
 	const offered = offers.flatMap((offer) => {
 		const provider = providers.find((one) => one.id === offer.provider);
 		return provider ? [{ ...offer, name: provider.name }] : [];
@@ -50,7 +54,7 @@ export default function Welcome() {
 					</Button>
 				}
 			>
-				{ready.length + offered.length > 0 ? (
+				{ready.length + loading.length + offered.length > 0 ? (
 					<div className="table-wrap">
 						<table className="table welcome-found">
 							<thead>
@@ -75,6 +79,17 @@ export default function Welcome() {
 										</td>
 									</tr>
 								))}
+								{loading.map((one) => (
+									<tr key={one.id}>
+										<td>
+											<strong>{one.name}</strong>
+										</td>
+										<td>Running at {new URL(one.baseUrl).host}. A big model takes a few minutes.</td>
+										<td>
+											<Lamp state="work">Loading its model</Lamp>
+										</td>
+									</tr>
+								))}
 								{offered.map((one) => (
 									<tr key={`${one.provider}-offer`}>
 										<td>
@@ -91,6 +106,8 @@ export default function Welcome() {
 							</tbody>
 						</table>
 					</div>
+				) : look.isPending || look.isIdle ? (
+					<p className="welcome-text">Looking for model servers…</p>
 				) : (
 					<p className="welcome-text">
 						No model server is running here, and there was no API key in the environment. Start Ollama or LM
@@ -111,7 +128,8 @@ export default function Welcome() {
 					{usable ? "Start chatting" : "Skip for now"}
 				</Button>
 				<p className="quiet">
-					All of this is on the Models page too, where you can also download a model to run here.
+					All of this is on the <Link to="/models">Models page</Link> too, where you can also download a model
+					to run here, or add another address.
 				</p>
 			</div>
 		</Page>

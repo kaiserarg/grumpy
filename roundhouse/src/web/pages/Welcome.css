@@ -1,8 +1,11 @@
 .welcome-text {
 	max-width: 62ch;
 }
-.welcome-found td:nth-child(2) {
-	width: 60%;
+.welcome-found th:nth-child(1) {
+	width: 22%;
+}
+.welcome-found th:nth-child(2) {
+	width: 55%;
 }
 .welcome-offer {
 	display: flex;

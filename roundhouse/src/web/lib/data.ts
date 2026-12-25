@@ -27,22 +27,45 @@ export const queries = new QueryClient({ defaultOptions: { queries: { staleTime:
 const watching = new Set<(event: LiveEvent) => void>();
 const refresh = new Map<Topic, Map<string, QueryKey>>();
 
-/** Once, when the app starts. */
-export function listen() {
+type News = LiveEvent | "missed";
+
+function heard(news: News) {
+	if (news === "missed") return void queries.invalidateQueries();
+	for (const key of refresh.get(news.topic)?.values() ?? []) void queries.invalidateQueries({ queryKey: key });
+	for (const listener of watching) listener(news);
+}
+
+/**
+ * Once, when the app starts. A browser allows six connections to one address, over all its tabs, so with a stream in
+ * each the sixth tab would hang. One tab has the stream and tells the others; when it closes, the next one takes over.
+ */
+export async function listen() {
+	const tabs = new BroadcastChannel("live");
+	tabs.onmessage = (message: MessageEvent<News>) => heard(message.data);
+	const tell = (news: News) => {
+		heard(news);
+		tabs.postMessage(news);
+	};
+	const hold = (missed: boolean) => {
+		stream(tell, missed);
+		return new Promise<true>(() => {}); // the lock is ours until this tab is gone
+	};
+	const { locks } = navigator;
+	if (!(await locks.request("live", { ifAvailable: true }, (lock) => (lock ? hold(false) : false))))
+		await locks.request("live", () => hold(true));
+}
+
+function stream(tell: (news: News) => void, missed: boolean) {
 	const source = new EventSource("/api/events");
-	source.onmessage = (message) => {
-		const event = JSON.parse(message.data) as LiveEvent;
-		for (const key of refresh.get(event.topic)?.values() ?? [])
-			void queries.invalidateQueries({ queryKey: key });
-		for (const listener of watching) listener(event);
-	};
-	let lost = false;
-	source.onerror = () => {
-		lost = true;
-	};
+	source.onmessage = (message) => tell(JSON.parse(message.data) as LiveEvent);
 	source.onopen = () => {
-		if (lost) void queries.invalidateQueries(); // whatever happened in between was missed
-		lost = false;
+		if (missed) tell("missed"); // whatever happened in between
+		missed = false;
+	};
+	source.onerror = () => {
+		missed = true;
+		// It tries again by itself, except after an answer that isn't a stream, such as before signing in.
+		if (source.readyState === EventSource.CLOSED) setTimeout(stream, 3000, tell, true);
 	};
 }
 

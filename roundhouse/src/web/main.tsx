@@ -51,7 +51,7 @@ const router = createBrowserRouter([
 	},
 ]);
 
-listen();
+void listen();
 createRoot(document.getElementById("root")!).render(
 	<StrictMode>
 		<QueryClientProvider client={queries}>
