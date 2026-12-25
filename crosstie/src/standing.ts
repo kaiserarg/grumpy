@@ -205,8 +205,8 @@ async function gather(
 	}
 
 	async function cameWithReverted(tie: Tie, place: Place | undefined): Promise<TieFact["undone"]> {
-		let back = reverted.get(tie.path);
-		if (!back) reverted.set(tie.path, (back = touches(tie.path).filter(({ commit }) => undone.has(commit))));
+		const back = reverted.get(tie.path) ?? touches(tie.path).filter(({ commit }) => undone.has(commit));
+		reverted.set(tie.path, back);
 		for (const { commit, old, new: now } of back) {
 			const by = undone.get(commit)!;
 			if (!now) continue;
