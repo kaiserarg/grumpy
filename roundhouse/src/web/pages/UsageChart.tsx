@@ -36,7 +36,7 @@ function colorsOf(by: string, groups: UsageOverTime["groups"]): string[] {
 	const taken = new Set<number>();
 	const slots = named.map((name) => {
 		const slot = name === null ? undefined : colors.get(name);
-		if (slot === undefined || taken.has(slot)) return;
+		if (slot === undefined || taken.has(slot)) return undefined;
 		taken.add(slot);
 		return slot;
 	});
@@ -111,11 +111,10 @@ export function UsageChart(props: {
 				))}
 			</ul>
 			<div className="plot" ref={box} hidden={props.table}>
-				{/* biome-ignore lint/a11y/noNoninteractiveTabindex: arrow keys read the columns one by one */}
 				<svg
 					role="img"
 					aria-label="Use over time. The arrow keys read one column at a time."
-					// biome-ignore lint/a11y/noNoninteractiveTabindex: as above
+					// biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys read it
 					tabIndex={0}
 					width={width}
 					height={height}

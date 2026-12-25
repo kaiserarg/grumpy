@@ -102,7 +102,7 @@ export function LimitDialog({ draft, onClose }: { draft: Draft; onClose: () => v
 			plan ? { type: "source", id: on } : pick ? { type: pick, id: which! } : { type: "all" }
 		) as NewQuota["scope"];
 		const resetsAt = span !== "5h" && moment ? moment.toISOString() : null;
-		const json = { label, scope, unit, amount, span, hard, resetsAt };
+		const json = { label, scope, unit, amount, span, hard, enabled: from.enabled ?? true, resetsAt };
 		try {
 			await (quota
 				? read(api.quotas[":id"].$patch({ param: { id: quota.id }, json }))
