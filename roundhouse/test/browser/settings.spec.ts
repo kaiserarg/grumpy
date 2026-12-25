@@ -8,6 +8,7 @@ for (const colorScheme of ["light", "dark"] as const)
 				await page.setViewportSize({ width, height: 900 });
 				await page.goto(`/${path}`);
 				await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+				if (path !== "welcome") await expect(page.getByRole("link", { name: "Data" })).toBeInViewport();
 				await sound(page);
 			});
 
@@ -26,6 +27,7 @@ test("the theme holds after a reload, without a flash", async ({ page }) => {
 
 test("limits say what is wrong and are kept", async ({ page }) => {
 	await page.goto("/settings/agents");
+	await expect(page.getByRole("textbox", { name: "Tokens" })).toHaveValue("3,000,000");
 	const steps = page.getByRole("textbox", { name: "Steps" });
 	const save = page.getByRole("button", { name: "Save limits" });
 	await expect(save).toBeDisabled();

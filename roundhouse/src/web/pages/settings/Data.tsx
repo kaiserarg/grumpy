@@ -43,10 +43,7 @@ export default function Data() {
 	if (!data) return <div aria-busy="true" />;
 	return (
 		<div className="settings-rows">
-			<Row
-				name="Where it is"
-				about="Everything stays on this computer, in one folder that only you can read."
-			>
+			<Row name="Where it is" about="All of it is in one folder on this computer that only you can read.">
 				<code className="path">{data.folder}</code>
 				<p>
 					{size(data.bytes)}, with {count(data.conversations)}{" "}

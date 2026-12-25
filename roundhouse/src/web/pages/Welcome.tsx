@@ -135,7 +135,7 @@ function UseOffer({ provider, name, variable }: { provider: string; name: string
 			<Button
 				small
 				isDisabled={use.isPending}
-				aria-label={`Use the ${name} key`}
+				aria-label={`Use this key for ${name}`}
 				onPress={() => use.mutate({ id: provider, json: { variable } })}
 			>
 				{use.isPending ? "Checking…" : "Use this key"}

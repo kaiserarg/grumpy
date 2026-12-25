@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import type { AgentLimits, Settings } from "../../../shared/settings.ts";
-import { Button, Field, Lamp, Problem, say } from "../../ui/index.tsx";
+import { Button, Field, Lamp, Problem } from "../../ui/index.tsx";
 import { Row } from "./Row.tsx";
 import { useChange, useSettings } from "./use.ts";
 
@@ -33,7 +33,11 @@ function Sandbox({ sandbox }: { sandbox: Settings["sandbox"] }) {
 				<>
 					<Lamp state="look">No sandbox on this machine</Lamp>
 					<p>Every new command waits until you allow it, on the task's page.</p>
-					{sandbox.why && <p className="quiet">{sandbox.why}</p>}
+					{sandbox.why && (
+						<p className="quiet">
+							{sandbox.why.split("`").map((text, at) => (at % 2 ? <code key={text}>{text}</code> : text))}
+						</p>
+					)}
 				</>
 			) : (
 				<Lamp state="go">On, with {kinds[sandbox.kind]}</Lamp>
@@ -54,12 +58,11 @@ const fields: { name: Name; label: string; min: number; max: number; optional?: 
 function Limits({ now }: { now: AgentLimits }) {
 	const [texts, setTexts] = useState(
 		() =>
-			Object.fromEntries(fields.map(({ name }) => [name, now[name]?.toString() ?? ""])) as Record<
-				Name,
-				string
-			>,
+			Object.fromEntries(
+				fields.map(({ name }) => [name, now[name]?.toLocaleString("en-US") ?? ""]),
+			) as Record<Name, string>,
 	);
-	const change = useChange();
+	const change = useChange("Limits saved. Runs that start from now on use them.");
 	const numbers = fields.map((field) => {
 		const text = texts[field.name].replace(/[,\s]/g, "");
 		if (!text && field.optional) return { ...field, value: null, wrong: undefined };
@@ -76,13 +79,10 @@ function Limits({ now }: { now: AgentLimits }) {
 		event.preventDefault();
 		if (!ok || same) return;
 		const agents = Object.fromEntries(numbers.map(({ name, value }) => [name, value])) as AgentLimits;
-		change.mutate(
-			{ agents },
-			{ onSuccess: () => say("Limits saved. Runs that start from now on use them.") },
-		);
+		change.mutate({ agents });
 	};
 	return (
-		<form onSubmit={save} className="control" noValidate>
+		<form onSubmit={save} className="settings-form" noValidate>
 			<div className="settings-limits">
 				{numbers.map(({ name, label, optional, wrong }) => (
 					<Field

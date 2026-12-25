@@ -1,9 +1,6 @@
 .welcome-text {
 	max-width: 62ch;
 }
-.welcome-found {
-	max-width: 860px;
-}
 .welcome-found td:nth-child(2) {
 	width: 60%;
 }
@@ -22,7 +19,6 @@
 	grid-template-columns: 200px minmax(0, 1fr) auto;
 	gap: 12px;
 	align-items: start;
-	max-width: 860px;
 }
 .welcome-key > .button {
 	margin-top: 24px; /* level with the fields, under their labels */
@@ -32,7 +28,6 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 10px 20px;
-	max-width: 860px;
 	padding-top: 20px;
 	border-top: 1px solid var(--rule);
 }

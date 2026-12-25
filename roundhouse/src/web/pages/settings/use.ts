@@ -8,8 +8,8 @@ export const useSettings = () => useLive(key, ["settings", "projects"], () => re
 
 export const sayProblem = (error: unknown) => say(error instanceof Error ? error.message : String(error));
 
-/** Shows the change at once, and takes it back if the server refuses. */
-export function useChange() {
+/** Shows the change at once, and takes it back if the server refuses. `saved` is said when it worked. */
+export function useChange(saved?: string) {
 	return useMutation({
 		mutationFn: (json: SettingsChange) => read(api.settings.$patch({ json })),
 		onMutate: (change) => {
@@ -17,7 +17,10 @@ export function useChange() {
 			if (before) queries.setQueryData<Settings>(key, { ...before, ...change });
 			return before;
 		},
-		onSuccess: (now) => queries.setQueryData(key, now),
+		onSuccess: (now) => {
+			queries.setQueryData(key, now);
+			if (saved) say(saved);
+		},
 		onError: (error, _, before) => {
 			queries.setQueryData(key, before);
 			sayProblem(error);

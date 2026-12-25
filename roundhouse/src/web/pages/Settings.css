@@ -2,6 +2,7 @@
 	display: flex;
 	gap: 24px;
 	overflow-x: auto;
+	min-height: max-content; /* or a page taller than the screen squeezes it to nothing */
 	border-bottom: 1px solid var(--rule);
 	margin-top: -12px;
 }
@@ -26,7 +27,7 @@
 
 /* What it is on the left, its control on the right, a rule between two */
 .settings-rows {
-	border-top: 2px solid var(--ink);
+	margin-top: -32px; /* the line under the tabs is its top rule */
 }
 .settings-row {
 	display: grid;
@@ -64,7 +65,8 @@
 	gap: 8px;
 }
 .settings-row .field {
-	width: min(220px, 100%);
+	width: 220px;
+	max-width: 100%;
 }
 .settings-own {
 	display: grid;
@@ -75,12 +77,20 @@
 .settings-own .field {
 	width: 200px;
 }
+.settings-form {
+	display: grid;
+	gap: 18px;
+	justify-items: start;
+}
 .settings-limits {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 180px));
 	gap: 16px 20px;
 }
 @media (max-width: 760px) {
+	.settings-rows {
+		margin-top: -26px;
+	}
 	.settings-row {
 		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
