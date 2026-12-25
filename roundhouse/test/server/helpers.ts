@@ -93,3 +93,11 @@ export async function collect(events: AsyncIterable<RunEvent>) {
 	};
 }
 export const user = (text: string) => ({ role: "user" as const, content: [{ type: "text" as const, text }] });
+
+/** Milliseconds of processor time that this process takes for `work`: unlike the clock, not longer on a busy machine. */
+export function busy(work: () => unknown): number {
+	const before = process.cpuUsage();
+	work();
+	const { user, system } = process.cpuUsage(before);
+	return (user + system) / 1000;
+}

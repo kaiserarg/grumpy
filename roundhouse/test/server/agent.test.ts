@@ -329,6 +329,8 @@ describe("the loop", () => {
 		addModel(at.hub, "cloud/good");
 		expect(await hubWorker.missing(at.hub, project)).toBeNull();
 		expect(await hubWorker.missing(at.hub, { model: "cloud/mute" } as Project)).toContain("cloud/mute");
+		at.hub.db.set("mode", "local");
+		expect(await hubWorker.missing(at.hub, project)).toContain("no model on this machine can use tools");
 	});
 
 	test("without a sandbox a command waits for a yes, and the project's checks don't", async () => {
