@@ -14,20 +14,34 @@ export type Did = {
 	/** A hash of the exact change, and of the change that would take it back. */
 	exact: string;
 	unexact: string;
+} & Said;
+/** What the commit itself says, next to what it changed. */
+export type Said = {
 	/** The commits its message says it reverts. For a merge, with the side that was kept. */
 	reverts: { commit: string; kept?: string }[];
+	/** The pull requests it says it reverts. */
+	takes?: number[];
+	/** The pull request it is, by its first line. */
+	pr?: number;
+	/** The commits that `git cherry-pick -x` says it comes from. */
+	picks?: string[];
+	/** Everything in the repository, after it. */
+	tree?: string;
+	/** Author, author's time and first line. Rebasing and picking keep them, also when a conflict changes the rest. */
+	who?: string;
 };
 /** The change without line numbers and whitespace, as git patch-id sees it, and the one that takes it back. */
 export type Patch = { patch: string; unpatch: string };
 export type Touch = { commit: string; old: string | null; new: string | null };
 
-const VERSION = 1;
+const VERSION = 2;
 const SCHEMA = `
 	CREATE TABLE did (step TEXT PRIMARY KEY, paths TEXT NOT NULL, exact TEXT NOT NULL, unexact TEXT NOT NULL,
-		reverts TEXT NOT NULL) WITHOUT ROWID;
+		said TEXT NOT NULL) WITHOUT ROWID;
 	CREATE TABLE patch (step TEXT PRIMARY KEY, patch TEXT NOT NULL, unpatch TEXT NOT NULL) WITHOUT ROWID;
 	CREATE TABLE touch (path TEXT NOT NULL, commit_id TEXT NOT NULL, old TEXT, new TEXT,
 		PRIMARY KEY (path, commit_id)) WITHOUT ROWID;
+	CREATE TABLE moved (rebase TEXT PRIMARY KEY, commits TEXT NOT NULL) WITHOUT ROWID;
 	PRAGMA user_version = ${VERSION};
 `;
 /** Settings of the person or the repository must not change what we read. */
@@ -69,7 +83,8 @@ export class Commits {
 	}
 
 	#keep(row: DidRow) {
-		this.#did.set(row.step, { ...row, reverts: JSON.parse(row.reverts) });
+		const { step, paths, exact, unexact, said } = row;
+		this.#did.set(step, { paths, exact, unexact, ...(JSON.parse(said) as Said) });
 	}
 
 	async #read(steps: Step[], parent: (commit: string) => string | null) {
@@ -80,15 +95,21 @@ export class Commits {
 			commits.length === 0
 				? ""
 				: this.#git.run(
-						["log", "--no-walk=unsorted", "--stdin", "-z", "--no-show-signature", "--format=%H%n%B"],
+						[
+							"log",
+							"--no-walk=unsorted",
+							"--stdin",
+							"-z",
+							"--no-show-signature",
+							"--format=%H%n%T%n%an%x01%ae%x01%at%n%B",
+						],
 						{ input: `${commits.join("\n")}\n` },
 					),
 		]);
-		const reverts = new Map<string, Did["reverts"]>();
+		const said = new Map<string, Said>();
 		for (const record of messages.split("\0")) {
-			const end = record.indexOf("\n");
-			const said = revertsIn(record.slice(end + 1));
-			if (said.length > 0) reverts.set(record.slice(0, end), said);
+			const [, commit, tree, author, message = ""] = /^(\w+)\n(\w+)\n(.*)\n([\s\S]*)$/.exec(record) ?? [];
+			if (commit) said.set(commit, { tree: tree!, ...saidIn(message, author!) });
 		}
 
 		const rows: DidRow[] = [];
@@ -106,7 +127,7 @@ export class Commits {
 				paths: hash((c) => c.path),
 				exact: hash((c) => `${c.path}\0${c.from}\0${c.to}`),
 				unexact: hash((c) => `${c.path}\0${c.to}\0${c.from}`),
-				reverts: JSON.stringify(step.base ? [] : (reverts.get(step.commit) ?? [])),
+				said: JSON.stringify((!step.base && said.get(step.commit)) || { reverts: [] }),
 			});
 			if (!step.base) {
 				for (const { path, from, to } of changes) {
@@ -132,7 +153,7 @@ export class Commits {
 		this.#db.exec("BEGIN IMMEDIATE");
 		try {
 			const row = this.#db.prepare("INSERT OR IGNORE INTO did VALUES (?, ?, ?, ?, ?)");
-			for (const r of rows) row.run(r.step, r.paths, r.exact, r.unexact, r.reverts);
+			for (const r of rows) row.run(r.step, r.paths, r.exact, r.unexact, r.said);
 			const touch = this.#db.prepare("INSERT OR IGNORE INTO touch VALUES (?, ?, ?, ?)");
 			for (const [path, t] of touches) touch.run(path, t.commit, t.old, t.new);
 			this.#db.exec("COMMIT");
@@ -150,6 +171,25 @@ export class Commits {
 			.all(path) as Touch[];
 	}
 
+	/** The files that each of these commits changed. */
+	async files(commits: Iterable<string>): Promise<Map<string, Set<string>>> {
+		const found = new Map<string, Set<string>>();
+		const input = [...new Set(commits)].map((commit) => `${commit}\n`).join("");
+		if (!input) return found;
+		const args = ["diff-tree", "--stdin", "--root", "--always", "-r", "-z", "--raw", ...PLAIN];
+		let commit = "";
+		const parts = (await this.#git.run(args, { input })).split("\0");
+		for (let i = 0; i < parts.length; i++) {
+			const part = parts[i]!;
+			if (part.startsWith(":")) found.get(commit)!.add(parts[++i]!);
+			else if (part) {
+				commit = part;
+				found.set(commit, new Set());
+			}
+		}
+		return found;
+	}
+
 	async patches(steps: Step[], parent: (commit: string) => string | null): Promise<Map<string, Patch>> {
 		const find = this.#db.prepare("SELECT * FROM patch WHERE step = ?");
 		const unread = unique(steps).filter((step) => {
@@ -161,16 +201,7 @@ export class Commits {
 		});
 		for (let i = 0; i < unread.length; i += BATCH) {
 			const batch = unread.slice(i, i + BATCH);
-			const text = await this.#git.bytes(
-				[
-					...["diff-tree", "--stdin", "--root", "--always", "-r", "-p", "--full-index", "-U3"],
-					...["--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", ...PLAIN],
-				],
-				{ input: batch.map((step) => `${stepLine(step, parent)}\n`).join("") },
-			);
-			// Latin-1 keeps every byte apart, whatever the file's encoding is.
-			const patches = readPatches(text.toString("latin1"));
-			if (patches.length !== batch.length) throw new Error("Git's patches couldn't be read.");
+			const patches = await this.#patchesOf(batch, parent);
 			const keep = this.#db.prepare("INSERT OR IGNORE INTO patch VALUES (?, ?, ?)");
 			this.#db.exec("BEGIN IMMEDIATE");
 			batch.forEach((step, n) => {
@@ -183,12 +214,47 @@ export class Commits {
 		return this.#patches;
 	}
 
+	async #patchesOf(batch: Step[], parent: (commit: string) => string | null): Promise<Patch[]> {
+		try {
+			const text = await this.#git.bytes(
+				[
+					// A file of megabytes is data: which content it is says enough.
+					...["-c", "core.bigFileThreshold=2m"],
+					...["diff-tree", "--stdin", "--root", "--always", "-r", "-p", "--full-index", "-U3"],
+					...["--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", ...PLAIN],
+				],
+				{ input: batch.map((step) => `${stepLine(step, parent)}\n`).join("") },
+			);
+			// Latin-1 keeps every byte apart, whatever the file's encoding is.
+			const patches = readPatches(text.toString("latin1"));
+			if (patches.length !== batch.length) throw new Error("Git's patches couldn't be read.");
+			return patches;
+		} catch (error) {
+			// Too much text for one string. Half of it may fit.
+			const { code } = error as { code?: string };
+			if (code !== "ERR_STRING_TOO_LONG" && code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") throw error;
+			if (batch.length === 1) return [{ patch: "", unpatch: "" }];
+			const middle = batch.length >> 1;
+			const first = await this.#patchesOf(batch.slice(0, middle), parent);
+			return [...first, ...(await this.#patchesOf(batch.slice(middle), parent))];
+		}
+	}
+
+	/** What became of the commits of a rebase, worked out once. */
+	async moved(key: string, find: () => Promise<[from: string, to: string][]>) {
+		const row = this.#db.prepare("SELECT commits FROM moved WHERE rebase = ?").get(key);
+		if (row) return JSON.parse((row as { commits: string }).commits) as [string, string][];
+		const pairs = await find();
+		this.#db.prepare("INSERT OR IGNORE INTO moved VALUES (?, ?)").run(key, JSON.stringify(pairs));
+		return pairs;
+	}
+
 	close() {
 		this.#db.close();
 	}
 }
 
-type DidRow = Omit<Did, "reverts"> & { step: string; reverts: string };
+type DidRow = { step: string; paths: string; exact: string; unexact: string; said: string };
 
 function openCache(folder: string): DatabaseSync {
 	const open = (file: string) => {
@@ -198,7 +264,7 @@ function openCache(folder: string): DatabaseSync {
 			db.exec("BEGIN IMMEDIATE");
 			const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
 			if (user_version !== VERSION) {
-				db.exec("DROP TABLE IF EXISTS did; DROP TABLE IF EXISTS patch; DROP TABLE IF EXISTS touch;");
+				for (const table of ["did", "patch", "touch", "moved"]) db.exec(`DROP TABLE IF EXISTS ${table}`);
 				db.exec(SCHEMA);
 			}
 			db.exec("COMMIT");
@@ -240,6 +306,23 @@ export function revertsIn(message: string): Did["reverts"] {
 		found.push({ commit: match[1]!.toLowerCase(), ...(kept && { kept: kept.toLowerCase() }) });
 	}
 	return found;
+}
+
+function saidIn(message: string, author: string): Said {
+	const text = message.slice(0, 100_000);
+	const title = text.split("\n", 1)[0]!.trim();
+	const numbers = (pattern: RegExp) => [...text.matchAll(pattern)].map((match) => Number(match[1]));
+	// The words of GitHub: a squashed pull request ends its title with its number, a revert only names it.
+	const pr = /\(#(\d{1,9})\)$/.exec(title) ?? /^Merge pull request #(\d{1,9}) /.exec(title);
+	const takes = numbers(/^Reverts (?:[\w.-]+\/[\w.-]+)?#(\d{1,9})[ \t]*$/gm);
+	const picks = [...text.matchAll(/^\(cherry picked from commit ([0-9a-f]{40,64})\)/gm)].map((m) => m[1]!);
+	return {
+		reverts: revertsIn(text),
+		who: digest(`${author}\n${title}`),
+		...(pr && { pr: Number(pr[1]) }),
+		...(takes.length > 0 && { takes }),
+		...(picks.length > 0 && { picks }),
+	};
 }
 
 /** Reads `git diff-tree -p` for many commits. Each one starts with a line that is only its id. */
