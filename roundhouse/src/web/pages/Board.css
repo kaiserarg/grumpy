@@ -152,6 +152,7 @@
 	text-overflow: ellipsis;
 }
 .board-card .cost {
+	flex: none;
 	margin-left: auto;
 	font-stretch: 88%;
 	color: var(--ink-2);
@@ -392,4 +393,7 @@
 	.board > header .tools > .button {
 		flex: 1;
 	}
+}
+.board-column .scroll > .button {
+	margin: 8px 2px;
 }

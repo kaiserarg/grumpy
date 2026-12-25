@@ -353,7 +353,9 @@ function RequestRow({ row }: { row: Request }) {
 						<strong>{name}</strong>
 					</Button>
 				</td>
-				<td className="who">{row.who}</td>
+				<td className="who" title={row.who}>
+					{row.who}
+				</td>
 				<td className="kind">{row.kind ? (kindNames[row.kind as Kind] ?? row.kind) : ""}</td>
 				<td className="num tokens">{short(row.input + row.cached)}</td>
 				<td className="num tokens">{short(row.output)}</td>

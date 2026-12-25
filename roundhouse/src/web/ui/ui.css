@@ -6,6 +6,8 @@
 	gap: 8px;
 	min-height: 36px;
 	padding: 0 14px;
+	max-width: 100%;
+	overflow: clip;
 	border: 1px solid var(--rule);
 	border-radius: 3px;
 	background: var(--ground);
@@ -132,6 +134,10 @@ textarea.input {
 	width: 100%;
 	justify-content: space-between;
 	font-weight: 500;
+}
+.select .react-aria-SelectValue {
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 .select .button svg {
 	flex: none;
@@ -391,6 +397,9 @@ textarea.input {
 	border-bottom: 1px solid var(--rule);
 	vertical-align: baseline;
 }
+.table :is(td:first-child, th[scope="row"], strong) {
+	overflow-wrap: anywhere;
+}
 .table .num {
 	text-align: right;
 	font-stretch: 88%;
@@ -405,6 +414,9 @@ textarea.input {
 }
 .table .button {
 	margin-block: -6px;
+}
+.table td > .button.icon {
+	vertical-align: -5px; /* an icon has no baseline of its own */
 }
 
 /* Lamp: a shape, a color and a word */
@@ -457,6 +469,11 @@ textarea.input {
 	justify-content: space-between;
 	gap: 12px;
 	font-size: 13.5px;
+}
+.meter .words span:first-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .meter .bar {
 	position: relative;

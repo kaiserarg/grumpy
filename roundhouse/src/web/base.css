@@ -61,6 +61,7 @@ body {
 	background: var(--ground);
 	color: var(--ink);
 	overflow: hidden;
+	overflow-wrap: break-word; /* a path or a pasted name has no spaces to break at */
 }
 h1,
 h2,
@@ -77,6 +78,11 @@ figure {
 ul,
 ol {
 	list-style: none;
+}
+h1,
+h2,
+h3 {
+	overflow-wrap: anywhere;
 }
 h1 {
 	font-size: 34px;

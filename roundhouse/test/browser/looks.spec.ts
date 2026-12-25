@@ -46,3 +46,39 @@ test.describe("on a phone", () => {
 		await sound(page);
 	});
 });
+
+/** Every name the hub sends, as long as one can be pasted. */
+const long = `A name pasted from a document, ${"Donaudampfschifffahrt".repeat(4)}, and then some`;
+const lengthen = (value: unknown, key = ""): unknown => {
+	if (Array.isArray(value)) return value.map((one) => lengthen(one));
+	if (value && typeof value === "object")
+		return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, lengthen(one, key)]));
+	return typeof value === "string" && value && ["title", "label", "name", "about"].includes(key)
+		? long
+		: value;
+};
+for (const width of [1440, 390]) {
+	test(`long names stay on the page, ${width} wide`, async ({ page }) => {
+		test.slow();
+		await page.setViewportSize({ width, height: 900 });
+		await page.route(/\/api\/(?!events)/, async (route) => {
+			const response = await route.fetch();
+			await route.fulfill({ response, json: lengthen(await response.json()) });
+		});
+		for (const path of [
+			"chat/demo",
+			"board/timetable",
+			"board/downloads/3",
+			"models",
+			"usage",
+			"settings/apps",
+		]) {
+			await page.goto(`/${path}`);
+			await expect(
+				page.locator("main").getByText("A name pasted").filter({ visible: true }).first(),
+			).toBeVisible();
+			await expect(page.locator("main [aria-busy=true]")).toHaveCount(0);
+			await sound(page);
+		}
+	});
+}

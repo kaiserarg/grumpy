@@ -75,6 +75,7 @@
 	fill: var(--ink);
 }
 .models-plan .names button {
+	overflow: clip;
 	position: absolute;
 	display: flex;
 	align-items: center;
