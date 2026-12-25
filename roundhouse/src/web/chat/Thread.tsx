@@ -189,9 +189,9 @@ export function Thread(props: { id: string; usable: Usable; onList: () => void }
 			</p>
 			<div className="chat-foot">
 				{away && (
-					<Button small className="to-end" onPress={toEnd}>
-						<ArrowDown size={15} aria-hidden /> Newest
-					</Button>
+					<IconButton label="Newest" className="to-end" onPress={toEnd}>
+						<ArrowDown size={18} />
+					</IconButton>
 				)}
 				<Composer
 					name={id}
@@ -321,13 +321,25 @@ function Question(props: {
 				<Editor text={message.text} onSave={props.onSave} onCancel={() => props.onEdit!(false)} />
 			) : (
 				<>
-					{message.text && <p className="asked">{message.text}</p>}
+					{message.text && <Asked text={message.text} />}
 					{props.onEdit && (
 						<IconButton small className="edit" label="Edit message" onPress={() => props.onEdit!(true)}>
 							<PencilSimple size={17} />
 						</IconButton>
 					)}
 				</>
+			)}
+		</div>
+	);
+}
+
+/** What the person wrote, as they wrote it. Only fenced code looks different. */
+function Asked({ text }: { text: string }) {
+	const parts = text.split(/^```[^\n`]*\n([\s\S]*?)\n?(?:^```[ \t]*$|$(?![\s\S]))/m);
+	return (
+		<div className={`asked ${text.length > 280 ? "long" : ""}`}>
+			{parts.map((part, i) =>
+				i % 2 ? <pre key={i}>{part}</pre> : part.trim() && <p key={i}>{part.trim()}</p>,
 			)}
 		</div>
 	);

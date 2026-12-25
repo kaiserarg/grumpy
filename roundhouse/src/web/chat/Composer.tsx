@@ -252,6 +252,7 @@ export function Composer(props: {
 
 /** What Auto has to choose from, in a sentence. */
 export function choices(list: Model[]): string {
+	if (!list.length) return "";
 	const here = list.filter((model) => model.local).length;
 	const all = `${count(list.length)} ${list.length === 1 ? "model" : "models"}`;
 	return here === list.length

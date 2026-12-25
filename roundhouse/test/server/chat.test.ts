@@ -212,6 +212,33 @@ test("an answer that was cut off by the hub closing says so", async () => {
 	});
 });
 
+test("a conversation too long for a model is refused with words, never cut", async () => {
+	const { hub, calls, start, settled, post } = await open();
+	addModel(hub, "home/small", { context: 2000 });
+	const id = await start({ text: "word ".repeat(4000), model: "home/small" });
+	const { messages, tokens } = await settled(id);
+	expect(calls).toHaveLength(0);
+	expect(messages[1]!.error?.code).toBe("too_long");
+	expect(tokens).toBeGreaterThan(4000);
+	addModel(hub, "cloud/large");
+	await post(`/${id}/again`, { model: "cloud/large" });
+	expect((await settled(id)).messages[1]!.state).toBe("done");
+	expect(calls).toHaveLength(1);
+});
+
+test("asking for another model leaves out those that tried, and tells the router", async () => {
+	const { hub, start, settled, post } = await open();
+	for (const name of ["a", "b", "c"]) addModel(hub, `cloud/${name}`);
+	const id = await start({ text: "hello" });
+	const tried = [(await settled(id)).messages[1]!.model];
+	for (let i = 0; i < 2; i++) {
+		await post(`/${id}/again`, { another: true });
+		tried.push((await settled(id)).messages[1]!.model);
+	}
+	expect(new Set(tried).size).toBe(3);
+	expect(hub.db.all("SELECT signal FROM route_feedback")).toEqual([{ signal: "retry" }, { signal: "retry" }]);
+});
+
 test("titles", () => {
 	const cases: [string, string][] = [
 		["hi", "Hi"],

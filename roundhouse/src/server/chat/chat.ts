@@ -499,6 +499,7 @@ export class Chats {
 						model: event.model,
 						ledger: event.ledger,
 						stop: event.stop,
+						note: [...notes, ...(event.note ? [event.note] : [])].join("\n") || null,
 					};
 				} else if (event.type === "error") {
 					const { type: _, ...error } = event;

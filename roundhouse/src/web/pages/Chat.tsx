@@ -101,7 +101,7 @@ function New(props: {
 							navigate(`/chat/${id}`);
 						}}
 					/>
-					<p className="quiet">{choices(list)}</p>
+					<p className="quiet">{choices(list.filter((one) => !stays || one.local))}</p>
 				</>
 			)}
 		</div>

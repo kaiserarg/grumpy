@@ -41,12 +41,8 @@ export const Answer = memo(function Answer(props: {
 	const model = usable.list.find((one) => one.id === message.model);
 	const name = model?.label ?? message.model?.split("/").slice(1).join("/") ?? null;
 	const writing = message.state === "writing";
-	const tooLong =
-		message.error?.code === "too_long" ||
-		(message.error?.code === "no_model" &&
-			!!usable.list.length &&
-			props.tokens > Math.min(...usable.list.map((one) => one.context)));
-	const larger = tooLong ? roomFor(usable.list, props.tokens, message.model) : undefined;
+	const larger =
+		message.error?.code === "too_long" ? roomFor(usable.list, props.tokens, message.model) : undefined;
 	const rate = (rating: 1 | -1) =>
 		read(
 			api.chat[":id"].messages[":message"].rating.$post({

@@ -167,11 +167,26 @@
 }
 .chat-question .asked {
 	flex: 1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 10px;
 	font-size: 16px;
 	line-height: 24px;
 	font-weight: 620;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+}
+.chat-question .asked.long {
+	font-weight: 420;
+}
+.chat-question .asked pre {
+	margin: 0;
+	padding: 12px 16px;
+	background: var(--field);
+	font-size: 13.5px;
+	line-height: 1.6;
+	font-weight: 400;
+	white-space: pre-wrap;
 }
 .chat-question .edit {
 	margin: -2px -5px -2px 0;
@@ -445,7 +460,9 @@
 .chat .to-end {
 	position: absolute;
 	bottom: calc(100% + 8px);
-	left: calc(var(--gutter) + var(--stamp));
+	left: var(--gutter); /* beside the text, under the times */
+	background: var(--ground);
+	border-color: var(--rule);
 	box-shadow: var(--float);
 }
 .chat-box {
@@ -546,6 +563,9 @@
 	gap: 16px;
 }
 .chat-new header {
+	display: grid;
+	justify-items: start;
+	gap: 8px;
 	padding-bottom: 8px;
 }
 .chat-new textarea {
@@ -655,6 +675,10 @@
 	}
 	.chat-foot {
 		padding: 0 8px 8px;
+	}
+	.chat .to-end {
+		left: auto;
+		right: 16px;
 	}
 	.chat-box .long {
 		display: none;
