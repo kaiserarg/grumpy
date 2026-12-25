@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { Priority, Project, Task, TaskDetail, TaskPatch, WorkerName } from "../../../shared/board.ts";
 import type { Model } from "../../../shared/model.ts";
+import { Markdown } from "../../chat/Markdown.tsx";
 import { count, money, short } from "../../lib/words.ts";
 import { Button, Dialog, Field, IconButton, Lamp, Select, type State } from "../../ui/index.tsx";
 import { act, change, resume, stop, useLearned } from "./data.ts";
@@ -43,7 +44,7 @@ export function Side(props: {
 					)}
 				</header>
 				{task.doneWhen.trim() ? (
-					<p className="text">{task.doneWhen.trim()}</p>
+					<Markdown text={task.doneWhen.trim()} whole />
 				) : (
 					<p className="quiet">Not written down. An agent goes by the title alone.</p>
 				)}

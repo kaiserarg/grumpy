@@ -283,8 +283,9 @@ function Needs({ task, remarks, onSent }: { task: Card; remarks: Remark[]; onSen
 						</div>
 						<pre>{ask.command}</pre>
 						<p>
-							{ask.why && `${ask.why} `}There is no sandbox on this machine, so the command could reach all
-							your files.
+							{ask.why && `${ask.why} `}
+							{approvals.data?.sandbox.kind === "none" &&
+								"There is no sandbox on this machine, so the command could reach all your files."}
 						</p>
 					</div>
 				))}

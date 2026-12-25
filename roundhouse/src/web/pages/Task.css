@@ -182,11 +182,20 @@
 	overscroll-behavior: contain;
 	padding-right: 12px;
 }
+.task .chat-prose {
+	font-size: 15px;
+	overflow-wrap: anywhere;
+}
 .task-run .said {
 	max-width: 78ch;
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
 	padding-block: 4px;
+}
+.task-side .chat-prose {
+	font-size: 14.5px;
+	line-height: 1.5;
+}
+.task-side .chat-prose :is(ul, ol) {
+	padding-left: 18px;
 }
 .task-run .note,
 .task-run .thinking {

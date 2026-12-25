@@ -1,6 +1,7 @@
 import { ArrowDown } from "@phosphor-icons/react";
 import { memo, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { Run, Task } from "../../../shared/board.ts";
+import { Markdown, onProseClick, wraps } from "../../chat/Markdown.tsx";
 import { ago, count, duration } from "../../lib/words.ts";
 import { Button, Empty, Field, Lamp, Problem, Select } from "../../ui/index.tsx";
 import { Patch } from "./Diff.tsx";
@@ -79,11 +80,10 @@ function Edit({ path, diff }: { path: string; diff: string }) {
 	);
 }
 
-/** Words between backticks are code. The rest stays as the agent wrote it. */
-const Said = ({ text }: { text: string }) => (
-	<p className="said">
-		{text.split(/`([^`\n]+)`/).map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part))}
-	</p>
+const Said = ({ text, whole }: { text: string; whole: boolean }) => (
+	<div className="said">
+		<Markdown text={text} whole={whole} />
+	</div>
 );
 
 type OneProps = { item: Item; going: boolean; writing?: string; label: (model: string) => string };
@@ -91,7 +91,7 @@ const One = memo(
 	function One({ item, going, writing, label }: OneProps): ReactNode {
 		switch (item.type) {
 			case "said":
-				return <Said text={item.text} />;
+				return <Said text={item.text} whole />;
 			case "thinking":
 				return (
 					<details className="thinking">
@@ -211,8 +211,10 @@ export function Transcript(props: {
 					/>
 				</div>
 			)}
+			{/* biome-ignore lint/a11y/useKeyWithClickEvents: only for the buttons inside code, which the keyboard clicks as well */}
 			<div
-				className="pane"
+				className={`pane ${wraps() ? "wrap" : ""}`}
+				onClick={onProseClick}
 				ref={pane}
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to reach it
 				tabIndex={0}
@@ -246,12 +248,12 @@ export function Transcript(props: {
 					/>
 				))}
 				{writing.thinking && <p className="thinking now">{writing.thinking.slice(-600)}</p>}
-				{writing.said && <Said text={writing.said} />}
+				{writing.said && <Said text={writing.said} whole={false} />}
 				{state === "ready" && going && !items.length && <p className="note">Getting ready</p>}
 				{!going && run.result && (
 					<div className="end">
 						<Lamp state={ended[run.result][0]}>{ended[run.result][1]}</Lamp>
-						{run.note && <p>{run.note}</p>}
+						{run.note && <Said text={run.note} whole />}
 					</div>
 				)}
 			</div>
