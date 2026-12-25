@@ -138,6 +138,8 @@ export type RunEvent =
 	| { type: "routed"; decision: Decision }
 	/** The model before failed, before it wrote anything, and another takes over. */
 	| { type: "switched"; from: string; to: string; why: string }
+	/** A model on this machine is being started first. `why` is a sentence to show until something else comes. */
+	| { type: "waiting"; model: string; why: string }
 	| { type: "text"; text: string }
 	| { type: "thinking"; text: string }
 	| { type: "tool_call"; id: string; name: string; args: unknown }
