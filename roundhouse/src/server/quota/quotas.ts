@@ -1,4 +1,6 @@
 // The limits a person set and those a provider reported: where each stands, and what they mean for a request.
+
+import type { z } from "zod";
 import type { RunRequest } from "../../shared/llm.ts";
 import type { Model } from "../../shared/model.ts";
 import {
@@ -13,7 +15,6 @@ import {
 	spanNames,
 	type Unit,
 } from "../../shared/quota.ts";
-import type { z } from "zod";
 import type { Hub } from "../hub.ts";
 import type { Limit } from "../providers/adapter.ts";
 import { token } from "../secrets.ts";
@@ -121,7 +122,12 @@ function roomAt(hub: Hub, { row, scope, window, used, held }: Standing, now: num
 
 const each = (span: Span) => (span === "5h" ? "per 5 hours" : `a ${span}`);
 
-function refusal(hub: Hub, one: Standing, now: number, need: number): { out: string; resetsAt: string | null } {
+function refusal(
+	hub: Hub,
+	one: Standing,
+	now: number,
+	need: number,
+): { out: string; resetsAt: string | null } {
 	const { row, scope, used, held } = one;
 	const about = nameOf(hub, scope) ?? "something that was removed";
 	const at = roomAt(hub, one, now, need);
@@ -194,11 +200,10 @@ export function quotaFor(
 			// What costs nothing still works when the money is gone.
 			if (row.unit === "dollars" && (model.local || (input === 0 && output === 0))) continue;
 			const so = found.get(model.id) ?? { pressure: 0, spare: false, out: null, resetsAt: null };
-			const plenty = !found.has(model.id) || so.spare || so.pressure === 0;
 			found.set(model.id, so);
 			if (ahead) {
 				so.pressure = Math.max(so.pressure, ahead.pressure);
-				so.spare = plenty && (so.spare || ahead.spare) && so.pressure === 0;
+				so.spare ||= ahead.spare;
 			}
 			if (!row.hard) continue;
 			const need =
@@ -220,10 +225,12 @@ export function quotaFor(
 				said.set(need, no);
 			}
 			// With several in the way, the last one to clear is the one to wait for.
-			if (no && (!so.out || (so.resetsAt && (!no.resetsAt || no.resetsAt > so.resetsAt)))) Object.assign(so, no);
-			if (no) Object.assign(so, { pressure: 1, spare: false });
+			if (no && (!so.out || (so.resetsAt && (!no.resetsAt || no.resetsAt > so.resetsAt))))
+				Object.assign(so, no);
+			if (no) so.pressure = 1;
 		}
 	}
+	for (const so of found.values()) so.spare &&= so.pressure === 0;
 	return found;
 }
 
@@ -329,7 +336,11 @@ export function addQuota(hub: Hub, quota: z.output<typeof NewQuota>): QuotaState
 	return state(hub, byId(hub, id)!);
 }
 
-export function changeQuota(hub: Hub, id: string, change: z.output<typeof QuotaChange>): QuotaState | undefined {
+export function changeQuota(
+	hub: Hub,
+	id: string,
+	change: z.output<typeof QuotaChange>,
+): QuotaState | undefined {
 	const row = byId(hub, id);
 	if (!row) return;
 	if (row.reported && Object.keys(change).some((key) => key !== "enabled"))
@@ -346,9 +357,7 @@ export function changeQuota(hub: Hub, id: string, change: z.output<typeof QuotaC
 		change.unit ?? row.unit,
 		change.amount ?? row.amount,
 		change.span ?? row.span,
-		change.resetsAt === undefined
-			? row.anchor
-			: change.resetsAt && new Date(change.resetsAt).toISOString(),
+		change.resetsAt === undefined ? row.anchor : change.resetsAt && new Date(change.resetsAt).toISOString(),
 		+(change.hard ?? !!row.hard),
 		+(change.enabled ?? !!row.enabled),
 		id,

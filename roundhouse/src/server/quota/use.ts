@@ -119,7 +119,12 @@ export function recentUse(hub: Hub, { scope, unit, span }: Counted, now: number,
 }
 
 /** For a rolling window: when enough of the use in it has left to make room for `need`. Null: not from this alone. */
-export function roomAgainAt(hub: Hub, { scope, unit, span }: Counted, now: number, need: number): number | null {
+export function roomAgainAt(
+	hub: Hub,
+	{ scope, unit, span }: Counted,
+	now: number,
+	need: number,
+): number | null {
 	const { where, values } = rows(scope);
 	const found = hub.db.get<{ at: string }>(
 		`SELECT at FROM (

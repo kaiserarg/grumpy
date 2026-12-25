@@ -2,7 +2,15 @@ import { type Context, Hono } from "hono";
 import { ModeChange, NewQuota, Plan, QuotaChange, type QuotaList } from "../../shared/quota.ts";
 import type { Hub } from "../hub.ts";
 import { hubMode, ownMode, setMode } from "../quota/mode.ts";
-import { addQuota, changeQuota, QuotaProblem, quotas, removeQuota, suggest, timeZone } from "../quota/quotas.ts";
+import {
+	addQuota,
+	changeQuota,
+	QuotaProblem,
+	quotas,
+	removeQuota,
+	suggest,
+	timeZone,
+} from "../quota/quotas.ts";
 import { body } from "./check.ts";
 
 /** A QuotaProblem's own words go to the page; anything else is the hub's to handle. */

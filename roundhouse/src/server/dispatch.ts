@@ -1,8 +1,11 @@
-import type { Decision, ErrorCode, Mode, RunEvent, RunRequest, Usage } from "../shared/llm.ts";
+import type { Decision, ErrorCode, RunEvent, RunRequest, Usage } from "../shared/llm.ts";
 import type { Hub } from "./hub.ts";
 import { ProviderError } from "./providers/adapter.ts";
 import { models, target } from "./providers/models.ts";
+import { estimate, tokensIn } from "./quota/estimate.ts";
+import { hold, release } from "./quota/holds.ts";
 import { record } from "./quota/ledger.ts";
+import { modeFor } from "./quota/mode.ts";
 import { reported } from "./quota/quotas.ts";
 import { choose } from "./router/choose.ts";
 import { gather } from "./router/facts.ts";
@@ -27,11 +30,26 @@ const worthAnother = new Set<ErrorCode>([
  * Never throws; the last event is `done` or `error`.
  */
 export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<RunEvent> {
-	const mode = request.mode ?? hub.db.setting<Mode>("mode", "auto");
+	const mode = modeFor(hub, request);
 	const kind = request.kind ?? kindOf(request);
-	const { considered, why } = choose(gather(hub, request, kind, mode));
+	const facts = gather(hub, request, kind, mode);
+	const { considered, why } = choose(facts);
 	const usable = considered.filter((one) => !one.out);
 	if (!usable.length) {
+		// Out only because of a limit: say which, and when the first of them has room again.
+		const limited = considered
+			.map((one) => ({ why: one.out, quota: facts.models.find((model) => model.id === one.model)?.quota }))
+			.filter(({ why, quota }) => quota?.out && quota.out === why)
+			.sort((a, b) => (a.quota!.resetsAt ?? "~").localeCompare(b.quota!.resetsAt ?? "~"))[0]?.quota;
+		if (limited) {
+			yield {
+				type: "error",
+				code: "quota",
+				message: limited.out!,
+				retryAt: limited.resetsAt ?? undefined,
+			};
+			return;
+		}
 		const reason = considered.find((one) => one.model === request.model)?.out;
 		yield {
 			type: "error",
@@ -51,17 +69,37 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 		const started = performance.now();
 		let firstMs: number | null = null;
 		let wrote = false;
-		const finish = (status: "ok" | "error" | "stopped", usage: Usage, error?: string) =>
-			record(hub, {
-				request,
-				decision: { ...decision, chosen: id },
-				model,
-				usage,
-				firstMs,
-				totalMs: Math.round(performance.now() - started),
-				status,
-				error,
-			});
+		let written = 0;
+		let finished = false;
+		const held = hold(hub, request, model, decision);
+		if ("out" in held) {
+			// Others took the last of it since the choice was made.
+			const next = usable[index + 1];
+			if (next) {
+				yield { type: "switched", from: id, to: next.model, why: held.out };
+				continue;
+			}
+			yield { type: "error", code: "quota", message: held.out, retryAt: held.resetsAt ?? undefined };
+			return;
+		}
+		const finish = (status: "ok" | "error" | "stopped", usage: Usage, error?: string) => {
+			finished = true;
+			return release(hub, held.id, () =>
+				record(hub, {
+					request,
+					decision: { ...decision, chosen: id },
+					model,
+					usage,
+					firstMs,
+					totalMs: Math.round(performance.now() - started),
+					status,
+					error,
+				}),
+			);
+		};
+		// An answer cut short is charged for, but nobody says how much, so it is estimated.
+		const cutShort = (): Usage =>
+			firstMs === null ? nothing : { ...nothing, input: estimate(request).input, output: tokensIn(written) };
 		try {
 			const to = target(hub, model);
 			for await (const event of hub.adapters[to.protocol].stream(to, { ...request, signal })) {
@@ -76,6 +114,8 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 					return;
 				}
 				wrote = true;
+				if (event.type === "text" || event.type === "thinking") written += event.text.length;
+				else written += JSON.stringify(event.args ?? null).length;
 				yield event;
 			}
 			throw new ProviderError("unknown", "The answer stopped before it was finished.");
@@ -85,7 +125,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				: error instanceof ProviderError
 					? error
 					: new ProviderError("unknown", error instanceof Error ? error.message : String(error));
-			finish(problem.code === "stopped" ? "stopped" : "error", nothing, problem.message);
+			finish(problem.code === "stopped" ? "stopped" : "error", cutShort(), problem.message);
 			const next = usable[index + 1];
 			if (!wrote && next && worthAnother.has(problem.code)) {
 				yield { type: "switched", from: id, to: next.model, why: problem.message };
@@ -98,6 +138,9 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				retryAt: problem.retryAt?.toISOString(),
 			};
 			return;
+		} finally {
+			// Whoever was reading walked away in the middle.
+			if (!finished) finish("stopped", cutShort(), "Stopped.");
 		}
 	}
 }

@@ -63,7 +63,12 @@ export function forecast(burn: Burn): Forecast {
 		expected = Math.max(expected, then);
 		if (then >= amount) runsOut ??= now + ahead;
 	}
-	return { known: true, perHour, expected, runsOutAt: runsOut === null ? null : new Date(runsOut).toISOString() };
+	return {
+		known: true,
+		perHour,
+		expected,
+		runsOutAt: runsOut === null ? null : new Date(runsOut).toISOString(),
+	};
 }
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
@@ -89,5 +94,11 @@ export function pressureOf(amount: number, used: number, rolls: boolean, ahead: 
 }
 
 /** The last quarter before a reset, and at least three tenths would be lost. */
-export const spareOf = (amount: number, used: number, start: number, end: number, now: number, ahead: Forecast) =>
-	(end - now) / (end - start) <= 0.25 && (ahead.known ? ahead.expected : used) <= amount * 0.7;
+export const spareOf = (
+	amount: number,
+	used: number,
+	start: number,
+	end: number,
+	now: number,
+	ahead: Forecast,
+) => (end - now) / (end - start) <= 0.25 && (ahead.known ? ahead.expected : used) <= amount * 0.7;

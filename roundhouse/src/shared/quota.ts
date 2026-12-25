@@ -118,7 +118,8 @@ export type Suggestion = Omit<z.output<typeof NewQuota>, "amount"> & {
 
 /** $4.20, 1,200 tokens, 1 request */
 export function amountOf(unit: Unit, n: number): string {
-	if (unit === "dollars") return n > 0 && n < 0.01 ? "less than $0.01" : `$${n.toFixed(Number.isInteger(n) ? 0 : 2)}`;
+	if (unit === "dollars")
+		return n > 0 && n < 0.01 ? "less than $0.01" : `$${n.toFixed(Number.isInteger(n) ? 0 : 2)}`;
 	const whole = Math.round(n);
 	return `${whole.toLocaleString("en-US")} ${whole === 1 ? unit.slice(0, -1) : unit}`;
 }

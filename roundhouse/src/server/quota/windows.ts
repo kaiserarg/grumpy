@@ -60,7 +60,10 @@ function step(wall: number, span: "day" | "week" | "month", n: number): number {
 	return first.getTime() + (Math.min(from.getUTCDate(), days) - 1) * DAY + (wall % DAY);
 }
 
-export type Window = { start: number; /** Null: it rolls, and use leaves it bit by bit. */ end: number | null };
+export type Window = {
+	start: number /** Null: it rolls, and use leaves it bit by bit. */;
+	end: number | null;
+};
 
 /**
  * `anchor` is any moment the quota resets, past or future. Days, weeks and months repeat from it on the calendar.
