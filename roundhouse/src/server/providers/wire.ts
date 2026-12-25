@@ -74,10 +74,16 @@ export class Caller {
 	 * Sends a request and gives back the `data` of each event. `soften` may offer a plainer body when this one is refused
 	 * for an option the model doesn't know.
 	 */
-	async send(url: URL, body: Body, soften: (body: Body, complaint: string) => Body | null) {
+	async send(
+		url: URL,
+		body: Body,
+		soften: (body: Body, complaint: string) => Body | null,
+		headers?: Record<string, string>,
+	) {
 		const stop = new AbortController();
 		const signal = AbortSignal.any([this.signal, stop.signal]);
-		const patient = this.place.local || hard(body) ? this.waits.slow : this.waits.first;
+		// Without streaming, nothing comes before everything is written.
+		const patient = this.place.local || hard(body) || !body.stream ? this.waits.slow : this.waits.first;
 		const loadingUntil = Date.now() + this.waits.loading;
 		/** Only while we wait for the server, never while the reader of our events takes its time. */
 		const within = async <T>(ms: number, work: Promise<T>) => {
@@ -100,7 +106,7 @@ export class Caller {
 		for (;;) {
 			const response = await within(
 				patient,
-				this.#fetch(url, { method: "POST", body: JSON.stringify(body) }, signal),
+				this.#fetch(url, { method: "POST", body: JSON.stringify(body), headers }, signal),
 			);
 			if (!response.ok) {
 				const text = await within(this.waits.gap, response.text());
@@ -212,7 +218,18 @@ export class Caller {
 				"bad_request",
 				`${this.name}'s address sends us elsewhere. Put the final address in its settings.`,
 			);
-		return this.problem(parse(text) ?? text, response.status, response.headers);
+		const problem = this.problem(parse(text) ?? text, response.status, response.headers);
+		const { key } = this.place;
+		const kept = ["retry-after", "retry-after-ms", "x-should-retry"].flatMap((name) => {
+			const value = response.headers.get(name);
+			return value ? [[name, value]] : [];
+		});
+		problem.raw = {
+			status: response.status,
+			body: key ? text.replaceAll(key, "(key)") : text,
+			headers: Object.fromEntries(kept),
+		};
+		return problem;
 	}
 
 	async #fetch(url: URL, init: RequestInit, signal: AbortSignal) {
