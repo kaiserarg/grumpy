@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addProject, addTask } from "../../src/server/board/store.ts";
+import { addProject, addTask, commandsOf } from "../../src/server/board/store.ts";
 import { addApp } from "../../src/server/gateway/keys.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { addKnown } from "../../src/server/providers/health.ts";
@@ -305,6 +305,20 @@ function seedBoard(hub: Hub) {
 	add("A quiet mode for the notifications at night", "idea");
 	add("Map view", "idea");
 	addProject(hub, "/home/ada/code/website", { target: "main" });
+	const site = addProject(hub, "/home/ada/code/yard-signs", {
+		target: "main",
+		setup: "npm ci",
+		checks: "npm run lint && npm test",
+	});
+	hub.db.run(
+		`INSERT INTO landings (project, land, state, reason, checks, output, created_at, ended_at)
+			VALUES (?, 0, 'failed', 'checks', ?, ?, ?, ?)`,
+		site.id,
+		commandsOf(site),
+		"$ npm ci\nadded 214 packages in 6s\n$ npm run lint && npm test\n\nsrc/fonts.test.ts\n  x loads the fonts\n    getaddrinfo EAI_AGAIN fonts.example.com\n\n1 failed, 41 passed\n\nThe checks failed with exit code 1.\n",
+		minutesAgo(3),
+		minutesAgo(2),
+	);
 }
 
 /** Logs of the tests' own, so none ever reads those of whoever runs it. One set for all hubs: it is an environment. */

@@ -28,8 +28,9 @@ type Act = Parameters<typeof fakeWorker>[0];
 /** A board with one project on a real repository, whose agents do what `act` says. */
 async function setup(act: Act, edit: ProjectPatch = {}, files?: Record<string, string>) {
 	const { worker, runs } = fakeWorker(act);
-	const app = await testApp({ workers: { hub: worker } });
+	// Before the hub, because what is made last is cleaned up first, and the hub still uses it until it has closed.
 	const path = repo(files);
+	const app = await testApp({ workers: { hub: worker } });
 	const ask = async <T>(url: string, json?: unknown, method?: string): Promise<T> => {
 		const answer = await app.call(`/api/board${url}`, { json, method });
 		const value = (await answer.json()) as T & { error?: string };
@@ -172,6 +173,40 @@ test("failed checks go back to the agent with the output, then to a person", asy
 	expect(sh(path, "git log --format=%s main")).toBe("Start");
 });
 
+test("a project's commands are tried on main when they are set, and an agent hears that main was red", async () => {
+	const { ask, url, add, reaches, runs, path } = await setup(
+		(run) => {
+			if (run.attempt) return { result: "stuck", why: "Not mine." };
+			write(run, { [run.task.number === 1 ? "x" : "tool"]: "x" });
+			return undefined;
+		},
+		{ checks: "test -f tool || { echo no such tool >&2; exit 127; }" },
+	);
+	const trial = (state: string) =>
+		until(`the trial ${state}`, async () => {
+			const { project } = await ask<{ project: Project }>(url);
+			return project.trial?.state === state ? project.trial : null;
+		});
+	const failed = await trial("failed");
+	expect((await ask<{ output: string }>(`/landings/${failed.id}`)).output).toContain("no such tool");
+	await add("Try");
+	await reaches(1, "stuck");
+	expect(runs[1]!.feedback).toContain("before your change too");
+	await add("Put the tool in");
+	await reaches(2, "landed");
+	expect((await ask<{ project: Project }>(url)).project.trial).toBeNull();
+
+	await ask(url, { checks: "sleep 60" }, "PATCH");
+	await trial("checking");
+	await ask(url, { checks: "test -f README.md" }, "PATCH"); // The one before isn't waited for.
+	await trial("passed");
+	await ask(url, { name: "Other" }, "PATCH");
+	expect((await ask<{ project: Project }>(url)).project.trial?.state).toBe("passed");
+	expect(sh(path, "git log --format=%s --first-parent main && git status --porcelain")).toBe(
+		"Put the tool in\nStart",
+	);
+});
+
 test("checks that never end are ended, and their time limit is said", async () => {
 	const { hub, add, ask, url, reaches, runs } = await setup((run) => {
 		write(run, { a: String(run.attempt) });
@@ -211,9 +246,9 @@ test("a conflict comes back with both sides in the files, and lands once it is s
 });
 
 test("with review on, nothing lands before a person says so, and what they looked at isn't checked twice", async () => {
-	const { add, ask, url, reaches, runs, path, hub } = await setup(
+	const { add, ask, url, reaches, runs, path, hub, project } = await setup(
 		(run, _heard) => write(run, { "a.txt": run.feedback ?? "first" }) as undefined,
-		{ review: true, checks: "echo x >> ../../../count" },
+		{ review: true, checks: 'echo x >> "$XDG_CACHE_HOME/count"' },
 	);
 	const { id } = await add("Careful");
 	const passed = () =>
@@ -235,7 +270,7 @@ test("with review on, nothing lands before a person says so, and what they looke
 	await ask(`/tasks/${id}/move`, { state: "landed" });
 	await reaches(1, "landed");
 	expect(task.landing!.sha).toBe(sh(path, "git rev-parse main"));
-	expect(readFileSync(join(hub.home, "count"), "utf8")).toBe("x\nx\n");
+	expect(readFileSync(join(hub.home, "cache", project.id, "count"), "utf8")).toBe("x\nx\nx\n"); // Once on main as it was, once for each look.
 	expect((await ask<Diff>(`/tasks/${id}/diff`)).files).toHaveLength(1);
 	expect((await ask<{ needsYou: number }>("")).needsYou).toBe(0);
 });
@@ -323,8 +358,8 @@ test("messages reach the agent that works, or wait for the next", async () => {
 test("a run that goes quiet loses its task, one that waits for a yes doesn't", async () => {
 	let now = Date.parse("2026-01-01T10:00:00Z");
 	const { worker, runs } = fakeWorker((run) => (run.attempt ? undefined : new Promise(() => {})));
-	const app = await testApp({ workers: { hub: worker }, now: () => new Date(now) });
 	const path = repo();
+	const app = await testApp({ workers: { hub: worker }, now: () => new Date(now) });
 	const answer = await app.call("/api/board/projects", { json: { path, agents: 1, review: false } });
 	const project = (await answer.json()) as Project;
 	const board = boardOf(app.hub);
@@ -348,8 +383,9 @@ test("one that breaks is tried again later, and three times at most", async () =
 	const { worker, runs } = fakeWorker(() => {
 		throw new Error("Boom.");
 	});
+	const path = repo();
 	const app = await testApp({ workers: { hub: worker }, now: () => new Date(now) });
-	const answer = await app.call("/api/board/projects", { json: { path: repo(), agents: 1 } });
+	const answer = await app.call("/api/board/projects", { json: { path, agents: 1 } });
 	const project = (await answer.json()) as Project;
 	const board = boardOf(app.hub);
 	board.start();
