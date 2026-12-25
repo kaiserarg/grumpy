@@ -35,8 +35,8 @@ export function seed(hub: Hub) {
 	model("anthropic/claude-haiku-5-5", "Claude Haiku 5.5", 1, 0.1, 0.5, 1_000_000);
 	model("openrouter/deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash", 2, 0.1, 0.4, 1_000_000);
 	model("ollama/qwen3:1.7b", "Qwen3 1.7B", 1, 0, 0, 40_000);
-	seedModels(hub, model);
 	conversations(hub);
+	seedModels(hub, model);
 }
 
 /** Providers in every state, a long list with most of it off, and some answers to take speeds from. */
