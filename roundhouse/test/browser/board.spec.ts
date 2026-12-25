@@ -150,3 +150,46 @@ test.describe("a project that is gone", () => {
 		await expect(page).toHaveURL(/\/board\/(?!nope)\w+/);
 	});
 });
+
+for (const [width, colorScheme] of [
+	[1280, "light"],
+	[390, "dark"],
+] as const)
+	test(`project settings, ${width} wide, ${colorScheme}`, async ({ page }) => {
+		await page.emulateMedia({ colorScheme });
+		await page.setViewportSize({ width, height: 900 });
+		await open(page, "station-signs");
+		await page.getByRole("button", { name: "See the output" }).click();
+		const dialog = page.getByRole("dialog", { name: "Project settings" });
+		await expect(dialog.getByText("getaddrinfo EAI_AGAIN")).toBeVisible();
+		await sound(page);
+	});
+
+test("a project's settings are changed, and it is taken off the board", async ({ page }) => {
+	await open(page, "station-signs");
+	const settings = page.getByRole("button", { name: "Project settings" });
+	const dialog = page.getByRole("dialog", { name: "Project settings" });
+	await settings.click();
+	await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+	await dialog.getByLabel("Checks", { exact: true }).fill("npm test");
+	await expect(dialog.getByText("Save to try the new commands")).toBeVisible();
+	await dialog.getByRole("button", { name: /Who works/ }).click();
+	await page.getByRole("option", { name: "Claude Code" }).click();
+	await expect(dialog.getByText("picks its own model")).toBeVisible();
+	await dialog.getByText("I look at the work before it lands").click();
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toBeHidden();
+	await page.reload();
+	await settings.click();
+	await expect(dialog.getByLabel("Checks", { exact: true })).toHaveValue("npm test");
+	await expect(dialog.getByRole("button", { name: /Who works/ })).toContainText("Claude Code");
+	await expect(dialog.getByRole("switch", { name: /before it lands/ })).not.toBeChecked();
+	await expect(dialog.getByText("Will be tried on main")).toBeVisible();
+
+	await dialog.getByRole("button", { name: "Take off the board" }).click();
+	const sure = page.getByRole("dialog", { name: "Take station-signs off the board?" });
+	await expect(sure.getByRole("button", { name: "Keep it" })).toBeFocused();
+	await sure.getByRole("button", { name: "Take it off" }).click();
+	await expect(page).toHaveURL(/\/board\/timetable$/);
+	await expect(page.getByRole("button", { name: /station-signs/ })).toHaveCount(0);
+});

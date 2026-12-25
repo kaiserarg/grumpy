@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import type { Project, ProjectEdit, WorkerName } from "../../../shared/board.ts";
 import { workerNames } from "../../../shared/task.ts";
 import { api, queries, read, useLive } from "../../lib/data.ts";
-import { Button, Dialog, Field, Problem, Select, Stepper, Switch } from "../../ui/index.tsx";
+import { Button, Dialog, Field, Problem, Select, Stepper, Switch, say } from "../../ui/index.tsx";
 import { Trial } from "./Trial.tsx";
 
 /** Everything about a project that isn't its tasks. */
@@ -47,11 +47,26 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 		setBusy(false);
 	};
 	const save = () => run(() => read(api.board.projects[":project"].$patch({ param, json: change })));
-	const remove = () =>
-		run(async () => {
-			await read(api.board.projects[":project"].$delete({ param }));
+	const remove = async () => {
+		const off = () => read(api.board.projects[":project"].$delete({ param }));
+		const other = queries
+			.getQueryData<{ projects: Project[] }>(["board"])
+			?.projects.find((one) => one.id !== project.id);
+		if (!other) {
+			await run(off);
 			navigate("/board");
-		});
+			return;
+		}
+		// To the next project first, so that this page doesn't ask for one that is just going.
+		onClose();
+		navigate(`/board/${other.id}`);
+		try {
+			await off();
+			say(`${project.name} is off the board.`);
+		} catch (problem) {
+			say(problem instanceof Error ? problem.message : String(problem));
+		}
+	};
 
 	const { counts } = project;
 	const unfinished = counts.idea + counts.ready + counts.working + counts.review;
@@ -112,7 +127,7 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 					options={branches.map((id) => ({ id, label: id }))}
 					onChange={(target) => edit({ target })}
 				/>
-				<h3>Checks</h3>
+				<h3>Before work lands</h3>
 				<Field
 					label="Checks"
 					mono

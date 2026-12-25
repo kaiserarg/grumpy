@@ -7,10 +7,10 @@ export function verdict(project: Pick<Project, "target">, trial: Landing): { sta
 	const { target } = project;
 	if (trial.state === "waiting") return { state: "idle", words: `Will be tried on ${target}` };
 	if (trial.state === "checking") return { state: "work", words: `Being tried on ${target}` };
-	if (trial.state === "passed") return { state: "go", words: `Passed on ${target}` };
-	if (trial.reason === "setup") return { state: "halt", words: `Setup failed on ${target}` };
-	if (trial.reason === "time") return { state: "halt", words: `Ran out of time on ${target}` };
-	return { state: "halt", words: `Failed on ${target}, before any agent changed it` };
+	if (trial.state === "passed") return { state: "go", words: `These pass on ${target}` };
+	if (trial.reason === "setup") return { state: "halt", words: `Setup fails on ${target} as it is` };
+	if (trial.reason === "time") return { state: "halt", words: `The checks ran out of time on ${target}` };
+	return { state: "halt", words: `The checks fail on ${target} as it is, before any agent's work` };
 }
 
 export function Trial({ project, edited }: { project: Project; edited: boolean }) {
