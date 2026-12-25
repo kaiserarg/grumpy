@@ -336,7 +336,6 @@ function BuildLog({ build, onClose }: { build: Build; onClose: () => void }) {
 			[build.id],
 		),
 	);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: new text moves the end
 	useEffect(() => {
 		const end = box.current;
 		// Someone who scrolled up is reading.
@@ -354,7 +353,7 @@ function BuildLog({ build, onClose }: { build: Build; onClose: () => void }) {
 				<Problem error={error} />
 			) : (
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to get there
-				<pre className="models-log" ref={box} tabIndex={0} aria-label="Log">
+				<pre className="models-log" ref={box} role="log" tabIndex={0} aria-label="Log">
 					{text || (text === undefined ? "" : "Nothing yet.")}
 				</pre>
 			)}

@@ -246,7 +246,8 @@ function FileLog({ file, onClose }: { file: LocalFile; onClose: () => void }) {
 			{log.error ? (
 				<Problem error={log.error} />
 			) : (
-				<pre className="models-log" aria-label="Log">
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to get there
+				<pre className="models-log" role="log" tabIndex={0} aria-label="Log">
 					{log.data?.lines.join("\n") || "It hasn't run since the hub started."}
 				</pre>
 			)}
