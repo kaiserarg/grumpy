@@ -233,7 +233,8 @@ async function main(): Promise<number> {
 					if (problem || (next !== null && !values.write))
 						console.log(`${add.trimEnd().replace(/^/gm, "    ")}\n`);
 				}
-				if (!values.write) console.log("Nothing was changed. crosstie init --write adds it for you.");
+				if (all.every(({ next, problem }) => next === null && !problem)) console.log("Nothing to add.");
+				else if (!values.write) console.log("Nothing was changed. crosstie init --write adds it for you.");
 				if (start.length > 1) {
 					console.log(
 						`These entries point to this copy of Crosstie, on this machine. To share them with others, put it on the PATH first:\n    ln -s ${start[1]} ~/.local/bin/crosstie\nThen they only say "crosstie".`,
@@ -300,12 +301,7 @@ async function main(): Promise<number> {
 					...(values.run && { run: values.run }),
 				});
 				if (values.json) json(found);
-				else if (!found.pieces.length) console.log("Nothing is known about this.");
-				else {
-					console.log(visible(found.text));
-					if (found.left)
-						console.log(paint("dim", `${found.left} more left out. Raise --budget to see them.`));
-				}
+				else console.log(visible(found.text));
 				return 0;
 			}
 			case "since": {
@@ -437,7 +433,8 @@ async function main(): Promise<number> {
 				const byId = new Map(nodes.map((node) => [node.id, node]));
 				const label = (id: string) => {
 					const node = byId.get(id);
-					return node?.type === "piece" ? `${short(id)} ${node.label}` : (node?.label ?? id);
+					if (node?.type === "piece") return `${short(id)} ${node.label}`;
+					return node?.type === "symbol" ? id.replace(/^symbol:/, "") : (node?.label ?? id);
 				};
 				for (const node of nodes) {
 					const out = edges.filter((edge) => edge.from === node.id);
@@ -516,9 +513,10 @@ class Proofs {
 }
 
 const running = new Set<ChildProcess>();
-const PROOF_TIME = 5 * 60_000;
+/** Shorter than the library waits, so that nothing is left running when it gives up. */
+const PROOF_TIME = 110_000;
 
-/** Runs a proof the way a terminal would, in the person's own shell session, for at most five minutes. */
+/** Runs a proof with the rights of whoever started us, which is why they are asked first. */
 const exec: Exec = (command, cwd) =>
 	new Promise((resolve) => {
 		// A group of its own, so that stopping it stops what it started.
@@ -541,8 +539,10 @@ const exec: Exec = (command, cwd) =>
 			resolve({ code, output: output + more });
 		};
 		child.on("error", (error) => done(127, error.message));
-		// 124 and 128 and up: it was stopped, which says nothing about the claim.
-		child.on("close", (code) => done(late ? 124 : (code ?? 128), late ? "\nStopped after 5 minutes." : ""));
+		// 126 and up: it couldn't run or was stopped, which says nothing about the claim.
+		child.on("close", (code) =>
+			done(late ? 137 : (code ?? 128), late ? `\nStopped after ${PROOF_TIME / 1000} seconds.` : ""),
+		);
 	});
 function stop(child: ChildProcess) {
 	try {
@@ -639,7 +639,7 @@ async function prove(
 	if (skipped.length) {
 		const how = skipped.every((piece) => proofs.has(piece.proof!)) ? "--yes" : "--trust-all";
 		tell(
-			`${plural(skipped.length, "proof")} not run.${interactive ? "" : ` Nobody is here to ask. ${how} runs them.`}`,
+			`${plural(skipped.length, "proof")} not run.${interactive ? "" : ` Nobody is here to ask. ${how} runs ${skipped.length === 1 ? "it" : "them"}.`}`,
 		);
 	}
 	if (results.some(({ result }) => result === "refuted")) return 1;

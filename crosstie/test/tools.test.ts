@@ -54,18 +54,18 @@ test("what came from outside is signed so, and marked when it is shown", async (
 	expect(seen[1]?.by.trust).toBe("agent");
 });
 
-test("recall counts for this run and task, and says when something was left out", async () => {
+test("recall counts for this run and task", async () => {
 	const asked: unknown[] = [];
 	const standing: Standing & { score: number } = { piece, state: "holds", score: 1 };
 	const crosstie: Partial<Crosstie> = {
 		async recall(input) {
 			asked.push(input);
-			return { pieces: [standing], tokens: 10, text: "TEXT", left: 3 };
+			return { pieces: [standing], tokens: 10, text: "TEXT", left: 0 };
 		},
 	};
 	const { text } = await named(crosstie, "recall").run({ files: ["src/a.ts"] });
 	expect(asked).toEqual([{ files: ["src/a.ts"], task: "t1", run: "r1" }]);
-	expect(text).toMatch(/^TEXT\n\n3 more/);
+	expect(text).toBe("TEXT");
 });
 
 test("the tools stay small: every request carries them", () => {

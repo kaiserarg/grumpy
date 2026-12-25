@@ -91,10 +91,7 @@ export function tools(crosstie: Crosstie, by: By, kept?: (piece: Piece) => void)
 					...(task && { task }),
 					...(by.run && { run: by.run }),
 				});
-				if (!found.pieces.length) return "Nothing is known about this yet.";
-				return found.left
-					? `${found.text}\n\n${found.left} more left out. Raise budget to see them.`
-					: found.text;
+				return found.text;
 			},
 		),
 		tool(

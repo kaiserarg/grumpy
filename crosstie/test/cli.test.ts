@@ -140,7 +140,14 @@ test("mistakes are named, with exit code 2 and no stack", async () => {
 
 test("text from the memory can't steer the terminal", async () => {
 	const root = repo();
-	const piece = await remember(root, "Fine", "--kind", "fact", "--why", "\u001b[2Jgone \u202etxt");
+	const piece = await remember(
+		root,
+		"Colours come from the theme file",
+		"--kind",
+		"fact",
+		"--why",
+		"\u001b[2Jgone \u202etxt",
+	);
 	const { out } = await run(root, "show", piece.id);
 	expect(out).toContain("\\u001b[2Jgone \\u202etxt");
 }, 20_000);
