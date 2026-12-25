@@ -32,6 +32,9 @@ const HELP = `Crosstie: project memory that follows the code
   confirm ID              it is still true
   refute ID REASON        it is false on this commit
   withdraw ID REASON      take a piece back, everywhere; --run RUN for all that a run wrote
+  landed BRANCH [--to COMMIT]
+                          this branch came in with COMMIT (else the last one), as a squash that
+                          was changed on the way, which git can't tell. A commit id works too
   prove [ID]... [--yes] [--trust-all]
                           run the proofs of pieces to check. Asks first
   graph [ID or PATH] [--depth N]
@@ -65,6 +68,7 @@ const options = {
 	yes: { type: "boolean" },
 	"trust-all": { type: "boolean" },
 	depth: { type: "string" },
+	to: { type: "string" },
 } as const;
 type Options = ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>["values"];
 
@@ -81,6 +85,7 @@ const takes: Record<string, (keyof Options)[]> = {
 	confirm: [],
 	refute: [],
 	withdraw: ["run"],
+	landed: ["to"],
 	prove: ["yes", "trust-all"],
 	graph: ["depth", "at"],
 	sync: [],
@@ -151,6 +156,7 @@ async function main(): Promise<number> {
 		why: 1,
 		log: 0,
 		confirm: 1,
+		landed: 1,
 		graph: 1,
 		sync: 1,
 		mcp: 1,
@@ -429,6 +435,34 @@ async function main(): Promise<number> {
 						ids.length ? `Withdrew ${ids.map(short).join(", ")}.` : "There was nothing to withdraw.",
 					);
 				return ids.length ? 0 : 1;
+			}
+			case "landed": {
+				const find = async (name: string) => {
+					const found = await git.info(`${name}^{commit}`);
+					if (!found) throw new Refused(`There is no branch or commit "${name}" in this repository.`);
+					return found.oid;
+				};
+				const branch = need(0, "a branch, or the id of its last commit");
+				const [last, to] = [await find(branch), await find(values.to ?? "HEAD")];
+				const from = (await git.run(["rev-list", last, `^${to}`, "--"])).split("\n").filter(Boolean);
+				if (!from.length)
+					throw new Refused(`${branch} is part of ${short(to)} already. There is nothing to say.`);
+				const { run: _, ...by } = await signature();
+				const open = await memory();
+				const before = new Set(
+					(await open.standing(to)).flatMap((s) => (s.state === "elsewhere" ? s.piece.id : [])),
+				);
+				await open.landed(from, to, by);
+				const back = (await open.standing(to)).filter(
+					(s) => before.has(s.piece.id) && s.state !== "elsewhere",
+				);
+				if (values.json) json({ from, to, pieces: back.map(({ piece }) => piece.id) });
+				else {
+					const what = `${plural(from.length, "commit")} of ${visible(branch)} came in with ${short(to)}.`;
+					console.log(`${what} ${back.length ? "Known here now:" : "That brings nothing new here."}`);
+					list(back);
+				}
+				return 0;
 			}
 			case "prove":
 				return await prove(await memory(), git.root, proofs, rest, values, json);

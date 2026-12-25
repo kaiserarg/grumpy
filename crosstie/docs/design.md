@@ -106,7 +106,7 @@ What `recall` writes for an agent: rules and dead ends of the files first, then 
 ## Surfaces
 
 - Library: `import { open } from "crosstie"`.
-- CLI: `crosstie init | remember | recall | show | why | check | prove | sync | graph | withdraw | log`.
+- CLI: `crosstie init | remember | recall | since | show | why | log | check | confirm | refute | withdraw | landed | prove | graph | sync`.
 - MCP server: `crosstie mcp`, so Claude Code, Codex, Cursor and others share one memory.
 
 ## Does it work?

@@ -51,7 +51,7 @@ The memory is in git, on the ref `refs/crosstie/log`. A normal push doesn't send
 
 What was learned on a commit stays with the work when that is rebased, picked, amended or squashed, and goes when it is reverted. [The rules](docs/design.md#the-idea) say how that is recognised. Two cases to know:
 
-- A squash that was changed while merging can't be recognised. Pieces without a tie, learned on that branch, are then `elsewhere`. Tied pieces hold where their code is.
+- A squash that was changed while merging can't be recognised. Pieces without a tie, learned on that branch, are then `elsewhere`. Tied pieces hold where their code is. `crosstie landed BRANCH` says that the last commit is that branch, and brings the others along.
 - In a shallow clone, git doesn't know the older commits. Pieces without a tie from there are in `check`. `git fetch --unshallow` answers it.
 
 A partial clone works too, also without its remote. What needs a file that isn't there yet is doubted, not guessed.
