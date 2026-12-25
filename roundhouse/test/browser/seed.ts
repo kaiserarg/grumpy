@@ -6,9 +6,8 @@ import type { Hub } from "../../src/server/hub.ts";
 import { addKnown } from "../../src/server/providers/health.ts";
 import { editModel, saveModel } from "../../src/server/providers/models.ts";
 import { conversations } from "./seed-chat.ts";
-import { usage } from "./seed-usage.ts";
-
 import { seedTasks } from "./seed-task.ts";
+import { usage } from "./seed-usage.ts";
 
 /** What the browser tests and screenshots start with. Add to it for your page; keep what is there. */
 export function seed(hub: Hub) {

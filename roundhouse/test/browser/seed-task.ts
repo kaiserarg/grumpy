@@ -315,11 +315,11 @@ export function seedTasks(hub: Hub) {
 		["run-3b", haiku, 3],
 	] as const) {
 		for (let index = 0; index < times; index++) {
-			// Stopped ones: they count as calls, and leave the speeds other pages show alone.
+			// Long ago and without an answer: they count as calls, and stay out of what other pages show.
 			hub.db.run(
 				`INSERT INTO ledger (at, model, provider, who_type, who_id, project, thread, kind, status)
 				VALUES (?, ?, 'anthropic', 'task', ?, 'downloads', ?, 'agent', 'stopped')`,
-				ago(230),
+				ago(70 * 24 * 60),
 				model,
 				String(review),
 				by,
