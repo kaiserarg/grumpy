@@ -8,6 +8,7 @@ const sections: { path: string; name: string; page: ComponentType }[] = [
 	{ path: "general", name: "General", page: lazy(() => import("./settings/General.tsx")) },
 	{ path: "agents", name: "Agents", page: lazy(() => import("./settings/Agents.tsx")) },
 	{ path: "apps", name: "Other apps", page: lazy(() => import("./settings/Apps.tsx")) },
+	{ path: "plans", name: "Plans", page: lazy(() => import("./settings/Plans.tsx")) },
 	{ path: "data", name: "Data", page: lazy(() => import("./settings/Data.tsx")) },
 ];
 
