@@ -5,7 +5,6 @@ import { Button, Empty, Page, Problem } from "../ui/index.tsx";
 import { AddProject } from "./board/AddProject.tsx";
 import { Overview } from "./board/Overview.tsx";
 import { ProjectBoard } from "./board/ProjectBoard.tsx";
-import "./Board.css";
 
 export default function Board() {
 	return (

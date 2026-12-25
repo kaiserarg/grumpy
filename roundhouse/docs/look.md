@@ -1,35 +1,36 @@
 # How Roundhouse looks
 
-Swiss railway information design. A platform sign, a timetable and a signal box: built to be read at a glance by someone in a hurry, for forty years. It should look like a tool that a careful person drew, never like a template.
+A quiet work tool, built from [shadcn/ui](https://ui.shadcn.com). It is open all day beside an editor, so it is dense, grey and calm, and the only thing that stands out is what is going on: something runs, something waits for you, something broke. It should look like a tool that a careful person drew, never like a template.
 
-## The four ideas
+## The ideas
 
-1. **The line.** Navigation is a route line with stations. Things that happen in order (a build, a landing, a run, a chain of premises in memory) are drawn as stops on a line. A line is always 3px with 11px stops. Don't use it for things that aren't in order.
-2. **The timetable.** Lists are tables with strong columns, thin rules and tabular figures. Not grids of cards. Numbers align right, the unit sits in the heading, and the thing you scan for is the boldest thing in its row.
-3. **The signal.** State is a lamp: a shape and a color, always with a word. Green disc: going. Yellow triangle: look at this. Red square: stopped. Hollow ring: idle. Blue disc: working now. Color never carries meaning on its own.
-4. **The enamel sign.** One solid field of blue per screen: the navigation. Everything else is ink on white (or light on near-black at night). Yellow is for one thing a screen that needs the person now.
+1. **Color is news.** Text, borders, buttons and selection are grey and ink. Blue (`running`) means working now, amber (`attention`) waits for a person, green (`done`) went well, red (`failed`, `destructive`) went wrong or deletes. Nothing else is colored except links in written text and the series of a chart. Color never carries meaning on its own: a state is an icon and a word (`Lamp`).
+2. **One frame.** The sidebar goes everywhere: pages, projects, conversations, the mode and the limit that is closest. Every page starts with the same bar (`Bar`, which `Page` uses): its name, and what can be done with all of it. There is no second title under it, and no page draws a navigation of its own except the sections of Settings.
+3. **The answer first.** What the page is for is at the top at full size. Explanations are one muted line, or in a dialog. Numbers have their unit, and are right-aligned in tables.
+4. **Lines before boxes.** Regions are set apart by space or a thin line. A bordered card is for a thing that can be moved, opened or removed on its own (a task, an engine, a limit). Never a card in a card, and never a page that is a grid of cards because there was room.
 
 ## Rules
 
-- **Type**: Archivo only, with its width axis. Page titles 34px, weight 640, width 100. Table heads and station names are 13px, weight 600, _not_ uppercase and not letter-spaced. Dense figures use `font-stretch: 85%`. JetBrains Mono only for code, commands and commit ids.
-- **Size**: body 15px / 1.5. Nothing under 12.5px.
-- **Shape**: corners 3px for controls, 0 for regions. Regions are separated by a rule or by space, not by a box with a shadow. Only things that float (menus, dialogs) have a shadow.
-- **Space**: multiples of 4. Page gutter 40px, 16px on a phone. Fill the width: tables and boards run to the edges of the content area.
-- **Color** comes from the variables in `base.css`. Never a hex value in a page's CSS.
-- **Motion**: only to show something moved or arrived: 120 to 200ms, `var(--ease)`. No looping decoration, except the lamp of work that is running. Off under `prefers-reduced-motion`.
-- **Icons**: Phosphor, regular weight, 18px, only on controls people know by icon (stop, copy, close). No icon beside every label. No emoji.
+- **Parts**: shadcn components are in `src/web/components/ui`, copied in as shadcn does, with its React Aria base (style `aria-nova`), because drag and drop, the keyboard and screen readers were tested with that. What the app puts together from them is in `src/web/ui`: `Button`, `IconButton`, `Field`, `Select`, `Menu`, `Choice`, `Tabs`, `Switch`, `Dialog`, `Lamp`, `Meter`, `Page`, `Section`, `Empty`, `Problem`, `say`. Look there first, then in `components/ui`, and only then write something new. `pnpm dlx shadcn add NAME` gets another component; it writes to `./@/components/ui`, so move the file.
+- **Styling** is Tailwind classes where the element is. A CSS file only for what can't have classes: written text (`chat/prose.css`), and drawings with hundreds of parts. `cn()` joins classes. Colors only by the names in `styles.css` (`text-muted-foreground`, `bg-muted`, `border-attention/50`), never a hex value or a Tailwind palette color.
+- **Type**: IBM Plex Sans, 14px (`text-sm` is set on the page). A page's name is 15px semibold, a section's 14px semibold, written text 15px. Weights 400, 500, 600. Small notes `text-xs`, nothing under 11px. JetBrains Mono for code, commands, paths and commit ids only.
+- **Shape**: `rounded-lg` for controls and cards, `rounded-xl` for dialogs and the message box. Shadows only on what floats, and a hair (`shadow-xs`) on cards that can be picked up.
+- **Space**: `Page` sets the gutters. 36px between sections, 12px between a section's title and what is in it.
+- **Icons**: Lucide, 16px, in the sidebar, on controls known by their icon, and in a `Lamp`. No icon beside every label. No emoji.
+- **Motion** only to show that something moved, opened or arrived, 100 to 200 ms. Only the lamp of running work goes on. Off under `prefers-reduced-motion`.
+- **Narrow**: works from 390px. Tables with `stacks` become a few lines per row. Regions that depend on the room they have, not on the screen, use `@container`. Fingers get 40px (`pointer-coarse:`), which the shared parts do by themselves.
 
 ## Never
 
-Gradients, glows, glass, pill badges in pastel, cards inside cards, colored left borders, centered hero text, sparkle icons, "AI-powered", exclamation marks, skeletons that shimmer, rounded-2xl anything, three equal feature boxes.
+Gradients, glows, glass, badges in pastel, colored left borders, centered hero text, sparkle icons, "AI-powered", exclamation marks, skeletons that shimmer, three equal feature boxes, a big number in a box with a small label and nothing to compare it to.
 
 ## Words
 
-Plain English, sentence case. Say what happened and what to do: "Ollama isn't running. Start it, then try again." Buttons say what they do: "Add key", not "Submit". Everything has an empty state that says what goes there and has the one button that puts it there. "Turntable", "stall" and other railway words are never needed to use the app.
+Plain English, sentence case. Say what happened and what to do: "Ollama isn't running. Start it, then try again." Buttons say what they do: "Add key", not "Submit". Everything has an empty state that says what goes there and has the one button that puts it there. Railway words are never needed to use the app.
 
 ## How a page is built
 
-- `src/web/pages/NAME.tsx` and `NAME.css`, class names starting with the page's name. One line in `routes.tsx`.
-- Behavior comes from React Aria Components through `src/web/ui`. If something is missing there, add it there.
+- `src/web/pages/NAME.tsx`, its parts in `src/web/pages/NAME/`. One line in `routes.tsx`.
 - Data: `useLive(key, topics, fetcher)` in `lib/data.ts` reads it and reads it again when the server says it changed. Calls go through the typed client `api`, so a renamed field fails the type check.
 - Every page has loading, empty, error and full states, works at 390px and 1440px wide, in light and dark, and by keyboard.
+- Browser tests find things by role and name, as people do. Where that isn't possible, the element gets a `data-slot`.

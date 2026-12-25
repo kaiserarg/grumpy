@@ -13,7 +13,7 @@ test("a repository whose settings start programs says so before it is added", as
 		git("commit", "-q", "--allow-empty", "-m", "Start");
 		git("config", "filter.keys.clean", `/opt/tools/${"long-".repeat(20)}clean --file %f`);
 		await page.goto("/board");
-		await page.locator("main.board header .select button").click();
+		await page.locator("[data-slot=bar] [data-slot=select-trigger]").click();
 		await page.getByRole("option", { name: "Add a project" }).click();
 		await page.getByRole("combobox", { name: "Folder" }).fill(path);
 		// The suggestions for nothing typed go away once those for this path are there: it is the only one.

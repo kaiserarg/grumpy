@@ -1,7 +1,16 @@
-import { ArrowClockwise, CaretDown, Check, Copy, ThumbsDown, ThumbsUp } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
+import {
+	CheckIcon,
+	ChevronDownIcon,
+	CopyIcon,
+	RefreshCwIcon,
+	ThumbsDownIcon,
+	ThumbsUpIcon,
+} from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ChatMessage } from "../../shared/chat.ts";
 import { modeNames } from "../../shared/llm.ts";
 import type { Model } from "../../shared/model.ts";
@@ -55,12 +64,12 @@ export const Answer = memo(function Answer(props: {
 		).catch((error: Error) => say(error.message));
 
 	return (
-		<div className="chat-answer">
-			<h2 className="sr">Answer</h2>
+		<div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+			<h2 className="sr-only">Answer</h2>
 			{message.text && <Markdown text={message.text} whole={!writing} />}
 			{writing && (
-				<p className="line">
-					<Lamp state="work">
+				<p>
+					<Lamp state="work" className="text-muted-foreground">
 						{message.text
 							? `${name ?? "A model"} is writing`
 							: message.thinking
@@ -71,11 +80,13 @@ export const Answer = memo(function Answer(props: {
 				</p>
 			)}
 			{message.state === "stopped" && (
-				<p className="line quiet">{message.error?.message ?? "You stopped this answer."}</p>
+				<p className="text-muted-foreground">{message.error?.message ?? "You stopped this answer."}</p>
 			)}
 			{message.stop === "length" && (
-				<p className="line">
-					<span className="quiet">This is as long as {name ?? "the model"} writes at once.</span>
+				<p className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+					<span className="text-muted-foreground">
+						This is as long as {name ?? "the model"} writes at once.
+					</span>
 					{props.last && (
 						<Button small onPress={() => props.onSay("Go on from where you stopped.")}>
 							Go on
@@ -84,10 +95,10 @@ export const Answer = memo(function Answer(props: {
 				</p>
 			)}
 			{message.stop === "refusal" && (
-				<p className="line quiet">{name ?? "The model"} declined to answer this.</p>
+				<p className="text-muted-foreground">{name ?? "The model"} declined to answer this.</p>
 			)}
 			{message.state === "failed" && message.error && (
-				<div className="failed">
+				<div className="grid justify-items-start gap-2">
 					<Problem error={message.error.message} retry={props.last ? () => onAgain({}) : undefined} />
 					{/* The hub's own words name the page when that is where it is put right. */}
 					{message.error.message.includes("Models page") && (
@@ -103,18 +114,27 @@ export const Answer = memo(function Answer(props: {
 				</div>
 			)}
 			{!writing && (message.model || message.text) && (
-				<div className="line under">
+				<div className="-ml-2 flex items-center gap-0.5 text-muted-foreground">
 					{message.model && (
-						<Button small look="bare" className="facts" aria-expanded={open} onPress={() => setOpen(!open)}>
-							<span>{name}</span>
+						<Button
+							small
+							look="bare"
+							className="min-w-0 shrink gap-3 px-2 font-normal text-xs"
+							aria-expanded={open}
+							onPress={() => setOpen(!open)}
+						>
+							<span className="truncate font-medium text-foreground">{name}</span>
 							{message.state === "done" && costOf(message, model) && <span>{costOf(message, model)}</span>}
 							{message.ms !== null && <span>{duration(message.ms)}</span>}
-							{model?.local && <span className="where">on this machine</span>}
-							<CaretDown size={12} aria-hidden />
-							<span className="sr">Why this model</span>
+							{model?.local && <span className="max-sm:hidden">on this machine</span>}
+							<ChevronDownIcon
+								className={cn("-ml-1.5 transition-transform", open && "rotate-180")}
+								aria-hidden
+							/>
+							<span className="sr-only">Why this model</span>
 						</Button>
 					)}
-					<span className="gap" />
+					<span className="flex-1" />
 					{message.text && (
 						<IconButton
 							small
@@ -125,7 +145,7 @@ export const Answer = memo(function Answer(props: {
 								setTimeout(() => setCopied(false), 1600);
 							}}
 						>
-							{copied ? <Check size={17} /> : <Copy size={17} />}
+							{copied ? <CheckIcon /> : <CopyIcon />}
 						</IconButton>
 					)}
 					{props.last && (
@@ -143,7 +163,7 @@ export const Answer = memo(function Answer(props: {
 							}
 							button={
 								<IconButton small label="Try again">
-									<ArrowClockwise size={17} />
+									<RefreshCwIcon />
 								</IconButton>
 							}
 						/>
@@ -156,7 +176,7 @@ export const Answer = memo(function Answer(props: {
 								aria-pressed={message.rating === 1}
 								onPress={() => void rate(1)}
 							>
-								<ThumbsUp size={17} weight={message.rating === 1 ? "fill" : "regular"} />
+								<ThumbsUpIcon className={cn(message.rating === 1 && "fill-current text-foreground")} />
 							</IconButton>
 							<IconButton
 								small
@@ -164,7 +184,7 @@ export const Answer = memo(function Answer(props: {
 								aria-pressed={message.rating === -1}
 								onPress={() => void rate(-1)}
 							>
-								<ThumbsDown size={17} weight={message.rating === -1 ? "fill" : "regular"} />
+								<ThumbsDownIcon className={cn(message.rating === -1 && "fill-current text-foreground")} />
 							</IconButton>
 						</>
 					)}
@@ -185,7 +205,7 @@ function Since({ at }: { at: string }) {
 	const seconds = Math.floor((now - Date.parse(at)) / 1000);
 	if (seconds < 5) return null;
 	return (
-		<span className="since">
+		<span className="ml-3">
 			{seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`}
 		</span>
 	);
@@ -206,7 +226,7 @@ function Behind(props: { conversation: string; message: ChatMessage; usable: Usa
 	if (error) return <Problem error={error} retry={() => void refetch()} />;
 	if (!data)
 		return (
-			<div className="chat-behind">
+			<div className="p-1">
 				<Loading />
 			</div>
 		);
@@ -215,7 +235,7 @@ function Behind(props: { conversation: string; message: ChatMessage; usable: Usa
 	const others = (decision?.considered ?? []).filter((one) => one.model !== decision?.chosen);
 	const shown = others.slice(0, 5);
 	return (
-		<div className="chat-behind">
+		<div className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-lg border p-4">
 			{decision && (
 				<p>
 					{decision.why} {decision.because}
@@ -224,7 +244,7 @@ function Behind(props: { conversation: string; message: ChatMessage; usable: Usa
 			{data.note?.split("\n").map((line) => (
 				<p key={line}>{line}</p>
 			))}
-			<dl>
+			<dl className="flex flex-wrap gap-x-8 gap-y-3 [&_dd]:font-medium [&_dt]:text-muted-foreground [&_dt]:text-xs">
 				{decision && (
 					<>
 						<div>
@@ -266,34 +286,36 @@ function Behind(props: { conversation: string; message: ChatMessage; usable: Usa
 				)}
 			</dl>
 			{shown.length > 0 && (
-				<div className="table-wrap">
-					<table className="table">
-						<thead>
-							<tr>
-								<th>Also considered</th>
-								<th className="num">Score</th>
-								<th>Why not</th>
-							</tr>
-						</thead>
-						<tbody>
-							{shown.map((one) => (
-								<tr key={one.model}>
-									<td>{label(one.model)}</td>
-									<td className="num">{one.out ? "" : Math.round(one.score * 100)}</td>
-									<td>{one.out ?? "Scored lower."}</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
-				</div>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Also considered</TableHead>
+							<TableHead className="text-right">Score</TableHead>
+							<TableHead>Why not</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{shown.map((one) => (
+							<TableRow key={one.model}>
+								<TableCell>{label(one.model)}</TableCell>
+								<TableCell className="text-right">{one.out ? "" : Math.round(one.score * 100)}</TableCell>
+								<TableCell className="whitespace-normal text-muted-foreground">
+									{one.out ?? "Scored lower."}
+								</TableCell>
+							</TableRow>
+						))}
+					</TableBody>
+				</Table>
 			)}
 			{others.length > shown.length && (
-				<p className="quiet">And {count(others.length - shown.length)} more.</p>
+				<p className="text-muted-foreground">And {count(others.length - shown.length)} more.</p>
 			)}
 			{data.thinking && (
 				<details>
 					<summary>What it thought first</summary>
-					<p className="thought">{data.thinking}</p>
+					<p className="mt-2 max-h-80 overflow-y-auto whitespace-pre-wrap text-muted-foreground">
+						{data.thinking}
+					</p>
 				</details>
 			)}
 		</div>

@@ -1,6 +1,7 @@
-import { DotsThree } from "@phosphor-icons/react";
+import { EllipsisIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Project } from "../../../shared/board.ts";
 import type { Repeat } from "../../../shared/repeats.ts";
 import { stateNames } from "../../../shared/task.ts";
@@ -63,80 +64,81 @@ export function Repeats({ project, onClose }: { project: Project; onClose: () =>
 			}
 		>
 			{error && <Problem error={error} retry={() => void refetch()} />}
-			<p>
+			<p className="text-muted-foreground">
 				At its time, each puts a new task into Ready. If the one from last time isn't finished, that time is
 				left out.
 			</p>
-			<div className="table-wrap">
-				<table className="table board-repeats">
-					<thead>
-						<tr>
-							<th>Task</th>
-							<th>When</th>
-							<th>Next</th>
-							<th className="last">Last</th>
-							<th>
-								<span className="sr">Actions</span>
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{list.map((one) => {
-							const param = { id: String(one.id) };
-							return (
-								<tr key={one.id}>
-									<td>
-										<strong>{one.title}</strong>
-									</td>
-									<td>{when(one)}</td>
-									<td>{one.enabled ? due(one.nextAt) : <Lamp state="idle">Off</Lamp>}</td>
-									<td className="last">
-										{one.last ? (
-											<Link to={`/board/${project.id}/${one.last.number}`}>
-												#{one.last.number} {stateNames[one.last.state].toLowerCase()}
-											</Link>
-										) : (
-											"Never yet"
-										)}
-									</td>
-									<td>
-										<Menu
-											button={
-												<IconButton label={`More for ${one.title}`} small>
-													<DotsThree size={18} />
-												</IconButton>
-											}
-											items={[
-												{ id: "edit", label: "Change", onAction: () => setEditing(one) },
-												{
-													id: "now",
-													label: "Add the task now",
-													onAction: () =>
-														void act(read(api.repeats[":id"].now.$post({ param })), "It is in Ready."),
-												},
-												{
-													id: "enabled",
-													label: one.enabled ? "Turn off" : "Turn on",
-													onAction: () =>
-														void act(
-															read(api.repeats[":id"].$patch({ param, json: { enabled: !one.enabled } })),
-														),
-												},
-												{
-													id: "remove",
-													label: "Remove",
-													note: "Tasks it made stay",
-													onAction: () => void act(read(api.repeats[":id"].$delete({ param }))),
-												},
-											]}
-										/>
-									</td>
-								</tr>
-							);
-						})}
-					</tbody>
-				</table>
-			</div>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Task</TableHead>
+						<TableHead>When</TableHead>
+						<TableHead>Next</TableHead>
+						<TableHead className="max-sm:hidden">Last</TableHead>
+						<TableHead>
+							<span className="sr-only">Actions</span>
+						</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{list.map((one) => {
+						const param = { id: String(one.id) };
+						return (
+							<TableRow key={one.id}>
+								<TableCell>
+									<strong className="font-medium">{one.title}</strong>
+								</TableCell>
+								<TableCell>{when(one)}</TableCell>
+								<TableCell>{one.enabled ? due(one.nextAt) : <Lamp state="idle">Off</Lamp>}</TableCell>
+								<TableCell className="max-sm:hidden">
+									{one.last ? (
+										<Link
+											className="underline underline-offset-3"
+											to={`/board/${project.id}/${one.last.number}`}
+										>
+											#{one.last.number} {stateNames[one.last.state].toLowerCase()}
+										</Link>
+									) : (
+										"Never yet"
+									)}
+								</TableCell>
+								<TableCell>
+									<Menu
+										button={
+											<IconButton label={`More for ${one.title}`} small>
+												<EllipsisIcon />
+											</IconButton>
+										}
+										items={[
+											{ id: "edit", label: "Change", onAction: () => setEditing(one) },
+											{
+												id: "now",
+												label: "Add the task now",
+												onAction: () =>
+													void act(read(api.repeats[":id"].now.$post({ param })), "It is in Ready."),
+											},
+											{
+												id: "enabled",
+												label: one.enabled ? "Turn off" : "Turn on",
+												onAction: () =>
+													void act(
+														read(api.repeats[":id"].$patch({ param, json: { enabled: !one.enabled } })),
+													),
+											},
+											{
+												id: "remove",
+												label: "Remove",
+												note: "Tasks it made stay",
+												onAction: () => void act(read(api.repeats[":id"].$delete({ param }))),
+											},
+										]}
+									/>
+								</TableCell>
+							</TableRow>
+						);
+					})}
+				</TableBody>
+			</Table>
 		</Dialog>
 	);
 }
@@ -182,8 +184,8 @@ function Edit(props: { project: string; now: Repeat | null; onClose: () => void;
 			}
 		>
 			{error !== null && <Problem error={error} />}
-			<form className="board-settings" onSubmit={(event) => void save(event)}>
-				<div className="whole">
+			<form className="grid gap-x-5 gap-y-4 sm:grid-cols-2" onSubmit={(event) => void save(event)}>
+				<div className="col-span-full">
 					<Field
 						label="Task"
 						autoFocus
@@ -194,7 +196,7 @@ function Edit(props: { project: string; now: Repeat | null; onClose: () => void;
 						help="At its time, a new task with this title goes into Ready."
 					/>
 				</div>
-				<div className="whole">
+				<div className="col-span-full">
 					<Field
 						label="What done means"
 						rows={3}

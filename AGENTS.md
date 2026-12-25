@@ -4,7 +4,7 @@
 
 - `pnpm fix` and `pnpm check` before you call anything done.
 - Node runs our TypeScript as it is: import with `.ts`, no enums, no parameter properties. No new dependency if 40 lines do it; say why in the commit when you add one.
-- A subject has its own files: `src/shared/SUBJECT.ts` (zod schemas both sides use), `src/server/SUBJECT/`, `src/server/api/SUBJECT.ts`, `src/web/pages/SUBJECT.tsx` with its CSS, `test/server/SUBJECT.test.ts`. Shared files (`api/index.ts`, `routes.tsx`, `main.ts`, `Shell.tsx`) only get the line that connects them.
+- A subject has its own files: `src/shared/SUBJECT.ts` (zod schemas both sides use), `src/server/SUBJECT/`, `src/server/api/SUBJECT.ts`, `src/web/pages/SUBJECT.tsx`, `test/server/SUBJECT.test.ts`. Shared files (`api/index.ts`, `routes.tsx`, `main.ts`, `Shell.tsx`, `Sidebar.tsx`) only get the line that connects them.
 - Every model call goes through `dispatch`. Nothing else talks to a provider.
 - Say what changed with `hub.bus.tell(topic, id)`; pages read again with `useLive`.
 - Long work stops on `hub.closing` and leaves no child processes. Children are started with argument arrays, never a shell string, except checks and an agent's own commands, and those go through `agents/sandbox.ts`.

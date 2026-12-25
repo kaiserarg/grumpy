@@ -114,11 +114,11 @@ src/server     Hono on Node, node:sqlite, no build step in development
   board/       projects, tasks, claims, landing
   agents/      the hub's own loop, tools, sandbox, Claude Code, Codex
   memory/      the bridge to Crosstie
-src/web        React, React Aria Components, our own CSS
+src/web        React, shadcn/ui on its React Aria base, Tailwind
 ```
 
 A model call: `dispatch(request)` → work out the kind → `router` ranks → quota is reserved → adapter streams → fall back if it fails before any text → ledger row → events to the page.
 
 ## Look
 
-Swiss railway information design: things have a place, a number and a state, and the page is a timetable, not a brochure. The rules are in [look.md](look.md). Built on React Aria Components for behavior (keyboard, screen readers, drag and drop), with our own styles. Nothing from a template.
+A quiet, dense work tool built from shadcn/ui: grey for everything that is there, color only for what runs, waits or broke. The rules are in [look.md](look.md). The components use shadcn's React Aria base, which brings the keyboard, screen readers and drag and drop.

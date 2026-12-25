@@ -1,14 +1,9 @@
-import { DotsSixVertical, DotsThree } from "@phosphor-icons/react";
+import { cn } from "cn";
+import { EllipsisIcon, GripVerticalIcon } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-	Button as AriaButton,
-	DropIndicator,
-	GridList,
-	GridListItem,
-	isTextDropItem,
-	useDragAndDrop,
-} from "react-aria-components";
+import { DropIndicator, GridList, GridListItem, isTextDropItem, useDragAndDrop } from "react-aria-components";
 import { useNavigate } from "react-router";
+import { Button as ShadButton } from "@/components/ui/button";
 import type { Project, Task, TaskState } from "../../../shared/board.ts";
 import { stateNames, whyNot } from "../../../shared/task.ts";
 import { api, read } from "../../lib/data.ts";
@@ -30,6 +25,8 @@ const empty: Record<TaskState, string> = {
 
 type Props = {
 	state: TaskState;
+	/** On a narrow screen there is room for one. */
+	shown: boolean;
 	tasks: Task[];
 	byId: Map<number, Task>;
 	at: Task | null;
@@ -43,7 +40,7 @@ type Props = {
 };
 
 export function Column(props: Props) {
-	const { state, byId, at, dragged, onMove } = props;
+	const { state, shown, byId, at, dragged, onMove } = props;
 	const [all, setAll] = useState(false);
 	const tasks = state === "landed" && !all ? props.tasks.slice(0, landedShown) : props.tasks;
 	const no = dragged && whyNot(dragged, state);
@@ -71,7 +68,12 @@ export function Column(props: Props) {
 			const task = await taskOf(items[0]);
 			if (task) onMove(task, state, null);
 		},
-		renderDropIndicator: (target) => <DropIndicator target={target} className="board-drop" />,
+		renderDropIndicator: (target) => (
+			<DropIndicator
+				target={target}
+				className="board-drop -my-1.25 h-0.5 rounded-full outline-none data-drop-target:bg-running"
+			/>
+		),
 	});
 	async function taskOf(item: Parameters<typeof isTextDropItem>[0] | undefined) {
 		if (!item || !isTextDropItem(item)) return;
@@ -80,27 +82,40 @@ export function Column(props: Props) {
 
 	return (
 		<section
-			className={`board-column ${no ? "closed" : ""}`}
+			data-slot="board-column"
 			data-state={state}
+			className={cn(
+				"flex min-h-0 min-w-0 flex-col rounded-lg bg-muted/60 dark:bg-muted/40 @max-4xl:bg-transparent!",
+				!shown && "@max-4xl:hidden",
+			)}
 			aria-labelledby={`c-${state}`}
 		>
-			<h2 id={`c-${state}`}>
-				{stateNames[state]} <span className="number">{props.tasks.length}</span>
+			<h2
+				id={`c-${state}`}
+				className="@max-4xl:sr-only flex items-center gap-2 px-3 pt-2.5 pb-1.5 font-medium"
+			>
+				{stateNames[state]} <span className="font-normal text-muted-foreground">{props.tasks.length}</span>
 			</h2>
-			{no && <p className="why">{no}</p>}
+			{no && <p className="px-3 pb-2 text-xs/relaxed">{no}</p>}
 			{props.adding && <QuickAdd project={props.project.id} onClose={() => props.onAdding(false)} />}
-			<div className="scroll" ref={wrap}>
+			<div
+				className={cn("min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-8 @max-4xl:px-4", no && "opacity-45")}
+				ref={wrap}
+			>
 				<GridList
 					aria-label={stateNames[state]}
 					items={tasks}
 					dependencies={[at, byId]}
 					dragAndDropHooks={dragAndDropHooks}
-					renderEmptyState={() => <p className="nothing">{empty[state]}</p>}
+					className="flex min-h-full flex-col gap-2 rounded-md outline-none data-drop-target:bg-running/10 data-focus-visible:ring-2 data-focus-visible:ring-ring"
+					renderEmptyState={() => (
+						<p className="px-1.5 py-1 text-muted-foreground text-xs/relaxed">{empty[state]}</p>
+					)}
 				>
 					{(task) => <Card task={task} {...props} />}
 				</GridList>
 				{props.tasks.length > tasks.length && (
-					<Button look="bare" small onPress={() => setAll(true)}>
+					<Button look="bare" small className="mt-2" onPress={() => setAll(true)}>
 						Show all {props.tasks.length}
 					</Button>
 				)}
@@ -174,7 +189,13 @@ function Card({ task, state, byId, at, onPoint, project, onMove }: Props & { tas
 		<GridListItem
 			id={task.id}
 			textValue={`${task.number} ${task.title}`}
-			className={`board-card ${tie ? "tied" : ""}`}
+			data-slot="board-card"
+			className={cn(
+				"group/card relative grid cursor-pointer gap-1.5 rounded-lg border bg-card px-3 py-2.5 shadow-xs outline-none transition-[border-color,box-shadow] data-hovered:border-foreground/25 data-focus-visible:ring-2 data-focus-visible:ring-ring data-dragging:opacity-40 pointer-coarse:pr-12",
+				waits(task) && "border-attention/50",
+				tie && "border-running/60 ring-1 ring-running/60",
+				state === "landed" && "bg-transparent shadow-none dark:bg-transparent",
+			)}
 			href={page}
 			data-task={task.id}
 			onHoverStart={() => onPoint(task.id)}
@@ -183,18 +204,26 @@ function Card({ task, state, byId, at, onPoint, project, onMove }: Props & { tas
 			onFocus={() => onPoint(task.id)}
 			onBlur={() => onPoint(null)}
 		>
-			<span className="no">{task.number}</span>
-			<span className="title">{task.title}</span>
+			<span className="wrap-anywhere leading-snug">
+				<span className="mr-1.5 text-muted-foreground">{task.number}</span>
+				<span data-slot="title" className={cn(state !== "landed" && "font-medium")}>
+					{task.title}
+				</span>
+			</span>
 			<Status task={task} byId={byId} />
-			{tie && <span className="tie">{tie}</span>}
-			<span className="hands">
-				<AriaButton slot="drag" className="button bare icon small">
-					<DotsSixVertical size={16} aria-hidden />
-				</AriaButton>
+			{tie && (
+				<span data-slot="tie" className="font-medium text-running text-xs">
+					{tie}
+				</span>
+			)}
+			<span className="absolute top-1.5 right-1.5 flex rounded-md bg-card opacity-0 shadow-xs ring-1 ring-border focus-within:opacity-100 has-aria-expanded:opacity-100 group-data-focus-visible/card:opacity-100 group-data-hovered/card:opacity-100 pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:shadow-none pointer-coarse:ring-0">
+				<ShadButton slot="drag" variant="ghost" size="icon-xs" className="cursor-grab pointer-coarse:hidden">
+					<GripVerticalIcon aria-hidden />
+				</ShadButton>
 				<Menu
 					button={
-						<IconButton label={`More for ${task.number}`} small>
-							<DotsThree size={18} />
+						<IconButton label={`More for ${task.number}`} small className="size-6">
+							<EllipsisIcon />
 						</IconButton>
 					}
 					items={[
@@ -225,6 +254,10 @@ function Card({ task, state, byId, at, onPoint, project, onMove }: Props & { tas
 	);
 }
 
+/** Nothing goes on with it until a person has done something. */
+const waits = (task: Task) =>
+	!!task.approvals || !!task.stuck || (task.state === "review" && task.landing?.state === "passed");
+
 const firstOf = (byId: Map<number, Task>, task: Task) =>
 	[...byId.values()]
 		.filter((one) => one.state === task.state && one.id !== task.id)
@@ -236,19 +269,31 @@ const time = (iso: string) =>
 /** The one or two lines under the title: who, how long, checks, cost. */
 function Status({ task, byId }: { task: Task; byId: Map<number, Task> }) {
 	const now = useNow(task.state === "working" || task.state === "landed");
-	const cost = (task.cost > 0 || task.unpriced) && <span className="cost">{moneyOf(task)}</span>;
-	const line = (lamp: ReactNode, more?: ReactNode) => (
+	const cost = (task.cost > 0 || task.unpriced) && (
+		<span className="shrink-0 text-muted-foreground">{moneyOf(task)}</span>
+	);
+	const line = (lamp: ReactNode, more?: ReactNode, code?: boolean) => (
 		<>
-			<span className="line">
-				{lamp}
+			<span className="flex items-start justify-between gap-2 text-xs/relaxed">
+				{lamp ?? <span />}
 				{cost}
 			</span>
-			{more && <span className="more">{more}</span>}
+			{more && (
+				<span
+					className={cn(
+						"wrap-anywhere text-muted-foreground text-xs/relaxed",
+						code ? "truncate font-mono text-[0.6875rem]" : "line-clamp-2",
+					)}
+				>
+					{more}
+				</span>
+			)}
 		</>
 	);
 	if (task.approvals) return line(<Lamp state="look">Needs a yes</Lamp>, "It wants to run a command.");
 	if (task.stuck) return line(<Lamp state="look">Stuck</Lamp>, task.stuck);
-	if (task.state === "landed") return line(<span className="quiet">{ago(task.updatedAt, now)}</span>);
+	if (task.state === "landed")
+		return line(<span className="text-muted-foreground">{ago(task.updatedAt, now)}</span>);
 	if (task.state === "review") {
 		const at = task.landing?.state;
 		if (at === "checking") return line(<Lamp state="work">Checking</Lamp>);
@@ -265,6 +310,7 @@ function Status({ task, byId }: { task: Task; byId: Map<number, Task> }) {
 					`, ${duration(now - Date.parse(task.run.startedAt))}`}
 			</Lamp>,
 			task.run.last,
+			true,
 		);
 	if (task.retryAt && Date.parse(task.retryAt) > now)
 		return line(<Lamp state="idle">Again at {time(task.retryAt)}</Lamp>);

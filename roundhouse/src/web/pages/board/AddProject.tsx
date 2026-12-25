@@ -139,7 +139,7 @@ export function AddProject({ open, onClose }: { open: boolean; onClose: () => vo
 								This repository's own git settings start programs on your machine, outside the sandbox. Go on
 								only if you know them.
 							</p>
-							<ul>
+							<ul className="grid gap-1 [&_code]:wrap-anywhere">
 								{look.programs.map(({ name, value }) => (
 									<li key={`${name} ${value}`}>
 										<code>

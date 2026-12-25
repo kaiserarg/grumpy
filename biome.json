@@ -9,6 +9,9 @@
 	"css": {
 		"formatter": {
 			"enabled": true
+		},
+		"parser": {
+			"tailwindDirectives": true
 		}
 	},
 	"linter": {
@@ -24,5 +27,13 @@
 				"noImportantStyles": "off"
 			}
 		}
-	}
+	},
+	"overrides": [
+		{
+			"includes": ["roundhouse/src/web/components/ui/**", "roundhouse/src/web/hooks/**"],
+			"linter": {
+				"enabled": false
+			}
+		}
+	]
 }

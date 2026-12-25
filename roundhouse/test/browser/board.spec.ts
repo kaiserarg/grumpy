@@ -3,7 +3,8 @@ import { expect, sound, test } from "./base.ts";
 
 const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name}`) });
 const card = (page: Page, title: string) => page.getByRole("row", { name: new RegExp(title) });
-const titles = (page: Page, name: string) => column(page, name).locator(".board-card .title");
+const titles = (page: Page, name: string) =>
+	column(page, name).locator("[data-slot=board-card] [data-slot=title]");
 const open = async (page: Page, project = "timetable") => {
 	await page.goto(`/board/${project}`);
 	await expect(page.getByRole("heading", { name: "Board", level: 1 })).toBeVisible();
@@ -26,7 +27,7 @@ for (const [width, colorScheme] of [
 		await page.emulateMedia({ colorScheme });
 		await page.setViewportSize({ width, height: 900 });
 		await open(page);
-		await expect(page.locator(".board-card:visible").first()).toBeVisible();
+		await expect(page.locator("[data-slot=board-card]:visible").first()).toBeVisible();
 		await sound(page);
 	});
 
@@ -38,12 +39,12 @@ test("says who is on what, what waits, and what needs a person", async ({ page }
 	await expect(card(page, "Upgrade to the new")).toContainText("Needs a yes");
 	await expect(card(page, "Export the timetable")).toContainText("Ready for you");
 	await expect(page.getByText("3 tasks need you")).toBeVisible();
-	await expect(page.getByRole("link", { name: /Board/ }).locator(".count")).toBeVisible();
+	await expect(page.getByRole("link", { name: /Board/ }).locator("[data-slot=count]")).toBeVisible();
 	// Pointing at one shows what it hangs on, both ways.
 	await card(page, "Add a table for delays").hover();
-	await expect(card(page, "Search harbours").locator(".tie")).toBeVisible();
-	await expect(card(page, "Show delays").locator(".tie")).toBeVisible();
-	await expect(card(page, "Map view").locator(".tie")).toHaveCount(0);
+	await expect(card(page, "Search harbours").locator("[data-slot=tie]")).toBeVisible();
+	await expect(card(page, "Show delays").locator("[data-slot=tie]")).toBeVisible();
+	await expect(card(page, "Map view").locator("[data-slot=tie]")).toHaveCount(0);
 });
 
 /** Tests may share a hub, so each moves a card of its own. */
@@ -128,7 +129,7 @@ test.describe("on a phone", () => {
 	test("shows one column at a time, and moves cards from their menu", async ({ page }) => {
 		await idea(page, "Phone card");
 		await open(page);
-		await expect(page.locator(".board-column:visible")).toHaveCount(1);
+		await expect(page.locator("[data-slot=board-column]:visible")).toHaveCount(1);
 		await page.getByRole("radio", { name: /^Ideas/ }).click();
 		await expect(card(page, "Phone card")).toBeVisible();
 		await card(page, "Phone card")

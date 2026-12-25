@@ -1,19 +1,15 @@
+import { CheckIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Dialog, Text } from "react-aria-components";
 import {
-	Autocomplete,
-	Collection,
-	Dialog,
-	DialogTrigger,
-	Header,
-	Input,
-	Menu,
-	MenuItem,
-	MenuSection,
-	Popover,
-	SearchField,
-	Text,
-	useFilter,
-} from "react-aria-components";
+	Command,
+	CommandEmpty,
+	CommandGroup,
+	CommandInput,
+	CommandItem,
+	CommandList,
+} from "@/components/ui/command";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import type { Model } from "../../shared/model.ts";
 import { short } from "../lib/words.ts";
 import type { Usable } from "./data.ts";
@@ -43,7 +39,6 @@ export function ModelMenu(props: {
 	onChoose: (id: string) => void;
 }) {
 	const [open, setOpen] = useState(false);
-	const { contains } = useFilter({ sensitivity: "base" });
 	const groups = [...props.usable.providers.values()]
 		.map((provider) => ({
 			id: `provider:${provider.id}`,
@@ -52,10 +47,10 @@ export function ModelMenu(props: {
 		}))
 		.filter((group) => group.models.length);
 	return (
-		<DialogTrigger isOpen={open} onOpenChange={setOpen}>
+		<PopoverTrigger isOpen={open} onOpenChange={setOpen}>
 			{props.button}
-			<Popover className="popover chat-models" placement="top start">
-				<Dialog aria-label={props.label}>
+			<Popover placement="top start" className="w-88 max-w-[calc(100vw-1.5rem)] gap-0 p-0">
+				<Dialog aria-label={props.label} className="outline-none">
 					{/* An empty search field would keep Escape for itself. */}
 					<div
 						onKeyDownCapture={(event) => {
@@ -64,59 +59,58 @@ export function ModelMenu(props: {
 							setOpen(false);
 						}}
 					>
-						<Autocomplete filter={contains}>
-							<SearchField aria-label="Search models" autoFocus>
-								<Input className="input" placeholder="Search models" />
-							</SearchField>
-							<Menu
-								className="list"
+						<Command>
+							<CommandInput placeholder="Search models" />
+							<CommandList
 								aria-label={props.label}
+								className="max-h-[min(24rem,50dvh)]"
 								selectionMode={props.value === undefined ? "none" : "single"}
 								selectedKeys={props.value === undefined ? [] : [props.value]}
 								onAction={(key) => {
 									setOpen(false);
 									props.onChoose(String(key));
 								}}
-								renderEmptyState={() => <p className="none">No model by that name.</p>}
+								renderEmptyState={() => <CommandEmpty>No model by that name.</CommandEmpty>}
 							>
-								<MenuSection id="first" aria-label="Automatic">
-									<Collection items={props.first}>
-										{(one) => (
-											<MenuItem id={one.id} className="item" textValue={one.label}>
-												<Text slot="label">{one.label}</Text>
-												<Text slot="description" elementType="small">
-													{one.note}
-												</Text>
-											</MenuItem>
-										)}
-									</Collection>
-								</MenuSection>
-								<Collection items={groups}>
-									{(group) => (
-										<MenuSection id={group.id}>
-											<Header>{group.name}</Header>
-											<Collection items={group.models}>
-												{(model) => (
-													<MenuItem
-														id={model.id}
-														className="item"
-														textValue={`${model.label} ${model.name} ${group.name}`}
-													>
-														<Text slot="label">{model.label}</Text>
-														<Text slot="description" elementType="small">
-															{about(model)}
-														</Text>
-													</MenuItem>
-												)}
-											</Collection>
-										</MenuSection>
-									)}
-								</Collection>
-							</Menu>
-						</Autocomplete>
+								<CommandGroup id="first" aria-label="Automatic">
+									{props.first.map((one) => (
+										<Line key={one.id} id={one.id} name={one.label} text={one.label} note={one.note} />
+									))}
+								</CommandGroup>
+								{groups.map((group) => (
+									<CommandGroup key={group.id} id={group.id} heading={group.name}>
+										{group.models.map((model) => (
+											<Line
+												key={model.id}
+												id={model.id}
+												name={model.label}
+												text={`${model.label} ${model.name} ${group.name}`}
+												note={about(model)}
+											/>
+										))}
+									</CommandGroup>
+								))}
+							</CommandList>
+						</Command>
 					</div>
 				</Dialog>
 			</Popover>
-		</DialogTrigger>
+		</PopoverTrigger>
 	);
 }
+
+const Line = ({ id, name, text, note }: { id: string; name: string; text: string; note: string }) => (
+	<CommandItem id={id} textValue={text} className="pointer-coarse:min-h-10">
+		{({ isSelected }) => (
+			<>
+				<span className="wrap-anywhere grid min-w-0 flex-1">
+					<Text slot="label">{name}</Text>
+					<Text slot="description" className="text-muted-foreground text-xs">
+						{note}
+					</Text>
+				</span>
+				{isSelected && <CheckIcon aria-hidden />}
+			</>
+		)}
+	</CommandItem>
+);

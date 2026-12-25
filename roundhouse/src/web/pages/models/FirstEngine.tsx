@@ -3,9 +3,9 @@ import { useNavigate } from "react-router";
 import type { Engine, Machine, RecipeInfo } from "../../../shared/engine.ts";
 import { api, read } from "../../lib/data.ts";
 import { Button, Lamp, Meter } from "../../ui/index.tsx";
+import { noEngines } from "./AddEngine.tsx";
 import { act } from "./data.ts";
 import { Ask } from "./dialogs.tsx";
-import { noEngines } from "./Engines.tsx";
 
 const quiet = { autoBuild: false, autoPromote: false };
 

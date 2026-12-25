@@ -1,0 +1,111 @@
+/* TEMPORARY: what pages that have not moved yet still use. */
+@layer components {
+	/* Table: a timetable */
+	.table-wrap {
+		position: relative; /* or its hidden text sticks out of the page */
+		overflow-x: auto;
+	}
+	.table {
+		width: 100%;
+		border-collapse: collapse;
+		text-align: left;
+	}
+	.table th {
+		padding: 6px 16px 6px 0;
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--ink-2);
+		border-bottom: 2px solid var(--ink);
+		white-space: nowrap;
+		vertical-align: bottom;
+	}
+	.table td {
+		padding: 11px 16px 11px 0;
+		border-bottom: 1px solid var(--rule);
+		vertical-align: baseline;
+	}
+	.table :is(td:first-child, th[scope="row"], strong) {
+		overflow-wrap: anywhere;
+	}
+	.table .num {
+		text-align: right;
+		font-stretch: 88%;
+		white-space: nowrap;
+	}
+	.table th:last-child,
+	.table td:last-child {
+		padding-right: 0;
+	}
+	.table strong {
+		font-weight: 640;
+	}
+	.table .button {
+		margin-block: -6px;
+	}
+	.table td > .button.icon {
+		vertical-align: -5px; /* an icon has no baseline of its own */
+	}
+
+	/* Stops on a line: things that happen in order */
+	.stops {
+		display: grid;
+	}
+	.stops > li {
+		position: relative;
+		padding: 0 0 18px 28px;
+	}
+	.stops > li::before {
+		content: "";
+		position: absolute;
+		left: 4px;
+		top: 11px;
+		bottom: -11px;
+		width: 3px;
+		background: var(--rule);
+	}
+	.stops > li:last-child::before {
+		display: none;
+	}
+	.stops > li::after {
+		content: "";
+		position: absolute;
+		left: 0;
+		top: 6px;
+		width: 11px;
+		height: 11px;
+		border-radius: 50%;
+		border: 3px solid var(--ink-2);
+		background: var(--ground);
+	}
+	.stops > li.done::before {
+		background: var(--ink);
+	}
+	.stops > li.done::after {
+		border-color: var(--ink);
+		background: var(--ink);
+	}
+	.stops > li.now::after {
+		border-color: var(--work);
+	}
+	.stops > li.bad::after {
+		border-color: var(--halt);
+		background: var(--halt);
+		border-radius: 0;
+	}
+
+	.quiet {
+		color: var(--ink-2);
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.mono {
+		font-family: var(--mono);
+		font-size: 0.87em;
+	}
+}
