@@ -48,7 +48,7 @@ const silence = 5 * 60_000;
 const maxFailures = 3;
 const maxReturned = 4;
 
-type Why = "person" | "shelved" | "deleted" | "silent";
+type Why = "person" | "shelved" | "deleted" | "silent" | "local";
 type Live = {
 	run: string;
 	task: number;
@@ -69,6 +69,10 @@ export function boardOf(hub: Hub): Board {
 	}
 	return board;
 }
+
+/** Nothing about this project may leave the machine. */
+const staysHere = (hub: Hub, project: string) =>
+	modeFor(hub, { who: { type: "task", id: "", project } }) === "local";
 
 export class Board {
 	#hub: Hub;
@@ -100,6 +104,17 @@ export class Board {
 			}
 			this.kick();
 		};
+		// Switched to Local only: what works in the cloud stops now, not when it is done.
+		this.#hub.bus.listen(({ topic }) => {
+			if (this.#closed || (topic !== "settings" && topic !== "projects")) return;
+			for (const { run } of this.#live.values()) {
+				const row = this.#hub.db.get<{ worker: string; project: string }>(
+					"SELECT r.worker, t.project FROM runs r JOIN tasks t ON t.id = r.task WHERE r.id = ?",
+					run,
+				);
+				if (row && row.worker !== "hub" && staysHere(this.#hub, row.project)) void this.#stop(run, "local");
+			}
+		});
 		this.#timer = setInterval(turn, 15_000);
 		this.#timer.unref();
 		turn();
@@ -241,8 +256,7 @@ export class Board {
 					name,
 					!worker
 						? "This worker isn't part of this version yet."
-						: name !== "hub" &&
-								modeFor(hub, { who: { type: "task", id: "", project: project.id } }) === "local"
+						: name !== "hub" && staysHere(hub, project.id)
 							? `${workerNames[name]} works in the cloud, and the mode is Local only. Let the hub's own agent work here, or change the mode.`
 							: await worker.missing(hub, project),
 				);
@@ -480,9 +494,11 @@ export class Board {
 					why === "silent" ? "lost" : "stopped",
 					why === "silent"
 						? "Nothing was heard from it for 5 minutes."
-						: why
-							? "A person stopped it."
-							: "The hub stopped.",
+						: why === "local"
+							? "The mode was switched to Local only, and this agent works in the cloud."
+							: why
+								? "A person stopped it."
+								: "The hub stopped.",
 				);
 				place(hub, live.task, why === "shelved" ? "idea" : "ready", {
 					stuck: why === "person" ? "You stopped it. Let it go on when you're ready." : null,
