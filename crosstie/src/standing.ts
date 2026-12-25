@@ -13,7 +13,10 @@ export { decide } from "./decide.ts";
 /** What standing needs from ties.ts. */
 export type TieReader = {
 	/** `at` left out: the files as they are on disk. `from`: the commit the tie was made on. */
-	check(items: { tie: Tie; from?: string }[], at?: string): Promise<{ state: TieFact["state"]; path?: string }[]>;
+	check(
+		items: { tie: Tie; from?: string }[],
+		at?: string,
+	): Promise<{ state: TieFact["state"]; path?: string }[]>;
 	/** Is the tied code in this version of the file? */
 	has(tie: Tie, blob: string): Promise<boolean>;
 };
@@ -128,7 +131,8 @@ async function gather(
 	});
 
 	const edited = onDisk && stale.length > 0 && premises.size > 0 ? await editedFiles(git) : new Set();
-	for (const { key, tie, at, path } of stale) {
+	// All at once: each one waits for git a few times, and git answers a full queue as fast as one question.
+	const examine = async ({ key, tie, at, path }: (typeof stale)[number]) => {
 		const fact = facts.get(key)!;
 		if (edited.has(tie.path) && history.here) {
 			fact.changed = { commit: history.here, on: changedOn(join(git.root, tie.path)) };
@@ -137,7 +141,8 @@ async function gather(
 		const back = await cameWithReverted(tie, place);
 		if (back) fact.undone = back;
 		else if (!path || path === tie.path) fact.never = await neverCame(tie, at, place, fact.state);
-	}
+	};
+	await Promise.all(stale.map(examine));
 	return { places, ties: facts, isAncestor: (a, b) => history.isAncestor(a, b) };
 
 	async function cameWithReverted(tie: Tie, place: Place | undefined): Promise<TieFact["undone"]> {
@@ -193,7 +198,9 @@ function amended(git: Git): Landing[] {
 	}
 	return logs.flatMap((log) => {
 		if (!statSync(log, { throwIfNoEntry: false })?.isFile()) return [];
-		const lines = readFileSync(log, "latin1").matchAll(/^([0-9a-f]{40,64}) ([0-9a-f]{40,64}) .*\tcommit \(amend\)/gm);
+		const lines = readFileSync(log, "latin1").matchAll(
+			/^([0-9a-f]{40,64}) ([0-9a-f]{40,64}) .*\tcommit \(amend\)/gm,
+		);
 		return [...lines].map(([, from, to]) => ({ from: [from!], to: to! }));
 	});
 }

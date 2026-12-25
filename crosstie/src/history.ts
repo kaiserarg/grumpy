@@ -171,7 +171,7 @@ export class History {
 		while (todo.length > 0) {
 			todo = [...new Set(todo)].filter((at) => !this.#studied.has(at));
 			const near = new Map<number, number[]>();
-			const need: Step[] = [];
+			const need = new Set<number>();
 			for (const at of todo) {
 				this.#studied.add(at);
 				const same = this.#byPaths.get(this.#didOf(at)?.paths ?? "") ?? [];
@@ -179,9 +179,13 @@ export class History {
 				const later = same.slice(Math.max(0, mine - LOOK), mine).filter((i) => this.#parents[i]!.length < 2);
 				if (later.length === 0) continue;
 				near.set(at, later);
-				for (const i of [at, ...later]) need.push({ commit: this.#ids[i]! });
+				need.add(at);
+				for (const i of later) need.add(i);
 			}
-			if (need.length > 0) this.#patch = await this.#commits.patches(need, this.#parent);
+			if (need.size > 0) {
+				const steps = [...need].map((at) => ({ commit: this.#ids[at]! }));
+				this.#patch = await this.#commits.patches(steps, this.#parent);
+			}
 			const next: number[] = [];
 			for (const [at, later] of near) {
 				const [did, patch] = [this.#didOf(at)!, this.#patch.get(this.#ids[at]!)!];
@@ -299,7 +303,10 @@ export class History {
 			}
 			if (here !== undefined) {
 				const at = this.#index.get(commit);
-				return { is: "here", commit: at !== undefined && this.#undoer(at) === null ? commit : this.#ids[here]! };
+				return {
+					is: "here",
+					commit: at !== undefined && this.#undoer(at) === null ? commit : this.#ids[here]!,
+				};
 			}
 			return { is: "undone", by: this.#ids[this.#undoer(found[0]!)!]! };
 		};
@@ -334,7 +341,12 @@ export class History {
 		if (!this.here || there.length === 0) return { as, reverts, why };
 
 		const refs = (
-			await this.#git.run(["for-each-ref", "--format=%(objecttype) %(objectname)", "refs/heads", "refs/remotes"])
+			await this.#git.run([
+				"for-each-ref",
+				"--format=%(objecttype) %(objectname)",
+				"refs/heads",
+				"refs/remotes",
+			])
 		)
 			.split("\n")
 			.flatMap((line) => (line.startsWith("commit ") ? line.slice(7) : []));
@@ -398,13 +410,17 @@ export class History {
 				.filter((at) => this.#parents[at]!.length < 2 && !this.#reaches(root, at));
 			if (newer.length > 0) likely.set(step, newer.slice(-LOOK));
 		}
-		const need = [...likely].flatMap(([step, list]) => [step, ...list.map((at) => ({ commit: this.#ids[at]! }))]);
+		const need = [...likely].flatMap(([step, list]) => [
+			step,
+			...list.map((at) => ({ commit: this.#ids[at]! })),
+		]);
 		if (need.length > 0) this.#patch = await this.#commits.patches(need, this.#parent);
 		const came: number[] = [];
 		for (const [step, list] of likely) {
 			const [did, patch] = [this.#did.get(stepKey(step))!, this.#patch.get(stepKey(step))!];
 			for (const at of list) {
-				if (this.#didOf(at)!.exact !== did.exact && this.#patch.get(this.#ids[at]!)!.patch !== patch.patch) continue;
+				if (this.#didOf(at)!.exact !== did.exact && this.#patch.get(this.#ids[at]!)!.patch !== patch.patch)
+					continue;
 				came.push(at);
 				for (const commit of step.base ? holds.get(step.commit)! : [step.commit]) {
 					as.set(commit, (as.get(commit) ?? new Set()).add(at));
