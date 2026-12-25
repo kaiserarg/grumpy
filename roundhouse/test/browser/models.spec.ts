@@ -1,31 +1,74 @@
 import { expect, sound, test } from "./base.ts";
 
-test("point at a model, choose it with the keyboard, and turn it off and on again", async ({ page }) => {
+test("what each model costs and how it did here, and turning one off and on again", async ({ page }) => {
 	await page.goto("/models");
-	const shown = page.getByRole("region", { name: "The model pointed at" });
-	// The one used last, until another is chosen.
-	await expect(shown.getByRole("heading")).toHaveText("Claude Opus 5.6");
-	await expect(shown).toContainText("$4 in, $20 out per million tokens");
-	await expect(shown).toContainText("You liked 6 of the 7 you rated");
-	const sonnet = page.getByRole("button", { name: "Claude Sonnet 5.6" });
-	await sonnet.hover();
-	await expect(shown.getByRole("heading")).toHaveText("Claude Sonnet 5.6");
-	await page.getByRole("heading", { name: "Models", level: 1 }).hover();
-	await expect(shown.getByRole("heading")).toHaveText("Claude Opus 5.6");
-	await sonnet.click();
-	await page.keyboard.press("ArrowDown");
-	await expect(shown.getByRole("heading")).not.toHaveText("Claude Sonnet 5.6");
-	await page.keyboard.press("ArrowUp");
+	const row = (name: string) => page.getByRole("row", { name: new RegExp(name) });
+	for (const name of ["In, $ per million", "Out, $ per million"])
+		await expect(page.getByRole("columnheader", { name })).toBeVisible();
+	const opus = row("Claude Opus 5.6");
+	await expect(opus.getByRole("cell", { name: "4.00", exact: true })).toBeVisible();
+	await expect(opus.getByRole("cell", { name: "20.00", exact: true })).toBeVisible();
+	await expect(opus).toContainText("You liked 6 of the 7 you rated");
+	// Only the one used last says so.
+	await expect(opus).toContainText("Used last");
+	await expect(page.getByText("Used last")).toHaveCount(1);
+	// Each service stands above its models, with how it is.
+	await expect(page.getByRole("rowheader", { name: /Anthropic/ })).toContainText("Working");
+	await expect(page.getByRole("rowheader", { name: /Google/ })).toContainText("Key refused");
+	await expect(page.getByRole("list", { name: "What is wrong" })).toContainText("Google");
+	await expect(row("Model 117")).toHaveCount(0);
+
+	const sonnet = page.getByRole("switch", { name: /Claude Sonnet 5.6/ });
+	await sonnet.focus();
+	await page.keyboard.press("Space");
+	// It stays where it is, for whoever hit the wrong one, and is gone the next time.
+	await expect(page.getByRole("rowheader", { name: /Anthropic/ })).toContainText("2 of 3 on");
+	await expect(sonnet).not.toBeChecked();
 	await expect(sonnet).toBeFocused();
-	await shown.getByRole("button", { name: "Turn off" }).click();
+	await page.reload();
+	await expect(opus).toBeVisible();
 	await expect(sonnet).toHaveCount(0);
 
 	await page.getByRole("link", { name: "Anthropic" }).click();
-	await page
-		.getByRole("row", { name: /Claude Sonnet 5.6/ })
-		.getByText("Claude Sonnet 5.6")
-		.click();
-	await expect(page.getByRole("switch", { name: /Claude Sonnet 5.6/ })).toBeChecked();
+	await row("Claude Sonnet 5.6").getByText("Claude Sonnet 5.6").click();
+	await expect(sonnet).toBeChecked();
+	await expect(page.getByRole("radio", { name: "On 3" })).toBeVisible();
+});
+
+test("a search also says what is there and off", async ({ page }) => {
+	await page.goto("/models");
+	await page.getByLabel("Search").fill("model 117");
+	await page.getByRole("button", { name: "Show 1 that is off" }).click();
+	await expect(page.getByRole("switch", { name: /Model 117/ })).not.toBeChecked();
+});
+
+for (const width of [1440, 390])
+	test(`each part has its own address, ${width} wide`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 844 });
+		await page.goto("/models");
+		for (const [name, path, heading] of [
+			["Services", "/models/services", "Cloud"],
+			["On this machine", "/models/machine", "Model files"],
+		] as const) {
+			await page.getByRole("tab", { name }).click();
+			await expect(page).toHaveURL(new RegExp(`${path}$`));
+			await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+			await sound(page);
+			await page.reload();
+			await expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+		}
+	});
+
+test("a service says how it is and offers the one thing that helps", async ({ page }) => {
+	await page.goto("/models/services");
+	const google = page.getByRole("row", { name: /Google/ });
+	await expect(google).toContainText("Key refused");
+	await expect(google).toContainText("Stored");
+	await google.getByRole("button", { name: "Replace key" }).click();
+	const dialog = page.getByRole("dialog", { name: "Replace the key for Google" });
+	await expect(dialog.getByLabel("Key", { exact: true })).toHaveValue("");
+	await expect(dialog.getByRole("button", { name: "Replace key" })).toBeDisabled();
+	await sound(page);
 });
 
 test("find one model among many and correct its price", async ({ page }) => {
@@ -52,7 +95,7 @@ test("find one model among many and correct its price", async ({ page }) => {
 test.describe("when the hub says no", () => {
 	test.use({ mayRefuse: true });
 	test("add an address, then remove it", async ({ page }) => {
-		await page.goto("/models");
+		await page.goto("/models/services");
 		await page.getByRole("button", { name: "Add an address" }).click();
 		const dialog = page.getByRole("dialog");
 		await dialog.getByLabel("Name").fill("Test box");
@@ -70,13 +113,12 @@ test.describe("when the hub says no", () => {
 	});
 });
 
-test("on a phone the drawing is stepped through", async ({ page }) => {
+test("on a phone the list has what the table has, and only the page scrolls", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/models");
-	const shown = page.getByRole("region", { name: "The model pointed at" });
-	const before = await shown.getByRole("heading").textContent();
-	await shown.getByRole("button", { name: "Next model" }).click();
-	await expect(shown.getByRole("heading")).not.toHaveText(before!);
+	const opus = page.getByRole("row", { name: /Claude Opus 5.6/ });
+	await expect(opus).toContainText("4.00");
+	await expect(opus).toContainText("You liked 6 of the 7 you rated");
 	await page.goto("/models/openrouter");
 	await expect(page.getByRole("heading", { name: "OpenRouter" })).toBeVisible();
 	await sound(page);
@@ -84,7 +126,7 @@ test("on a phone the drawing is stepped through", async ({ page }) => {
 });
 
 test("model files: what they need, how they run, and removing one", async ({ page }) => {
-	await page.goto("/models");
+	await page.goto("/models/machine");
 	const row = page.getByRole("row", { name: /Qwen3.1\.7B.*Q4_K_M/i }).last();
 	await expect(row).toContainText("Fits");
 	await expect(row).toContainText("Starts when used");
@@ -139,23 +181,23 @@ test("each file says which engine runs it, and a person chooses there", async ({
 		asked.push("back");
 		return route.fulfill({ json: { ok: true } });
 	});
-	await page.goto("/models");
-	const row = page.locator(".models-files tbody tr");
+	await page.goto("/models/machine");
+	const row = page.locator("[data-slot=files] tbody tr");
 	await expect(row).toContainText("Automatic (llama.cpp)");
 	await expect(row).toContainText("It crashed (SIGSEGV).");
 	await row.getByRole("button", { name: "Go back to b9350" }).click();
 	await sound(page);
-	await row.locator(".select button").click();
+	await row.getByRole("button", { name: /Engine for/ }).click();
 	await page.getByRole("option", { name: "llama.cpp b9350" }).click();
 	await expect.poll(() => asked).toEqual(["back", { engine: engine.id, pinnedBuild: old.id }]);
 
-	// The drawing and the table say the same about it.
+	// The list of models and the table of files say the same about it.
 	run = { ...first.run, state: "off" };
 	await page.goto("/models");
-	await page.getByRole("button", { name: "Mine" }).click();
-	const shown = page.getByRole("region", { name: "The model pointed at" });
-	await expect(shown).toContainText("Starts when used");
-	await expect(shown).toContainText("llama.cpp b9398");
+	const mine = page.getByRole("row", { name: /Mine/ });
+	await expect(mine).toContainText("Starts when used");
+	await expect(mine).toContainText("llama.cpp b9398");
+	await page.goto("/models/machine");
 	await expect(row).toContainText("Starts when used");
 });
 
@@ -207,7 +249,7 @@ test("find a model on Hugging Face and see what fits before downloading", async 
 		asked.push(route.request().postDataJSON());
 		return route.fulfill({ json: {} });
 	});
-	await page.goto("/models");
+	await page.goto("/models/machine");
 	await page.getByRole("button", { name: "Get a model" }).click();
 	const dialog = page.getByRole("dialog");
 	await dialog.getByLabel("Search").fill("tiny");
@@ -221,7 +263,7 @@ test("find a model on Hugging Face and see what fits before downloading", async 
 });
 
 test("engines: what is new, a trial, using a build and going back", async ({ page }) => {
-	await page.goto("/models");
+	await page.goto("/models/machine");
 	const fresh = page.getByRole("row", { name: /b9398/ });
 	await expect(page.getByText("14 new commits, up to b9412.")).toBeVisible();
 	await page.getByRole("button", { name: "What is new" }).click();
@@ -254,7 +296,7 @@ test("a build of the newest version that failed can be built again", async ({ pa
 		asked++;
 		return route.fulfill({ status: 202, json: { id: failed.id } });
 	});
-	await page.goto("/models");
+	await page.goto("/models/machine");
 	await page.getByRole("button", { name: `Build ${failed.label}`, exact: true }).click();
 	await expect.poll(() => asked).toBe(1);
 });
@@ -285,7 +327,7 @@ test("the first engine: one question, then it says how far it is and when it is 
 		state = "building";
 		return route.fulfill({ status: 202, json: { id: build.id } });
 	});
-	await page.goto("/models");
+	await page.goto("/models/machine");
 	await expect(first).toContainText("These need an engine to run on.");
 	await first.getByRole("button", { name: "Get the engine" }).click();
 	const dialog = page.getByRole("dialog");
@@ -294,18 +336,18 @@ test("the first engine: one question, then it says how far it is and when it is 
 	await dialog.getByRole("button", { name: "Download and use it" }).click();
 	await expect(dialog).toHaveCount(0);
 	expect(asked).toEqual([{ recipe: "llama.cpp", autoBuild: false, autoPromote: false, runsItsCode: true }]);
-	await page.goto("/models");
+	await page.goto("/models/machine");
 	await expect(first).toContainText("Downloading llama.cpp");
 	await expect(first).toContainText("40%");
 	state = "failed";
-	await page.goto("/models");
+	await page.goto("/models/machine");
 	await expect(first).toContainText("The download answered 503.");
 	// Its answer sets the state too, so it has to be in before the next one is set.
 	const asking = page.waitForResponse("**/api/engines/*/release");
 	await first.getByRole("button", { name: "Try again" }).click();
 	await asking;
 	state = "ready";
-	await page.goto("/models");
+	await page.goto("/models/machine");
 	await expect(page.getByRole("heading", { name: "Model files" })).toBeVisible();
 	await expect(first).toHaveCount(0);
 });

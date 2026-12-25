@@ -1,10 +1,24 @@
-import type { Model, ModelEdits, ModelWork, Provider } from "../../../shared/model.ts";
+import type { Model, ModelEdits, Provider } from "../../../shared/model.ts";
 import { api, read, useLive } from "../../lib/data.ts";
-import { count, duration, money, short } from "../../lib/words.ts";
+import { short } from "../../lib/words.ts";
 import { type State, say } from "../../ui/index.tsx";
 
 export const useModels = () => useLive(["models"], ["models", "providers"], () => read(api.models.$get()));
 export const useWork = () => useLive(["models", "work"], ["usage"], () => read(api.models.work.$get()));
+
+export const tabs = ["models", "services", "machine"] as const;
+export type Tab = (typeof tabs)[number];
+/** A provider's list. Someone may name one "Services", whose address would be the tab's: ids have no "~". */
+export const addressOf = (id: string) => `/models/${tabs.includes(id as Tab) ? `~${id}` : id}`;
+export const providerAt = (path: string) => path.replace(/^~/, "");
+
+/** For cells: a number, and a small line under what it is about. */
+export const num = "text-right whitespace-nowrap";
+export const note = "wrap-anywhere text-muted-foreground text-xs/relaxed";
+
+/** Rows whose cells hold words, lamps and buttons: all start on the same line, and buttons don't make them taller. */
+export const rows =
+	"[&_td]:align-top [&_td_[data-slot=button]]:-my-1 pointer-coarse:[&_td_[data-slot=button]]:my-0";
 
 /** Does something and says what went wrong, or `done`. */
 export async function act(work: Promise<unknown>, done?: string) {
@@ -44,34 +58,12 @@ export const price = (dollars: number | null) =>
 				? String(+dollars.toFixed(2))
 				: String(+dollars.toPrecision(2));
 
-export function priceWords({ price: { input, output }, local }: Model) {
-	if (local) return "Free, it runs here";
-	if (input === null || output === null) return "Unknown. Set it with Edit";
-	if (input + output === 0) return "Free";
-	return `$${price(input)} in, $${price(output)} out per million tokens`;
-}
 export const longWords = (model: Model) =>
 	model.longPrice?.map(
 		(one) => `Over ${short(one.over)} tokens: $${price(one.input)} in, $${price(one.output)} out`,
 	) ?? [];
 
-export const speedWords = (work: ModelWork | undefined) =>
-	[
-		work?.perSecond ? `${count(work.perSecond)} tokens a second` : "",
-		work?.firstMs ? `first word after ${duration(work.firstMs)}` : "",
-	]
-		.filter(Boolean)
-		.join(", ") || "Not known until it has answered";
-
-export function doesWords(work: ModelWork | undefined) {
-	if (!work?.answers && !work?.up && !work?.down) return "Not used yet";
-	const answers = `${count(work.answers)} ${work.answers === 1 ? "answer" : "answers"} in 30 days`;
-	return work.up + work.down
-		? `${answers}. You liked ${work.up} of the ${work.up + work.down} you rated`
-		: answers;
-}
 export const can = (model: Model) =>
 	[model.tools && "tools", model.images && "images", model.thinking && "thinking"]
 		.filter(Boolean)
 		.join(", ") || "text only";
-export { money };
