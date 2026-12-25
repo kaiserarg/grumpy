@@ -56,6 +56,7 @@ export default function Models() {
 					work={work.data}
 					files={files.data?.files ?? []}
 					engines={engines.data?.engines ?? []}
+					recipes={engines.data?.recipes ?? []}
 					onEdit={(model) => setOpen({ type: "edit", model })}
 				/>
 			) : (

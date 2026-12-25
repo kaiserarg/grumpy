@@ -6,7 +6,6 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, Outlet, useHref, useNavigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import "./styles.css";
-import "./old.css";
 import { api, listen, queries, read, useLive } from "./lib/data.ts";
 import { routes } from "./routes.tsx";
 import { Broken, Shell } from "./Shell.tsx";

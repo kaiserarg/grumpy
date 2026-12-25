@@ -24,7 +24,7 @@ import {
 import { act, note, num, rows } from "./data.ts";
 import { Ask } from "./dialogs.tsx";
 import { FirstEngine } from "./FirstEngine.tsx";
-import { logLook, runs, runsOn } from "./runsOn.ts";
+import { enginesFor, logLook, runs, runsOn } from "./runsOn.ts";
 
 export const useFiles = () => useLive(["files"], ["files", "models"], () => read(api.files.$get()));
 
@@ -104,6 +104,7 @@ export function Files({
 									key={file.id}
 									file={file}
 									engines={engines ?? []}
+									recipes={recipes}
 									onOpen={(what) => setOpen({ what, id: file.id })}
 								/>
 							))}
@@ -122,16 +123,18 @@ export function Files({
 function FileRow({
 	file,
 	engines,
+	recipes,
 	onOpen,
 }: {
 	file: LocalFile;
 	engines: Engine[];
+	recipes: RecipeInfo[];
 	onOpen: (what: "settings" | "log" | "remove") => void;
 }) {
 	const param = { id: file.id };
 	const [state, word] = runs(file);
 	const busy = file.run.state === "on" || file.run.state === "starting";
-	const on = runsOn(file, engines);
+	const on = runsOn(file, engines, recipes);
 	// It didn't start, and the engine has a build that was good before this one.
 	const before =
 		file.run.state === "failed" && !file.pinnedBuild
@@ -187,7 +190,7 @@ function FileRow({
 				{(file.state === "ready" || file.fit) && <Fits fit={file.fit} />}
 			</TableCell>
 			<TableCell className="min-w-0">
-				{file.state === "ready" && <EngineChoice file={file} engines={engines} />}
+				{file.state === "ready" && <EngineChoice file={file} engines={engines} recipes={recipes} />}
 			</TableCell>
 			<TableCell className="max-md:ml-auto">
 				<div className="flex items-center justify-end gap-1">
@@ -241,9 +244,11 @@ function FileRow({
 
 const auto = "auto";
 /** Where a person says which engine runs a model: whatever works, one engine, or one build of it for good. */
-function EngineChoice({ file, engines }: { file: LocalFile; engines: Engine[] }) {
+function EngineChoice(props: { file: LocalFile; engines: Engine[]; recipes: RecipeInfo[] }) {
+	const { file, recipes } = props;
+	const engines = enginesFor(file, props.engines, recipes);
 	const first = engines.find((engine) => engine.current);
-	const on = runsOn(file, engines);
+	const on = runsOn(file, engines, recipes);
 	if (!engines.some((engine) => engine.builds.some((build) => build.state === "ready")))
 		return <span className="text-muted-foreground">None yet</span>;
 	const nameOf = (engine: Engine) =>
@@ -255,7 +260,7 @@ function EngineChoice({ file, engines }: { file: LocalFile; engines: Engine[] })
 		{
 			id: auto,
 			label: first ? `Automatic (${nameOf(first)})` : "Automatic",
-			note: "The first engine below that has a build in use.",
+			note: "The first below that has a build in use.",
 		},
 		...engines.flatMap((engine) => [
 			{
@@ -442,13 +447,13 @@ export function OwnFile({ onClose }: { onClose: () => void }) {
 			onClose={onClose}
 		>
 			<Field
-				label="Path of the .gguf file"
+				label="Path of the file or folder"
 				mono
 				autoFocus
 				value={path}
 				onChange={setPath}
 				placeholder="/home/you/models/model.gguf"
-				help="It stays where it is."
+				help="A .gguf or .basalt file, a folder with safetensors or MLX files, or the strata-….json that Strata made. It stays where it is."
 			/>
 		</Ask>
 	);

@@ -1,7 +1,14 @@
 // Which builds there are, which one is in use, and which can go. Making them is build.ts.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import type { Build, BuildState, Engine, Format, Trial } from "../../shared/engine.ts";
+import {
+	type Build,
+	type BuildState,
+	type Engine,
+	type Format,
+	type Trial,
+	turn,
+} from "../../shared/engine.ts";
 import type { Hub } from "../hub.ts";
 import { recipes } from "./catalogue.ts";
 import type { Recipe } from "./recipe.ts";
@@ -133,7 +140,6 @@ export function buildFor(
 }
 
 function automatic(hub: Hub, format: Format): BuildRow | undefined {
-	const rank = (recipe: Recipe) => (recipe.id === "llama.cpp" ? 0 : recipe.picky ? 2 : 1);
 	const [first] = hub.db
 		.all<BuildRow & { recipe: string }>(
 			`SELECT builds.*, engines.recipe FROM engines JOIN builds ON builds.id = engines.current_build
@@ -141,9 +147,9 @@ function automatic(hub: Hub, format: Format): BuildRow | undefined {
 		)
 		.flatMap((row) => {
 			const recipe = recipes.get(row.recipe);
-			return recipe?.formats.includes(format) ? [{ row, rank: rank(recipe) }] : [];
+			return recipe?.formats.includes(format) ? [{ row, turn: turn(recipe) }] : [];
 		})
-		.sort((a, b) => a.rank - b.rank);
+		.sort((a, b) => a.turn - b.turn);
 	return first?.row;
 }
 

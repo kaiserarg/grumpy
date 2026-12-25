@@ -21,7 +21,7 @@ export async function overview(hub: Hub) {
 		const { id, name, repo, follow, about, make, formats, license, site, needs, notYet, forks, tried } =
 			recipe;
 		const words = { id, name, repo, follow, about, make, formats, license, site, needs, notYet };
-		known.push({ ...words, forks, tried, fits: recipe.suits(on) });
+		known.push({ ...words, forks, tried, picky: !!recipe.picky, fits: recipe.suits(on) });
 	}
 	const list = engines(hub).map((engine) => {
 		const recipe = recipes.get(engine.recipe);

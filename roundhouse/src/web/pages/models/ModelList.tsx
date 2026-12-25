@@ -2,7 +2,7 @@
 import { useCallback, useDeferredValue, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { Engine } from "../../../shared/engine.ts";
+import type { Engine, RecipeInfo } from "../../../shared/engine.ts";
 import type { LocalFile } from "../../../shared/local.ts";
 import type { Model, ModelWork, Provider } from "../../../shared/model.ts";
 import { useEvents } from "../../lib/data.ts";
@@ -36,6 +36,7 @@ export function ModelList(props: {
 	work: Work | undefined;
 	files: LocalFile[];
 	engines: Engine[];
+	recipes: RecipeInfo[];
 	onEdit: (model: Model) => void;
 }) {
 	const { providers, only } = props;
@@ -198,6 +199,7 @@ export function ModelList(props: {
 									locked={!provider.enabled}
 									file={props.files.find((file) => model.id === `engine/${file.id}`)}
 									engines={props.engines}
+									recipes={props.recipes}
 									work={props.work?.models[model.id]}
 									last={last?.model === model.id ? last.at : undefined}
 									names={which === "all"}
@@ -247,6 +249,7 @@ function Row(props: {
 	locked: boolean;
 	file: LocalFile | undefined;
 	engines: Engine[];
+	recipes: RecipeInfo[];
 	work: ModelWork | undefined;
 	last: string | undefined;
 	/** With what the service calls it. */
@@ -264,7 +267,7 @@ function Row(props: {
 				? "Free"
 				: null;
 	const [state, word] = file ? runs(file) : [];
-	const build = file && runsOn(file, props.engines);
+	const build = file && runsOn(file, props.engines, props.recipes);
 	const rated = work ? work.up + work.down : 0;
 	return (
 		<TableRow className={props.on ? undefined : "text-muted-foreground"}>

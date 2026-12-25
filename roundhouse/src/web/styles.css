@@ -157,27 +157,3 @@
 		}
 	}
 }
-
-/* TEMPORARY: the names of the old look, until every page has moved. */
-:root {
-	--ground: var(--background);
-	--field: var(--muted);
-	--field-2: var(--accent);
-	--rule: var(--border);
-	--ink: var(--foreground);
-	--ink-2: var(--muted-foreground);
-	--go: var(--done);
-	--look: var(--attention);
-	--halt: var(--failed);
-	--work: var(--running);
-	--focus: var(--ring);
-	--series-1: var(--chart-1);
-	--series-2: var(--chart-2);
-	--series-3: var(--chart-3);
-	--series-4: var(--chart-4);
-	--series-rest: var(--chart-5);
-	--float: 0 1px 2px rgb(0 0 0 / 0.12), 0 12px 32px rgb(0 0 0 / 0.18);
-	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-	--gutter: clamp(16px, 2.4vw, 28px);
-	--mono: var(--font-mono);
-}

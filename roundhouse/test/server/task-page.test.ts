@@ -90,7 +90,9 @@ test("what changed inside a line is marked, unless all of it did", () => {
 			({ text, differs }) => differs && text.slice(...differs),
 		);
 	expect(marks("const one = 1;", "const one = 22;")).toEqual(["1", "22"]);
-	expect(marks("aa", "aaa")).toEqual(["", "a"]);
+	// Whole words, or "const" to "let" would mark only "cons".
+	expect(marks("aa", "aaa")).toEqual(["aa", "aaa"]);
+	expect(marks("const one = 1;", "let one = 1;")).toEqual(["const", "let"]);
 	expect(marks("import a", "return 5")).toEqual([undefined, undefined]);
 });
 

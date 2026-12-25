@@ -307,7 +307,7 @@ test("adding an engine: what fits this machine can be chosen, and the rest says 
 		asked.push(route.request().postDataJSON());
 		return route.fulfill({ status: 201, json: { id: "new" } });
 	});
-	await page.goto("/models");
+	await page.goto("/models/machine");
 	await page.getByRole("button", { name: "Add an engine" }).click();
 	const dialog = page.getByRole("dialog");
 	await expect(dialog.getByRole("radio")).toHaveCount(3);

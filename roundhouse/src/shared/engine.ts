@@ -157,8 +157,13 @@ export type RecipeInfo = {
 	forks: boolean;
 	/** Whether the hub's makers have run it with the hub, for real. */
 	tried: boolean;
+	/** Runs only some models of its formats, so it is the last to be chosen by itself. */
+	picky: boolean;
 	fits: Fits;
 };
+/** Which engine goes first when nobody chose one: llama.cpp, then the others, and those that are picky last. */
+export const turn = (recipe: { id: string; picky?: boolean }) =>
+	recipe.id === "llama.cpp" ? 0 : recipe.picky ? 2 : 1;
 /** Whether this machine can run an engine. `note` says why not, or what the hub couldn't find out. */
 export type Fits = { ok: boolean; note: string | null };
 

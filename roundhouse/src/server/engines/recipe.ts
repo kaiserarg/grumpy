@@ -36,7 +36,7 @@ export type Launch = {
 	model?: string;
 };
 
-export type Recipe = Omit<RecipeInfo, "fits"> & {
+export type Recipe = Omit<RecipeInfo, "fits" | "picky"> & {
 	/** Whether this machine can run it, from facts alone. */
 	suits(on: Facts): Fits;
 	/** The program that answers, from the build's folder, and all programs to keep once built. */
