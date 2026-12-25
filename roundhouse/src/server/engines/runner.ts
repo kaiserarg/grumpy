@@ -3,6 +3,7 @@
 import type { Machine, RunState } from "../../shared/local.ts";
 import type { Hub } from "../hub.ts";
 import { ProviderError } from "../providers/adapter.ts";
+import { recovered } from "../router/rest.ts";
 import { buildFor, holdBuild } from "./builds.ts";
 import { budget, estimate, size } from "./fit.ts";
 import type { Shape } from "./gguf.ts";
@@ -144,8 +145,7 @@ export class Runner {
 
 	/** By a person: tries again even if it failed before. Settles when it is ready. */
 	start(id: string): Promise<void> {
-		this.#failed.delete(id);
-		this.#crashed.delete(id);
+		this.#forgive(id);
 		return this.#now.get(id)?.state === "on" ? Promise.resolve() : this.#start(id);
 	}
 
@@ -158,10 +158,16 @@ export class Runner {
 
 	/** Its settings changed. Answers in progress finish on the old server; the next one gets a new one. */
 	changed(id: string) {
-		this.#failed.delete(id);
+		this.#forgive(id);
 		const one = this.#now.get(id);
 		if (one) this.#retire(one);
 		this.#tell(id);
+	}
+
+	#forgive(id: string) {
+		this.#failed.delete(id);
+		this.#crashed.delete(id);
+		recovered(this.#hub, { id: `engine/${id}`, provider: "engine" });
 	}
 
 	#start(id: string): Promise<void> {
