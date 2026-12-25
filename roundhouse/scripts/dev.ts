@@ -7,7 +7,13 @@ const run = (command: string, args: string[], env: Record<string, string>) =>
 const children = [
 	run(
 		process.execPath,
-		["--watch-path=src/server", "--watch-path=src/shared", "--watch-preserve-output", "src/server/main.ts"],
+		[
+			"--disable-warning=ExperimentalWarning",
+			"--watch-path=src/server",
+			"--watch-path=src/shared",
+			"--watch-preserve-output",
+			"src/server/main.ts",
+		],
 		{
 			PORT: String(port + 1000),
 			ROUNDHOUSE_PAGE: `http://127.0.0.1:${port}`,

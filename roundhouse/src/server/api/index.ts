@@ -13,6 +13,7 @@ import { memoryRoutes } from "./memory.ts";
 import { modelRoutes } from "./models.ts";
 import { quotaRoutes } from "./quotas.ts";
 import { routing } from "./routing.ts";
+import { settingsRoutes } from "./settings.ts";
 import { usageRoutes } from "./usage.ts";
 
 export const api = (hub: Hub) =>
@@ -25,6 +26,7 @@ export const api = (hub: Hub) =>
 		.route("/routing", routing(hub))
 		.route("/memory", memoryRoutes(hub))
 		.route("/quotas", quotaRoutes(hub))
+		.route("/settings", settingsRoutes(hub))
 		.route("/usage", usageRoutes(hub))
 		.route("/approvals", approvals(hub))
 		.route("/logs", logRoutes(hub))

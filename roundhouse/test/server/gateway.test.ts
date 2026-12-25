@@ -600,6 +600,56 @@ test("a named Claude, not streamed; its refusals in its own words; and its own t
 	expect((await count("big", [{ role: "user", content: "x".repeat(400) }])).input_tokens).toBe(100);
 });
 
+test("a key in a request that would go on as it is: it is translated instead, and the key stays here", async () => {
+	const { hub, claude, post } = await start();
+	const secret = `sk-ant-${"a1B2".repeat(8)}`;
+	const seen = await provider(hub, "anthropic", (response, body) => {
+		const said = JSON.stringify(body.messages).match(/RH_SECRET_[0-9a-f]{12}|sk-ant-\w+/)?.[0] ?? "nothing";
+		const usage = { input_tokens: 5, output_tokens: 2 };
+		if (!body.stream) return response.writeHead(200).end(JSON.stringify({ input_tokens: 77 }));
+		sse(response, [
+			{ type: "message_start", message: { id: "m", type: "message", role: "assistant", content: [], usage } },
+			{ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+			{
+				type: "content_block_delta",
+				index: 0,
+				delta: { type: "text_delta", text: `it is ${said.slice(0, 15)}` },
+			},
+			{ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: said.slice(15) } },
+			{ type: "content_block_stop", index: 0 },
+			{ type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage },
+			{ type: "message_stop" },
+		]);
+	});
+	const model = "real/claude-opus-5-6";
+	const messages = [{ role: "user" as const, content: `my key is ${secret}` }];
+	const answer = await claude.messages.stream({ model, max_tokens: 100, messages }).finalMessage();
+	expect(answer.content).toMatchObject([{ type: "text", text: `it is ${secret}` }]);
+	await claude.messages.countTokens({ model, messages });
+	expect(seen).toHaveLength(1);
+
+	// What the hub can't translate can't be cleaned, also when the key is in the part it can't read.
+	const document = {
+		type: "document",
+		source: { type: "base64", media_type: "application/pdf", data: "eA==" },
+		context: secret,
+	};
+	const refused = await post("/messages", {
+		model,
+		max_tokens: 100,
+		messages: [{ role: "user", content: [document] }],
+	});
+	expect([refused.status, ((await refused.json()) as Json).error.message]).toEqual([
+		400,
+		expect.stringContaining("There is a key or a password in this (Anthropic key)"),
+	]);
+	expect(JSON.stringify(seen)).not.toContain(secret);
+
+	hub.db.set("secrets", "warn");
+	await claude.messages.stream({ model, max_tokens: 100, messages }).finalMessage();
+	expect(seen.at(-1)!.body.messages).toEqual(messages);
+});
+
 test("a named model that speaks chat completions gets the request as it is; usage is asked for and taken out again", async () => {
 	const { hub, url, key, ledger, openai } = await start();
 	const chunk = (more: Json) => ({ id: "up", object: "chat.completion.chunk", odd: 1, choices: [], ...more });

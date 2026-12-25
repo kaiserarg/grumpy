@@ -15,7 +15,12 @@
 	transition: background 120ms var(--ease);
 	-webkit-tap-highlight-color: transparent;
 }
-.button[data-hovered] {
+a.button {
+	color: inherit;
+	text-decoration: none;
+}
+.button[data-hovered],
+a.button:hover {
 	background: var(--field);
 }
 .button[data-pressed] {
