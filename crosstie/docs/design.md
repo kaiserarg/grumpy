@@ -101,4 +101,4 @@ What `recall` writes for an agent: rules and dead ends of the files first, then 
 
 ## Does it work?
 
-`crosstie bench` replays a real repository's history, takes atomic values from the code (exported constants, versions, ports, renamed functions) as they change, and asks for each current value at sampled commits, branches and reverts. It compares serving stale values for: a notes file with full-text search, newest-wins, slots alone, and Crosstie. No model is involved, so anyone can rerun it. Results, including where it loses, go in `docs/bench.md`.
+`pnpm --filter crosstie bench` replays a real repository's history, takes atomic values from the code (exported constants, versions, ports, renamed functions) as they change, and asks for each current value at sampled commits, branches and reverts. It compares serving stale values for: a notes file with full-text search, newest-wins, slots alone, notes committed with the code, and Crosstie. No model is involved, so anyone can rerun it. Results, including where it loses, are in [bench.md](bench.md).
