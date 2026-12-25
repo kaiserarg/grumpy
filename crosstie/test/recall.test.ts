@@ -130,7 +130,7 @@ describe("recall", () => {
 		expect(ask([...all].reverse(), { query: "settings read start" }).text).toBe(text);
 	});
 
-	test("5,000 pieces take under 100 ms once warm", () => {
+	test("5,000 pieces take under 100 ms of work once warm", () => {
 		const pieces: Piece[] = [];
 		for (let i = 0; i < 5000; i++)
 			pieces.push(
@@ -146,9 +146,11 @@ describe("recall", () => {
 		search.add(pieces);
 		const ranks = ranker(weave(all, []));
 		const once = () => {
-			const start = performance.now();
+			// Work, not time on the clock: that measures how busy the machine is with other tests.
+			const start = process.cpuUsage();
 			choose(all, ranks, search, { query: "billing upload", touched: [{ path: "src/m5.ts" }], budget: 1500 });
-			return performance.now() - start;
+			const { user, system } = process.cpuUsage(start);
+			return (user + system) / 1000;
 		};
 		const times = Array.from({ length: 7 }, once).sort((a, b) => a - b);
 		console.log(`recall over 5,000 pieces: ${times[3]!.toFixed(0)} ms`);
