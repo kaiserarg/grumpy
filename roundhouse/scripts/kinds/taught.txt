@@ -1,0 +1,759 @@
+# quick
+hi
+thanks, that worked
+What's the capital of Australia?
+how many ounces in a pound
+what does idempotent mean
+Who wrote The Left Hand of Darkness?
+is it safe to eat raw cookie dough?
+what time is it in Tokyo when it's 9am in New York
+difference between a llama and an alpaca
+What's a good name for a grey cat?
+how do I exit vim
+git command to undo the last commit but keep changes
+What does HTTP 429 mean?
+convert 72 fahrenheit to celsius
+give me three quick dinner ideas with chickpeas
+what's the difference between TCP and UDP?
+yes, the second one
+can you recommend a book like Piranesi
+when was the first transatlantic telegraph cable laid?
+¿Cómo se dice 'umbrella' en español?
+what port does postgres use
+why is the sky blue
+whats a synonym for tired
+remind me how the offside rule works
+is python faster than ruby?
+what's a mutex
+Do I need a visa to visit Japan from Canada?
+make me laugh
+how long do I boil an egg for a runny yolk
+what does this mean: 'touch grass'
+best way to get red wine out of a wool rug?
+list the planets in order
+what's the boiling point of ethanol
+who won the 1998 world cup
+do cats actually need baths?
+tell me a fun fact about octopuses
+what is dependency injection
+how do i say good morning in korean
+nvm figured it out
+whats 18% of 240
+which is healthier, butter or margarine?
+is typescript worth learning
+where do puffins live in winter
+how tall is mount fuji
+what year did the berlin wall fall
+can dogs eat blueberries
+ok cool, one more thing
+what's the plural of octopus
+how do you pronounce Siobhan
+define entropy
+whats the default port for ssh
+is oat milk gluten free
+any good podcasts about history?
+what does the -r flag do in grep
+how far is the moon
+whats the boiling point of water at altitude
+who was the first woman in space
+is a tomato a fruit
+what does RSVP stand for
+how many cups in a liter
+can i freeze cooked rice
+what's the difference between affect and effect
+what does chmod 755 do
+is rust memory safe
+which planet has the most moons
+good morning
+that's perfect, cheers
+what is a closure in javascript
+how do you say cheers in italian
+do snakes sleep
+when does daylight saving start in the UK
+suggest a movie for tonight, something light
+what's a decent tip in the US
+why do cats purr
+how old is the universe
+what's the tallest building in the world
+who invented the telephone
+how many teaspoons are in a tablespoon
+what's 15% of 80
+is it going to be cold in march in lisbon
+what does FYI mean
+what does the word sonder mean
+how do i take a screenshot on a mac
+can you eat avocado skin
+is honey vegan
+how long does it take to fly to tokyo from paris
+what's the capital of mongolia
+what language do they speak in belgium
+who painted the scream
+which is bigger, texas or france
+what's the opposite of nostalgia
+does coffee dehydrate you
+ok
+great, thank you so much
+no, the other one
+never mind
+perfect that did it
+hello there
+hey, how are you?
+got it, makes sense
+what can you do?
+are you there
+tell me a joke
+what's a good substitute for buttermilk
+any tips for falling asleep faster?
+give me a random number between 1 and 10
+what's the shortcut for find and replace in vs code
+what is a pull request
+what is docker
+what does git stash do
+is postgres free
+which http status means not found
+what's the difference between a thread and a process
+what is big O notation
+what is the default branch name in git now
+what does npm ci do
+is go garbage collected
+what is an api
+what's the latest version of python
+how much does a passport cost
+how many calories in a banana
+what's the time in sydney right now
+when is mother's day
+why is the ocean salty
+why do we yawn
+do I need to peel ginger
+what temperature should I bake salmon at
+how do you spell necessary
+is "alot" a word
+what's the past tense of lead
+what year was the magna carta
+which side do i put the fork on
+name three jazz musicians
+recommend a board game for two
+best season to visit norway?
+what should I cook with leftover rice
+who plays the lead in that show about chess
+how big is a football pitch
+what's the emoji for thank you
+where is the serial number on a macbook
+quelle est la capitale du Pérou
+wie spät ist es in New York
+qué significa "sobremesa"
+what is photosynthesis
+explain what inflation is in one line
+what's a mortgage
+is 97 prime
+convert 5 miles to km
+how many days until christmas
+what does a carburetor do
+can you see this image?
+who are you
+what does TL;DR mean
+what is a noun
+sounds good, let's go with that
+yes please
+how do I turn off autocorrect on my phone
+what's the meaning of the name Clara
+is there a word for fear of clowns
+do bees die when they sting
+what is the speed of light
+how long should I boil potatoes
+how long does paint take to dry
+why is grass green
+why do onions make you cry
+why does my knee click
+what's a good gift for a five year old
+how do I get candle wax off a table
+how do I exit nano
+list the days of the week in german
+who runs the fed right now
+what's the best way to clean a cast iron pan
+does aspirin expire
+hm ok, and in winter?
+do you know any good card games
+what is a load balancer
+how do I open a tar.gz file
+# writing
+Write a short thank-you email to my landlord for fixing the boiler
+Draft a cover letter for a junior designer role at a museum
+Rewrite this to sound less formal: We regret to inform you that the event has been cancelled.
+write a poem about a lighthouse keeper who hates the sea
+Can you proofread this paragraph? Their going to announce the winner's tomorrow, irregardless of whether.
+Help me write a toast for my sister's wedding. She loves climbing and terrible puns.
+Make this paragraph shorter and clearer: The implementation of the new policy will be undertaken by the team in the forthcoming quarter.
+Write a blog post announcing our new pricing
+translate this into French: The train leaves at noon and we cannot be late.
+give me a 500 word story set in an abandoned water park
+Compose a polite reply declining the meeting
+Turn these notes into a readable update for my team: shipped login, search slipped to next week, hiring is on track
+come up with a tagline and a one-paragraph description for a bike repair shop
+Edit my bio for LinkedIn: I am a engineer who like to build things and also teaching.
+write release notes for version 2.4: faster search, dark mode, fixed crash on login
+Draft a speech for the school board meeting about keeping the library open
+Rephrase: 'Your request has been denied due to insufficient documentation.'
+I need an apology text to a friend whose birthday I forgot
+can you make this sound more confident? I think maybe I could possibly be a good fit for the role
+Summarize the plot of Hamlet in the style of a group chat
+a haiku about mondays
+write the about page for my bakery's website, warm but not twee
+Fix the grammar: me and him was going to the store when it start raining
+product description for a hand-thrown ceramic mug, 60 words
+write an email to the team about the python upgrade next week
+Put this in plain English: the party of the first part shall indemnify the party of the second part
+wedding vows for someone who hates being sentimental
+can you clean up this message before I send it to my boss: hey so the thing is late again sorry
+Write three subject lines for a newsletter about composting
+I need a short bio in third person. I'm a potter from Leeds who used to be a nurse.
+say this more politely: stop sending me these reports
+write a scene where two old rivals meet at a bus stop
+Give me a one-page brief on our new recycling scheme for residents
+translate to german: where is the nearest pharmacy
+a birthday message for my grandad, he's 90 and loves trains
+Write a eulogy for my uncle, a fisherman who told bad jokes
+this sentence feels clunky, fix it: The reason is because we was late due to traffic.
+Reply to this customer and offer a refund: my lamp arrived broken
+I want a dramatic monologue from the point of view of a parking meter
+shorten to one sentence: We are writing to let you know that our office will be closed on Friday for a holiday.
+names and a short backstory for a tavern in my D&D campaign
+Write instructions for guests on how to use our old coffee machine
+a polite text telling my neighbour their music is too loud
+write a complaint to the council about potholes
+Write a resignation letter, two weeks notice, friendly tone
+help me word a text to my ex asking for my books back
+Make this email warmer: Please submit your timesheet by 5pm.
+write a limerick about a goat who codes
+Can you turn this into something I could post on LinkedIn? We hired 3 people and moved office.
+I need a two-sentence description of our podcast about urban beekeeping
+write a short horror story that takes place in a lift
+translate into spanish: your order will arrive between 2 and 4
+draft a note to parents about the school trip being moved to Thursday
+rewrite my dating profile so it sounds less desperate: I like walks and I'm always free
+Summarise this for my manager: the vendor missed two deadlines, we got a refund, new date is in May
+come up with 5 names for a cat cafe
+a wedding speech for the best man, funny, about 3 minutes
+fix spelling: I recieved teh pakage yesturday
+write an out of office message for two weeks in August
+write a cover letter for a nurse applying to a children's hospital
+draft an email asking my professor for an extension
+write a thank you note for a job interview
+reply to this message politely saying no: Can you work this Saturday?
+write a bedtime story about a brave snail
+write lyrics for a song about leaving a small town
+write a product announcement for our new app
+can you rewrite this so it's easier to read: Pursuant to our conversation, kindly find attached the aforementioned.
+make this funnier: Our meeting room is closed today.
+make it shorter
+make this sound professional: hey can u send me the file asap
+shorten this: I am writing in order to enquire as to whether you might possibly be available.
+rephrase in a friendly way: You did not pay the invoice.
+translate this to english: ¿Dónde está la biblioteca?
+translate to french: see you next tuesday
+summarize this in three bullet points: The council voted to extend the library hours, fund two bus routes and delay the bridge.
+summarise the article below
+tl;dr this please: The company announced today that it will be restructuring its European offices over the next year.
+write a haiku about rain
+a poem for my mum's 60th birthday
+come up with a slogan for a dog grooming business
+ten names for a sailing club newsletter
+title ideas for a blog post about slow cooking
+write a LinkedIn post about finishing my first marathon
+write a tweet announcing the release
+instagram caption for a photo of a foggy harbour
+write an apology to a customer whose cake arrived smashed
+write a reference letter for my former intern
+write a job ad for a part-time barista
+write a personal statement for a physics degree
+help me write a message to my landlord about the broken heating
+how should I word an email turning down a job offer
+can you help me phrase a condolence message for a colleague
+proofread this: Its been a long time since we seen each other.
+correct the grammar in this sentence: She don't like apples.
+is this sentence correct? fix it if not: Me and Tom has went home
+improve this paragraph: The trip was good. The food was good. The people was good.
+edit this for tone: You must respond immediately or else.
+expand this into a full paragraph: remote work saves commuting time
+write a paragraph about the history of tea
+write a 300 word essay on the causes of the first world war
+write a dialogue between a teapot and a kettle
+write a scene where a detective realises she is the suspect
+continue this story: The door had been painted shut for thirty years.
+describe a sunset over a scrapyard in two sentences
+write an obituary for a much loved bookshop
+write a speech for my dad's retirement party
+write a eulogy for our old dog
+create an agenda for a one hour kickoff meeting
+write minutes from these notes: Ann opened, budget approved, next meeting June
+write a summary of our quarter for the board, upbeat but honest
+write an invitation to a housewarming
+write a press release about our charity run
+write a review of a restaurant where everything went wrong
+write a FAQ for a campsite
+write terms for borrowing tools from a community shed, plain language
+give me a catchy opening line for a talk about soil
+write a toast for new year's eve
+write a monologue for a tired superhero
+write a villanelle about trains
+rewrite this in the voice of a pirate: Please wait here to be seated.
+turn this into a formal letter: we want our deposit back, flat had mould
+turn my bullet points into prose: grew up in Hull, studied law, now a baker
+write a short description for an airbnb listing, cabin by a lake
+an email to my team saying I'll be off sick
+a thank you card for my kid's teacher
+a voicemail greeting for a plumbing company
+a letter to my future self
+Schreibe eine kurze E-Mail an meinen Vermieter wegen der kaputten Heizung
+Écris un poème sur l'automne
+write a commit message style summary for non-technical people about what we did
+write a fairy tale where the dragon is an accountant
+compose a farewell message for a coworker
+write a script for a 30 second radio ad
+what should I write in a card for a new baby
+polish this sentence: the results was surprising to everybody
+make my message less passive aggressive: As I already said in my last three emails
+write an intro for my newsletter about old maps
+write talking points for asking for a raise
+story about two robots who fall out
+text message to remind friends about dinner on friday
+I have to tell my team that the project is cancelled. Can you write something kind but clear? About 100 words.
+Here's my draft, please make it flow better:\n\nWe started the club in 2012. We had four members. Now we have ninety. We meet on Tuesdays.
+please summarize the following text in a few sentences:\n\nThe museum reopened on Saturday after two years of work on its roof. Visitors queued around the block. The director thanked the city for its patience and said that the east wing would follow in spring.
+Write the welcome text for our website. We are a family-run hotel near the sea, open since 1964.
+Résume ce texte en deux phrases : Le conseil a voté la rénovation de la piscine. Les travaux commencent en mai.
+I need to complain to the airline about a lost suitcase, help me write it
+write something nice for my colleague's leaving card
+what do I say to a friend who just lost her job? write a short text
+# code
+Write a Python function that merges two sorted lists
+Fix this:\n```js\nfor (var i = 0; i < 3; i++) setTimeout(() => console.log(i))\n```
+write a regex that matches ISO dates
+Refactor this component to use hooks\n```jsx\nclass A extends React.Component { render() { return <p>{this.props.x}</p> } }\n```
+TypeError: Cannot read properties of undefined (reading 'map') at UserList.tsx:14
+Add pagination to the /users endpoint in my Express app
+write a bash script that renames all .jpeg files to .jpg
+How do I center a div with flexbox? show me the css
+SELECT * FROM orders WHERE created_at > now() - interval '7 days' -- why is this slow?
+implement a debounce hook in TypeScript
+Write unit tests for this function:\ndef add(a, b):\n    return a + b
+Convert this callback code to async/await: fs.readFile('a.txt', (err, data) => { if (err) throw err; cb(data); });
+create a dockerfile for a node 22 app that uses pnpm
+my rust code won't compile: error[E0502]: cannot borrow `v` as mutable because it is also borrowed as immutable
+Write a SQL query for the top 5 customers by revenue per month
+Build a React component for a star rating input
+make a github actions workflow that runs pytest on every push
+Traceback (most recent call last):\n  File "main.py", line 3, in <module>\n    import numpy\nModuleNotFoundError: No module named 'numpy'
+write a small CLI in Go that counts lines in files
+change the button colour to blue on hover in this css: .btn { color: red; }
+why doesn't this work\n\nconst x = await fetch(url).json()
+npm ERR! code ERESOLVE unable to resolve dependency tree
+I want a script that watches a folder and uploads new files to S3
+How would I write a LEFT JOIN that only keeps the latest row per user?
+give me a tailwind card with an image on the left
+my useEffect runs twice, how do I stop it
+turn this curl into python requests: curl -X POST https://api.example.com -d a=1
+Add types to this: function pick(o, ks) { return ks.map(k => o[k]) }
+the tests in auth.spec.ts fail after I bumped jest to 30
+how can I make this loop faster? for i in range(len(xs)): total = total + xs[i]
+Add a dark mode toggle to my Next.js site
+Why is my docker image 2GB
+generate an openapi spec for a todo list api
+segfault when I free the second node in my linked list, here's the function
+convert this to typescript: module.exports = (a) => a.id
+write a vim macro that wraps each line in quotes
+git says 'fatal: refusing to merge unrelated histories', how do I fix it
+I'd like a chrome extension that hides youtube shorts
+how do I read a file line by line in go
+Make the navbar sticky and collapse it below 600px
+my python list comprehension returns None for every item
+Write a function to check if a string is a palindrome
+KeyError: 'user_id' when I load the session
+set up eslint and prettier for a monorepo
+what's wrong with this: if (x = 5) { return true }
+cron expression for every weekday at 7am
+Rewrite this loop with reduce: let t = 0; for (const n of ns) t += n;
+how do I sort a list of dicts by a key in python
+add error handling to this fetch call: const r = await fetch(u); return r.json()
+write a sql migration that adds a nullable email column to users
+my flask app returns 500 only in production, here's the log: sqlalchemy.exc.OperationalError
+Make this function recursive: def f(n): r=1; for i in range(n): r*=i+1; return r
+get the last commit hash in a shell script
+react table with sortable columns and sticky header
+why am I getting "undefined is not a function" here: arr.flatmap(x => x)
+write a makefile target that builds and runs the tests
+port this to kotlin: fun is not the point, class A { int x; }
+How can I mock the date in vitest?
+create an nginx config that proxies /api to port 3000
+unit test for a function that parses durations like 1h30m
+this query returns duplicates: select u.* from users u join orders o on o.user_id = u.id
+implement an LRU cache in Go
+css grid with 3 columns that becomes 1 on mobile
+write a function that reverses a string in java
+python script to rename files by date
+write a js function that debounces input
+how do I parse json in rust
+how to join two dataframes in pandas on multiple columns
+how do i make an http request in go
+how can I loop over a map in c++
+how to center text vertically in css
+fix this bug: users can log in with an empty password
+the login page redirects in a loop after I changed the middleware
+add a loading spinner to the submit button
+add a column for status to the orders table and show it in the list
+make the sidebar collapsible
+rename the field userName to username everywhere
+move the validation into its own module
+extract this into a helper function
+refactor this class to use composition
+write tests for the date parser
+add type hints to this module
+why does my for loop skip the last element
+why is this null: document.querySelector('#app')
+getting a CORS error when calling my api from localhost
+ModuleNotFoundError: No module named 'requests'
+error: cannot find symbol
+Uncaught ReferenceError: process is not defined
+ImportError: cannot import name 'x' from 'y'
+Segmentation fault (core dumped)
+SyntaxError: Unexpected token < in JSON at position 0
+npm run build fails with exit code 1 after upgrading vite
+pip install fails building wheel for lxml
+docker compose file for postgres and redis
+kubernetes deployment yaml with 3 replicas
+terraform for an s3 bucket with versioning
+github action that deploys on tag
+bash one-liner to delete all node_modules folders
+regex for validating a uk postcode
+regular expression to match everything between two brackets
+sql to find duplicate emails
+select the second highest salary from employees
+write a query that returns monthly active users
+optimize this query: select * from events where date(created_at) = today
+how do I undo a git rebase
+how do I squash the last 3 commits
+git merge conflict in package-lock.json, what do I do
+implement binary search in typescript
+implement a trie in python
+write a class for a bank account with deposit and withdraw
+write a recursive function to flatten a nested array
+convert this for loop to list comprehension: for x in a: if x > 1: b.append(x)
+convert this class component to a function component
+translate this python to javascript: print([x*2 for x in y])
+explain this code: const [a, ...b] = c
+what does this function do? def f(x): return x if x < 2 else f(x-1) + f(x-2)
+what does this regex match: ^\d{3}-\d{4}$
+review this code: if (user = null) return
+can you make this faster? SELECT * FROM a, b WHERE a.id = b.a_id
+html form with email and password fields and validation
+simple landing page in html and css
+svelte store for a shopping cart
+vue component for a dropdown
+flutter widget with a countdown timer
+swift code to read a file
+c program that prints fibonacci numbers
+powershell script to list large files
+excel formula to sum a column if another column says paid
+google sheets script that emails me when a cell changes
+arduino code to blink an led every 2 seconds
+python decorator that retries on failure
+typescript type that makes all nested keys optional
+express route that uploads an image
+django model for a blog with tags
+fastapi endpoint that streams a file
+write a dockerfile for a rust binary
+add rate limiting to the login endpoint
+cache the result of this function for 5 minutes
+use async instead of callbacks here
+how do I pass props to a child component in react
+useState doesn't update immediately, why
+the build is broken on windows but works on mac
+the test suite is flaky, the upload test times out sometimes
+write a websocket client that reconnects
+write a parser for csv files without a library
+my api returns 401 even with the right token
+scrape the titles from a web page with python
+set up a virtual environment and install dependencies
+print the last 10 lines of a log file and follow it
+create a systemd service for my app
+write a github readme for my cli tool that converts images
+bump the version and update the changelog
+add dark mode support to the settings page
+schreib eine python funktion die primzahlen findet
+Here is my component, the count never goes up:\n\nfunction Counter() {\n  let count = 0;\n  return <button onClick={() => count++}>{count}</button>;\n}
+I get this when I run the tests:\n\nAssertionError: expected 3 to equal 4\n    at Object.<anonymous> (test/sum.test.js:8:15)
+I have a folder of csv files and want one sqlite table out of them, in python
+Add a "forgot password" link under the form and make it open the reset page
+the dropdown closes when I click inside it, how do I fix that
+What's the cleanest way to share state between two react components?
+how do I resolve a merge conflict in vs code
+how do I undo the last commit
+split this file into smaller modules and keep the exports the same
+docker container exits immediately with code 137
+the button does nothing on safari
+write a class that wraps localstorage
+write a script to back up my photos folder every night
+make the tests run in parallel
+upgrade the project from webpack to vite
+excel macro that hides empty rows
+# hard
+Prove that the square root of 2 is irrational
+Three switches control three bulbs in another room and you may enter once. Work out, step by step, which switch controls which bulb.
+Design a system that handles 50k writes per second with exactly-once processing. What are the trade-offs?
+Think carefully: should we move from a monolith to services given a team of six and a two-year runway?
+Why does my distributed lock sometimes let two workers in at once? Walk through every way it could happen.
+Solve for x: 3x^3 - 2x^2 + x - 7 = 0, and show the derivation
+Analyze the pros and cons of event sourcing for a small bank's ledger and recommend one approach
+A train leaves Chicago at 60 mph and another leaves Denver at 75 mph, 1000 miles apart. When and where do they meet? Explain your reasoning.
+What's the time complexity of this algorithm and can it be proven optimal?
+Compare Raft and Paxos in depth and argue which is easier to get right in practice
+Plan a migration of a 4 TB Postgres database to a new region with under a minute of downtime
+Find the flaw in this argument: all birds fly, penguins are birds, so penguins fly, and therefore zoos need roofs.
+Derive the gradient of softmax cross-entropy with respect to the logits
+Evaluate whether we should buy or lease the van: $38k to buy, $520 a month to lease, five years, 6% cost of capital
+How many ways can 8 rooks be placed on a chessboard so none attack each other, if two corners are removed? Give a rigorous argument.
+What are the second-order effects of a four-day week on a hospital? Reason it through.
+Debug this race condition: two goroutines increment a counter under different mutexes and the total is sometimes low. Explain the root cause.
+Is there a polynomial-time algorithm for 2-SAT? Show why it's correct.
+We have 3 warehouses and 12 stores. How should we assign stores to minimize total delivery distance if each warehouse can serve at most 5?
+What would happen to the economy if everyone stopped using credit cards overnight? Consider at least three stages.
+If all bloops are razzies and some razzies are lazzies, are some bloops definitely lazzies? Justify it.
+Help me decide between two job offers: 140k with 0.5% equity at a startup, or 175k at a bank. What matters most over ten years?
+Our cache hit rate dropped from 95% to 60% after a deploy that only changed logging. What could explain it?
+Show that the sum of the first n odd numbers is n squared
+Is it better to pay off a 4% mortgage early or invest the money? Assume 25 years and a 30% tax rate.
+You have 12 coins, one is fake and either lighter or heavier. Find it in three weighings.
+Our signups doubled but revenue is flat. Give me the most likely explanations and how to test each.
+how would you shard a chat database so that hot channels don't overload one node
+Can every even number greater than 2 up to 100 be written as a sum of two primes? Convince me.
+What's the expected number of coin flips to get three heads in a row?
+Critique this plan and tell me what will go wrong: launch in 5 countries at once with one support person
+Two trains 300 km apart head toward each other at 70 and 80 km/h. A bird flies between them at 100. How far does it fly?
+Should a small nonprofit build its own donor database or pay for one? Lay out the reasoning.
+Prove there are infinitely many primes of the form 4k+3
+Our API p99 latency spikes every hour on the hour but CPU is flat. Where would you look, and in what order?
+Is this valid? No reptiles have fur. All snakes are reptiles. So no snakes have fur.
+Design a fair way to split rent between four people with different sized rooms and incomes
+What are the strongest arguments against universal basic income, and how would a supporter answer each?
+We're losing 5% of customers a month. Which of these would you try first and why: lower price, better onboarding, or annual plans?
+Prove that the sum of two odd numbers is even
+A bat and a ball cost 1.10 together, the bat costs 1 more than the ball. What does each cost? Explain.
+Design the data model for a hotel booking system that must never double book
+Should I rent or buy if I plan to stay 4 years, prices grow 3% and mortgage is 5.5%?
+What are the failure modes of a leader election with clock skew?
+How would you estimate the number of piano tuners in Berlin?
+is it ethical for a company to track keystrokes of remote staff? give both sides and your judgment
+In a room of 30 people what is the probability two share a birthday? show the steps
+our nightly job got 3x slower over two months with the same data size, list hypotheses ranked by likelihood
+Compare Postgres, DynamoDB and Cassandra for a multi-region shopping cart
+Work out the shortest route visiting A, B, C and D given AB=4, AC=7, AD=3, BC=2, BD=6, CD=5
+What would convince you that this medical study is flawed? 40 patients, no control group, funded by the maker
+plan a 12 week training schedule for a first marathon given I can only run 3 days a week and had a knee injury
+prove that there is no largest prime number
+prove by induction that 1 + 2 + ... + n = n(n+1)/2
+show that every tree with n nodes has n-1 edges
+find the derivative of x^x and explain each step
+solve this system: 2x + 3y = 7, x - y = 1
+integrate x^2 e^x dx
+what is the probability of rolling at least one six in four rolls
+three people check into a hotel and pay 30, the clerk returns 5, where did the missing dollar go
+a farmer has to cross a river with a wolf, a goat and a cabbage. how?
+if it takes 5 machines 5 minutes to make 5 widgets, how long do 100 machines take for 100 widgets, and why
+Alice is older than Bob, Carol is younger than Bob, Dan is older than Alice. Order them and say what can't be known.
+five houses in a row, each a different colour, the baker lives next to the blue one. who owns the fish?
+what are the trade-offs between microservices and a monolith
+compare kafka and rabbitmq for our use case: 2k messages a second, replay needed, small team
+should we use graphql or rest for a public api
+sql or nosql for a chat app with 10 million users? argue it
+design a rate limiter that works across several servers
+design a url shortener that handles a billion links
+design a database schema for a multi-tenant billing system
+how would you architect offline sync for a notes app with conflicts
+how would you migrate a live payments system to a new provider without losing a transaction
+how should we roll back if the migration fails halfway
+our memory use grows slowly until the pod is killed after two days. what are the likely causes and how do I narrow it down
+latency doubled after we added an index. how is that possible?
+two users sometimes see each other's data. walk me through how to find out why
+why would a p99 get worse while the average gets better
+critique this architecture: one lambda per endpoint, one shared database, no queue
+review my business plan and find the weakest assumption: sell coffee by subscription to offices, 10% churn
+evaluate this argument: crime fell after the cameras went up, so the cameras work
+what's wrong with this reasoning: everyone I know likes it, so it will sell
+is this deduction valid: if it rains the street is wet. the street is wet. so it rained.
+should I take the job in another city if my partner can't move for a year? help me think it through
+should we raise money now or wait six months until revenue doubles
+decide between hiring one senior or two juniors with a budget of 150k
+what's the best way to invest 50k over 10 years given low risk tolerance and a house purchase in year 6
+how do I price a consulting project with an unclear scope
+what are the likely consequences of banning cars from a city centre
+what would happen if the moon disappeared
+analyse the causes of the 2008 financial crisis and which mattered most
+assess the risks of outsourcing our support team
+steelman the case against remote work
+argue for and against a wealth tax and say which side is stronger
+discuss whether free will is compatible with determinism
+is it moral to lie to protect someone's feelings? consider several views
+explain the monty hall problem and why switching works
+explain gödel's incompleteness theorem carefully, including what it does not say
+explain how paxos guarantees safety even if messages are lost
+why does quicksort degrade to n squared, and how do real implementations avoid it
+estimate how many litres of paint are needed to paint the golden gate bridge
+estimate the cost of running a 70b model for 1000 users a day
+plan a two week trip through japan for four people with a 6000 budget and one wheelchair user
+plan the seating for a wedding with these constraints: A and B can't sit together, C needs to be near the door
+make a study plan to learn linear algebra in 8 weeks alongside a full time job
+schedule 6 workers over 7 days so that everyone gets two days off in a row and three people work each day
+optimise the production mix: chairs earn 20 and take 2 hours, tables earn 50 and take 6, we have 120 hours
+what strategy should a small bookshop use to compete with amazon
+what experiment would tell us whether the new onboarding causes better retention
+how can I tell if my A/B test result is real? 4.1% vs 4.4% with 9000 users each
+think through the edge cases of a calendar app that supports time zones and recurring events
+what could go wrong if we switch off the old login system this weekend
+threat model a password reset flow
+how do I convince my team to stop rewriting everything, given that the lead likes rewrites
+my startup has 7 months of runway and two products. which one do I kill, and how do I decide?
+weigh up the pros and cons of heat pumps for a victorian house
+derive the formula for compound interest from first principles
+find all integer solutions to x^2 - y^2 = 15
+what is the expected value of a game where you win 5 on heads and lose 3 on tails, played until the first loss
+if a clock loses 4 minutes every hour, when will it next show the right time
+what's the minimum number of weighings to find one heavy ball among 9
+is p equal to np? why do people believe it isn't
+what are the implications of quantum computers for tls
+interpret this result: the drug group improved 12%, placebo 10%, p = 0.04, n = 2000
+how does the choice of index affect write throughput, and when is it worth it
+diagnose this: the car starts fine cold but dies after ten minutes and then won't restart until it cools down
+my sourdough is dense every time even though the starter doubles. what are the possible reasons and how do I test them
+We run a small bakery and want to open a second shop. Rent is 2,400 a month, we clear 3,100 now. What would you want to know before saying yes, and what would you decide?
+I have two offers. One pays more but the commute is 90 minutes each way. I have two small kids. Think it through with me.
+There are 100 prisoners and 100 boxes with their numbers. Each may open 50. What strategy gives them the best chance, and how good is it?
+Why did the Roman Empire fall? Weigh the main explanations against each other.
+our conversion rate fell from 3.1% to 2.4% after the redesign, but only on mobile. what would you check first, second and third?
+is it better to normalise this data or keep it denormalised, given that reads outnumber writes 200 to 1?
+explain the proof that there are more real numbers than integers
+how should a team of 5 split on-call fairly when two of them work part time?
+if all cats are mammals and some mammals swim, does it follow that some cats swim?
+calculate the monthly payment on a 250k loan at 4% over 30 years and show how you got it
+what's wrong with this proof: let a = b, then a^2 = ab, so a^2 - b^2 = ab - b^2, so a + b = b, so 2 = 1
+how can both of these studies be right? one says coffee raises blood pressure, the other says it lowers the risk of stroke
+# extract
+Extract all the email addresses from this text: contact ann@example.com or bo@example.org for help
+Classify this review as positive or negative: The food was cold but the staff were lovely.
+Pull out the names and dates as JSON: Maria joined on 3 May 2021 and Lee left on 9 June 2022.
+Turn this list into a CSV with columns name, city: Ana lives in Porto; Jo lives in Leeds
+List every company mentioned in the following paragraph: Acme bought Globex after Initech withdrew.
+What is the invoice total in this text? Invoice 1182, subtotal 90.00, tax 9.00, total 99.00
+Categorize these support tickets by topic: 1. can't log in 2. charged twice 3. app crashes on start
+Return only the phone numbers: call 555-0100 or 555-0199 after six
+Label each sentence with its sentiment: I love it. It broke. It's fine.
+Convert this table to JSON:\nname | age\nAda | 36\nAlan | 41
+Tag these articles with up to three keywords each: 1) Rates rise again 2) New stadium opens
+Find all the dates in this: The lease starts 1 March, is reviewed on 1 September, and ends 28 February.
+Parse this address into street, city and zip: 12 Elm Street, Springfield 01101
+Which people are named in this? 'Priya met Tom and later Ingrid at the pier.'
+Get me the order numbers from this email: Hi, orders 4471 and 4490 never arrived.
+is this spam, yes or no: Congratulations you have won a cruise click here
+json with title, author, year for: Beloved by Toni Morrison, 1987
+Sort these into fruit and vegetables: apple, leek, plum, kale
+What dates are mentioned here? We met 4 May and again on 11 June.
+Give me just the prices from this menu: soup 6, pie 11, tart 7
+what's the tracking number in here: Your parcel AB123456 ships Monday
+Group these by country: Lyon, Osaka, Nice, Kyoto
+is the tone of this angry or neutral: I have asked three times now.
+make a table of the people and their roles: Ann is the chair, Bo keeps the books
+Get every URL out of this: see https://example.com and http://example.org/a
+Who sent this and when? From: Dana, Tue 4 June. Subject: keys
+make this into bullet points of name and phone: Al 555-0101, Bea 555-0102
+Which of these are prime: 21, 23, 27, 29
+count how many times each colour appears: red blue red green blue red
+Give the city names only: flights from Oslo to Rome and Rome to Cairo
+identify the language of each line: bonjour / guten tag / hola
+get the dates out of this: we start on 3 Jan and wrap up 14 Feb
+which of these are countries: Peru, Lima, Chad, Oslo
+turn into json: name Bob, age 5, likes trains
+classify as bug, feature or question: "the export button does nothing"
+list the ingredients only: Mix 2 eggs with flour, then add milk and a pinch of salt
+what's the total here? coffee 3.20, bagel 4.10, juice 2.70
+Who is the sender of this message? "Hi all, it's Marta from finance, please send receipts"
+rate the sentiment from 1 to 5: honestly the best stay we've had in years
+split these names into first and last: Ada Lovelace, Alan Turing
+does this text mention a price? "Come by for our summer sale, everything from 9.99"
+pick out the action items: Sam will email the client, we liked the logo, Jo books the room
+convert to a markdown table: apples 3, pears 5, plums 9
+tag each line with a language: hello / bonjour / ciao
+find the phone number: reach Lou at 555-0133 before noon
+order these by date: 4 May 2020, 1 Jan 2019, 3 March 2021
+extract the names from this: Anna met Bert and Carla
+pull the prices from this list: tea 2.50, cake 4.00
+what are the dates in this email: Hi, we're open 3 June to 9 July
+get the invoice number: Invoice #88213 due 4 April
+find the email address in this: write to kim@example.com for tickets
+give me only the numbers: room 12, floor 3, ext 455
+list all the cities in this paragraph: We drove from Bonn to Ghent and then on to Lille.
+which products are mentioned? "I bought the lamp and the rug but returned the mirror"
+who is speaking in this line? "Mr Darcy, she said, you are mistaken"
+what is the order total in this: Subtotal 40, shipping 5, total 45
+classify this ticket as urgent or not: the site is down for everyone
+categorise these expenses: taxi 14, lunch 11, hotel 120
+is this review positive or negative: would not go back if you paid me
+label these as animal, plant or mineral: fern, quartz, otter
+sort these into categories: hammer, banana, screwdriver, pear
+sort alphabetically: pear, apple, fig, banana
+group these words by topic: goal, violin, referee, cello
+detect the language: Guten Morgen, wie geht's
+is the following spam: You've won a prize, click now
+true or false, based on this text: The shop opens at 9. "The shop opens at 8."
+answer yes or no: does the message ask for money? "Can you lend me 20 until Friday"
+convert this to json: title Dune, author Frank Herbert, year 1965
+make a csv from this: Tom 34 London; Sue 29 Leeds
+format as a table: Mon 4 hours, Tue 6 hours, Wed 2 hours
+turn this list into yaml: host local, port 80
+return only the zip code: 14 Oak Road, Portland, OR 97205
+normalize these phone numbers: (555) 0100, 555.0101
+split this address into fields: 9 Rue Cler, 75007 Paris
+remove duplicates from this list: red, blue, red, green, blue
+count the words in this: the quick brown fox
+how many times does "the" appear in this: the cat and the dog saw the bird
+which of these numbers are even: 3, 8, 11, 14
+which of these start with a vowel: apple, pear, orange
+pick the odd one out: cat, dog, chair, horse
+what's the deadline mentioned here: Please hand in the form no later than 12 May.
+who are the attendees? Meeting notes: Present: Lee, Omar, Fay. Absent: Kit.
+list the action items from these notes: Ben to call the bank. We talked about logos. Ida to send the deck.
+what skills does this CV list: Skills: Excel, Python, welding
+get the key facts from this: Founded in 1999 in Turin, 40 staff, makes bikes
+name the entities in this sentence: Tim Cook visited Apple's office in Munich
+tag the parts of speech: The old man sleeps
+find the typo positions in this line: teh cat sat no the mat
+what version numbers are mentioned: we moved from 2.3 to 3.0.1 last week
+extract the error code from this message: Payment failed (E4021), try later
+parse this log line into time, level and message: 12:04:11 WARN disk almost full
+give me the urls: docs at https://example.org/a and https://example.org/b
+summarize as key-value pairs: The flat has 3 rooms, 80 square meters and costs 900
+fill in this template from the text: Name: , Date: . Text: Joe arrives on 5 May
+translate each into a category id (1 food, 2 travel): burger, train ticket
+score each comment from 1 to 5 for politeness: "go away" / "would you mind moving"
+is this sentence about sports or politics: The striker missed the penalty
+does this contain personal data? "Jane Roe, born 1 Feb 1980"
+put these in order of size: mouse, whale, dog
+rank these by price: bike 200, car 9000, scooter 350
+what is the subject of this email? Subject: Parking on Friday
+from the text below give me the author and the year: Middlemarch, George Eliot, 1871
+match each capital to its country: Rome, Cairo / Egypt, Italy
+map these to ISO codes: Germany, France, Spain
+json array of the colours in: a red door, a blue gate and a green fence
+bullet list of names and ages: Kit is 4, Bo is 7
+which sentences mention money? 1. It rained. 2. We paid 40. 3. She left.
+only the first names please: Smith, John; Jones, Mary
+break this into sentences: hi there it was good to see you call me soon
+which column has the highest value: a 3, b 9, c 7
+From this message, who needs to do what by when?\n\nHi all, Priya will finish the slides by Thursday and Tom books the venue before the 12th. Thanks!
+Here are some comments. Mark each as praise, complaint or question:\n1. Love it\n2. Where is my order?\n3. It broke on day one
+What's the reference number in this letter?\n\nDear Ms Lind, regarding case 77-1042 we would like to inform you
+how many people are mentioned here: Ali, Beth and Beth's brother went home
+turn this receipt into json:\nMilk 1.20\nBread 2.50\nTotal 3.70
+which of the following are fruits: carrot, mango, leek, fig
+list the planets mentioned here: We flew past Mars and Saturn
+rank these cities by population: Lyon, Paris, Nice
+is this about cooking or gardening: Prune the roses in March
+does the following contract mention a notice period? "Either party may end this agreement with 30 days notice."

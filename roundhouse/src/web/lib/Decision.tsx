@@ -25,7 +25,7 @@ export function DecisionView({ decision, names }: { decision: Decision; names: R
 			<p>
 				{decision.why}{" "}
 				<span className="quiet">
-					{kindNames[decision.kind]}, in mode {modeNames[decision.mode]}.
+					{decision.because ?? `${kindNames[decision.kind]}.`} Mode: {modeNames[decision.mode]}.
 				</span>
 			</p>
 			{fits.length > 0 && (

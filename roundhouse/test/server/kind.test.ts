@@ -1,20 +1,34 @@
 import { expect, test } from "vitest";
-import { estimate, kindOf } from "../../src/server/router/kind.ts";
-import type { Kind, Message } from "../../src/shared/llm.ts";
+import { examples } from "../../scripts/kinds/read.ts";
+import { estimate, guess, kindOf, readKind } from "../../src/server/router/kind.ts";
+import type { Message } from "../../src/shared/llm.ts";
 import { busy, user } from "./helpers.ts";
-import { examples, longText, more, unseen } from "./kinds.ts";
 
 const who = { type: "chat", id: "c1" } as const;
 const kind = (...messages: Message[]) => kindOf({ model: "auto", messages, who });
-const right = (list: [Kind, string][]) =>
-	list.filter(([label, text]) => kind(user(text)) === label).length / list.length;
+const longText = Array.from(
+	{ length: 900 },
+	(_, line) =>
+		`Section ${line}. The committee met on the ${(line % 28) + 1}th and agreed to look at the matter again.`,
+).join("\n");
 
-// The first two sets were used to write the rules, so only the third says how good they are: 30 of 42 right.
-// These are floors, so that a change that makes the rules worse is noticed.
+// scripts/kinds.ts wrote the weights from the taught examples. The unseen ones were written after everything else was
+// done, and not used: 93 of 100 right, where the rules by hand before them got 75. The floors notice a change for the worse.
 test("tells the kinds of work apart", () => {
-	expect(examples.length + more.length).toBeGreaterThanOrEqual(80);
-	expect(right([...examples, ...more])).toBeGreaterThanOrEqual(0.95);
-	expect(right(unseen)).toBeGreaterThanOrEqual(0.7);
+	const right = (name: "taught" | "unseen") => {
+		const all = examples(name);
+		return all.filter(({ kind, text }) => guess(text).kind === kind).length / all.length;
+	};
+	expect(right("unseen")).toBeGreaterThanOrEqual(0.9);
+	expect(right("taught")).toBeGreaterThanOrEqual(0.95);
+});
+
+test("says what it went by", () => {
+	const because = (text: string) => readKind({ model: "auto", messages: [user(text)], who }).because;
+	expect(because('Traceback (most recent call last):\n  File "a.py", line 3')).toMatch(
+		/^Read as code, from an error message/,
+	);
+	expect(because("Prove that the square root of 3 is irrational")).toMatch(/a request to work something out/);
 });
 
 test("goes by tools, format and length before words", () => {
