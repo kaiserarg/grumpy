@@ -75,3 +75,12 @@ test("a person adds, confirms, and takes back", async ({ page }) => {
 	await dialog.getByRole("button", { name: "Take back" }).click();
 	await expect(page.locator(".memory-legend .shaken strong")).toHaveText("2");
 });
+
+test("a project whose folder is gone says so", async ({ page }) => {
+	await page.getByRole("button", { name: /Project/ }).click();
+	await page.getByRole("option", { name: /^website/ }).click();
+	await expect(page.getByText("isn't at /home/ada/code/website any more")).toBeVisible();
+	await sound(page);
+	await page.goto("/memory");
+	await expect(page.locator(".memory-picture .light")).toHaveCount(18);
+});
