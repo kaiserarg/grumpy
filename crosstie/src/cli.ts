@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { join, posix, relative, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
 import type { By, Crosstie, Exec, Kind, Piece, Standing, State } from "./types.ts";
@@ -32,6 +32,9 @@ const HELP = `Crosstie: project memory that follows the code
   confirm ID              it is still true
   refute ID REASON        it is false on this commit
   withdraw ID REASON      take a piece back, everywhere; --run RUN for all that a run wrote
+  landed BRANCH [--to COMMIT]
+                          this branch came in with COMMIT (else the last one), as a squash that
+                          was changed on the way, which git can't tell. A commit id works too
   prove [ID]... [--yes] [--trust-all]
                           run the proofs of pieces to check. Asks first
   graph [ID or PATH] [--depth N]
@@ -65,6 +68,7 @@ const options = {
 	yes: { type: "boolean" },
 	"trust-all": { type: "boolean" },
 	depth: { type: "string" },
+	to: { type: "string" },
 } as const;
 type Options = ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>["values"];
 
@@ -81,6 +85,7 @@ const takes: Record<string, (keyof Options)[]> = {
 	confirm: [],
 	refute: [],
 	withdraw: ["run"],
+	landed: ["to"],
 	prove: ["yes", "trust-all"],
 	graph: ["depth", "at"],
 	sync: [],
@@ -151,8 +156,7 @@ async function main(): Promise<number> {
 		why: 1,
 		log: 0,
 		confirm: 1,
-		refute: 2,
-		withdraw: 2,
+		landed: 1,
 		graph: 1,
 		sync: 1,
 		mcp: 1,
@@ -267,7 +271,7 @@ async function main(): Promise<number> {
 					claim,
 					by: await signature(),
 					...(why && { why }),
-					...(tie && { ties: tie }),
+					...(tie && { ties: tie.map((name) => fromTop(git.root, name)) }),
 					...(slot && { slot }),
 					...(value !== undefined && { value }),
 					...(from && { from }),
@@ -291,9 +295,16 @@ async function main(): Promise<number> {
 			}
 			case "recall": {
 				const budget = whole(values.budget, "budget");
+				const files = values.file?.map((name) => fromTop(git.root, name));
+				for (const [i, file] of (files ?? []).entries()) {
+					if (!existsSync(resolve(git.root, fileIn(git.root, file))))
+						console.error(
+							visible(`There is no ${values.file![i]} here now. Looking for what is known of it.`),
+						);
+				}
 				const found = await (await memory()).recall({
 					...(rest.length && { query: rest.join(" ") }),
-					...(values.file && { files: values.file }),
+					...(files && { files }),
 					...(values.task && { task: values.task }),
 					...(budget && { budget }),
 					...(values.at && { at: values.at }),
@@ -307,7 +318,7 @@ async function main(): Promise<number> {
 			case "since": {
 				const found = await (await memory()).since(need(0, "the id of a run"));
 				if (values.json) json(found);
-				else if (!found.changes.length) console.log("Nothing changed.");
+				else if (!found.changes.length) console.log(visible(found.text) || "Nothing changed.");
 				else for (const change of found.changes) console.log(visible(changeOf(change)));
 				return 0;
 			}
@@ -385,7 +396,12 @@ async function main(): Promise<number> {
 					console.log(`${plural(hit.length, "piece")} of memory to check against what you changed:\n`);
 					list(hit);
 					console.log("\nLook at each, then: crosstie confirm ID, or crosstie refute ID REASON.");
-				} else if (interactive) console.log("Nothing to check.");
+				} else if (interactive) {
+					const more = all.length
+						? ` ${plural(all.length, "piece")} from before: crosstie log --state check.`
+						: "";
+					console.log(`Nothing to check in what you changed.${more}`);
+				}
 				return hit.length ? 1 : 0;
 			}
 			case "confirm": {
@@ -398,7 +414,11 @@ async function main(): Promise<number> {
 			}
 			case "refute": {
 				const id = need(0, "an id");
-				const standing = await (await memory()).refute(id, need(1, "a reason"), await signature());
+				const standing = await (await memory()).refute(
+					id,
+					need(1, "a reason") && rest.slice(1).join(" "),
+					await signature(),
+				);
 				if (values.json) json(standing);
 				else list([standing]);
 				return 0;
@@ -406,7 +426,7 @@ async function main(): Promise<number> {
 			case "withdraw": {
 				const what = values.run ? { run: values.run } : { piece: need(0, "an id, or --run RUN") };
 				if (values.run && rest.length > 1) throw new Refused("Give an id or --run, not both.");
-				const reason = need(values.run ? 0 : 1, "a reason");
+				const reason = need(values.run ? 0 : 1, "a reason") && rest.slice(values.run ? 0 : 1).join(" ");
 				const { run: _, ...by } = await signature();
 				const ids = await (await memory()).withdraw(what, reason, by);
 				if (values.json) json(ids);
@@ -415,6 +435,34 @@ async function main(): Promise<number> {
 						ids.length ? `Withdrew ${ids.map(short).join(", ")}.` : "There was nothing to withdraw.",
 					);
 				return ids.length ? 0 : 1;
+			}
+			case "landed": {
+				const find = async (name: string) => {
+					const found = await git.info(`${name}^{commit}`);
+					if (!found) throw new Refused(`There is no branch or commit "${name}" in this repository.`);
+					return found.oid;
+				};
+				const branch = need(0, "a branch, or the id of its last commit");
+				const [last, to] = [await find(branch), await find(values.to ?? "HEAD")];
+				const from = (await git.run(["rev-list", last, `^${to}`, "--"])).split("\n").filter(Boolean);
+				if (!from.length)
+					throw new Refused(`${branch} is part of ${short(to)} already. There is nothing to say.`);
+				const { run: _, ...by } = await signature();
+				const open = await memory();
+				const before = new Set(
+					(await open.standing(to)).flatMap((s) => (s.state === "elsewhere" ? s.piece.id : [])),
+				);
+				await open.landed(from, to, by);
+				const back = (await open.standing(to)).filter(
+					(s) => before.has(s.piece.id) && s.state !== "elsewhere",
+				);
+				if (values.json) json({ from, to, pieces: back.map(({ piece }) => piece.id) });
+				else {
+					const what = `${plural(from.length, "commit")} of ${visible(branch)} came in with ${short(to)}.`;
+					console.log(`${what} ${back.length ? "Known here now:" : "That brings nothing new here."}`);
+					list(back);
+				}
+				return 0;
 			}
 			case "prove":
 				return await prove(await memory(), git.root, proofs, rest, values, json);
@@ -466,6 +514,19 @@ async function main(): Promise<number> {
 	}
 }
 
+/** The file in "src/a.ts#name" or "src/a.ts:10-20". A name can have those signs in it too. */
+function fileIn(folder: string, text: string): string {
+	return existsSync(resolve(folder, text)) ? text : text.replace(/#.*$|:\d+(?:[-–]\d+)?$/su, "");
+}
+/** What someone in a folder further down types, seen from the top. A path from the top is fine too. */
+function fromTop(root: string, text: string): string {
+	const here = realpathSync(process.cwd());
+	const down = relative(root, here).replaceAll("\\", "/");
+	if (!down || down === ".." || down.startsWith("../") || !existsSync(resolve(here, fileIn(here, text))))
+		return text;
+	return text.startsWith("/") ? text : posix.join(down, text);
+}
+
 /** Files that differ from the last commit, staged or not. */
 async function changed(git: import("./git.ts").Git): Promise<string[]> {
 	const args = (await git.info("HEAD"))
@@ -475,8 +536,6 @@ async function changed(git: import("./git.ts").Git): Promise<string[]> {
 }
 /** Paths as someone in this folder types them, from the top of the repository. */
 async function paths(git: import("./git.ts").Git, typed: string[]): Promise<string[]> {
-	const { relative, resolve } = await import("node:path");
-	const { realpathSync } = await import("node:fs");
 	const here = realpathSync(process.cwd());
 	return typed.map((path) => {
 		const from = relative(git.root, resolve(here, path)).replaceAll("\\", "/");

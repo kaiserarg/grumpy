@@ -412,6 +412,9 @@ export function openTies(where: string | Git): Ties {
 		const { path, symbol, lines } = asked;
 		if (symbol && lines)
 			throw new TieError(`Tie to ${path}#${symbol} or to ${path}:${lines.join("-")}, not to both.`);
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: they are what we look for
+		if (/[\u0000-\u001f\u007f]/.test(path))
+			throw new TieError(`${JSON.stringify(path)} has a control character in its name. Those aren't kept.`);
 		if (!inside(path))
 			throw new TieError(`"${path}" is not a file in this repository. Give a path from its top folder.`);
 		const id = now.id(path);
@@ -422,6 +425,11 @@ export function openTies(where: string | Git): Ties {
 				.run(["check-ignore", "--", `./${path}`], { env: { GIT_LITERAL_PATHSPECS: "0" } })
 				.catch((error: GitError) => {
 					if (error instanceof GitError && error.code === 1) return "";
+					const module = /is in submodule '(.+)'/.exec(error.message)?.[1];
+					if (module) {
+						const why = `${module} is another repository, with a memory of its own`;
+						throw new TieError(`${why}. Tie to a file in this one.`);
+					}
 					throw error;
 				});
 			if (ignored)
@@ -487,6 +495,8 @@ export function openTies(where: string | Git): Ties {
 			const known = recalled(git, blob, key);
 			if (known !== undefined) return known !== null;
 			let spot = await look(git, blob, tie.path, tie, tie.hash);
+			// A partial clone may lack it for now. That is no answer to keep.
+			if (!spot && !(await code(git, blob, tie.path))) return false;
 			if (spot?.hash !== tie.hash && tie.symbol) {
 				const file = await code(git, blob, tie.path);
 				const name = tie.symbol.split(".").at(-1)!;
