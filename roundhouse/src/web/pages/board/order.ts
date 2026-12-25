@@ -7,12 +7,6 @@ export const byRank = (a: Task, b: Task) =>
 		? b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id
 		: a.rank - b.rank || a.id - b.id;
 
-export const needsPerson = (task: Task) =>
-	task.approvals > 0 ||
-	!!task.stuck ||
-	(task.state === "review" &&
-		(task.landing === null || !["waiting", "checking"].includes(task.landing.state)));
-
 /** The tasks after `id` moves to `state`, in front of `before`; null or left out: last. */
 export function placed(tasks: Task[], id: number, state: TaskState, before?: number | null): Task[] {
 	const moved = tasks.find((task) => task.id === id);

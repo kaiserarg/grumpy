@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { type Project, type StepRow, stateNames, type Task, TaskState } from "../../../shared/board.ts";
+import type { Project, StepRow, Task, TaskState } from "../../../shared/board.ts";
 import type { LiveEvent } from "../../../shared/live.ts";
+import { stateNames, stepLine } from "../../../shared/task.ts";
 import { api, queries, read, useEvents, useLive } from "../../lib/data.ts";
 import { Button, Choice, Lamp, Page, Problem, Select, Stepper, say } from "../../ui/index.tsx";
 import { lastProject } from "../Board.tsx";
 import { AddProject } from "./AddProject.tsx";
 import { Column } from "./Column.tsx";
 import { FirstStart } from "./FirstStart.tsx";
-import { byRank, needsPerson, placed } from "./order.ts";
+import { byRank, placed } from "./order.ts";
 import { Split } from "./Split.tsx";
 
 type Data = { project: Project; tasks: Task[] };
-const states = TaskState.options;
+const states = Object.keys(stateNames) as TaskState[];
 const failed = (error: unknown) => say(error instanceof Error ? error.message : String(error));
 
 export function ProjectBoard() {
@@ -41,7 +42,7 @@ export function ProjectBoard() {
 			(event: LiveEvent) => {
 				if (event.topic !== "runs" || !event.data) return;
 				const { run, step } = event.data as StepRow;
-				const last = step.type === "tool" ? step.title : step.type === "note" ? step.text : null;
+				const last = stepLine(step);
 				if (!last) return;
 				queries.setQueryData<Data>(
 					key,
@@ -123,7 +124,7 @@ export function ProjectBoard() {
 			</Page>
 		);
 
-	const waiting = tasks.filter(needsPerson).length;
+	const waiting = project.needsYou;
 	const visible = shown ?? (project.counts.review ? "review" : project.counts.working ? "working" : "ready");
 	return (
 		<main className="board">

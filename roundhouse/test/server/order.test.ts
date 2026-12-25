@@ -1,9 +1,18 @@
 import { expect, test } from "vitest";
 import type { Task, TaskState } from "../../src/shared/board.ts";
-import { beforeOf, byRank, needsPerson, placed } from "../../src/web/pages/board/order.ts";
+import { beforeOf, byRank, placed } from "../../src/web/pages/board/order.ts";
 
 const task = (id: number, state: TaskState, more: Partial<Task> = {}) =>
-	({ id, state, rank: id, updatedAt: "2026-01-01", approvals: 0, stuck: null, landing: null, ...more }) as Task;
+	({
+		id,
+		state,
+		rank: id,
+		updatedAt: "2026-01-01",
+		approvals: 0,
+		stuck: null,
+		landing: null,
+		...more,
+	}) as Task;
 const list = [1, 2, 3, 4].map((id) => task(id, "ready"));
 const ids = (tasks: Task[], state: TaskState) =>
 	tasks
@@ -34,17 +43,10 @@ test("a card from another column goes in between, first, last or alone", () => {
 });
 
 test("landed shows the newest first", () => {
-	const landed = [task(1, "landed", { updatedAt: "2026-01-02" }), task(2, "landed", { updatedAt: "2026-01-03" })];
+	const landed = [
+		task(1, "landed", { updatedAt: "2026-01-02" }),
+		task(2, "landed", { updatedAt: "2026-01-03" }),
+	];
 	expect(ids(landed, "landed")).toEqual([2, 1]);
 	expect(ids(placed([...landed, task(3, "review")], 3, "landed"), "landed")[0]).toBe(3);
-});
-
-test("only what waits for a person is counted", () => {
-	const review = (state: string) => task(1, "review", { landing: { state } as Task["landing"] });
-	expect(needsPerson(review("checking"))).toBe(false);
-	expect(needsPerson(review("passed"))).toBe(true);
-	expect(needsPerson(review("failed"))).toBe(true);
-	expect(needsPerson(task(1, "ready", { stuck: "Which one?" }))).toBe(true);
-	expect(needsPerson(task(1, "working", { approvals: 1 }))).toBe(true);
-	expect(needsPerson(task(1, "working"))).toBe(false);
 });

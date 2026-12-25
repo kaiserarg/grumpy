@@ -9,7 +9,8 @@ import {
 	useDragAndDrop,
 } from "react-aria-components";
 import { useNavigate } from "react-router";
-import { type Project, stateNames, type Task, type TaskState, whyNot } from "../../../shared/board.ts";
+import type { Project, Task, TaskState } from "../../../shared/board.ts";
+import { stateNames, whyNot } from "../../../shared/task.ts";
 import { api, read } from "../../lib/data.ts";
 import { ago, duration, money } from "../../lib/words.ts";
 import { Button, IconButton, Lamp, Menu, say } from "../../ui/index.tsx";
@@ -245,16 +246,16 @@ function Status({ task, byId }: { task: Task; byId: Map<number, Task> }) {
 			{more && <span className="more">{more}</span>}
 		</>
 	);
-	if (task.approvals)
-		return line(<Lamp state="look">Needs a yes</Lamp>, "It wants to run a command.");
+	if (task.approvals) return line(<Lamp state="look">Needs a yes</Lamp>, "It wants to run a command.");
 	if (task.stuck) return line(<Lamp state="look">Stuck</Lamp>, task.stuck);
 	if (task.state === "landed") return line(<span className="quiet">{ago(task.updatedAt, now)}</span>);
 	if (task.state === "review") {
 		const at = task.landing?.state;
-		if (at === "waiting") return line(<Lamp state="idle">In line</Lamp>);
 		if (at === "checking") return line(<Lamp state="work">Checking</Lamp>);
 		if (at === "failed") return line(<Lamp state="halt">Checks failed</Lamp>, task.landing?.note);
-		return line(<Lamp state="look">Ready for you</Lamp>, task.run?.note);
+		if (at === "passed") return line(<Lamp state="look">Ready for you</Lamp>, task.landing?.note);
+		if (at === "stopped") return line(<Lamp state="idle">Checks stopped</Lamp>, task.landing?.note);
+		return line(<Lamp state="idle">In line</Lamp>);
 	}
 	if (task.run && !task.run.endedAt)
 		return line(

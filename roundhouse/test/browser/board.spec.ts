@@ -1,0 +1,137 @@
+import type { Page } from "@playwright/test";
+import { expect, sound, test } from "./base.ts";
+
+const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name}`) });
+const card = (page: Page, title: string) => page.getByRole("row", { name: new RegExp(title) });
+const titles = (page: Page, name: string) => column(page, name).locator(".board-card .title");
+const open = async (page: Page, project = "timetable") => {
+	await page.goto(`/board/${project}`);
+	await expect(page.getByRole("heading", { name: "Board", level: 1 })).toBeVisible();
+};
+async function drag(page: Page, from: string, to: string) {
+	const start = (await card(page, from).boundingBox())!;
+	const end = (await card(page, to).boundingBox())!;
+	await page.mouse.move(start.x + 60, start.y + 12);
+	await page.mouse.down();
+	await page.mouse.move(start.x + 80, start.y + 30, { steps: 4 });
+	await page.mouse.move(end.x + 60, end.y + 4, { steps: 10 });
+}
+
+for (const [width, colorScheme] of [
+	[1440, "light"],
+	[1024, "dark"],
+	[390, "dark"],
+] as const)
+	test(`board, ${width} wide, ${colorScheme}`, async ({ page }) => {
+		await page.emulateMedia({ colorScheme });
+		await page.setViewportSize({ width, height: 900 });
+		await open(page);
+		await expect(page.locator(".board-card:visible").first()).toBeVisible();
+		await sound(page);
+	});
+
+test("says who is on what, what waits, and what needs a person", async ({ page }) => {
+	await open(page);
+	await expect(card(page, "Search stations")).toContainText("Agent");
+	await expect(card(page, "Search stations")).toContainText("pnpm vitest run test/search.test.ts");
+	await expect(card(page, "Show delays")).toContainText("After");
+	await expect(card(page, "Upgrade to the new")).toContainText("Needs a yes");
+	await expect(card(page, "Export the timetable")).toContainText("Ready for you");
+	await expect(page.getByText("3 tasks need you")).toBeVisible();
+	await expect(page.getByRole("link", { name: /Board/ }).locator(".count")).toBeVisible();
+	// Pointing at one shows what it hangs on, both ways.
+	await card(page, "Add a table for delays").hover();
+	await expect(card(page, "Search stations").locator(".tie")).toBeVisible();
+	await expect(card(page, "Show delays").locator(".tie")).toBeVisible();
+	await expect(card(page, "Map view").locator(".tie")).toHaveCount(0);
+});
+
+test("a card is dragged into place, and it is still there after a reload", async ({ page }) => {
+	await open(page);
+	await drag(page, "Map view", "Add a table for delays");
+	// Where it can't go says why.
+	await expect(column(page, "Working")).toContainText("Agents take tasks from Ready by themselves.");
+	await page.mouse.up();
+	await expect(titles(page, "Ready").first()).toHaveText("Map view");
+	await page.reload();
+	await expect(titles(page, "Ready").first()).toHaveText("Map view");
+	await drag(page, "Map view", "Retry uploads");
+	await page.mouse.up();
+	await expect(titles(page, "Ready").first()).toHaveText("Map view");
+});
+
+test("a card is moved with the keyboard alone, and from its menu", async ({ page }) => {
+	await open(page);
+	await card(page, "A quiet mode").focus();
+	await page.keyboard.press("ArrowRight");
+	await page.keyboard.press("Enter");
+	await expect(
+		column(page, "Ready")
+			.locator("[data-drop-target]")
+			.or(column(page, "Ideas").locator("[data-drop-target]"))
+			.first(),
+	).toBeAttached();
+	await page.keyboard.press("Tab");
+	await page.keyboard.press("Enter");
+	await expect(titles(page, "Ready").filter({ hasText: "A quiet mode" })).toHaveCount(1);
+	await card(page, "Map view").hover();
+	await card(page, "Map view")
+		.getByRole("button", { name: /More for/ })
+		.click();
+	await page.getByRole("menuitem", { name: "Move to Ready" }).click();
+	await expect(titles(page, "Ready").last()).toHaveText("Map view");
+});
+
+test("tasks are added one after the other without the mouse", async ({ page }) => {
+	await open(page, "website");
+	await expect(column(page, "Ready")).toContainText("Agents take tasks from the top");
+	await page.keyboard.press("n");
+	const field = page.getByLabel("New task");
+	await field.pressSequentially("Write the front page");
+	await page.keyboard.press("Enter");
+	await expect(column(page, "Ready").getByRole("status")).toContainText("is added");
+	await field.pressSequentially("Pick a font, not Inter");
+	await page.keyboard.press("Enter");
+	await expect(titles(page, "Ready")).toHaveText(["Write the front page", "Pick a font, not Inter"]);
+	await page.keyboard.press("Escape");
+	await expect(field).toHaveCount(0);
+});
+
+test("the first agents start only after saying what that means", async ({ page }) => {
+	await open(page, "website");
+	const agents = page.getByRole("textbox", { name: "Agents at work" });
+	await page.getByRole("button", { name: /Increase/ }).click();
+	const dialog = page.getByRole("dialog", { name: "Start an agent" });
+	await expect(dialog).toContainText("What it costs");
+	await expect(dialog).toContainText("this project has no checks yet");
+	await dialog.getByRole("button", { name: "Not now" }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(agents).toHaveValue("0");
+});
+
+test.describe("on a phone", () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+	test("shows one column at a time, and moves cards from their menu", async ({ page }) => {
+		await open(page);
+		await expect(page.locator(".board-column:visible")).toHaveCount(1);
+		await page.getByRole("radio", { name: /^Ideas/ }).click();
+		await expect(card(page, "Map view")).toBeVisible();
+		await card(page, "Map view")
+			.getByRole("button", { name: /More for/ })
+			.click();
+		await page.getByRole("menuitem", { name: "Move to Ready" }).click();
+		await expect(card(page, "Map view")).toBeHidden();
+		await page.getByRole("radio", { name: /^Ready/ }).click();
+		await expect(card(page, "Map view")).toBeVisible();
+	});
+});
+
+test.describe("a project that is gone", () => {
+	test.use({ mayRefuse: true });
+	test("says so and leads back", async ({ page }) => {
+		await page.goto("/board/nope");
+		await expect(page.getByRole("alert")).toContainText("There is no such project.");
+		await page.getByRole("button", { name: "Go to your projects" }).click();
+		await expect(page).toHaveURL(/\/board\/(?!nope)\w+/);
+	});
+});

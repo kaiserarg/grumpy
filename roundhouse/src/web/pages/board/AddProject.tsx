@@ -19,7 +19,7 @@ export function AddProject({ open, onClose }: { open: boolean; onClose: () => vo
 		// Suggestions only: when they fail, the path can still be typed.
 		const timer = setTimeout(async () => {
 			const found = await read(api.board.folders.$get({ query: { q: path } })).catch(() => null);
-			if (found && !gone) setFolders(found.folders);
+			if (found && !gone) setFolders(found.folders.map((folder) => folder.path));
 		}, 120);
 		return () => {
 			gone = true;

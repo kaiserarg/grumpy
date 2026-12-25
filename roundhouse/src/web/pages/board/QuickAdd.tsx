@@ -14,7 +14,9 @@ export function QuickAdd({ project, onClose }: { project: string; onClose: () =>
 		setTitle("");
 		setError(null);
 		try {
-			const task = await read(api.board.projects[":project"].tasks.$post({ param: { project }, json: { title: wanted } }));
+			const task = await read(
+				api.board.projects[":project"].tasks.$post({ param: { project }, json: { title: wanted } }),
+			);
 			setAdded(task.number);
 			void queries.invalidateQueries({ queryKey: ["board"] });
 		} catch (problem) {

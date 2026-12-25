@@ -1,5 +1,5 @@
 import type { Project } from "../../../shared/board.ts";
-import { workerNames } from "../../../shared/board.ts";
+import { workerNames } from "../../../shared/task.ts";
 import { Button, Dialog } from "../../ui/index.tsx";
 
 /** What starting agents means, said once per project, before the first of them runs. */
