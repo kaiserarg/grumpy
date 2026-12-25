@@ -1,0 +1,105 @@
+# quick
+what's the population of iceland
+how do I reset my airpods
+is it rude to leave chopsticks standing in rice
+why do fingers wrinkle in water
+how much is a stone in kilos
+hmm not quite, the blue one
+what does the G in GDP stand for
+who sings that song that goes "take me home, country roads"
+what's a quick lunch with eggs and spinach
+can you hear me
+what is a semaphore
+how do I list hidden files on linux
+is redis single threaded
+which way does the toilet paper go
+how long is the flight from london to oslo
+when did queen elizabeth die
+whats the word for someone who loves books
+does sqlite support json
+fun things to do in ghent on a rainy day
+ok do that
+is 5 stars in amazon reviews trustworthy
+what's the difference between baking soda and baking powder
+# writing
+write a bio for my dog's instagram account
+Can you make my cover letter opening punchier? I am applying for the position of sales assistant that I saw on your website.
+help me reply to a client who is angry about a delay
+write two paragraphs about why our village needs a playground
+put this into nicer words: your presentation was boring
+a short story about a lighthouse, for a seven year old
+translate this into dutch: thanks for the lovely evening
+I need a name and a tagline for a small company that fixes old radios
+write the text for a poster about our jumble sale
+turn this into a haiku: the bus was late again
+Make it sound like Shakespeare: I forgot my umbrella
+draft a message to my flatmates about the dishes
+check my spelling please: I definately beleive its going to rain
+write an introduction for a talk on bees at the town hall
+could you write a recommendation for my student Mia, she is curious and organised
+summarise the meeting: we agreed on the new logo, moved launch to June and dropped the podcast
+an anniversary message for my wife, ten years, not soppy
+write a complaint about noise from the building site next door
+rewrite as a list of polite requests: no shoes, no smoking, no loud music
+describe my handmade candles for an online shop
+# code
+how do I read environment variables in node
+write a function that checks whether two strings are anagrams
+my css transition doesn't run when the element is removed
+TypeError: unsupported operand type(s) for +: 'int' and 'str'
+make the header fixed when scrolling
+rust: how do I return an error from main
+add an index on orders.customer_id and explain the plan
+what's wrong here\n\nif name == "bob"\n    print("hi")
+create a table called invoices with an id, an amount and a due date
+convert this json to a typescript interface: {"id": 1, "tags": ["a"]}
+write a pre-commit hook that runs the linter
+the page flashes white before dark mode loads, how can I fix it
+jq command to get all names from an array of objects
+the api should return 404 instead of 500 when the user doesn't exist
+how do you deep clone an object in javascript
+generate a random password in bash
+replace moment with date-fns in this project
+kubectl says CrashLoopBackOff, how do I see why
+write an ansible playbook that installs nginx
+why does array.sort() put 10 before 2
+debounce the search box so it doesn't call the server on every key
+write a simple chess board in html canvas
+# hard
+Is it worth refinancing my mortgage from 5.1% to 4.3% if it costs 3,000 and I move in four years?
+prove that a graph with all even degrees has an eulerian circuit
+we have one test environment and four teams fighting over it. what are our options and which would you pick?
+how many handshakes happen if 12 people all shake hands once? explain
+design a system that sends 5 million push notifications in ten minutes
+my plant gets brown leaf tips although I water it well. go through the possible reasons
+Two doors, two guards, one always lies. What single question gets me to the right door, and why does it work?
+should schools ban phones? give the best case for each side, then your view
+a snail climbs 3 m by day and slips 2 m by night in a 10 m well. when is it out?
+explain why the halting problem can't be solved
+what are the risks of giving every employee admin rights on their laptop, and what would you do instead?
+evaluate our plan to cut prices by 20% to win back customers
+our sensors disagree by 3 degrees. how would you find out which one is right?
+which is the better bet for a solo developer in 2026: a mobile app or a browser extension? reason it out
+x + 1/x = 3. what is x^3 + 1/x^3?
+plan a move to a new office for 40 people with no lost working days
+is democracy the best system we have? argue carefully
+why would a database choose a full scan although there is an index?
+if I flip a coin 10 times and get 9 heads, what should I believe about the coin?
+how do I split an inheritance fairly between three siblings when one cared for our parents for years
+# extract
+give me the names of the animals in this sentence: the fox chased the hen past a goat
+which city is the event in? "Join us at the Harbour Hall, Bristol, on 9 May"
+turn these into a list: milk eggs bread and two lemons
+what's the iban in this: pay to NL91 ABNA 0417 1643 00 before friday
+is this comment sarcastic, yes or no: oh great, another monday
+sort by last name: Zoe Adams, Al Zimmer, Kay Moss
+get the start and end time from "the workshop runs from 9:30 until 16:00 with a lunch break"
+put into columns date, amount: 3 May 20 euros, 7 May 35 euros
+label each as fact or opinion: The sky is blue. Jazz is boring.
+how many questions are in this text: Who are you? I am Bo. Where is Al?
+extract company and job title: Dana Fox, Head of Sales at Brightline Ltd
+which of these words are verbs: run, table, eat, green
+pick out all the measurements: a 20 cm pot, 1.5 l of water and 300 g of rice
+to json please: Lisbon 19 degrees sunny, Oslo 4 degrees snow
+does this email need an answer? "FYI, the car park is closed tomorrow."
+find the names of medicines in this note: patient takes ibuprofen and was given amoxicillin

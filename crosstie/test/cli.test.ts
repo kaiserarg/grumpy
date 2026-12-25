@@ -75,6 +75,57 @@ test("it stops a commit from a hook, and works from a folder below", async () =>
 	});
 });
 
+test("paths as they are typed in a folder, and reasons without quotes", async () => {
+	const root = repo();
+	const app = join(root, "app");
+	mkdirSync(join(app, "src"), { recursive: true });
+	for (const name of ["app/src/a.ts", "app/src/b#c.ts", "top.ts"]) writeFileSync(join(root, name), CODE);
+	sh(root, "add", "-A");
+	sh(root, "commit", "-qm", "Files");
+	const tied = async (tie: string) =>
+		(await remember(app, `The file ${tie} has a port`, "--kind", "fact", "--tie", tie)).ties[0];
+	const first = await tied("src/a.ts#port");
+	expect(first).toMatchObject({ path: "app/src/a.ts", symbol: "port" });
+	expect(await tied("./src/a.ts:1-2")).toMatchObject({ path: "app/src/a.ts", lines: [1, 2] });
+	expect(await tied("src/b#c.ts")).toMatchObject({ path: "app/src/b#c.ts" });
+	expect(await tied("../top.ts")).toMatchObject({ path: "top.ts" });
+	expect(await tied("top.ts#port")).toMatchObject({ path: "top.ts", symbol: "port" });
+	expect((await run(app, "recall", "--file", "src/a.ts")).out).toContain("The file src/a.ts#port has a port");
+	expect((await run(app, "recall", "--file", "src/none.ts")).err).toContain("There is no src/none.ts");
+	const [{ piece }] = JSON.parse((await run(root, "log", "--json")).out);
+	expect((await run(app, "refute", piece.id, "it", "has", "none")).out).toContain("it has none.");
+	expect(await run(join(root, ".git"), "log")).toMatchObject({
+		code: 2,
+		err: expect.stringMatching(/no files/),
+	});
+});
+
+test("a squash that was changed on the way in is told by hand", async () => {
+	const root = repo();
+	sh(root, "switch", "-qc", "feature");
+	for (const name of ["one.txt", "two.txt"]) {
+		writeFileSync(join(root, name), "1\n");
+		sh(root, "add", "-A");
+		sh(root, "commit", "-qm", name);
+	}
+	const piece = await remember(root, "The numbers start at one", "--kind", "decision");
+	sh(root, "switch", "-q", "main");
+	writeFileSync(join(root, "main.txt"), "m\n");
+	sh(root, "merge", "-q", "--squash", "feature");
+	sh(root, "add", "-A");
+	sh(root, "commit", "-qm", "Feature, and more");
+	expect((await run(root, "recall", "numbers")).out).toContain("Nothing is known");
+	const said = await run(root, "landed", "feature");
+	expect(said).toMatchObject({ code: 0, out: expect.stringContaining("2 commits of feature") });
+	expect(said.out).toContain(piece.id.slice(0, 8));
+	expect((await run(root, "recall", "numbers")).out).toContain("The numbers start at one");
+	expect(await run(root, "landed", "main")).toMatchObject({
+		code: 2,
+		err: expect.stringContaining("already"),
+	});
+	expect(await run(root, "landed", "--to", "HEAD", "nope")).toMatchObject({ code: 2 });
+});
+
 test("a proof from someone else doesn't run because --yes was given", async () => {
 	const remote = temp();
 	sh(remote, "init", "-q", "--bare");
@@ -126,7 +177,8 @@ test("mistakes are named, with exit code 2 and no stack", async () => {
 		[["recall", "--fil", "x"], "--fil"],
 		[["show", "abcdef"], "no piece abcdef"],
 		[["refute", "abcdef"], "needs a reason"],
-		[["refute", "abcdef", "two", "words"], "quotes"],
+		[["refute", "abcdef", "two", "words"], 'no piece "abcdef"'],
+		[["show", "abcdef", "two"], "quotes"],
 		[["sync"], "no remote"],
 	] as [string[], string][]) {
 		const result = await run(root, ...args);
