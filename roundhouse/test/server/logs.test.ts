@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { chooseLogs, logStates, readLogs } from "../../src/server/quota/logs.ts";
+import { addQuota, quotas } from "../../src/server/quota/quotas.ts";
+import { NewQuota } from "../../src/shared/quota.ts";
 import { testApp } from "./helpers.ts";
 
 async function setup() {
@@ -74,6 +76,22 @@ test("nothing is read before a person said yes", async () => {
 	expect(rows()).toEqual([]);
 	expect(hub.db.all("SELECT * FROM usage_hours WHERE requests <> 0")).toEqual([]);
 	expect((await call("/api/logs/other", { method: "DELETE" })).status).toBe(404);
+});
+
+test("a limit on a plan warns when the logs show it was reached, and says when nothing is read", async () => {
+	const { hub, path } = await setup();
+	const limit = addQuota(
+		hub,
+		NewQuota.parse({ scope: { type: "source", id: "claude-code" }, unit: "tokens", amount: 50, span: "5h" }),
+	);
+	expect(limit.words).toMatch("logs aren't read");
+	const warnings: unknown[] = [];
+	hub.bus.listen((event) => event.topic === "quotas" && event.data && warnings.push(event.data));
+	writeFileSync(path(FILE), claude("m1", 5, { timestamp: hub.now().toISOString() }));
+	chooseLogs(hub, { "claude-code": true });
+	await readLogs(hub);
+	expect(warnings).toEqual([{ warning: expect.stringMatching(/^The limit on Claude Code/), hard: true }]);
+	expect(quotas(hub)[0]!.words).toMatch(/^Used up\. There is room again/);
 });
 
 test("Claude Code: a message counts once, at its fullest, wherever it is repeated", async () => {
