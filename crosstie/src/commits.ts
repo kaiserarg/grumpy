@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Git } from "./git.ts";
+import { type Git, GitError } from "./git.ts";
 
 /** A commit, and what to compare it with: its first parent, or for a whole branch the commit it left from. */
 export type Step = { commit: string; base?: string };
@@ -47,6 +47,8 @@ const SCHEMA = `
 /** Settings of the person or the repository must not change what we read. */
 const PLAIN = ["--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short"];
 const BATCH = 500;
+/** For a change that we couldn't read. It is like no other. */
+const unread = (step: Step): Patch => ({ patch: `?${stepKey(step)}`, unpatch: `!${stepKey(step)}` });
 
 export const stepKey = (step: Step) => (step.base ? `${step.base}..${step.commit}` : step.commit);
 const digest = (text: string) => createHash("sha256").update(text).digest("base64url").slice(0, 22);
@@ -192,29 +194,29 @@ export class Commits {
 
 	async patches(steps: Step[], parent: (commit: string) => string | null): Promise<Map<string, Patch>> {
 		const find = this.#db.prepare("SELECT * FROM patch WHERE step = ?");
-		const unread = unique(steps).filter((step) => {
+		const missing = unique(steps).filter((step) => {
 			const key = stepKey(step);
 			if (this.#patches.has(key)) return false;
 			const row = find.get(key) as (Patch & { step: string }) | undefined;
 			if (row) this.#patches.set(key, row);
 			return !row;
 		});
-		for (let i = 0; i < unread.length; i += BATCH) {
-			const batch = unread.slice(i, i + BATCH);
+		for (let i = 0; i < missing.length; i += BATCH) {
+			const batch = missing.slice(i, i + BATCH);
 			const patches = await this.#patchesOf(batch, parent);
 			const keep = this.#db.prepare("INSERT OR IGNORE INTO patch VALUES (?, ?, ?)");
 			this.#db.exec("BEGIN IMMEDIATE");
 			batch.forEach((step, n) => {
-				const { patch, unpatch } = patches[n]!;
+				const { patch, unpatch } = patches[n] ?? unread(step);
 				this.#patches.set(stepKey(step), { patch, unpatch });
-				keep.run(stepKey(step), patch, unpatch);
+				if (patches[n]) keep.run(stepKey(step), patch, unpatch);
 			});
 			this.#db.exec("COMMIT");
 		}
 		return this.#patches;
 	}
 
-	async #patchesOf(batch: Step[], parent: (commit: string) => string | null): Promise<Patch[]> {
+	async #patchesOf(batch: Step[], parent: (commit: string) => string | null): Promise<(Patch | null)[]> {
 		try {
 			const text = await this.#git.bytes(
 				[
@@ -230,10 +232,12 @@ export class Commits {
 			if (patches.length !== batch.length) throw new Error("Git's patches couldn't be read.");
 			return patches;
 		} catch (error) {
+			// A partial clone without its remote. The commit messages and the ids of the files have to do.
+			if (error instanceof GitError && error.isAway) return batch.map(() => null);
 			// Too much text for one string. Half of it may fit.
 			const { code } = error as { code?: string };
 			if (code !== "ERR_STRING_TOO_LONG" && code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") throw error;
-			if (batch.length === 1) return [{ patch: "", unpatch: "" }];
+			if (batch.length === 1) return [unread(batch[0]!)];
 			const middle = batch.length >> 1;
 			const first = await this.#patchesOf(batch.slice(0, middle), parent);
 			return [...first, ...(await this.#patchesOf(batch.slice(middle), parent))];
