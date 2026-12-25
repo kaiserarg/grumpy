@@ -30,7 +30,7 @@ export function ModePicker() {
 			<Select label="Mode" options={options} value={mode} onChange={change} />
 			<p aria-live="polite">{line}</p>
 			{tightest && (
-				<Link to="/usage" aria-label={`Usage. ${tightest.label}: ${tightest.words}`}>
+				<Link to="/usage">
 					<Meter
 						label={tightest.label}
 						words={`${Math.min(100, Math.round(share * 100))}%`}

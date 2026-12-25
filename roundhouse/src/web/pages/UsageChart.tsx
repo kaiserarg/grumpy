@@ -6,7 +6,13 @@ import { count, money, short } from "../lib/words.ts";
 const isMoney = (measure: Measure) => measure === "paid" || measure === "covered";
 export const amount = (measure: Measure, n: number) => (isMoney(measure) ? money(n) : count(n));
 const onAxis = (measure: Measure, n: number) =>
-	isMoney(measure) ? (n >= 1000 ? `$${short(n)}` : `$${+n.toFixed(4)}`) : short(n);
+	isMoney(measure)
+		? n >= 1000
+			? `$${short(n)}`
+			: n >= 10 || n === 0
+				? `$${+n.toFixed(2)}`
+				: `$${n.toFixed(n < 0.1 && n * 100 !== Math.round(n * 100) ? 4 : 2)}`
+		: short(n);
 
 const format = (at: string, options: Intl.DateTimeFormatOptions, zone: string) =>
 	new Date(at).toLocaleString("en-US", { timeZone: zone, hourCycle: "h23", ...options });
@@ -174,7 +180,11 @@ export function UsageChart(props: {
 									);
 								})}
 								{(starts.length - 1 - i) % every === 0 && (
-									<text x={x + thick / 2} y={height - 7} textAnchor="middle">
+									<text
+										x={i === starts.length - 1 ? width : x + thick / 2}
+										y={height - 7}
+										textAnchor={i === starts.length - 1 ? "end" : "middle"}
+									>
 										{columnName(range, start, zone)}
 									</text>
 								)}

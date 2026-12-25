@@ -35,7 +35,7 @@ function answer(limits: QuotaState[]): { title: string; more: string; state: Sta
 	if (!on.length) return null;
 	const [worst] = on.toSorted((a, b) => b.pressure - a.pressure || shareOf(b) - shareOf(a));
 	if (!worst) return null;
-	const name = `${worst.label}${worst.named ? "" : ` for ${worst.about}`}`;
+	const name = worst.named ? `“${worst.label}”` : `The ${worst.label} for ${worst.about}`;
 	if (shareOf(worst) >= 1) return { title: `${name} is used up`, more: worst.words, state: "halt" };
 	const out = runsOut(worst);
 	if (out) return { title: `${name} runs out ${due(out)}`, more: worst.words, state: "look" };
@@ -370,7 +370,11 @@ function RequestRow({ row }: { row: Request }) {
 						{row.error && <p>{row.error}</p>}
 						<p className="quiet">
 							{[
-								new Date(row.at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "medium" }),
+								new Date(row.at).toLocaleString("en-US", {
+									dateStyle: "medium",
+									timeStyle: "medium",
+									hourCycle: "h23",
+								}),
 								`${count(row.input)} tokens in`,
 								row.cached > 0 && `${count(row.cached)} read from cache`,
 								`${count(row.output)} out`,

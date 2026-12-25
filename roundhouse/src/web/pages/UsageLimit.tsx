@@ -31,7 +31,7 @@ const units: { id: Unit; label: string }[] = [
 ];
 const spans = (["5h", "day", "week", "month"] as const).map((id) => ({
 	id: id as Span,
-	label: spanNames[id],
+	label: spanNames[id].replace(/^./, (first) => first.toUpperCase()),
 }));
 
 /** A moment as a datetime field wants it: on this machine's clock, without a zone. */

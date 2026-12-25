@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { RouterProvider as AriaRouter } from "react-aria-components";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useHref, useNavigate } from "react-router";
+import "./lib/strict.ts"; // before anything that brings zod
 import "./base.css";
 import { listen, queries } from "./lib/data.ts";
 import { routes } from "./routes.tsx";

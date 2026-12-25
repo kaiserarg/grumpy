@@ -97,21 +97,23 @@ function usage(hub: Hub) {
 								mode: "auto",
 								chosen: model,
 								why: "Best at code for you, and there is plenty left this month.",
-								considered: models.map(([id], i) =>
-									i === 3
-										? { model: id, score: 0, out: "It reads 40,000 tokens at most, and this needs 61,000." }
-										: {
-												model: id,
-												score: id === model ? 0.82 : 0.6 - i * 0.1,
-												parts: {
-													quality: 0.9 - i * 0.2,
-													cost: 0.2 + i * 0.3,
-													speed: 0.6,
-													quota: 1,
-													sticky: id === model ? 1 : 0,
+								considered: models
+									.map(([id], i) =>
+										i === 3
+											? { model: id, score: 0, out: "It reads 40,000 tokens at most, and this needs 61,000." }
+											: {
+													model: id,
+													score: id === model ? 0.82 : 0.6 - i * 0.1,
+													parts: {
+														quality: 0.9 - i * 0.2,
+														cost: 0.2 + i * 0.3,
+														speed: 0.6,
+														quota: 1,
+														sticky: id === model ? 1 : 0,
+													},
 												},
-											},
-								),
+									)
+									.sort((a, b) => b.score - a.score),
 							} satisfies Decision),
 			});
 		}

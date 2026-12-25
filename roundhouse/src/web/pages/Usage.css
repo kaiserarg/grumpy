@@ -160,7 +160,7 @@
 	padding-block: 6px;
 }
 
-.usage-ledger td {
+.usage-ledger > tbody > tr > td {
 	padding-block: 8px;
 }
 .usage-ledger .when {
@@ -176,11 +176,11 @@
 .usage-ledger .model .button svg {
 	flex: none;
 }
-.usage-ledger .detail td {
-	padding: 4px 0 20px 16px;
+.usage-ledger > tbody > .detail > td {
+	padding: 12px 16px 20px;
 	background: var(--field);
 }
-.usage-ledger .detail td > * + * {
+.usage-ledger .detail > td > * + * {
 	margin-top: 8px;
 }
 
@@ -246,6 +246,24 @@
 	}
 	.usage-cut {
 		width: 100%;
+	}
+	/* A grid, so that the scores in an opened row scroll by themselves instead of widening the page */
+	.usage-ledger,
+	.usage-ledger > :is(thead, tbody) {
+		display: block;
+	}
+	.usage-ledger > * > tr {
+		display: grid;
+		grid-template-columns: 88px minmax(0, 1fr) 64px;
+	}
+	.usage-ledger > tbody > .detail {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.usage-ledger > * > tr > :nth-child(2) {
+		padding-right: 8px;
+	}
+	.usage-ledger > * > tr > .num {
+		padding-right: 0;
 	}
 	.usage-ledger .who,
 	.usage-ledger .tokens,
