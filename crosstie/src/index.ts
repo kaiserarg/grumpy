@@ -200,7 +200,9 @@ class Memory implements Crosstie {
 				throw new Error("A piece from outside the project can't take the place of what the project knows.");
 			const ties: Tie[] = [];
 			for (const tie of input.ties ?? []) {
-				const made = await this.#ties.tie(tie);
+				// A reason says more than the claim does, and has to be doubted with all of the code.
+				const claim = input.kind === "fact" && !input.why?.trim() ? input.claim : undefined;
+				const made = await this.#ties.tie(tie, undefined, claim);
 				const same = ({ path, symbol, lines }: Tie) =>
 					path === made.path && symbol === made.symbol && String(lines) === String(made.lines);
 				if (!ties.some(same)) ties.push(made);
@@ -344,20 +346,7 @@ class Memory implements Crosstie {
 	async #together(at?: string): Promise<Pair[]> {
 		const head = at ?? (await this.#head());
 		if (this.#pairs?.head === head) return this.#pairs.pairs;
-		let commits: string[][] = [];
-		if (head) {
-			const args = ["log", "-500", "--no-merges", "--no-renames", "--name-only", "-z", "--format=%x01", head];
-			const text = await this.#git.run(args, {});
-			commits = text
-				.split("\x01")
-				.map((part) =>
-					part
-						.split("\0")
-						.map((name) => name.replace(/^\n/, ""))
-						.filter(Boolean),
-				)
-				.filter((files) => files.length);
-		}
+		const commits = head ? (await this.#standing.changes(500, head)).filter((files) => files.length) : [];
 		const pairs = changePairs(commits);
 		this.#pairs = { head, pairs };
 		return pairs;

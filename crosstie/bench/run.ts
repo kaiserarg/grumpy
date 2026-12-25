@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { Git } from "../src/git.ts";
 import { type Change, type Replay, replay, type Subject } from "./history.ts";
 import {
@@ -34,11 +35,11 @@ export type Result = (typeof RESULTS)[number];
 export type Question = { subject: Subject; commit: string; truth: string | null; situation: Situation };
 export type Score = Record<Result, number> & { asked: number; alsoWrong: number; tokens: number; ms: number };
 
-/** The same choice on every run, without favouring anything. */
+/** The same choice on every run with the same seed, without favouring anything. */
 const dice = (...parts: string[]) =>
-	createHash("sha256").update(parts.join(" ")).digest().readUInt32BE(0) / 2 ** 32;
-const some = <T>(list: T[], most: number, key: (item: T) => string) =>
-	[...list].sort((a, b) => dice(key(a)) - dice(key(b))).slice(0, most);
+	createHash("sha256").update(parts.filter(Boolean).join(" ")).digest().readUInt32BE(0) / 2 ** 32;
+const some = <T>(list: T[], most: number, seed: string, key: (item: T) => string) =>
+	[...list].sort((a, b) => dice(seed, key(a)) - dice(seed, key(b))).slice(0, most);
 
 export const judge = (
 	{ subject, truth }: Question,
@@ -62,10 +63,10 @@ export const judge = (
 };
 
 /** What a writer notes who looks at each commit, but misses one change in four and never notes a revert. */
-export function write(changes: Change[], order: Map<string, number>, misses = 0.25) {
+export function write(changes: Change[], order: Map<string, number>, misses = 0.25, seed = "") {
 	const noted = new Set<Change>();
 	for (const change of changes) {
-		const missed = !change.first && dice("note", change.commit, change.subject.id) < misses;
+		const missed = !change.first && dice(seed, "note", change.commit, change.subject.id) < misses;
 		if (change.value !== null && !change.revert && !missed) noted.add(change);
 	}
 	const notes: Note[] = [...noted]
@@ -87,7 +88,7 @@ export async function questions(
 	subjects: Subject[],
 	ancestors: (commit: string) => Set<string>,
 	tip: string,
-	{ older = 6, side = 6, each = 25 } = {},
+	{ older = 6, side = 6, each = 25, seed = "" } = {},
 ): Promise<Question[]> {
 	const main = new Set<string>();
 	const bySha = new Map(history.commits.map((commit) => [commit.sha, commit]));
@@ -103,9 +104,9 @@ export async function questions(
 		if (commit) places.push([commit.sha, "On an older commit"]);
 	}
 	const changing = new Set(mine.filter(({ commit }) => !main.has(commit)).map(({ commit }) => commit));
-	for (const sha of some([...changing], side, (item) => item)) places.push([sha, "On a side branch"]);
+	for (const sha of some([...changing], side, seed, (item) => item)) places.push([sha, "On a side branch"]);
 	const reverts = new Set(mine.filter(({ revert }) => revert).map(({ commit }) => commit));
-	for (const sha of some([...reverts], side, (item) => item))
+	for (const sha of some([...reverts], side, seed, (item) => item))
 		places.push([sha, "After a revert nobody noted"]);
 
 	const out: Question[] = [];
@@ -129,7 +130,7 @@ export async function questions(
 		const first =
 			place === "After a revert nobody noted" ? (id: string) => last.get(id)!.commit === commit : () => true;
 		const fitting = askable.filter(({ id }) => first(id));
-		const pick = (list: Subject[], most: number) => some(list, most, ({ id }) => `${commit} ${id}`);
+		const pick = (list: Subject[], most: number) => some(list, most, seed, ({ id }) => `${commit} ${id}`);
 		// Most values that ever were are gone. Asked about in that proportion, they would be all this measures.
 		const asked = [
 			...pick(
@@ -171,7 +172,7 @@ export type Report = {
 };
 
 /** `path` is a clone that may be written to: Crosstie keeps its log in it. */
-export async function bench(path: string, repo: string, tip = "HEAD", most = 40): Promise<Report> {
+export async function bench(path: string, repo: string, tip = "HEAD", seed = "", most = 40): Promise<Report> {
 	const start = performance.now();
 	const git = await Git.open(path);
 	const second = `${path}-noslot`;
@@ -200,6 +201,7 @@ export async function bench(path: string, repo: string, tip = "HEAD", most = 40)
 			some(
 				changed.filter((subject) => subject.kind === kind),
 				most,
+				seed,
 				({ id }) => id,
 			),
 		);
@@ -208,8 +210,10 @@ export async function bench(path: string, repo: string, tip = "HEAD", most = 40)
 		const { notes, noted } = write(
 			history.changes.filter(({ subject }) => ids.has(subject.id)),
 			order,
+			0.25,
+			seed,
 		);
-		const asked = await questions(history, noted, subjects, ancestors, commit);
+		const asked = await questions(history, noted, subjects, ancestors, commit, { seed });
 		const { events, untied } = await pieces(git, notes);
 		const withSlots = await crosstie(git, notes, events, true);
 		const without = await crosstie(other, notes, events, false);
@@ -297,9 +301,17 @@ export function markdown(reports: Report[]): string {
 const PINNED = [
 	{ url: "https://github.com/fastify/fastify", commit: "683453c4734ec0e15e11de66d1ce659a232a9776" },
 	{ url: "https://github.com/pallets/flask", commit: "49943b5a94413a530761350f04e896f76e8d620e" },
+	{ url: "https://github.com/honojs/hono", commit: "4e045df87f25992af6ec0be559f1e372ca10a382" },
+	{ url: "https://github.com/pallets/click", commit: "433aba86a63681012bf7173a8881d3aca0ecc9e8" },
 ];
 
-async function main([path, commit]: string[]) {
+async function main(args: string[]) {
+	const { values, positionals } = parseArgs({
+		args,
+		allowPositionals: true,
+		options: { seed: { type: "string", default: "" } },
+	});
+	const [path, commit] = positionals;
 	// A public repository is fetched once. Every run then works on a new copy.
 	const kept = join(tmpdir(), "crosstie-bench");
 	mkdirSync(kept, { recursive: true });
@@ -318,7 +330,7 @@ async function main([path, commit]: string[]) {
 			const copy = join(work, name);
 			git("clone", "-q", "--no-checkout", from, copy);
 			console.error(`${name}…`);
-			reports.push(await bench(copy, /^https:/.test(url) ? url.slice(8) : name, commit));
+			reports.push(await bench(copy, /^https:/.test(url) ? url.slice(8) : name, commit, values.seed));
 		}
 		console.log(markdown(reports));
 	} finally {
