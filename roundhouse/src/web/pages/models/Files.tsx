@@ -493,7 +493,7 @@ function RepoFiles({ repo, onClose }: { repo: string; onClose: () => void }) {
 								<Button
 									small
 									onPress={() => download(one.file)}
-									aria-label={`Download ${one.quant ?? one.file}, ${bytes(one.bytes)}`}
+									aria-label={`${one.fit?.verdict === "big" ? "Download anyway" : "Download"}: ${one.quant ?? one.file}, ${bytes(one.bytes)}`}
 								>
 									{one.fit?.verdict === "big" ? "Download anyway" : "Download"}
 								</Button>

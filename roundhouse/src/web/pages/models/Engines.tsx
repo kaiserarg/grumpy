@@ -442,7 +442,14 @@ function AddEngine(props: { recipes: RecipeInfo[]; machines: Record<string, Mach
 			sending="Looking at the repository"
 			ready={yes && !!repo.trim() && !!follow.trim()}
 			onSend={async () => {
-				const json = { recipe: recipe.id, repo, follow, autoBuild, autoPromote: false, runsItsCode: true as const };
+				const json = {
+					recipe: recipe.id,
+					repo,
+					follow,
+					autoBuild,
+					autoPromote: false,
+					runsItsCode: true as const,
+				};
 				await read(api.engines.$post({ json }));
 				say("Added. Build it, or get the ready-made one, to run models on it.");
 			}}
