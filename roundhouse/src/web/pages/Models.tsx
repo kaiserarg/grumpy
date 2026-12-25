@@ -164,62 +164,64 @@ function ProviderRow(props: {
 					: "–"}
 			</td>
 			<td className="do">
-				{bare && variable && (
-					<Button small onPress={() => act(sendKey(provider, { variable }))}>
-						Use it
-					</Button>
-				)}
-				{(bare || provider.health === "bad_key") && (
-					<Button small onPress={props.onKey}>
-						{bare ? "Add key" : "Replace key"}
-					</Button>
-				)}
-				{!bare && (
-					<Menu
-						button={
-							<IconButton small label={`More for ${name}`}>
-								<DotsThree size={18} weight="bold" />
-							</IconButton>
-						}
-						items={[
-							{
-								id: "check",
-								label: "Check now",
-								note: provider.checkedAt ? `Checked ${ago(provider.checkedAt)}` : undefined,
-								onAction: () => act(read(api.models.providers[":id"].check.$post({ param }))),
-							},
-							{
-								id: "power",
-								label: provider.enabled ? "Turn off" : "Turn on",
-								onAction: () => act(patchProvider(id, { enabled: !provider.enabled })),
-							},
-							...(provider.hasKey
-								? [
-										{ id: "key", label: "Replace the key", onAction: props.onKey },
-										{
-											id: "forget",
-											label: "Remove the key",
-											onAction: () =>
-												act(
-													read(api.models.providers[":id"].key.$delete({ param })),
-													`The key for ${name} is gone from this computer.`,
-												),
-										},
-									]
-								: []),
-							...(known
-								? []
-								: [
-										{
-											id: "remove",
-											label: "Remove from the list",
-											onAction: () =>
-												act(read(api.models.providers[":id"].$delete({ param })), `${name} was removed.`),
-										},
-									]),
-						]}
-					/>
-				)}
+				<div>
+					{bare && variable && (
+						<Button small onPress={() => act(sendKey(provider, { variable }))}>
+							Use it
+						</Button>
+					)}
+					{(bare || provider.health === "bad_key") && (
+						<Button small onPress={props.onKey}>
+							{bare ? "Add key" : "Replace key"}
+						</Button>
+					)}
+					{!bare && (
+						<Menu
+							button={
+								<IconButton small label={`More for ${name}`}>
+									<DotsThree size={18} weight="bold" />
+								</IconButton>
+							}
+							items={[
+								{
+									id: "check",
+									label: "Check now",
+									note: provider.checkedAt ? `Checked ${ago(provider.checkedAt)}` : undefined,
+									onAction: () => act(read(api.models.providers[":id"].check.$post({ param }))),
+								},
+								{
+									id: "power",
+									label: provider.enabled ? "Turn off" : "Turn on",
+									onAction: () => act(patchProvider(id, { enabled: !provider.enabled })),
+								},
+								...(provider.hasKey
+									? [
+											{ id: "key", label: "Replace the key", onAction: props.onKey },
+											{
+												id: "forget",
+												label: "Remove the key",
+												onAction: () =>
+													act(
+														read(api.models.providers[":id"].key.$delete({ param })),
+														`The key for ${name} is gone from this computer.`,
+													),
+											},
+										]
+									: []),
+								...(known
+									? []
+									: [
+											{
+												id: "remove",
+												label: "Remove from the list",
+												onAction: () =>
+													act(read(api.models.providers[":id"].$delete({ param })), `${name} was removed.`),
+											},
+										]),
+							]}
+						/>
+					)}
+				</div>
 			</td>
 		</tr>
 	);

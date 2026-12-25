@@ -77,7 +77,10 @@ export function Roundhouse(props: {
 			const provider = byId.get(model.provider);
 			return model.enabled && provider?.enabled ? [{ model, provider }] : [];
 		})
-		.sort((a, b) => b.model.tier - a.model.tier || a.model.label.localeCompare(b.model.label));
+		.sort(
+			(a, b) =>
+				b.model.tier - a.model.tier || a.model.label.localeCompare(b.model.label, "en", { numeric: true }),
+		);
 	const answers = (stall: Stall) => props.work?.models[stall.model.id]?.answers ?? 0;
 	// Too many to draw: the ones that get used stay.
 	const fit = (side: Stall[]) => {
@@ -114,13 +117,13 @@ export function Roundhouse(props: {
 		places[0];
 	const lit = places.find((place) => place.model.id === last?.model);
 
-	const height = narrow ? radius + radius * 0.3 + 8 : radius * 2 * 0.86 + 34;
+	const height = narrow ? radius + radius * 0.3 + 8 : radius * 2 * 0.86 + 60;
 	const middle = narrow ? radius + 4 : height / 2;
 	const table = radius * 0.27;
 	const inner = radius * (narrow ? 0.62 : 0.64);
 
 	const step = (by: number) => {
-		const index = places.findIndex((place) => place === shown);
+		const index = shown ? places.indexOf(shown) : 0;
 		const next = places[(index + by + places.length) % places.length];
 		if (next) choose(next.model.id);
 		return next;
@@ -232,8 +235,26 @@ export function Roundhouse(props: {
 								})}
 							</div>
 						)}
-						{!narrow && home.length > 0 && <p className="side home">On this machine</p>}
-						{!narrow && cloud.length > 0 && <p className="side cloud">In the cloud</p>}
+						{!narrow &&
+							[
+								places.find((place) => place.side === "home"),
+								places.find((place) => place.side === "cloud"),
+							].map(
+								(first) =>
+									first && (
+										<p
+											key={first.side}
+											className="side"
+											style={{
+												top: middle + Math.sin(first.angle) * radius - row / 2 - 24,
+												[first.side === "home" ? "right" : "left"]:
+													width / 2 + Math.abs(Math.cos(first.angle)) * radius + 10,
+											}}
+										>
+											{first.side === "home" ? "On this machine" : "In the cloud"}
+										</p>
+									),
+							)}
 					</>
 				)}
 			</div>

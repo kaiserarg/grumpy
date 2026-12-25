@@ -1,6 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Form } from "react-aria-components";
-import { knownProviders, type Model, type ModelEdits, type Provider } from "../../../shared/model.ts";
+import { knownProviders } from "../../../shared/known.ts";
+import { type Model, type ModelEdits, type Provider } from "../../../shared/model.ts";
 import { api, read } from "../../lib/data.ts";
 import { count } from "../../lib/words.ts";
 import { Button, Dialog, Field, Problem, Select, Switch, say } from "../../ui/index.tsx";

@@ -509,6 +509,7 @@ textarea.input {
 	gap: 32px;
 	align-content: start;
 	grid-template-columns: minmax(0, 1fr);
+	grid-auto-rows: max-content; /* or a wide table would be cut off below, not only at the side */
 }
 .page > header {
 	display: flex;
