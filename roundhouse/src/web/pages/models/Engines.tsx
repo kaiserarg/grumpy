@@ -95,7 +95,9 @@ function OneEngine({
 }) {
 	const param = { id: engine.id };
 	const { upstream, news } = engine;
-	const have = upstream && engine.builds.find((build) => build.sha === upstream.sha);
+	// One that failed or was cancelled can be built again.
+	const have =
+		upstream && engine.builds.find((build) => build.sha === upstream.sha && build.state !== "failed");
 	const missing = machine?.tools.filter((tool) => !tool.found) ?? [];
 	const canBuild = !!machine?.canBuild;
 	const differ =

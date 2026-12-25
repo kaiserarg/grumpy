@@ -22,8 +22,11 @@ const toRead = Array.from(
 	(_, day) => `On day ${day + 1} the station master wrote down ${day * 7 + 3} trains, and slept well.`,
 ).join("\n");
 
-/** A difference this small says nothing, even when two runs happened to agree. */
-const least = 0.05;
+/**
+ * A difference this small says nothing, even when two runs happened to agree: with two runs each, a real build of
+ * llama.cpp was once called slower by 5% on a shared machine, over a difference nobody would notice.
+ */
+const least = 0.1;
 /** With more noise than this, the machine was busy and the numbers can't be trusted. */
 const most = 0.25;
 
@@ -195,7 +198,12 @@ export async function tryBuild(
 		answers: [],
 	};
 	const untried = (words: string): Trial => ({ ...base, verdict: "untried", words });
-	if (!model) return untried("It starts. It wasn't tried with a model, because there is none here yet.");
+	if (!model)
+		return untried(
+			hub.db.get("SELECT 1 FROM local_files WHERE state = 'ready'")
+				? "It starts. It wasn't tried with a model, because each one here is set to another engine. Choose this one for a model, then try it again."
+				: "It starts. It wasn't tried with a model, because there is none here yet.",
+		);
 	const needs = statSync(model).size * 1.2 + 5e8;
 	if (freeMemory() < needs)
 		return untried(

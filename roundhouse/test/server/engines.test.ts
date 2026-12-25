@@ -144,6 +144,25 @@ test("follow, build, compare, switch, go back", async () => {
 	await expect(requestBuild(hub, id)).rejects.toThrow("already here");
 });
 
+test("an engine nobody chose yet says why it wasn't tried, and can be tried once a model uses it", async () => {
+	const { hub } = testHub();
+	fakeUpstream().commit("First");
+	const id = await add(hub);
+	const other = await add(hub, { follow: "branch:main" });
+	fakeModel(hub);
+	const use = (engine: string) => hub.db.run("UPDATE local_files SET engine = ?", engine);
+	use(other);
+	const made = await build(hub, id);
+	const mine = () => engines(hub).find((one) => one.id === id)!;
+	expect(made.trial?.words).toContain("set to another engine");
+	expect(mine().current).toBe(made.id);
+	use(id);
+	requestTrial(hub, made.id);
+	await idle(hub);
+	expect(mine().builds[0]).toMatchObject({ state: "ready", trial: { verdict: "alone", current: null } });
+	expect(() => requestTrial(hub, made.id)).toThrow("nothing to compare");
+});
+
 test.each([
 	["the same", { speed: 101 }, "ready", "same", true],
 	["slower", { speed: 50 }, "ready", "worse", false],
@@ -449,7 +468,8 @@ test("words of the verdict carry the numbers, and noise is allowed for", () => {
 		output,
 	});
 	expect(judge(side("n", 92), side("c", 100), 0.1).verdict).toBe("same");
-	expect(judge(side("n", 92), side("c", 100), 0.02).verdict).toBe("worse");
+	expect(judge(side("n", 92), side("c", 100), 0.02).verdict).toBe("same");
+	expect(judge(side("n", 88), side("c", 100), 0.02).verdict).toBe("worse");
 	expect(judge(side("n", 200), side("c", 100), 0.4).verdict).toBe("noisy");
 	expect(judge(side("n", 200, 2), side("c", 100), 0.01).verdict).toBe("worse");
 	expect(judge(side("n", 120), side("c", 100), 0.02).words).toBe(

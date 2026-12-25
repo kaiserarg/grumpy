@@ -240,6 +240,25 @@ test("engines: what is new, a trial, using a build and going back", async ({ pag
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 });
 
+test("a build of the newest version that failed can be built again", async ({ page }) => {
+	const real = await (await page.request.get("/api/engines")).json();
+	const [engine] = real.engines;
+	const failed = engine.builds.find((build: { state: string }) => build.state === "failed");
+	const upstream = { ...engine.upstream, sha: failed.sha, label: failed.label };
+	const machines = { [engine.recipe]: { ...real.machines[engine.recipe], canBuild: true, tools: [] } };
+	await page.route("**/api/engines", (route) =>
+		route.fulfill({ json: { ...real, machines, engines: [{ ...engine, upstream }] } }),
+	);
+	let asked = 0;
+	await page.route("**/api/engines/*/build", (route) => {
+		asked++;
+		return route.fulfill({ status: 202, json: { id: failed.id } });
+	});
+	await page.goto("/models");
+	await page.getByRole("button", { name: `Build ${failed.label}`, exact: true }).click();
+	await expect.poll(() => asked).toBe(1);
+});
+
 test("the first engine: one question, then it says how far it is and when it is ready", async ({ page }) => {
 	const first = page.locator(".models-first");
 	const asked: unknown[] = [];
