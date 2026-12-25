@@ -7,7 +7,7 @@ import { reported } from "./quota/quotas.ts";
 import { choose } from "./router/choose.ts";
 import { gather } from "./router/facts.ts";
 import { kindOf } from "./router/kind.ts";
-import { answered, failed } from "./router/rest.ts";
+import { failed, recovered } from "./router/rest.ts";
 import { token } from "./secrets.ts";
 
 const nothing: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -71,7 +71,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				firstMs ??= Math.round(performance.now() - started);
 				if (event.type === "done") {
 					const row = finish("ok", event.usage);
-					answered(hub, model);
+					recovered(hub, model);
 					yield { ...event, cost: row.cost, model: id, ledger: row.id };
 					return;
 				}

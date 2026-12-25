@@ -43,7 +43,7 @@ export function failed(hub: Hub, model: { id: string; provider: string }, proble
 }
 
 /** Call when a model answered. */
-export function answered(hub: Hub, model: { id: string; provider: string }) {
+export function recovered(hub: Hub, model: { id: string; provider: string }) {
 	of(hub).delete(model.id);
 	of(hub).delete(`provider:${model.provider}`);
 }
