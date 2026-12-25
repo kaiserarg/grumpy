@@ -70,7 +70,9 @@ const program = `#!${process.execPath}
 const { createServer } = require("node:http");
 const { existsSync, appendFileSync, readFileSync, unlinkSync } = require("node:fs");
 const { join, dirname } = require("node:path");
+if (process.argv.includes("--help")) { console.log("--cache-ram N"); process.exit(0); }
 const after = (flag) => process.argv[process.argv.indexOf(flag) + 1];
+const key = readFileSync(after("--api-key-file"), "utf8").trim();
 const folder = dirname(after("--model"));
 const order = (name) => existsSync(join(folder, name));
 appendFileSync(join(folder, "starts"), JSON.stringify({ pid: process.pid, args: process.argv.slice(2), env: process.env }) + "\\n");
@@ -87,7 +89,7 @@ let ready = !order("slow-start");
 if (!ready) setTimeout(() => { ready = true; }, 600);
 createServer((request, answer) => {
 	if (request.url === "/health") return answer.writeHead(ready ? 200 : 503).end("{}");
-	if (request.headers.authorization !== "Bearer " + process.env.LLAMA_API_KEY) return answer.writeHead(401).end();
+	if (request.headers.authorization !== "Bearer " + key && !order("open")) return answer.writeHead(401).end();
 	if (request.url === "/die") { console.error("0.01.00 E ggml: something broke"); process.exit(3); }
 	answer.end(JSON.stringify({ pid: process.pid, build: process.env.BUILD_NAME ?? dirname(process.argv[1]) }));
 }).listen(Number(after("--port")), "127.0.0.1");

@@ -1,5 +1,5 @@
 import { type Context, Hono } from "hono";
-import { Download, FileChange, OwnFile } from "../../shared/local.ts";
+import { Download, FileChange, Idle, OwnFile } from "../../shared/local.ts";
 import { FileProblem } from "../engines/files.ts";
 import { HubError } from "../engines/hf.ts";
 import { localFiles } from "../engines/index.ts";
@@ -36,6 +36,11 @@ export const files = (hub: Hub) => {
 		.post("/own", body(OwnFile), (c) =>
 			answer(c, async () => local.one(await local.own(c.req.valid("json").path))),
 		)
+		.put("/idle", body(Idle), (c) => {
+			hub.db.set("local_idle_minutes", c.req.valid("json").minutes);
+			hub.bus.tell("files");
+			return c.json({ ok: true });
+		})
 		.patch("/:id", body(FileChange), (c) =>
 			answer(c, async () => {
 				await local.change(c.req.param("id"), c.req.valid("json"));
