@@ -1,9 +1,10 @@
-// Where each piece stands in the picture. A file is a heading, what is known about it stands under it, and what rests
-// on a piece follows on its line. It depends on what was ever learned and not on the commit that is shown: moving
-// along the history changes the lamps and the words, never their places.
+// Where each piece stands in the picture. The code is at the left, what is known about it beside it, and what rests on
+// that further right, so every reason is read from left to right. Where there is no room for columns a file is a
+// heading, with its pieces under it. It depends on what was ever learned and not on the commit that is shown: moving
+// along the history changes the marks and the words, never their places.
 import type { Id, Piece } from "../../../shared/memory.ts";
 
-/** The middle of its lamp, and the room for its words. */
+/** The middle of its mark, and the room for its words. */
 export type Spot = { id: Id; x: number; y: number; words: number; lines: number; lane: number };
 export type Head = {
 	key: string;
@@ -14,17 +15,24 @@ export type Head = {
 	y: number;
 	width: number;
 };
-/** A tie. `near`: it can be drawn as a line that turns no more than twice and passes no other piece. */
-export type Tie = { from: Id; to: Id; near: boolean; path: string };
+/** One piece resting on another. */
+export type Tie = { from: Id; to: Id; path: string };
+/** A piece and a file it is about. */
+export type Root = { file: string; to: Id; path: string };
 export type Plan = {
+	/** More than the room there is, when reasons go deep. */
+	width: number;
 	height: number;
-	/** Lamps only: too many pieces to read them all. */
+	/** Marks only: too many pieces to read them all. */
 	dense: boolean;
 	heads: Head[];
 	files: Head[];
 	/** In the order they are read. */
 	spots: Map<Id, Spot>;
 	ties: Tie[];
+	roots: Root[];
+	/** Where the columns start: the code, what is known about it, what rests on that. Empty without columns. */
+	columns: number[];
 	/** The pieces of each file, by its key. */
 	members: Map<string, Id[]>;
 };
@@ -33,16 +41,27 @@ export type Plan = {
 const FOLDERS = 24;
 /** What one lane can hold and still be read without getting lost. */
 const READABLE = 40;
-const LANE_GAP = 48;
-const HEAD = 48;
-const BLOCK_GAP = 26;
-/** A claim is not squeezed into less than this. */
-const COLUMN = 215;
+const LANE_GAP = 40;
+const HEAD = 46;
+const BLOCK_GAP = 24;
+/** The names of the files, and the lines that leave them. */
+export const FILES = 168;
+/** Between two columns, where lines go up and down. */
+const GUTTER = 48;
+/** A claim is not squeezed into less than this, with the gutter before it. */
+const COLUMN = 235;
+/** More steps than this from the code are not drawn as columns. */
+const DEEP = 12;
+/** On a line of its own, words don't get longer than this, or the eye loses its way back. */
+const WORDS = 540;
+/** Between two rows, where the lines go that pass a column. */
+const ROW_GAP = 18;
+const TOP = 48;
 const CELL = 24;
-/** From the middle of a lamp to its words. */
+/** From the middle of a mark to its words. */
 export const TO_WORDS = 18;
 export const LINE = 20;
-const LETTER = 6.8;
+const LETTER = 6.3;
 
 const cut = (folder: string, depth: number) => folder.split("/").slice(0, depth).join("/");
 
@@ -56,13 +75,35 @@ export function foldersOf(paths: string[]): Map<string, string> {
 
 type File = { path: string | null; folder: string | null; list: Piece[] };
 
+const empty = (dense: boolean, width: number): Plan => ({
+	width,
+	height: 0,
+	dense,
+	heads: [],
+	files: [],
+	spots: new Map(),
+	ties: [],
+	roots: [],
+	columns: [],
+	members: new Map(),
+});
+
 export function layout(pieces: Piece[], width: number, everything = false): Plan {
 	const ordered = [...pieces].sort((a, b) => (a.on === b.on ? (a.id < b.id ? -1 : 1) : a.on < b.on ? -1 : 1));
+	if (ordered.length === 0) return empty(false, width);
 	const byId = new Map(ordered.map((piece) => [piece.id, piece]));
 	const files = filesOf(ordered, byId);
-	const lanes = width >= 1000 ? 2 : 1;
-	const plan =
-		everything || pieces.length <= READABLE * lanes ? readable(files, width, lanes) : dense(files, width);
+	const depths = depthsOf(ordered);
+	const deep = 1 + ordered.reduce((most, { id }) => Math.max(most, depths.get(id)!), 0);
+	const readable = everything || pieces.length <= READABLE * (width >= 1000 ? 2 : 1);
+	// A deep one is better scrolled sideways than folded, but not on a phone, and not without end.
+	const needs = FILES + deep * COLUMN;
+	const across = needs <= width || (width >= 880 && deep <= DEEP);
+	const plan = !readable
+		? dense(files, width)
+		: across
+			? columns(files, depths, deep, Math.max(width, needs))
+			: stack(files, width);
 	for (const { path, list } of files)
 		plan.members.set(
 			keyOf(path),
@@ -73,7 +114,7 @@ export function layout(pieces: Piece[], width: number, everything = false): Plan
 		for (const premise of new Set(from)) {
 			const [a, b] = [plan.spots.get(premise), plan.spots.get(id)];
 			if (!a || !b || a === b || known.has(`${premise} ${id}`)) continue;
-			plan.ties.push({ from: premise, to: id, near: false, path: plan.dense ? curve(a, b) : aside(a, b) });
+			plan.ties.push({ from: premise, to: id, path: plan.dense ? curve(a, b) : aside(a, b) });
 		}
 	}
 	return plan;
@@ -133,118 +174,204 @@ const keyOf = (path: string | null) => path ?? " ";
 const named = ({ path, folder }: File) =>
 	path === null ? "" : folder ? path.slice(folder.length + 1) : path;
 
-/** Every claim in words. Files share the lanes; a long chain of reasons gets the whole width. */
-function readable(files: File[], width: number, lanes: number): Plan {
-	const lane = (width - LANE_GAP * (lanes - 1)) / lanes;
-	const ends = Array.from({ length: lanes }, () => 0);
-	const plan: Plan = {
-		height: 0,
-		dense: false,
-		heads: [],
-		files: [],
-		spots: new Map(),
-		ties: [],
-		members: new Map(),
-	};
-	for (const file of files) {
-		const depths = depthsOf(file.list);
-		const deep = 1 + Math.max(...depths.values());
-		const across = deep * COLUMN <= width;
-		const whole = across && deep * COLUMN > lane;
-		const at = whole ? 0 : ends.indexOf(Math.min(...ends));
-		const top = whole ? Math.max(...ends) : ends[at]!;
-		const [x, wide] = [at * (lane + LANE_GAP), whole ? width : lane];
-		plan.heads.push({
-			key: keyOf(file.path),
-			folder: file.folder,
-			name: named(file),
-			x,
-			y: top,
-			width: wide,
-		});
-		const end = block(plan, file.list, depths, {
-			x,
-			y: top + HEAD,
-			width: wide,
-			deep,
-			across,
-			lane: at * (lane + LANE_GAP),
-		});
-		if (whole) ends.fill(end + BLOCK_GAP);
-		else ends[at] = end + BLOCK_GAP;
+/** The pieces of a file in rows: what rests on a piece is beside it, and what else rests on it in the rows below. */
+function rowsOf(list: Piece[], depths: Map<Id, number>, beside: boolean) {
+	const mine = new Set(list.map(({ id }) => id));
+	const after = new Map<Id, Piece[]>();
+	const starts: Piece[] = [];
+	const parents = new Map<Id, Id>();
+	for (const piece of list) {
+		const own = depths.get(piece.id)!;
+		let parent: Id | undefined;
+		for (const id of piece.from) {
+			if (!mine.has(id) || depths.get(id)! >= own) continue;
+			if (!parent || depths.get(id)! > depths.get(parent)!) parent = id;
+		}
+		if (parent) {
+			parents.set(piece.id, parent);
+			const others = after.get(parent);
+			if (others) others.push(piece);
+			else after.set(parent, [piece]);
+		} else starts.push(piece);
 	}
-	plan.height = Math.max(0, Math.max(...ends) - BLOCK_GAP);
+	const rows: Piece[][] = [];
+	// A stack and not a recursion, because a chain can be long.
+	const todo = starts.map((piece) => ({ piece, joins: false })).reverse();
+	for (let next = todo.pop(); next; next = todo.pop()) {
+		const { piece, joins } = next;
+		if (joins) rows.at(-1)!.push(piece);
+		else rows.push([piece]);
+		const follow = (after.get(piece.id) ?? []).map((one, i) => ({ piece: one, joins: beside && i === 0 }));
+		todo.push(...follow.reverse());
+	}
+	return { rows, parents };
+}
+
+/** Room for the longest word about its state too, so that nothing moves when the state does. A narrow column wastes
+ * more at the ends of its lines. */
+const linesFor = (piece: Piece, words: number) =>
+	Math.min(6, Math.ceil(((piece.claim.length + 11) * LETTER + (words < 300 ? 24 : 0)) / words));
+
+/** The code at the left, and a column for each step away from it. */
+function columns(files: File[], depths: Map<Id, number>, deep: number, width: number): Plan {
+	const plan = empty(false, width);
+	const step = Math.min(WORDS + GUTTER, (width - FILES) / deep);
+	const xOf = (column: number) => FILES + column * step + GUTTER - 10;
+	const columnOf = ({ id }: Piece) => depths.get(id)!;
+
+	const rows: Piece[][] = [];
+	const rowOf = new Map<Id, number>();
+	const first = new Map<string, number>();
+	for (const { path, list } of files) {
+		first.set(keyOf(path), rows.length);
+		for (const row of rowsOf(list, depths, true).rows) {
+			for (const { id } of row) rowOf.set(id, rows.length);
+			rows.push(row);
+		}
+	}
+
+	// Every line leaves to the right, goes up or down in the gutter there, and comes in from the left.
+	type Line = { source: string; row: number; column: number; to: Piece; file: boolean };
+	const lines: Line[] = [];
+	const leads = new Set<Id>();
+	for (const piece of rows.flat()) {
+		const found = new Set(piece.ties.map(({ path }) => path));
+		if (found.size === 0 && piece.from.length === 0) found.add(keyOf(null));
+		for (const file of found) {
+			const row = first.get(file);
+			if (row !== undefined) lines.push({ source: file, row, column: -1, to: piece, file: true });
+		}
+		for (const id of new Set(piece.from)) {
+			const row = rowOf.get(id);
+			if (row === undefined || depths.get(id)! >= columnOf(piece)) continue;
+			leads.add(id);
+			lines.push({ source: id, row, column: depths.get(id)!, to: piece, file: false });
+		}
+	}
+	const straight = ({ row, column, to }: Line) =>
+		row === rowOf.get(to.id) &&
+		!rows[row]!.some((one) => columnOf(one) > column && columnOf(one) < columnOf(to));
+
+	// Lines of one source share a way through the gutter. Those of different sources never lie on each other.
+	type Way = { source: string; from: number; to: number; track: number };
+	const gutters = Array.from({ length: deep }, () => [] as Way[]);
+	for (const line of lines) {
+		if (straight(line)) continue;
+		const ways = gutters[line.column + 1]!;
+		const [low, high] = [line.row, rowOf.get(line.to.id)!].sort((a, b) => a - b) as [number, number];
+		const way = ways.find(({ source }) => source === line.source);
+		if (way) {
+			way.from = Math.min(way.from, low);
+			way.to = Math.max(way.to, high);
+		} else ways.push({ source: line.source, from: low, to: high, track: 0 });
+	}
+	for (const ways of gutters) {
+		ways.sort((a, b) => a.from - b.from || b.to - a.to);
+		const ends: number[] = [];
+		for (const way of ways) {
+			const free = ends.findIndex((end) => end < way.from);
+			way.track = free < 0 ? ends.length : free;
+			ends[way.track] = way.to;
+		}
+	}
+	/** Where the lines of a source go up and down, from the marks outwards. */
+	const turn = (source: string, column: number) => {
+		const track = gutters[column]!.find((way) => way.source === source)?.track ?? 0;
+		return xOf(column) - 16 - (track % 4) * 6;
+	};
+
+	let y = TOP;
+	rows.forEach((row, i) => {
+		const file = files.find(({ path }) => first.get(keyOf(path)) === i);
+		if (file) {
+			if (i > 0) y += BLOCK_GAP - ROW_GAP / 2;
+			plan.files.push({
+				key: keyOf(file.path),
+				folder: file.folder,
+				name: named(file),
+				x: 0,
+				y,
+				width: FILES,
+			});
+		}
+		let most = 1;
+		row.forEach((piece, at) => {
+			const x = xOf(columnOf(piece));
+			// With nothing to the right, and no line passing there, words may go on into the next column.
+			let end = columnOf(piece) + 1;
+			const next = row[at + 1] ? columnOf(row[at + 1]!) : deep;
+			while (
+				!leads.has(piece.id) &&
+				end < next &&
+				!gutters[end]!.some(({ from, to }) => from <= i && i <= to)
+			)
+				end++;
+			const edge = end === deep ? width : xOf(end) - GUTTER + 10;
+			const words = Math.min(WORDS, edge - x - TO_WORDS);
+			const lines = linesFor(piece, words);
+			most = Math.max(most, lines);
+			plan.spots.set(piece.id, { id: piece.id, x, y, words, lines, lane: 0 });
+		});
+		y += most * LINE + ROW_GAP;
+	});
+	plan.height = y - ROW_GAP + 12;
+	plan.columns = [0, ...Array.from({ length: deep }, (_, i) => xOf(i))];
+
+	const heights = new Map(plan.files.map((file) => [file.key, file.y]));
+	for (const line of lines) {
+		const [b, column] = [plan.spots.get(line.to.id)!, columnOf(line.to)];
+		const a = line.file ? { x: 0, y: heights.get(line.source)! } : plan.spots.get(line.source)!;
+		const out = turn(line.source, line.column + 1);
+		const over = b.y - 10 - ROW_GAP / 2 + 1;
+		const path = straight(line)
+			? bend([a, b])
+			: column === line.column + 1
+				? bend([a, { x: out, y: a.y }, { x: out, y: b.y }, b])
+				: bend([
+						a,
+						{ x: out, y: a.y },
+						{ x: out, y: over },
+						{ x: b.x - 16, y: over },
+						{ x: b.x - 16, y: b.y },
+						b,
+					]);
+		if (line.file) plan.roots.push({ file: line.source, to: line.to.id, path });
+		else plan.ties.push({ from: line.source, to: line.to.id, path });
+	}
 	return plan;
 }
 
-function block(
-	plan: Plan,
-	list: Piece[],
-	depths: Map<Id, number>,
-	room: { x: number; y: number; width: number; deep: number; across: boolean; lane: number },
-): number {
-	const { across, deep } = room;
-	const step = across ? room.width / deep : Math.min(24, (room.width - COLUMN) / Math.max(1, deep - 1));
-	const before = (piece: Piece) =>
-		piece.from.filter((id) => (depths.get(id) ?? Number.POSITIVE_INFINITY) < depths.get(piece.id)!);
-	const after = new Map<Id, Piece[]>();
-	const starts: Piece[] = [];
-	const leads = new Set<Id>();
-	for (const piece of list) {
-		for (const id of before(piece)) leads.add(id);
-		const parent = before(piece).find((id) => depths.get(id) === depths.get(piece.id)! - 1);
-		if (parent) after.set(parent, [...(after.get(parent) ?? []), piece]);
-		else starts.push(piece);
-	}
-
-	const rows: Piece[][] = [];
-	// What follows a piece stands beside it, or below it where there is no room beside it. A stack and not a
-	// recursion, because a chain can be long.
-	const todo = starts.map((piece) => ({ piece, beside: false })).reverse();
-	for (let next = todo.pop(); next; next = todo.pop()) {
-		const { piece, beside } = next;
-		if (beside) rows.at(-1)!.push(piece);
-		else rows.push([piece]);
-		const follow = (after.get(piece.id) ?? []).map((one, i) => ({ piece: one, beside: across && i === 0 }));
-		todo.push(...follow.reverse());
-	}
-
-	const right = room.x + room.width;
-	const rowOf = new Map<Id, number>();
-	let y = room.y;
-	rows.forEach((row, i) => {
-		const spots = row.map((piece): Spot => {
-			const x = room.x + 10 + depths.get(piece.id)! * step;
-			const edge = across && leads.has(piece.id) ? x + step - 38 : right;
-			const words = Math.min(620, edge - x - TO_WORDS);
-			// Room for the longest word about its state too, so that nothing moves when the state does.
-			// A narrow column wastes more at the ends of its lines.
-			const wide = (piece.claim.length + 11) * LETTER + (words < 300 ? 24 : 0);
-			const lines = Math.min(6, Math.ceil(wide / words));
-			return { id: piece.id, x, y, words, lines, lane: room.lane };
-		});
-		for (const spot of spots) {
-			plan.spots.set(spot.id, spot);
-			rowOf.set(spot.id, i);
+/** Files as headings, one under the other, and what rests on a piece below it and a little to the right. */
+function stack(files: File[], width: number): Plan {
+	const plan = empty(false, width);
+	let y = 0;
+	for (const file of files) {
+		if (y > 0) y += BLOCK_GAP;
+		plan.heads.push({ key: keyOf(file.path), folder: file.folder, name: named(file), x: 0, y, width });
+		y += HEAD;
+		const depths = depthsOf(file.list);
+		const deep = 1 + file.list.reduce((most, { id }) => Math.max(most, depths.get(id)!), 0);
+		const step = Math.min(24, (width - COLUMN) / Math.max(1, deep - 1));
+		const { rows, parents } = rowsOf(file.list, depths, false);
+		for (const [piece] of rows) {
+			const x = 10 + depths.get(piece!.id)! * step;
+			const words = Math.min(WORDS + 100, width - x - TO_WORDS);
+			const lines = linesFor(piece!, words);
+			const spot = { id: piece!.id, x, y, words, lines, lane: 0 };
+			plan.spots.set(piece!.id, spot);
+			y += lines * LINE + 14;
+			const from = parents.get(piece!.id);
+			const above = from && plan.spots.get(from);
+			if (above)
+				plan.ties.push({ from, to: piece!.id, path: bend([above, { x: above.x, y: spot.y }, spot]) });
 		}
-		y += Math.max(...spots.map(({ lines }) => lines)) * LINE + 14;
-	});
-
-	for (const piece of list) {
-		for (const id of new Set(before(piece))) {
-			const [a, b] = [plan.spots.get(id)!, plan.spots.get(piece.id)!];
-			const [from, to] = [rowOf.get(id)!, rowOf.get(piece.id)!];
-			const own = after.get(id)?.includes(piece);
-			const between = rows.slice(Math.min(from, to) + 1, Math.max(from, to));
-			const free = !between.flat().some((one) => depths.get(one.id)! >= depths.get(piece.id)!);
-			const near = own || (across && free && depths.get(id) === depths.get(piece.id)! - 1);
-			if (near) plan.ties.push({ from: id, to: piece.id, near, path: line(a, b, across ? b.x - 22 : a.x) });
-		}
+		y -= 14;
 	}
-	return y - 14;
+	plan.height = y + 12;
+	return plan;
 }
 
-/** Lamps only, file by file, in lanes that are read like the columns of a newspaper. */
+/** Marks only, file by file, in lanes that are read like the columns of a newspaper. */
 function dense(files: File[], width: number): Plan {
 	const lanes = Math.max(1, Math.min(4, Math.floor(width / 340)));
 	const lane = (width - LANE_GAP * (lanes - 1)) / lanes;
@@ -255,15 +382,7 @@ function dense(files: File[], width: number): Plan {
 		(sum, file, i) => sum + high(file) + (file.folder === files[i - 1]?.folder ? 0 : 50),
 		0,
 	);
-	const plan: Plan = {
-		height: 0,
-		dense: true,
-		heads: [],
-		files: [],
-		spots: new Map(),
-		ties: [],
-		members: new Map(),
-	};
+	const plan = empty(true, width);
 	let [at, y] = [0, 0];
 	let last: string | null | undefined;
 	for (const file of files) {
@@ -299,25 +418,35 @@ function dense(files: File[], width: number): Plan {
 	return plan;
 }
 
-/** Along to `turn`, up or down there, and on. */
-function line(a: Spot, b: Spot, turn: number) {
-	if (a.y === b.y) return `M${a.x} ${a.y}H${b.x}`;
-	const down = Math.sign(b.y - a.y);
-	const r = Math.min(8, Math.abs(b.y - a.y) / 2);
-	const start = turn > a.x ? `H${turn - r}Q${turn} ${a.y} ${turn} ${a.y + down * r}` : "";
-	return `M${a.x} ${a.y}${start}V${b.y - down * r}Q${turn} ${b.y} ${turn + r} ${b.y}H${b.x}`;
+type Point = { x: number; y: number };
+/** A line along these points, with round corners. */
+function bend(points: Point[]): string {
+	const way = points.filter((point, i) => {
+		const last = points[i - 1];
+		return !last || Math.abs(point.x - last.x) + Math.abs(point.y - last.y) > 0.5;
+	});
+	const far = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+	const near = (from: Point, to: Point, by: number) => {
+		const part = by / far(from, to);
+		return `${from.x + (to.x - from.x) * part} ${from.y + (to.y - from.y) * part}`;
+	};
+	return way
+		.map((point, i) => {
+			const [last, next] = [way[i - 1], way[i + 1]];
+			if (!last) return `M${point.x} ${point.y}`;
+			if (!next) return `L${point.x} ${point.y}`;
+			const r = Math.min(7, far(last, point) / 2, far(point, next) / 2);
+			return `L${near(point, last, r)}Q${point.x} ${point.y} ${near(point, next, r)}`;
+		})
+		.join("");
 }
-/** To another file: over its own row, up or down in the margin of the lane, and in from above. There are no words
- * there to cross, and it can't be taken for the line of a piece that it passes. */
+/** To another file: over its own row, up or down in the margin, and in from above. There are no words there to cross,
+ * and it can't be taken for the line of a piece that it passes. */
 function aside(a: Spot, b: Spot) {
-	const [margin, from, to] = [b.lane - 9, a.y - 16, b.y - 16];
-	const down = Math.sign(to - from);
-	const out = Math.sign(margin - a.x);
-	const r = Math.min(8, Math.abs(to - from) / 2);
-	const along = `H${margin - out * r}Q${margin} ${from} ${margin} ${from + down * r}V${to - down * r}Q${margin} ${to} ${margin + r} ${to}`;
-	return `M${a.x} ${a.y}V${from}${down ? along : ""}H${b.x}V${b.y}`;
+	const [margin, from, to] = [b.lane - 8, a.y - 15, b.y - 15];
+	return bend([a, { x: a.x, y: from }, { x: margin, y: from }, { x: margin, y: to }, { x: b.x, y: to }, b]);
 }
-/** Between lamps there is room for a bow. It passes over the lamps of its own row. */
+/** Between marks there is room for a bow. It passes over the marks of its own row. */
 function curve(a: Spot, b: Spot) {
 	if (a.y === b.y) return `M${a.x} ${a.y}Q${(a.x + b.x) / 2} ${a.y - 26} ${b.x} ${b.y}`;
 	const middle = (a.y + b.y) / 2;

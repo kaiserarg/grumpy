@@ -198,6 +198,12 @@ test("the picture: no words on top of others, nothing outside, what rests on som
 	const wide = layout(chain, 900).spots;
 	expect(wide.get("2")!.x).toBeGreaterThan(wide.get("1")!.x);
 	expect(wide.get("3")).toMatchObject({ y: wide.get("1")!.y });
+	// A reason is always left of what rests on it, in whatever files they are.
+	const across = [piece("1", "z.ts"), piece("2", "a.ts", ["1"]), piece("3", "m.ts", ["2", "1"])];
+	const drawn = layout(across, 1100);
+	for (const { from, to } of drawn.ties)
+		expect(drawn.spots.get(from)!.x).toBeLessThan(drawn.spots.get(to)!.x);
+	expect(drawn.roots.map(({ file, to }) => `${file} ${to}`).sort()).toEqual(["a.ts 2", "m.ts 3", "z.ts 1"]);
 	const narrow = layout(chain, 358).spots;
 	expect(narrow.get("3")!.y).toBeGreaterThan(narrow.get("2")!.y);
 	// Circles and very long chains, which someone else's log could hold.

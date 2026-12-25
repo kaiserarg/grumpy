@@ -62,6 +62,17 @@ export const tieName = (tie: Pick<Tie, "path" | "symbol" | "lines">) =>
 export const byWhom = ({ by }: Pick<Piece, "by">) =>
 	by.trust === "outside" ? `${by.agent}, from outside` : by.agent;
 
+/** Every word is in what it says or in what it is about. */
+export function fits(piece: Piece, text: string): boolean {
+	const said = [piece.claim, piece.why, piece.slot, piece.value, byWhom(piece), ...piece.ties.map(tieName)]
+		.join(" ")
+		.toLowerCase();
+	return text
+		.toLowerCase()
+		.split(/\s+/)
+		.every((word) => said.includes(word));
+}
+
 export type Change = { id: Id; now: State; before: State };
 /** What a commit did to a piece: "Learned", "Undone", "Back". */
 export function changeWord({ now, before }: Pick<Change, "now" | "before">): string {

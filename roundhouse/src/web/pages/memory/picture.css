@@ -1,0 +1,214 @@
+/* The drawing of what is known: hundreds of marks and lines, so their looks are here and not on each of them. */
+.memory-picture {
+	--line: color-mix(in oklab, var(--muted-foreground) 50%, var(--background));
+	position: relative;
+
+	.lines {
+		position: absolute;
+		inset: 0 auto auto 0;
+		pointer-events: none;
+		overflow: visible;
+	}
+	.lines path {
+		fill: none;
+		stroke: var(--line);
+		stroke-width: 1.25;
+	}
+	/* Between pieces that no longer apply. */
+	.lines .past {
+		stroke: var(--border);
+	}
+	/* Under the dashes of the next, where another line goes the same way. */
+	.lines .under {
+		stroke: var(--background);
+		stroke-width: 2.5;
+	}
+	/* What was relied on has changed or fallen, so what is at its end can't be relied on as it was. */
+	.lines .fell {
+		stroke: var(--attention);
+		stroke-width: 1.5;
+		stroke-dasharray: 4 3;
+	}
+	&[data-tracing] .lines path:not(.lit, .under) {
+		stroke: var(--border);
+	}
+	.lines .lit {
+		stroke: var(--foreground);
+		stroke-width: 1.5;
+	}
+	.lines .lit.fell {
+		stroke: var(--attention);
+		stroke-width: 2;
+	}
+
+	/* The names of the files. On the background, so that a line starts where the name ends. */
+	.file {
+		position: absolute;
+		height: 20px;
+		overflow: hidden;
+		font: 12px / 20px var(--font-mono);
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.file > span {
+		display: inline-block;
+		max-width: 100%;
+		padding-right: 8px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		background: var(--background);
+		vertical-align: top;
+		direction: rtl; /* cut at the start: files differ at the end */
+	}
+
+	.piece {
+		position: absolute;
+		width: 24px;
+		height: 24px;
+		text-align: left;
+		cursor: pointer;
+		outline: none;
+		scroll-margin: 64px 280px 90px 40px;
+	}
+	.piece > svg {
+		position: relative;
+		z-index: 1;
+		display: block;
+		width: 24px;
+		height: 24px;
+	}
+	.room {
+		position: absolute;
+		top: 2px;
+	}
+	.words {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		width: fit-content;
+		overflow-wrap: anywhere;
+		padding-left: 12px; /* up to the mark */
+		margin-left: -12px;
+	}
+	/* On the background, line by line, so that a connection starts where the words end. */
+	.words > span {
+		padding-right: 8px;
+		background: var(--background);
+		box-shadow: -12px 0 var(--background);
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
+	}
+	.words b {
+		font-weight: 600;
+	}
+	.piece:is([data-state="check"], [data-state="shaken"]) .words b {
+		color: var(--attention);
+	}
+	.piece[data-state="refuted"] .words b {
+		color: var(--failed);
+	}
+	.piece:is([data-state="undone"], [data-state="replaced"], [data-state="refuted"], [data-state="withdrawn"])
+		.words {
+		color: var(--muted-foreground);
+	}
+	/* Not known on this commit: its place is kept, and the words come when it is learned. */
+	.piece[data-state="elsewhere"] .words {
+		visibility: hidden;
+	}
+	&:is([data-tracing], [data-searching]) .piece:not([data-near]) .words {
+		color: var(--muted-foreground);
+	}
+	&:is([data-tracing], [data-searching]) .piece:not([data-near]) .mark {
+		opacity: 0.35;
+	}
+	&[data-searching] .piece[data-near] .words {
+		font-weight: 500;
+	}
+	.piece:hover .words {
+		text-decoration: underline;
+		text-decoration-color: var(--line);
+		text-underline-offset: 3px;
+	}
+	.piece[aria-pressed="true"] .words {
+		margin-left: 0;
+		padding-left: 0;
+		border-radius: 6px;
+		background: var(--accent);
+		box-shadow: 0 0 0 4px var(--accent);
+		color: var(--foreground);
+		text-decoration: none;
+	}
+	.piece[aria-pressed="true"] .words > span {
+		background: none;
+		box-shadow: none;
+	}
+	&[data-dense] .piece[aria-pressed="true"] {
+		border-radius: 6px;
+		background: var(--accent);
+		box-shadow: inset 0 0 0 1.5px var(--foreground);
+	}
+	.piece:focus-visible .words,
+	&[data-dense] .piece:focus-visible {
+		border-radius: 4px;
+		outline: 2px solid var(--ring);
+		outline-offset: 3px;
+	}
+	&[data-dense] .piece:focus-visible {
+		outline-offset: -1px;
+	}
+	.ground {
+		fill: var(--background);
+	}
+	&[data-dense] .piece[aria-pressed="true"] .ground {
+		fill: none;
+	}
+	.ring {
+		fill: none;
+		stroke: var(--foreground);
+		stroke-width: 1.25;
+	}
+	:is(.ring, .mark) {
+		transform-box: fill-box;
+		transform-origin: center;
+		animation: memory-arrive 160ms ease-out;
+	}
+}
+
+/* The marks, in the picture and beside words. */
+[data-state] > svg > .mark {
+	fill: none;
+	stroke: var(--muted-foreground);
+	stroke-width: 1.75;
+}
+[data-state="holds"] > svg > .mark {
+	fill: var(--done);
+	stroke: none;
+}
+[data-state="check"] > svg > .mark {
+	fill: var(--attention);
+	stroke: var(--attention);
+	stroke-linejoin: round;
+}
+[data-state="shaken"] > svg > .mark {
+	fill: var(--background);
+	stroke: var(--attention);
+	stroke-linejoin: round;
+}
+[data-state="refuted"] > svg > .mark {
+	fill: var(--failed);
+	stroke: none;
+}
+[data-state="undone"] > svg > .mark {
+	fill: var(--background);
+}
+[data-state]:is([data-state="replaced"], [data-state="elsewhere"], [data-state="withdrawn"]) > svg > .mark {
+	fill: var(--muted-foreground);
+	stroke: none;
+	opacity: 0.6;
+}
+@keyframes memory-arrive {
+	from {
+		scale: 0.3;
+		opacity: 0;
+	}
+}
