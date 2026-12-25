@@ -7,7 +7,14 @@ const gib = 1024 * mib;
 /** Tokens llama.cpp works on at once, unless told otherwise. */
 const batch = 512;
 /** Bytes per element of the cache, for --cache-type-k and -v. */
-const cacheTypes: Record<string, number> = { f32: 4, f16: 2, bf16: 2, q8_0: 34 / 32, q5_0: 22 / 32, q5_1: 24 / 32 };
+const cacheTypes: Record<string, number> = {
+	f32: 4,
+	f16: 2,
+	bf16: 2,
+	q8_0: 34 / 32,
+	q5_0: 22 / 32,
+	q5_1: 24 / 32,
+};
 Object.assign(cacheTypes, { q4_0: 18 / 32, q4_1: 20 / 32 });
 export const cacheTypeNames = Object.keys(cacheTypes);
 
@@ -23,7 +30,9 @@ export function estimate(shape: Shape, bytes: number, context: number, args: str
 	const val = cacheTypes[after("--cache-type-v") ?? "f16"] ?? 2;
 	const pad = (cells: number) => Math.ceil(cells / 256) * 256;
 	const cells = pad(context);
-	const seen = args.includes("--swa-full") ? cells : Math.min(cells, pad(shape.cache.window * slots + ubatch));
+	const seen = args.includes("--swa-full")
+		? cells
+		: Math.min(cells, pad(shape.cache.window * slots + ubatch));
 	const cache =
 		cells * (shape.cache.key * key + shape.cache.value * val) +
 		seen * (shape.cache.windowKey * key + shape.cache.windowValue * val) +
@@ -63,7 +72,13 @@ export function fit(shape: Shape, bytes: number, context: number, on: Machine, a
 			: `Needs about ${size(need.total)} with ${words}. This machine can give it ${size(most)} at most, so other programs may slow down.`,
 		big: `Needs about ${size(need.total)} with ${words}. This machine can give it ${size(most)} at most.`,
 	};
-	return { verdict, need, budget: Math.round(verdict === "fits" ? comfortable : most), context, note: notes[verdict] };
+	return {
+		verdict,
+		need,
+		budget: Math.round(verdict === "fits" ? comfortable : most),
+		context,
+		note: notes[verdict],
+	};
 }
 
 /** The longest useful context that still fits well, when a person didn't choose one. */
@@ -72,6 +87,7 @@ export function goodContext(shape: Shape, bytes: number, on: Machine, args: stri
 	const choices = [32_768, 16_384, 8192].filter((context) => context < longest);
 	if (longest <= 32_768) choices.unshift(longest);
 	return (
-		choices.find((context) => fit(shape, bytes, context, on, args).verdict === "fits") ?? Math.min(4096, longest)
+		choices.find((context) => fit(shape, bytes, context, on, args).verdict === "fits") ??
+		Math.min(4096, longest)
 	);
 }

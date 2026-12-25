@@ -22,7 +22,9 @@ export const files = (hub: Hub) => {
 	return new Hono()
 		.get("/", async (c) => c.json(await local.all()))
 		.get("/search", (c) =>
-			answer(c, async () => ({ repos: await local.search((c.req.query("q") ?? "").slice(0, 200), c.req.raw.signal) })),
+			answer(c, async () => ({
+				repos: await local.search((c.req.query("q") ?? "").slice(0, 200), c.req.raw.signal),
+			})),
 		)
 		.get("/repo", (c) =>
 			answer(c, async () => ({ files: await local.repo(c.req.query("repo") ?? "", c.req.raw.signal) })),

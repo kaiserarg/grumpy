@@ -48,7 +48,7 @@ const sizes: Record<number, number> = { 0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4
 class Walk {
 	#read: Read;
 	#piece: number;
-	#held = Buffer.alloc(0);
+	#held: Buffer = Buffer.alloc(0);
 	#start = 0;
 	at = 0;
 	constructor(read: Read, piece: number) {
@@ -174,7 +174,8 @@ export async function readShape(read: Read, size: number | null, piece = 1 << 20
 	}
 
 	const architecture = all.get("general.architecture");
-	if (typeof architecture !== "string") throw new BadFile("Its header doesn't say which kind of model it is.");
+	if (typeof architecture !== "string")
+		throw new BadFile("Its header doesn't say which kind of model it is.");
 	const number = (key: string, fallback = 0) => {
 		const found = all.get(`${architecture}.${key}`);
 		const one = Array.isArray(found) ? Math.max(0, ...found.map(Number)) : found;

@@ -76,7 +76,9 @@ export function checkArgs(given: string[]): { args: string[] } | { error: string
 		const flag = Object.hasOwn(short, word) ? short[word]! : word;
 		if (flag === "-c" || flag === "--ctx-size") return { error: "Set the context in its own field." };
 		if (!Object.hasOwn(allowed, flag)) {
-			return { error: `${word.slice(0, 60)} can't be set here. Allowed: ${Object.keys(allowed).join(", ")}.` };
+			return {
+				error: `${word.slice(0, 60)} can't be set here. Allowed: ${Object.keys(allowed).join(", ")}.`,
+			};
 		}
 		if (args.includes(flag)) return { error: `${flag} is there twice.` };
 		args.push(flag);

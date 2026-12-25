@@ -121,11 +121,7 @@ const spread = ([one = 0, two = 0]: number[]) =>
 	one + two > 0 ? Math.abs(one - two) / ((one + two) / 2) : 0;
 
 /** The verdict on two builds that both ran. Pure, so its rules can be tested without a model. */
-export function judge(
-	next: TrialSide,
-	current: TrialSide,
-	noise: number,
-): Pick<Trial, "verdict" | "words"> {
+export function judge(next: TrialSide, current: TrialSide, noise: number): Pick<Trial, "verdict" | "words"> {
 	const reads = current.prompt ? next.prompt / current.prompt - 1 : 0;
 	const writes = current.output ? next.output / current.output - 1 : 0;
 	const numbers = `It writes ${speed(next.output)} tokens a second against ${speed(current.output)}, and reads ${speed(next.prompt)} against ${speed(current.prompt)}.`;
@@ -140,15 +136,22 @@ export function judge(
 			words: `Can't tell: the machine was too busy to measure. ${all} Try again when it's quiet.`,
 		};
 	const within = Math.max(noise, least);
-	const slower = [reads < -within && `reading by ${percent(reads)}`, writes < -within && `writing by ${percent(writes)}`]
+	const slower = [
+		reads < -within && `reading by ${percent(reads)}`,
+		writes < -within && `writing by ${percent(writes)}`,
+	]
 		.filter(Boolean)
 		.join(" and ");
 	if (slower) return { verdict: "worse", words: `Slower: ${slower}. ${all}` };
-	const faster = [reads > within && `reading by ${percent(reads)}`, writes > within && `writing by ${percent(writes)}`]
+	const faster = [
+		reads > within && `reading by ${percent(reads)}`,
+		writes > within && `writing by ${percent(writes)}`,
+	]
 		.filter(Boolean)
 		.join(" and ");
 	if (faster) return { verdict: "better", words: `Faster: ${faster}. ${all}` };
-	if (next.right > current.right) return { verdict: "better", words: `Better: more answers are right. ${all}` };
+	if (next.right > current.right)
+		return { verdict: "better", words: `Better: more answers are right. ${all}` };
 	return { verdict: "same", words: `As good as the one in use. ${all}` };
 }
 
@@ -192,7 +195,9 @@ export async function tryBuild(
 			for (const name of ["next", "current"] as const) {
 				const side = sides[name];
 				if (!side || side.problem) continue;
-				line(`Trying ${name === "next" ? "the new build" : "the build in use"} with ${base.model}, run ${run} of 2`);
+				line(
+					`Trying ${name === "next" ? "the new build" : "the build in use"} with ${base.model}, run ${run} of 2`,
+				);
 				try {
 					const one = await round(side.at, model, signal);
 					side.rounds.push(one);

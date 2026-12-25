@@ -50,7 +50,10 @@ const Found = z.array(
 		lastModified: z.string().nullable().catch(null),
 		gated: z.union([z.boolean(), z.string()]).catch(false),
 		gguf: z
-			.object({ architecture: z.string().nullable().catch(null), context_length: z.number().nullable().catch(null) })
+			.object({
+				architecture: z.string().nullable().catch(null),
+				context_length: z.number().nullable().catch(null),
+			})
 			.nullable()
 			.catch(null),
 	}),
@@ -59,7 +62,8 @@ const Found = z.array(
 export async function search(text: string, signal?: AbortSignal): Promise<Repo[]> {
 	const query = new URLSearchParams({ filter: "gguf", sort: "downloads", direction: "-1", limit: "30" });
 	if (text) query.set("search", text);
-	for (const field of ["gguf", "downloads", "likes", "gated", "lastModified"]) query.append("expand[]", field);
+	for (const field of ["gguf", "downloads", "likes", "gated", "lastModified"])
+		query.append("expand[]", field);
 	const found = Found.safeParse(await (await get(`${base()}/api/models?${query}`, signal)).json());
 	if (!found.success) throw new HubError("Hugging Face's answer wasn't one we understand.");
 	return found.data
@@ -90,10 +94,15 @@ const Tree = z.array(
 
 /** "Q4_K_M" from "Qwen3-8B-Q4_K_M.gguf" or "UD-Q4_K_XL/model-00001-of-00002.gguf". */
 export function quantOf(file: string): string | null {
-	const found = /(?:^|[-_./])((?:UD-)?(?:I?Q\d[A-Z0-9_]*|BF16|F16|F32|FP16|TQ\d_\d|MXFP4))(?=[-_./]|$)/i.exec(
-		file.split("/").at(-1) ?? "",
+	const found =
+		/(?:^|[-_./ ])((?:UD-)?(?:I?Q\d[A-Z0-9_]*|BF16|F16|F32|FP16|TQ\d_\d|MXFP4))(?=[-_./ ]|$)/i.exec(
+			file.split("/").at(-1) ?? "",
+		);
+	return (
+		(found ??
+			/(?:^|[-_./ ])((?:UD-)?(?:I?Q\d[A-Z0-9_]*|BF16|F16))(?=[-_./ ]|$)/i.exec(file))?.[1]?.toUpperCase() ??
+		null
 	);
-	return (found ?? /(?:^|[-_./])((?:UD-)?(?:I?Q\d[A-Z0-9_]*|BF16|F16))(?=[-_./]|$)/i.exec(file))?.[1]?.toUpperCase() ?? null;
 }
 
 /** A repository's models, at one exact revision, so that a file can't change halfway through a download. */
@@ -111,7 +120,8 @@ export async function list(repo: string, signal?: AbortSignal): Promise<Listing>
 		if (!tree.success) throw new HubError("Hugging Face's answer wasn't one we understand.");
 		entries.push(...tree.data);
 		const link: string | undefined = /<([^>]+)>;\s*rel="next"/.exec(answer.headers.get("link") ?? "")?.[1];
-		next = link && new URL(link, base()).origin === new URL(base()).origin ? new URL(link, base()).href : null;
+		next =
+			link && new URL(link, base()).origin === new URL(base()).origin ? new URL(link, base()).href : null;
 	}
 	const whole = new Map<string, RemotePart>();
 	for (const { type, path, size, lfs } of entries) {
@@ -150,7 +160,12 @@ export function partNames(file: string): string[] {
 }
 
 /** What a model is, from the first megabytes of its file. */
-export async function remoteShape(repo: string, revision: string, file: string, signal?: AbortSignal): Promise<Shape> {
+export async function remoteShape(
+	repo: string,
+	revision: string,
+	file: string,
+	signal?: AbortSignal,
+): Promise<Shape> {
 	const url = fileUrl(repo, revision, file);
 	return readShape(
 		async (offset, length) => {

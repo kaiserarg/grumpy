@@ -154,7 +154,8 @@ function neededFor(hub: Hub, build: BuildRow): string | null {
 	const engine = engineRow(hub, build.engine);
 	if (build.id === engine.current_build) return "It is the one in use.";
 	if (memory(hub).held.has(build.id)) return "A model is running on it. Stop the model first.";
-	if (["queued", "building", "trying"].includes(build.state)) return "It is being worked on. Cancel it first.";
+	if (["queued", "building", "trying"].includes(build.state))
+		return "It is being worked on. Cancel it first.";
 	if (hub.db.get("SELECT 1 FROM local_files WHERE pinned_build = ?", build.id))
 		return "A model is pinned to it. Let the model follow its engine first.";
 	return null;

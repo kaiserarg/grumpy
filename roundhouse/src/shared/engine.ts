@@ -42,7 +42,10 @@ export const NewEngine = z.object({
 	autoBuild: settings.autoBuild.default(false),
 	autoPromote: settings.autoPromote.default(false),
 	/** The person was told that this repository's code will run on this machine, and said yes. */
-	runsItsCode: z.literal(true, "Building runs this repository's code on your machine. Say yes to that first."),
+	runsItsCode: z.literal(
+		true,
+		"Building runs this repository's code on your machine. Say yes to that first.",
+	),
 });
 export type NewEngine = z.input<typeof NewEngine>;
 

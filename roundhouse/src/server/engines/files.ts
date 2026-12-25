@@ -63,15 +63,13 @@ export class Files {
 	#downloads = new Map<string, { stop: AbortController; done: Promise<void> }>();
 	#seen = new Map<string, { at: number; listing: hf.Listing; shapes: Map<string, Shape | null> }>();
 
-	constructor(hub: Hub, options: { machine?: () => Promise<Machine>; restMs?: number; tickMs?: number } = {}) {
+	constructor(
+		hub: Hub,
+		options: { machine?: () => Promise<Machine>; restMs?: number; tickMs?: number } = {},
+	) {
 		this.#hub = hub;
 		this.#machine = options.machine ?? machine;
 		this.runner = new Runner(hub, { ...options, find: (id) => this.#runnable(id) });
-		hub.db.run(
-			`INSERT INTO providers (id, name, protocol, base_url, local, needs_key, health)
-			VALUES (?, 'This machine', 'openai', 'http://127.0.0.1:0', 1, 0, 'ok') ON CONFLICT DO NOTHING`,
-			provider,
-		);
 		for (const { id } of hub.db.all<Row>("SELECT * FROM local_files WHERE state = 'downloading'")) {
 			this.#begin(id);
 		}
@@ -132,7 +130,14 @@ export class Files {
 		const args = JSON.parse(row.args) as string[];
 		const gone = row.state === "ready" && !existsSync(row.path);
 		let fits: Fit | null = null;
-		if (shape) fits = fit(shape, row.bytes, row.context ?? context ?? goodContext(shape, row.bytes, on, args), on, args);
+		if (shape)
+			fits = fit(
+				shape,
+				row.bytes,
+				row.context ?? context ?? goodContext(shape, row.bytes, on, args),
+				on,
+				args,
+			);
 		return {
 			id: row.id,
 			label: label ?? title(row.file, shape, quant),
@@ -178,7 +183,9 @@ export class Files {
 		);
 		const on = await this.#machine();
 		const have = new Map(
-			this.#hub.db.all<Row>("SELECT * FROM local_files WHERE repo = ?", repo).map((row) => [row.file, row.id]),
+			this.#hub.db
+				.all<Row>("SELECT * FROM local_files WHERE repo = ?", repo)
+				.map((row) => [row.file, row.id]),
 		);
 		return listing.files.map(({ file, quant, bytes, parts }) => {
 			const shape = shapes.get(family(file));
@@ -243,7 +250,8 @@ export class Files {
 		const path = await realpath(written).catch(() => {
 			throw new FileProblem(`There is no file at ${written}.`);
 		});
-		if (!(await stat(path)).isFile()) throw new FileProblem("That is a folder. Give the path of the .gguf file.");
+		if (!(await stat(path)).isFile())
+			throw new FileProblem("That is a folder. Give the path of the .gguf file.");
 		const same = this.#hub.db.get<Row>("SELECT * FROM local_files WHERE path = ?", path);
 		if (same) return same.id;
 		const names = hf.partNames(basename(path));
@@ -257,6 +265,7 @@ export class Files {
 			bytes += part.size;
 		}
 		const shape = await this.#shape(path);
+		const on = await this.#machine();
 		const quant = hf.quantOf(path.split(/[\\/]/).slice(-2).join("/"));
 		const id = this.#add({
 			repo: null,
@@ -266,7 +275,7 @@ export class Files {
 			state: "ready",
 			meta: { quant, shape },
 		});
-		await this.#model(id);
+		this.#model(id, on);
 		return id;
 	}
 
@@ -312,17 +321,22 @@ export class Files {
 	}
 
 	/** Makes or updates the model that people and the router see. saveModel keeps what a person corrected. */
-	async #model(id: string) {
+	#model(id: string, on: Machine) {
 		const row = this.#row(id);
 		const known = meta(row);
 		const { shape, quant } = known;
 		if (!shape) return;
 		const args = JSON.parse(row.args) as string[];
-		const picked = goodContext(shape, row.bytes, await this.#machine(), args);
+		const picked = goodContext(shape, row.bytes, on, args);
 		this.#hub.db.run(
 			"UPDATE local_files SET meta = ? WHERE id = ?",
 			JSON.stringify({ ...known, context: picked } satisfies Meta),
 			id,
+		);
+		this.#hub.db.run(
+			`INSERT INTO providers (id, name, protocol, base_url, local, needs_key, health)
+			VALUES (?, 'This machine', 'openai', 'http://127.0.0.1:0', 1, 0, 'ok') ON CONFLICT DO NOTHING`,
+			provider,
 		);
 		saveModel(this.#hub, {
 			id: `${provider}/${id}`,
@@ -343,6 +357,7 @@ export class Files {
 	}
 
 	async change(id: string, to: FileChange) {
+		const on = await this.#machine();
 		const row = this.#row(id);
 		const { shape } = meta(row);
 		const { db } = this.#hub;
@@ -355,7 +370,8 @@ export class Files {
 		}
 		if (build) {
 			const found = db.get<{ engine: string }>("SELECT engine FROM builds WHERE id = ?", build);
-			if (!found || (engine && found.engine !== engine)) throw new FileProblem("This engine has no such build.");
+			if (!found || (engine && found.engine !== engine))
+				throw new FileProblem("This engine has no such build.");
 		}
 		let args = JSON.parse(row.args) as string[];
 		if (to.args) {
@@ -375,7 +391,7 @@ export class Files {
 			JSON.stringify(args),
 			id,
 		);
-		await this.#model(id);
+		this.#model(id, on);
 		this.runner.changed(id);
 	}
 
@@ -449,13 +465,16 @@ export class Files {
 			before += part.bytes;
 		}
 		const shape = await this.#shape(row.path);
+		const on = await this.#machine();
 		signal.throwIfAborted();
-		this.#hub.db.run(
-			"UPDATE local_files SET state = 'ready', got = bytes, error = NULL, meta = ? WHERE id = ?",
-			JSON.stringify({ quant, revision, parts, shape } satisfies Meta),
-			id,
-		);
-		await this.#model(id);
+		this.#hub.db.tx(() => {
+			this.#hub.db.run(
+				"UPDATE local_files SET state = 'ready', got = bytes, error = NULL, meta = ? WHERE id = ?",
+				JSON.stringify({ quant, revision, parts, shape } satisfies Meta),
+				id,
+			);
+			this.#model(id, on);
+		});
 		this.#hub.bus.tell("files", id);
 	}
 }
@@ -542,11 +561,17 @@ async function fetchPart(
 				}
 				if (got < part.bytes) throw new Error("The connection ended early.");
 			} catch (error) {
-				if (signal.aborted || error instanceof hf.HubError || (error as NodeJS.ErrnoException).code === "ENOSPC") {
+				if (
+					signal.aborted ||
+					error instanceof hf.HubError ||
+					(error as NodeJS.ErrnoException).code === "ENOSPC"
+				) {
 					throw error;
 				}
 				if (++failures > 6) {
-					throw new hf.HubError("The connection to Hugging Face keeps breaking. Try again to go on from here.");
+					throw new hf.HubError(
+						"The connection to Hugging Face keeps breaking. Try again to go on from here.",
+					);
 				}
 				await wait(Math.min(30_000, 250 * 2 ** failures), undefined, { signal });
 			} finally {
@@ -556,7 +581,9 @@ async function fetchPart(
 		await file.truncate(part.bytes);
 		if (hash.digest("hex") !== part.sha256) {
 			await rm(partial, { force: true });
-			throw new hf.HubError("The file arrived damaged: its checksum is wrong. Try again to download it from the start.");
+			throw new hf.HubError(
+				"The file arrived damaged: its checksum is wrong. Try again to download it from the start.",
+			);
 		}
 		await file.sync();
 	} finally {
