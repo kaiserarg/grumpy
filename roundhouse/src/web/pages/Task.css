@@ -188,7 +188,7 @@
 	height: max(420px, calc(100dvh - 430px));
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	padding-right: 12px;
+	padding: 0 12px 4px 0; /* scrolling ends on whole pixels, which could cut the last line */
 }
 .task .chat-prose {
 	font-size: 15px;
