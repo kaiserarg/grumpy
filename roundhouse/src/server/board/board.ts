@@ -458,7 +458,8 @@ export class Board {
 			}
 			const left = merging(tree) ? await conflicts(tree) : [];
 			if (left.length) {
-				conflict = `${project.target} was merged into your branch, and these files have conflicts. Edit each one so that both sides' intent is kept and no 			}
+				conflict = `${project.target} was merged into your branch, and these files have conflicts. Edit each one so that both sides' intent is kept and no <<<<<<< or >>>>>>> lines are left. The merge is committed for you at the end:\n${left.join("\n")}`;
+			}
 			set(hub, live.task, { base_sha: await git(["merge-base", now.tip, branch], { in: project.path }) });
 		}
 		if (project.setup.trim() && setUpWith(tree) !== project.setup && !signal.aborted) {
@@ -547,7 +548,6 @@ export class Board {
 				const note =
 					why === "silent"
 						? "Nothing was heard from it for 5 minutes."
-<<<<<<< HEAD
 						: why === "long"
 							? "It worked for 6 hours without finishing."
 							: why === "local"
