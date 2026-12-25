@@ -32,7 +32,10 @@ function Sandbox({ sandbox }: { sandbox: Settings["sandbox"] }) {
 			{sandbox.kind === "none" ? (
 				<>
 					<Lamp state="look">No sandbox on this machine</Lamp>
-					<p>Every new command waits until you allow it, on the task's page.</p>
+					<p>
+						Every new command waits until you allow it, on the task's page. A project's setup and checks don't
+						wait, and they run code that agents changed, with your rights.
+					</p>
 					{sandbox.why && (
 						<p className="quiet">
 							{sandbox.why.split("`").map((text, at) => (at % 2 ? <code key={text}>{text}</code> : text))}

@@ -42,7 +42,7 @@ Name one to get only that: `crosstie init claude --write`. They get six tools: `
 The memory is in git, on the ref `refs/crosstie/log`. A normal push doesn't send it, `crosstie sync` does, both ways. Whoever can push to the remote can write to the memory you get back, so read it as you would read their code:
 
 - What came from a web page or an issue is marked `from outside`.
-- A piece may carry a proof, a shell command. `crosstie prove` shows each one and asks first. `--yes` answers only for proofs written on your machine.
+- A piece may carry a proof, a shell command. `crosstie prove` shows each one and asks first. `--yes` answers only for proofs that were typed on your machine or that you agreed to before. A proof that a model wrote is always asked about.
 - Withdrawing a piece stops it from being used. It stays in git's history, so don't put secrets in it.
 
 ## In a hook

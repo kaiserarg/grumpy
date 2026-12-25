@@ -6,6 +6,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
@@ -15,6 +16,7 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { Hub } from "../hub.ts";
+import { mark } from "./strays.ts";
 
 export type SandboxKind = "bwrap" | "seatbelt" | "none";
 /** `why` says what is missing, in words for a person, when the kind is "none". */
@@ -160,6 +162,8 @@ async function start(hub: Pick<Hub, "home">, kind: SandboxKind, input: Command):
 	// Without the private /tmp that bubblewrap makes, a command gets a folder of its own, which is also its home.
 	const scratch = kind === "bwrap" ? null : real(mkdtempSync(join(tmpdir(), "rh-run-")));
 	const undo: (() => void)[] = [];
+	// Bubblewrap ends with all that is in it. Elsewhere a command can leave its process group.
+	const strays = kind === "bwrap" ? null : mark();
 	if (scratch) undo.push(() => rmSync(scratch, { recursive: true, force: true }));
 	try {
 		const plan: Plan = { hub: real(hub.home), root, cwd, cache, network: !!input.network, scratch, undo };
@@ -170,8 +174,12 @@ async function start(hub: Pick<Hub, "home">, kind: SandboxKind, input: Command):
 				: kind === "seatbelt"
 					? ["/usr/bin/sandbox-exec", ...seatbelt(plan), ...shell]
 					: shell;
-		return { ...(await watch(line, cwd, environment({ ...input, cache }, scratch), input)), sandbox: kind };
+		return {
+			...(await watch(line, cwd, { ...environment({ ...input, cache }, scratch), ...strays?.env }, input)),
+			sandbox: kind,
+		};
 	} finally {
+		await strays?.end();
 		for (const work of undo) work();
 	}
 }
@@ -379,11 +387,30 @@ function gitFolders(root: string): { own: string; common: string } | null {
 
 /** Lines of a git config that can hold a password or name a program that hands one out. */
 const signIn = /:\/\/[^/\s"]*@|extraheader|helper\s*=|password|token/i;
-const configWithSignIn = (common: string) => {
-	const path = join(common, "config");
-	const text = existsSync(path) ? readFileSync(path, "utf8") : "";
-	return signIn.test(text) ? { path, text } : null;
-};
+/** The repository's own config, those of its worktrees, and those of its submodules, which are repositories in it. */
+function configsWithSignIn(common: string): { path: string; text: string }[] {
+	const paths: string[] = [];
+	const names = (folder: string) =>
+		existsSync(folder)
+			? readdirSync(folder, { withFileTypes: true })
+					.filter((entry) => entry.isDirectory())
+					.map(({ name }) => join(folder, name))
+			: [];
+	const repository = (folder: string) => {
+		paths.push(join(folder, "config"), join(folder, "config.worktree"));
+		for (const tree of names(join(folder, "worktrees"))) paths.push(join(tree, "config.worktree"));
+		submodules(join(folder, "modules"));
+	};
+	// "modules/libs/a": a submodule's name may have slashes in it.
+	const submodules = (folder: string) => {
+		for (const path of names(folder)) existsSync(join(path, "HEAD")) ? repository(path) : submodules(path);
+	};
+	repository(common);
+	return paths.flatMap((path) => {
+		const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+		return signIn.test(text) ? [{ path, text }] : [];
+	});
+}
 
 function bubblewrap(plan: Plan): string[] {
 	const { hidden, shown, git } = fences(plan);
@@ -399,8 +426,7 @@ function bubblewrap(plan: Plan): string[] {
 	if (git) {
 		// Read-only, or an agent could point it at a repository whose settings run a program when the hub uses git.
 		args.push("--ro-bind", git.own, git.own);
-		const config = configWithSignIn(git.common);
-		if (config) {
+		for (const config of configsWithSignIn(git.common)) {
 			const folder = mkdtempSync(join(tmpdir(), "rh-git-"));
 			plan.undo.push(() => rmSync(folder, { recursive: true, force: true }));
 			const lines = config.text.split("\n").filter((line) => !signIn.test(line));
@@ -428,7 +454,7 @@ function seatbelt(plan: Plan): string[] {
 	const above = new Set<string>();
 	for (const path of [...writable, ...shown])
 		for (let up = dirname(path); up !== dirname(up); up = dirname(up)) above.add(up);
-	const config = git && configWithSignIn(git.common);
+	const configs = git ? configsWithSignIn(git.common) : [];
 	const rules = [
 		"(version 1)",
 		"(allow default)",
@@ -440,7 +466,11 @@ function seatbelt(plan: Plan): string[] {
 		shown.length && `(allow file-read* ${list(shown)})`,
 		`(allow file-read* file-write* ${list(writable)})`,
 		git && `(deny file-write* ${list([git.own, git.common])})`,
-		config && `(deny file-read* ${list([config.path], "literal")})`,
+		configs.length &&
+			`(deny file-read* ${list(
+				configs.map(({ path }) => path),
+				"literal",
+			)})`,
 		// Ways to have a program outside the sandbox do the work.
 		"(deny appleevent-send)",
 		'(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd") (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.pasteboard.1"))',

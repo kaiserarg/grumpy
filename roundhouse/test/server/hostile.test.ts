@@ -14,6 +14,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { git as agentGit } from "../../src/server/agents/files.ts";
+import { launch } from "../../src/server/agents/program.ts";
+import { run, sandbox } from "../../src/server/agents/sandbox.ts";
 import { taskDiff } from "../../src/server/board/diff.ts";
 import { commitAll, mergeIn, openTree, resetTree } from "../../src/server/board/worktrees.ts";
 import type { Look, Project } from "../../src/shared/board.ts";
@@ -128,4 +130,61 @@ test("a submodule that an agent took out is taken out", async () => {
 	put(tree.path, { sub: "a file now\n" });
 	await commitAll(tree, "Work", "Agent");
 	expect(sh(path, "git show t:sub")).toBe("a file now");
+});
+
+const alive = (pid: number) => {
+	try {
+		return !/ Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+	} catch {
+		return false;
+	}
+};
+const linux = process.platform === "linux";
+
+test.skipIf(!linux)("what leaves its process group ends with the command that started it", async () => {
+	const { hub } = testHub();
+	const root = join(hub.home, "worktrees", "one");
+	put(root, { "a.txt": "" });
+	const before = process.env.PATH;
+	vi.stubEnv("PATH", "/nowhere");
+	onTestFinished(() => void vi.unstubAllEnvs());
+	const command = `PATH="${before}"; setsid sh -c 'echo $$ > pid; exec sleep 60' & sleep 1`;
+	expect(await run(hub, { command, root, unsandboxed: true })).toMatchObject({ code: 0, sandbox: "none" });
+	expect(alive(Number(readFileSync(join(root, "pid"), "utf8")))).toBe(false);
+});
+
+test.skipIf(!linux)(
+	"a daemon that a coding tool leaves behind neither lives on nor holds up the run",
+	async () => {
+		const worktree = folder();
+		const { signal } = new AbortController();
+		const program = launch(
+			{ worktree, signal, beat: () => {} },
+			"/bin/sh",
+			["-c", `setsid sh -c 'echo $$ > pid; exec sleep 60' & sleep 1`],
+			() => {},
+		);
+		expect(await program.done).toMatchObject({ code: 0, ended: "exit" });
+		expect(alive(Number(readFileSync(join(worktree, "pid"), "utf8")))).toBe(false);
+	},
+);
+
+const works = (await sandbox({ home: join(tmpdir(), `rh-try-hostile-${process.pid}`) })).kind !== "none";
+test.skipIf(!works)("the sandbox hides sign-ins in a submodule's and a worktree's config too", async () => {
+	const { hub } = testHub();
+	const path = repo();
+	const root = join(hub.home, "worktrees", "one");
+	sh(path, `git config extensions.worktreeConfig true && git worktree add -q ${root}`);
+	const module = join(path, ".git/modules/libs/a");
+	sh(path, `git init -q --bare ${module}`);
+	const config = (file: string, key: string, value: string) =>
+		execFileSync("git", ["config", "--file", file, key, value]);
+	config(join(module, "config"), "remote.origin.url", "https://me:sk-module@example.com/a");
+	config(join(path, ".git/worktrees/one/config.worktree"), "http.extraHeader", "Bearer sk-worktree");
+	const ran = await run(hub, {
+		command: `cat ${module}/config ${path}/.git/worktrees/one/config.worktree; git log --oneline`,
+		root,
+	});
+	expect(ran.output).toContain("Start");
+	expect(ran.output).not.toContain("sk-");
 });

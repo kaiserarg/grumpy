@@ -9,6 +9,7 @@ import { open } from "crosstie";
 import type { Assignment, Ended } from "../board/worker.ts";
 import type { Hub } from "../hub.ts";
 import { guide } from "./brief.ts";
+import { mark } from "./strays.ts";
 
 /** Where a program is, by PATH, or null. */
 export function find(name: string): string | null {
@@ -179,9 +180,10 @@ export function launch(
 	args: string[],
 	onEvent: (event: Record<string, unknown>) => void,
 ): Program {
+	const strays = mark();
 	const child: ChildProcessWithoutNullStreams = spawn(path, args, {
 		cwd: run.worktree,
-		env: environment(),
+		env: environment(strays.env),
 		// A group of its own, so that everything it started can be stopped with it.
 		detached: true,
 	});
@@ -242,7 +244,7 @@ export function launch(
 			run.signal.removeEventListener("abort", onAbort);
 			// A server it left in the background would live on.
 			if (child.pid !== undefined) signal("SIGKILL");
-			resolve({ code, stderr: stderr.trim(), ended });
+			void strays.end().finally(() => resolve({ code, stderr: stderr.trim(), ended }));
 		};
 		child.on("error", (error) => {
 			stderr = error.message;
@@ -250,7 +252,10 @@ export function launch(
 		});
 		// What it left behind can hold its pipes open, so "close" may not come by itself.
 		child.on("exit", (code) => {
-			const late = setTimeout(() => signal("SIGKILL"), 2000);
+			const late = setTimeout(() => {
+				signal("SIGKILL");
+				void strays.end();
+			}, 2000);
 			child.once("close", () => {
 				clearTimeout(late);
 				take(held);
