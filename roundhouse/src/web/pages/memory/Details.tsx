@@ -7,7 +7,8 @@ import { ago } from "../../lib/words.ts";
 import { Button, Dialog, Lamp, Menu, Problem, say } from "../../ui/index.tsx";
 import { Add, Refute, useAct, Withdraw } from "./Dialogs.tsx";
 import { around, diff } from "./diff.ts";
-import { byWhom, kindWords, lamps, standOf, stateMeans, stateWords, tieName } from "./words.ts";
+import { Glyph } from "./Picture.tsx";
+import { byWhom, kindWords, standOf, stateMeans, stateWords, tieName } from "./words.ts";
 
 type Open = "refute" | "replace" | "prove" | { piece: Id } | { run: string } | null;
 
@@ -51,156 +52,165 @@ export function Details(props: {
 	return (
 		<aside className="memory-details" aria-label="The chosen piece">
 			<div className="top">
-				<Lamp state={lamps[stand.state]}>{stateWords[stand.state]}</Lamp>
+				<Glyph state={stand.state}>{stateWords[stand.state]}</Glyph>
 				<Link to={props.close} className="button bare small icon" aria-label="Close">
 					<X size={16} aria-hidden />
 				</Link>
 			</div>
-			<h2>{piece.claim}</h2>
-			<p className={stand.state === "holds" ? "quiet" : ""}>{stand.because ?? stateMeans[stand.state]}</p>
-			{piece.why && <p className="why">{piece.why}</p>}
+			<div className="what">
+				<h2>{piece.claim}</h2>
+				<p className={stand.state === "holds" ? "quiet" : ""}>{stand.because ?? stateMeans[stand.state]}</p>
+				{piece.why && <p className="why">{piece.why}</p>}
 
-			{at ? (
-				<div className="acts">
-					<Button small onPress={props.toNow}>
-						Go to now to change it
-					</Button>
-				</div>
-			) : (
-				stand.state !== "withdrawn" && (
+				{at ? (
 					<div className="acts">
-						{stand.state !== "holds" && stand.state !== "replaced" && stand.state !== "elsewhere" && (
-							<Button
-								small
-								look="main"
-								isDisabled={busy}
-								onPress={() =>
-									act(async () => {
-										await read(
-											api.memory[":project"].pieces[":piece"].confirm.$post({
-												param: { project, piece: piece.id },
-											}),
-										);
-										await done("Confirmed, with the code as it is now.")();
-									})
-								}
-							>
-								Still true
-							</Button>
-						)}
-						{stand.state !== "refuted" && (
-							<Button small onPress={() => setOpen("refute")}>
-								Not true
-							</Button>
-						)}
-						<Button small onPress={() => setOpen("replace")}>
-							Replace
+						<Button small onPress={props.toNow}>
+							Go to now to change it
 						</Button>
-						{piece.proof && piece.by.trust !== "outside" && (
-							<Button small onPress={() => setOpen("prove")}>
-								Run its proof
-							</Button>
-						)}
-						<Menu
-							button={
-								<Button small look="bare" className="icon" aria-label="More">
-									<DotsThree size={18} weight="bold" aria-hidden />
-								</Button>
-							}
-							items={[
-								{
-									id: "one",
-									label: "Take it back",
-									note: "Strikes it from the record, on every branch.",
-									onAction: () => setOpen({ piece: piece.id }),
-								},
-								...(run
-									? [
-											{
-												id: "run",
-												label: "Take back everything from this run",
-												note: `All that ${piece.by.agent} wrote in run ${run.slice(0, 12)}.`,
-												onAction: () => setOpen({ run }),
-											},
-										]
-									: []),
-							]}
-						/>
 					</div>
-				)
-			)}
-			{error !== null && <Problem error={error} />}
+				) : (
+					stand.state !== "withdrawn" && (
+						<div className="acts">
+							{stand.state !== "holds" && stand.state !== "replaced" && stand.state !== "elsewhere" && (
+								<Button
+									small
+									look="main"
+									isDisabled={busy}
+									onPress={() =>
+										act(async () => {
+											await read(
+												api.memory[":project"].pieces[":piece"].confirm.$post({
+													param: { project, piece: piece.id },
+												}),
+											);
+											await done("Confirmed, with the code as it is now.")();
+										})
+									}
+								>
+									Still true
+								</Button>
+							)}
+							{stand.state !== "refuted" && (
+								<Button small onPress={() => setOpen("refute")}>
+									Not true
+								</Button>
+							)}
+							<Button small onPress={() => setOpen("replace")}>
+								Replace
+							</Button>
+							{piece.proof && piece.by.trust !== "outside" && (
+								<Button small onPress={() => setOpen("prove")}>
+									Run its proof
+								</Button>
+							)}
+							<Menu
+								button={
+									<Button small look="bare" className="icon" aria-label="More">
+										<DotsThree size={18} weight="bold" aria-hidden />
+									</Button>
+								}
+								items={[
+									{
+										id: "one",
+										label: "Take it back",
+										note: "Strikes it from the record, on every branch.",
+										onAction: () => setOpen({ piece: piece.id }),
+									},
+									...(run
+										? [
+												{
+													id: "run",
+													label: "Take back everything from this run",
+													note: `All that ${piece.by.agent} wrote in run ${run.slice(0, 12)}.`,
+													onAction: () => setOpen({ run }),
+												},
+											]
+										: []),
+								]}
+							/>
+						</div>
+					)
+				)}
+				{error !== null && <Problem error={error} />}
+			</div>
 
-			{piece.ties.length > 0 && (
-				<Part title="The code it is about">
-					{detail.error && <Problem error={detail.error} retry={() => detail.refetch()} />}
-					{detail.data
-						? detail.data.code.map((code) => <Tied key={tieName(code.tie)} code={code} />)
-						: piece.ties.map((tie) => (
-								<code key={tieName(tie)} className="path">
-									{tieName(tie)}
-								</code>
-							))}
-				</Part>
-			)}
-			<Chain piece={piece} pieces={pieces} stands={stands} to={props.to} />
-			<Part title="Where it comes from">
-				<dl>
-					<dt>Kind</dt>
-					<dd>{kindWords[piece.kind]}</dd>
-					<dt>Learned by</dt>
-					<dd>
-						{byWhom(piece)}
-						{piece.by.model && <span className="quiet"> with {piece.by.model}</span>}
-					</dd>
-					{piece.by.task && (
-						<>
-							<dt>Task</dt>
-							<dd>{piece.by.task}</dd>
-						</>
-					)}
-					<dt>On commit</dt>
-					<dd>{piece.at ? <code>{piece.at.slice(0, 7)}</code> : "Before the first one"}</dd>
-					{piece.slot && (
-						<>
-							<dt>Value</dt>
-							<dd>
-								<code>
-									{piece.slot} = {piece.value}
-								</code>
-							</dd>
-						</>
-					)}
-					{piece.proof && (
-						<>
-							<dt>Proof</dt>
-							<dd>
-								<code>{piece.proof}</code>
-							</dd>
-						</>
-					)}
-					{detail.data && detail.data.seen > 0 && (
-						<>
-							<dt>Shown to</dt>
-							<dd>
-								{detail.data.seen} {detail.data.seen === 1 ? "run" : "runs"}
-							</dd>
-						</>
-					)}
-				</dl>
-			</Part>
-			<Part title="What happened to it">
-				<ul className="stops">
-					<li className="done">
-						Learned <span className="quiet">{ago(piece.on)}</span>
-					</li>
-					{detail.data?.history.map((event) => (
-						<li key={event.id} className={event.t === "confirm" ? "done" : event.t === "piece" ? "" : "bad"}>
-							{happened(event, props.to)} <span className="quiet">{ago(event.on)}</span>
+			<div className="ties">
+				<Chain piece={piece} pieces={pieces} stands={stands} to={props.to} />
+				<Part title="What happened to it">
+					<ul className="stops">
+						<li className="done">
+							Learned <span className="quiet">{ago(piece.on)}</span>
 						</li>
-					))}
-				</ul>
-			</Part>
+						{detail.data?.history.map((event) => (
+							<li
+								key={event.id}
+								className={event.t === "confirm" ? "done" : event.t === "piece" ? "" : "bad"}
+							>
+								{happened(event, props.to)} <span className="quiet">{ago(event.on)}</span>
+							</li>
+						))}
+					</ul>
+				</Part>
+			</div>
+			<div className="code">
+				{piece.ties.length > 0 && (
+					<Part title="The code it is about">
+						{detail.error && <Problem error={detail.error} retry={() => detail.refetch()} />}
+						{detail.data
+							? detail.data.code.map((code) => <Tied key={tieName(code.tie)} code={code} />)
+							: piece.ties.map((tie) => (
+									<code key={tieName(tie)} className="path">
+										{tieName(tie)}
+									</code>
+								))}
+					</Part>
+				)}
+				<Part title="Where it comes from">
+					<dl>
+						<dt>Kind</dt>
+						<dd>{kindWords[piece.kind]}</dd>
+						<dt>Learned by</dt>
+						<dd>
+							{byWhom(piece)}
+							{piece.by.model && <span className="quiet"> with {piece.by.model}</span>}
+						</dd>
+						{piece.by.task && (
+							<>
+								<dt>Task</dt>
+								<dd>{piece.by.task}</dd>
+							</>
+						)}
+						<dt>On commit</dt>
+						<dd>{piece.at ? <code>{piece.at.slice(0, 7)}</code> : "Before the first one"}</dd>
+						{piece.slot && (
+							<>
+								<dt>Value</dt>
+								<dd>
+									<code>
+										{piece.slot} = {piece.value}
+									</code>
+								</dd>
+							</>
+						)}
+						{piece.proof && (
+							<>
+								<dt>Proof</dt>
+								<dd>
+									<code>{piece.proof}</code>
+								</dd>
+							</>
+						)}
+						{detail.data && detail.data.seen > 0 && (
+							<>
+								<dt>Shown to</dt>
+								<dd>
+									{detail.data.seen} {detail.data.seen === 1 ? "run" : "runs"}
+								</dd>
+							</>
+						)}
+					</dl>
+				</Part>
+			</div>
 
 			{open === "refute" && (
 				<Refute
@@ -286,7 +296,7 @@ function Chain(props: {
 				<Link to={to(one.id)}>{one.claim}</Link>
 				{state !== "holds" && (
 					<div>
-						<Lamp state={lamps[state]}>{stateWords[state]}</Lamp>
+						<Glyph state={state}>{stateWords[state]}</Glyph>
 					</div>
 				)}
 			</li>
