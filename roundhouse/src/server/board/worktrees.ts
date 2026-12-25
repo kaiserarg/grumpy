@@ -141,6 +141,35 @@ export async function resetTree(tree: Tree, commit: string) {
 	await git(["clean", "-ffdxq"], { in: tree });
 }
 
+/**
+ * Puts a worktree back on its branch, with the files as they are. An agent may have switched to a branch of its own
+ * and committed there, or our branch is gone: then it is made again where it was, or at `from` when nobody knows.
+ */
+export async function ownBranch(tree: Tree, branch: string, from: string) {
+	const ref = `refs/heads/${branch}`;
+	const on = (await gitCode(["symbolic-ref", "--quiet", "HEAD"], { in: tree, ok: [1, 128] })).out;
+	const at = await sha(tree, ref);
+	if (on === ref && at) return;
+	const head = await sha(tree, "HEAD");
+	if (!at) await git(["update-ref", ref, head ?? (await lastHead(tree)) ?? from], { in: tree });
+	else if (head && head !== at) {
+		if (await contains(tree, head, at)) await git(["update-ref", ref, head, at], { in: tree });
+		// It went back to something older, such as main. The work is on the branch, and what it changed since comes along.
+		else if (
+			(await contains(tree, at, head)) &&
+			(await gitCode(["checkout", "--quiet", branch, "--"], { in: tree, ok: [1, 128] })).code === 0
+		)
+			return;
+	}
+	await git(["symbolic-ref", "HEAD", ref], { in: tree });
+}
+/** Where HEAD was last, from its own log. git can't say when the branch it names is gone. */
+async function lastHead(tree: Tree): Promise<string | null> {
+	const log = join(tree.gitDir, "logs", "HEAD");
+	const last = existsSync(log) && readFileSync(log, "utf8").trim().split("\n").at(-1)!.split(" ")[1];
+	return last && /^[0-9a-f]{40,64}$/.test(last) ? await sha(tree, last) : null;
+}
+
 const marker = "roundhouse-setup";
 /** The setup command this worktree has been through. In the repository's own folder, where agents don't write. */
 export const setUpWith = (tree: Tree) => {

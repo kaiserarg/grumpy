@@ -107,6 +107,27 @@ test("an agent looks at the board, adds an idea, and changes only its own", asyn
 	expect(tasks(hub, "shop").map((task) => task.title)).toEqual(["Sell hats", "Sell boots"]);
 });
 
+test("a task that went round a few times shows its last checks and its last runs", async () => {
+	const { hub } = testHub();
+	project(hub, "shop");
+	const { id } = addTask(hub, "shop", { title: "Sell hats", state: "ready" });
+	for (let n = 1; n <= 7; n++) {
+		const at = `2026-01-0${n}`;
+		hub.db.run(
+			"INSERT INTO runs (id, task, agent, worker, started_at, beat_at, ended_at, result, note) VALUES (?, ?, 'Agent 1', 'hub', ?, ?, ?, 'done', ?)",
+			...[`r${n}`, id, at, at, at, `Try ${n}`],
+		);
+		hub.db.run(
+			"INSERT INTO landings (project, task, land, state, note, created_at) VALUES ('shop', ?, 0, ?, ?, ?)",
+			...[id, n < 7 ? "failed" : "passed", `Look ${n}`, at],
+		);
+	}
+	const { call } = await connect(await running(hub), newApp(hub).key);
+	const { text } = await call("task", { number: 1 });
+	expect(text).toContain("Checks: passed. Look 7");
+	expect(text.match(/Try \d/g)).toEqual(["Try 3", "Try 4", "Try 5", "Try 6", "Try 7"]);
+});
+
 test("projects by name, folder or a file in it, and words that help when it isn't clear", async () => {
 	const { hub } = testHub();
 	const { call } = await connect(await running(hub), newApp(hub).key);

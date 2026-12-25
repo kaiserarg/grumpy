@@ -96,7 +96,7 @@ export async function sha(folder: string | Tree, name: string): Promise<string |
 export const branchSha = (folder: string, branch: string) => sha(folder, `refs/heads/${branch}`);
 
 /** Whether everything in `older` is in `newer`. */
-export async function contains(folder: string, newer: string, older: string): Promise<boolean> {
+export async function contains(folder: string | Tree, newer: string, older: string): Promise<boolean> {
 	return (await gitCode(["merge-base", "--is-ancestor", older, newer], { in: folder, ok: [1] })).code === 0;
 }
 

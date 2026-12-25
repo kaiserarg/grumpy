@@ -9,7 +9,7 @@ import { run as runCommand } from "../agents/sandbox.ts";
 import type { Hub } from "../hub.ts";
 import { outcome } from "../router/learn.ts";
 import { token } from "../secrets.ts";
-import { branchSha, commonDir, contains, git, type Tree, treeAt } from "./git.ts";
+import { branchSha, commonDir, contains, git, gitCode, type Tree, treeAt } from "./git.ts";
 import { land, settle } from "./landing.ts";
 import {
 	claimable,
@@ -37,16 +37,19 @@ import {
 	mergeIn,
 	merging,
 	openTree,
+	ownBranch,
 	setUpWith,
 	treePath,
 } from "./worktrees.ts";
 
 const silence = 5 * 60_000;
+/** One that still says something after this long goes round in circles. */
+const longest = 6 * 60 * 60_000;
 /** Broken runs, and trips back from the checks, before a person has to look. */
 const maxFailures = 3;
 const maxReturned = 4;
 
-type Why = "person" | "shelved" | "deleted" | "silent";
+type Why = "person" | "shelved" | "deleted" | "silent" | "long";
 type Live = {
 	run: string;
 	task: number;
@@ -90,10 +93,14 @@ export class Board {
 	start() {
 		if (this.#timer) return;
 		const turn = () => {
-			if (!this.#own()) return;
+			try {
+				if (!this.#own()) return;
+				if (!this.#started) this.#recover();
+			} catch (error) {
+				return console.error("The board:", error); // A full disk, say. The next turn tries again.
+			}
 			if (!this.#started) {
 				this.#started = true;
-				this.#recover();
 				void this.#sweep().catch((error) => console.error("The board:", error));
 			}
 			this.kick();
@@ -126,23 +133,43 @@ export class Board {
 
 	idle = (project: string) => this.#elsewhere ?? this.#idle.get(project) ?? null;
 
-	/** Whatever the database says is running, isn't: this process has the board, and has just started. */
+	/**
+	 * What the database says is running, and isn't. All of it when this process has just taken the board over. Later
+	 * only what could not be written down when it ended, because the disk was full or the database busy.
+	 */
 	#recover() {
 		const { db } = this.#hub;
+		const landing = new Set([...this.#landing.values()].map((one) => one.id));
 		db.tx(() => {
 			for (const row of db.all<{ id: string; task: number }>(
 				"SELECT id, task FROM runs WHERE ended_at IS NULL",
 			)) {
-				this.#endRun(row.id, "lost", "The hub stopped while it worked.");
+				if (this.#live.has(row.id)) continue;
+				const why = this.#started ? "How it ended could not be saved." : "The hub stopped while it worked.";
+				this.#endRun(row.id, "lost", why);
 				if (taskRow(this.#hub, row.task).state === "working") place(this.#hub, row.task, "ready");
 			}
-			db.run("UPDATE tasks SET state = 'ready' WHERE state = 'working'");
-			db.run("UPDATE landings SET state = 'waiting', started_at = NULL WHERE state = 'checking'");
+			for (const { id } of db.all<{ id: number }>(
+				"SELECT id FROM tasks WHERE state = 'working' AND id NOT IN (SELECT task FROM runs WHERE ended_at IS NULL)",
+			))
+				place(this.#hub, id, "ready");
+			for (const { id } of db.all<{ id: number }>("SELECT id FROM landings WHERE state = 'checking'"))
+				if (!landing.has(id))
+					db.run("UPDATE landings SET state = 'waiting', started_at = NULL WHERE id = ?", id);
 			// Stopped after a landing ended, and before its task heard.
-			for (const row of db.all<{ id: number; task: number; state: string; sha: string | null }>(
-				`SELECT l.id, l.task, l.state, l.sha FROM landings l JOIN tasks t ON t.id = l.task
-					WHERE t.state = 'review' AND l.id = (SELECT max(id) FROM landings WHERE task = t.id)`,
+			for (const row of db.all<{
+				id: number;
+				task: number;
+				project: string;
+				state: string;
+				sha: string | null;
+			}>(
+				`SELECT l.id, l.task, l.project, l.state, l.sha FROM landings l JOIN tasks t ON t.id = l.task
+					WHERE t.state = 'review' AND l.state NOT IN ('waiting', 'checking')
+						AND l.id = (SELECT max(id) FROM landings WHERE task = t.id)`,
 			)) {
+				// While we run, a stopped one belongs to a person who is just sending the task back.
+				if (this.#landing.has(row.project) || (this.#started && row.state === "stopped")) continue;
 				if (row.state === "landed")
 					place(this.#hub, row.task, "landed", { landed_sha: row.sha, stuck: null });
 				else if (row.state !== "passed") db.run("UPDATE landings SET state = 'waiting' WHERE id = ?", row.id);
@@ -197,6 +224,7 @@ export class Board {
 
 	async #tick() {
 		const hub = this.#hub;
+		this.#recover();
 		this.#endSilent();
 		for (const project of projects(hub)) {
 			if (hub.closing.aborted) return;
@@ -285,10 +313,13 @@ export class Board {
 		if (!claimed) return;
 		const live: Live = { run, task: id, stop: new AbortController(), early: [], over: Promise.resolve() };
 		this.#live.set(run, live);
-		live.over = this.#work(live, claimed).finally(() => {
-			this.#live.delete(run);
-			this.kick();
-		});
+		live.over = this.#work(live, claimed)
+			.catch((error) => console.error("A run's end:", error)) // #recover ends it once that can be saved.
+			.finally(() => {
+				this.#live.delete(run);
+				this.#beats.delete(run);
+				this.kick();
+			});
 	}
 
 	/** One run, from the worktree to what it left behind. */
@@ -301,7 +332,11 @@ export class Board {
 		let given: string | null = null;
 		try {
 			const project = projectBy(hub, taskRow(hub, live.task).project);
-			const ready = await this.#prepare(live, project, agent, emit, signal);
+			// Checking out a large repository can be quiet for longer than an agent may.
+			const alive = setInterval(() => this.#beat(live.run), 1000);
+			const ready = await this.#prepare(live, project, agent, emit, signal).finally(() =>
+				clearInterval(alive),
+			);
 			tree = ready.tree;
 			if (ready.stuck) ended = { result: "stuck", why: ready.stuck };
 			else if (signal.aborted) ended = { result: "stopped" };
@@ -355,10 +390,12 @@ export class Board {
 		} catch (error) {
 			if (this.#closed) return;
 			const why = error instanceof Error ? error.message : String(error);
-			this.#endRun(live.run, "failed", why);
-			if (hub.db.get("SELECT 1 FROM tasks WHERE id = ?", live.task)) {
-				place(hub, live.task, "ready", { stuck: why.slice(0, 1000) });
-			}
+			hub.db.tx(() => {
+				this.#endRun(live.run, "failed", why);
+				if (hub.db.get("SELECT 1 FROM tasks WHERE id = ?", live.task)) {
+					place(hub, live.task, "ready", { stuck: why.slice(0, 1000) });
+				}
+			});
 		}
 	}
 
@@ -373,10 +410,12 @@ export class Board {
 		const row = taskRow(hub, live.task);
 		const now = await line(project);
 		const branch = row.branch ?? branchName(row);
-		const fresh = !(await branchSha(project.path, branch));
+		const path = treePath(hub, project.id, row.number);
+		const fresh = !(await branchSha(project.path, branch)) && !existsSync(path);
 		// The name goes down first: if the hub is killed after making the branch, the next one knows it is ours.
 		set(hub, live.task, { branch, base_sha: fresh ? now.tip : (row.base_sha ?? now.tip) });
-		const tree = await openTree(project, treePath(hub, project.id, row.number), { branch, from: now.tip });
+		const tree = await openTree(project, path, { branch, from: now.tip });
+		await ownBranch(tree, branch, now.tip);
 		let conflict: string | null = null;
 		if (!fresh) {
 			// What an earlier run left, and what landed since. The agent starts from both.
@@ -426,6 +465,7 @@ export class Board {
 		const row = hub.db.get<TaskRow>("SELECT * FROM tasks WHERE id = ?", live.task);
 		if (!row) return;
 		const summary = ended.result === "done" ? `\n\n${ended.summary}`.trimEnd() : "";
+		if (tree && existsSync(tree.path)) await ownBranch(tree, row.branch!, row.base_sha!);
 		const committed =
 			!tree ||
 			!existsSync(tree.path) ||
@@ -436,6 +476,10 @@ export class Board {
 					: `Work so far on #${row.number}`,
 				agent,
 			));
+		if (ended.result === "done" && committed && !(await this.#changed(row))) {
+			// Landing nothing would look like success.
+			ended = { result: "stuck", why: `It changed nothing. It says: ${ended.summary || "nothing"}` };
+		}
 		hub.db.tx(() => {
 			// Feedback was read by this run. What came in meanwhile, or wasn't read to the end, stays for the next.
 			const read = ended.result !== "stopped" && given !== null && taskRow(hub, live.task).feedback === given;
@@ -456,11 +500,15 @@ export class Board {
 			} else if (ended.result === "failed") {
 				this.#endRun(live.run, "failed", ended.why);
 				const failures = row.failures + 1;
-				const pause = new Date(hub.now().getTime() + failures * 60_000).toISOString();
+				const now = hub.now().getTime();
+				// A reset that is already over would have it claimed again and again without a pause.
+				const at = ended.retryAt
+					? Math.max(Date.parse(ended.retryAt) || 0, now + 60_000)
+					: now + failures * 60_000;
 				// Waiting for a quota isn't the task's fault, so it doesn't count.
 				place(hub, live.task, "ready", {
 					failures: ended.retryAt ? row.failures : failures,
-					retry_at: ended.retryAt ?? pause,
+					retry_at: new Date(at).toISOString(),
 					stuck:
 						!ended.retryAt && failures >= maxFailures
 							? `It broke ${failures} times. ${ended.why}`.slice(0, 4000)
@@ -468,29 +516,48 @@ export class Board {
 				});
 			} else {
 				const { why } = live;
-				this.#endRun(
-					live.run,
-					why === "silent" ? "lost" : "stopped",
+				const note =
 					why === "silent"
 						? "Nothing was heard from it for 5 minutes."
-						: why
-							? "A person stopped it."
-							: "The hub stopped.",
-				);
-				place(hub, live.task, why === "shelved" ? "idea" : "ready", {
-					stuck: why === "person" ? "You stopped it. Let it go on when you're ready." : null,
-				});
+						: why === "long"
+							? "It worked for 6 hours without finishing."
+							: why
+								? "A person stopped it."
+								: "The hub stopped.";
+				this.#endRun(live.run, why === "silent" || why === "long" ? "lost" : "stopped", note);
+				const failures = row.failures + Number(why === "silent");
+				const stuck =
+					why === "person"
+						? "You stopped it. Let it go on when you're ready."
+						: why === "long"
+							? `${note} Its work is kept.`
+							: why === "silent" && failures >= maxFailures
+								? `It broke ${failures} times. ${note}`
+								: null;
+				place(hub, live.task, why === "shelved" ? "idea" : "ready", { failures, stuck });
 			}
 		});
 	}
 
-	/** Its work didn't make it. The next run is told why, and starts from what is there. */
-	#comesBack(id: number, feedback: string) {
+	/** Whether the task's branch has anything that isn't on the target. */
+	async #changed({ project: id, branch }: TaskRow): Promise<boolean> {
+		const project = projectBy(this.#hub, id);
+		const at = { in: project.path };
+		const from = await git(["merge-base", (await line(project)).tip, `refs/heads/${branch}`], at);
+		const quiet = ["diff", "--quiet", "--no-ext-diff", "--no-textconv", from, `refs/heads/${branch}`, "--"];
+		return (await gitCode(quiet, { ...at, ok: [1] })).code === 1;
+	}
+
+	/**
+	 * Its work didn't make it. The next run is told why, and starts from what is there. That others landed on the same
+	 * lines first is no mistake of its own, so a conflict doesn't count.
+	 */
+	#comesBack(id: number, feedback: string, counts = true) {
 		const hub = this.#hub;
 		const row = taskRow(hub, id);
-		const returned = row.returned + 1;
+		const returned = row.returned + Number(counts);
 		const stuck =
-			returned >= maxReturned
+			counts && returned >= maxReturned
 				? `Its work came back ${returned} times. Last: ${feedback}`.slice(0, 4000)
 				: null;
 		// What people wrote since the last run ended still has to reach the next one.
@@ -515,8 +582,16 @@ export class Board {
 		}
 	}
 
+	/** Never throws: it is called from the middle of an agent's output, where nobody would catch it. */
 	#emit(run: string, step: Step) {
 		if (this.#closed) return;
+		try {
+			this.#write(run, step);
+		} catch (error) {
+			console.error("A step could not be saved:", error instanceof Error ? error.message : error);
+		}
+	}
+	#write(run: string, step: Step) {
 		const { db, bus, now } = this.#hub;
 		const at = now().toISOString();
 		if (!db.get("SELECT 1 FROM runs WHERE id = ? AND ended_at IS NULL", run)) return;
@@ -548,11 +623,15 @@ export class Board {
 		const now = this.#hub.now().getTime();
 		if (this.#closed || now - (this.#beats.get(run) ?? 0) < 5000) return;
 		this.#beats.set(run, now);
-		this.#hub.db.run(
-			"UPDATE runs SET beat_at = ? WHERE id = ? AND ended_at IS NULL",
-			new Date(now).toISOString(),
-			run,
-		);
+		try {
+			this.#hub.db.run(
+				"UPDATE runs SET beat_at = ? WHERE id = ? AND ended_at IS NULL",
+				new Date(now).toISOString(),
+				run,
+			);
+		} catch (error) {
+			console.error("A sign of life could not be saved:", error instanceof Error ? error.message : error);
+		}
 	}
 
 	#endSilent() {
@@ -564,7 +643,15 @@ export class Board {
 				AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.run = runs.id AND a.state = 'waiting')`,
 			before,
 		)) {
-			this.#stop(id, "silent");
+			void this.#stop(id, "silent");
+		}
+		// How long a person took to say yes isn't known here, so runs that asked for one are left alone.
+		for (const { id } of db.all<{ id: string }>(
+			`SELECT id FROM runs WHERE ended_at IS NULL AND started_at < ?
+				AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.run = runs.id)`,
+			new Date(now().getTime() - longest).toISOString(),
+		)) {
+			void this.#stop(id, "long");
 		}
 	}
 
@@ -598,7 +685,9 @@ export class Board {
 		if (this.#landing.has(project.id)) return;
 		const next = () =>
 			hub.db.get<{ id: number }>(
-				"SELECT id FROM landings WHERE project = ? AND state = 'waiting' ORDER BY land DESC, id LIMIT 1",
+				// What came back goes first, or with many agents on the same lines it could lose every time.
+				`SELECT id FROM landings l WHERE project = ? AND state = 'waiting' ORDER BY land DESC,
+					(SELECT count(*) FROM landings b WHERE b.task = l.task AND b.state = 'failed') DESC, id LIMIT 1`,
 				project.id,
 			);
 		let row = next();
@@ -684,7 +773,7 @@ export class Board {
 		} else {
 			// A conflict or a failed setup says nothing about the model.
 			if (row.run && result.reason === "checks") outcome(hub, row.run, "failed");
-			this.#comesBack(row.task, result.feedback);
+			this.#comesBack(row.task, result.feedback, result.reason !== "conflict");
 		}
 	}
 

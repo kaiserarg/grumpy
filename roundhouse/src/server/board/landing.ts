@@ -4,9 +4,27 @@ import type { Landing } from "../../shared/board.ts";
 import { run } from "../agents/sandbox.ts";
 import type { Hub } from "../hub.ts";
 import { memoryOf } from "../memory/memories.ts";
-import { contains, git, sha } from "./git.ts";
-import { commandsOf, type LandingRow, noteProject, projectBy, taskRow, trialOf } from "./store.ts";
-import { headOf, type Line, line, mergeIn, openTree, publish, resetTree, treePath } from "./worktrees.ts";
+import { branchSha, commonDir, contains, git, sha, treeAt } from "./git.ts";
+import {
+	commandsOf,
+	type LandingRow,
+	noteProject,
+	projectBy,
+	type TaskRow,
+	taskRow,
+	trialOf,
+} from "./store.ts";
+import {
+	headOf,
+	type Line,
+	line,
+	mergeIn,
+	openTree,
+	ownBranch,
+	publish,
+	resetTree,
+	treePath,
+} from "./worktrees.ts";
 
 export type Outcome =
 	| { state: "passed"; sha: string }
@@ -32,8 +50,8 @@ export async function land(hub: Hub, id: number, signal: AbortSignal): Promise<O
 	let saved = "";
 	const save = () => {
 		if (output === saved) return;
-		saved = output;
 		hub.db.run("UPDATE landings SET output = ? WHERE id = ?", output, id);
+		saved = output;
 	};
 	const write = (text: string) => {
 		output += text;
@@ -42,7 +60,13 @@ export async function land(hub: Hub, id: number, signal: AbortSignal): Promise<O
 		}
 		tell({ text });
 	};
-	const saver = setInterval(save, 1000);
+	const saver = setInterval(() => {
+		try {
+			save();
+		} catch {
+			// A full disk, say. Thrown from here it would end the hub; finish() tries again and is heard.
+		}
+	}, 1000);
 	hub.db.run(
 		"UPDATE landings SET state = 'checking', output = '', started_at = ? WHERE id = ?",
 		hub.now().toISOString(),
@@ -77,8 +101,11 @@ export async function land(hub: Hub, id: number, signal: AbortSignal): Promise<O
 		for (let turn = 0; turn < 10; turn++) {
 			if (signal.aborted) return finish({ state: "stopped" });
 			const now = await line(project);
-			const head = task ? await sha(project.path, `refs/heads/${task.branch}`) : now.target;
-			if (!head) throw new Error(`The branch ${task?.branch} is gone.`);
+			const head = task ? await headOfTask(hub, project, task, now.tip) : now.target;
+			if (!head)
+				throw new Error(
+					`The branch ${task?.branch} is gone, and so are its files. Resume to have it done again.`,
+				);
 			const checks = commandsOf(project);
 			const about = { onto: now.tip, head, checks };
 
@@ -101,7 +128,10 @@ export async function land(hub: Hub, id: number, signal: AbortSignal): Promise<O
 				for (const [commit, text] of trial
 					? []
 					: [
-							...(now.apart && task ? [[now.target, `Merge ${project.target}`] as const] : []),
+							// Unless the agent joined the two already: then its way of doing that counts.
+							...(now.apart && task && !(await contains(project.path, head, now.target))
+								? [[now.target, `Merge ${project.target}`] as const]
+								: []),
 							[head, message] as const,
 						]) {
 					const files = await mergeIn(tree, commit, text, "Board");
@@ -175,6 +205,17 @@ export async function land(hub: Hub, id: number, signal: AbortSignal): Promise<O
 	} finally {
 		clearInterval(saver);
 	}
+}
+
+/** The end of a task's branch. If somebody deleted the branch, the worktree still knows where it was. */
+async function headOfTask(hub: Hub, project: { id: string; path: string }, task: TaskRow, from: string) {
+	if (!task.branch) return null;
+	const head = await branchSha(project.path, task.branch);
+	if (head) return head;
+	const tree = treeAt(await commonDir(project.path), treePath(hub, project.id, task.number));
+	if (!tree) return null;
+	await ownBranch(tree, task.branch, from);
+	return branchSha(project.path, task.branch);
 }
 
 /** The merge that a person looked at, if it is still what landing would make. */

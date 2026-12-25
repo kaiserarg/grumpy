@@ -1,6 +1,6 @@
 // What Claude Code and Codex have in common: programs a person installed and signed in to themselves. We start
 // them in the task's worktree and read what they print. Their sign-in stays theirs: nothing here looks at it.
-import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, execFile } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { open } from "crosstie";
 import type { Assignment, Ended } from "../board/worker.ts";
 import type { Hub } from "../hub.ts";
+import { spawnGuarded } from "./guard.ts";
 
 /** Where a program is, by PATH, or null. */
 export function find(name: string): string | null {
@@ -169,12 +170,12 @@ export function launch(
 	args: string[],
 	onEvent: (event: Record<string, unknown>) => void,
 ): Program {
-	const child: ChildProcessWithoutNullStreams = spawn(path, args, {
+	const { child: started, release } = spawnGuarded(path, args, {
 		cwd: run.worktree,
 		env: environment(),
-		// A group of its own, so that everything it started can be stopped with it.
-		detached: true,
+		stdin: "pipe",
 	});
+	const child = started as ChildProcessWithoutNullStreams;
 	let stderr = "";
 	let ended: "exit" | "stopped" | "silent" = "exit";
 	let last = Date.now();
@@ -232,6 +233,7 @@ export function launch(
 			run.signal.removeEventListener("abort", onAbort);
 			// A server it left in the background would live on.
 			if (child.pid !== undefined) signal("SIGKILL");
+			release();
 			resolve({ code, stderr: stderr.trim(), ended });
 		};
 		child.on("error", (error) => {
