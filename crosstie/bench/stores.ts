@@ -125,12 +125,12 @@ export async function pieces(git: Git, notes: Note[]): Promise<{ events: NewEven
 		const symbol = subject.kind === "function" ? value : subject.name;
 		let tie: Tie;
 		try {
-			tie = await ties.tie({ path: subject.path, symbol }, commit);
+			tie = await ties.tie({ path: subject.path, symbol }, commit, text);
 		} catch (error) {
 			if (!(error instanceof TieError)) throw error;
 			// An agent that can't tie to the symbol ties to the file.
 			untied++;
-			tie = await ties.tie(subject.path, commit);
+			tie = await ties.tie(subject.path, commit, text);
 		}
 		events.push({
 			...{ t: "piece", kind: "fact", claim: text, slot: slotOf(subject), value, ties: [tie], from: [] },

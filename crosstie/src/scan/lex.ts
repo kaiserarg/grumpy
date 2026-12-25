@@ -619,8 +619,9 @@ const TUPLES = new Set<Lang>(["python", "rust"]);
 /**
  * The text between two offsets with whitespace folded: what a formatter changes disappears, what a program
  * would notice stays. Space inside strings is kept, and in Python the nesting is kept, though not its width.
+ * With `quotes`, 'a' and "a" are the same where the language makes no difference.
  */
-export function fold(tokens: Tokens, from: number, to: number): string {
+export function fold(tokens: Tokens, from: number, to: number, quotes = false): string {
 	const { text, lang, kind, start, end, pair, breaks } = tokens;
 	if (lang === "text" || lang === "markdown") return text.slice(from, to).replace(/\s+/g, " ").trim();
 	if (lang === "yaml") return foldLines(text.slice(from, to));
@@ -649,6 +650,8 @@ export function fold(tokens: Tokens, from: number, to: number): string {
 			if (closer === "]" || closer === "}" || (closer === ")" && !TUPLES.has(lang))) continue;
 		}
 		if (what === COMMENT || what === LINE) piece = piece.replace(/\s+/g, " ").trim();
+		if (what === STRING && quotes && (lang === "js" || lang === "python"))
+			piece = piece.replace(/^(\w*)'([^'"]*)'$/, '$1"$2"');
 		if (what === PROSE) piece = piece.replace(/^\s*\n\s*|\s*\n\s*$/g, "").replace(/\s+/g, " ");
 		if (!piece) continue;
 		if (lang === "python" && inside === 0 && (breaks[k] || k === first)) {

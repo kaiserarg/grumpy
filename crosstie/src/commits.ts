@@ -5,6 +5,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type Git, GitError } from "./git.ts";
+import { Graph } from "./graph.ts";
 
 /** A commit, and what to compare it with: its first parent, or for a whole branch the commit it left from. */
 export type Step = { commit: string; base?: string };
@@ -34,7 +35,7 @@ export type Said = {
 export type Patch = { patch: string; unpatch: string };
 export type Touch = { commit: string; old: string | null; new: string | null };
 
-const VERSION = 2;
+const VERSION = 3;
 const SCHEMA = `
 	CREATE TABLE did (step TEXT PRIMARY KEY, paths TEXT NOT NULL, exact TEXT NOT NULL, unexact TEXT NOT NULL,
 		said TEXT NOT NULL) WITHOUT ROWID;
@@ -42,6 +43,9 @@ const SCHEMA = `
 	CREATE TABLE touch (path TEXT NOT NULL, commit_id TEXT NOT NULL, old TEXT, new TEXT,
 		PRIMARY KEY (path, commit_id)) WITHOUT ROWID;
 	CREATE TABLE moved (rebase TEXT PRIMARY KEY, commits TEXT NOT NULL) WITHOUT ROWID;
+	CREATE INDEX touched ON touch (commit_id);
+	CREATE TABLE renamed (commit_id TEXT PRIMARY KEY, files TEXT NOT NULL) WITHOUT ROWID;
+	CREATE TABLE graph (part INTEGER PRIMARY KEY, commits TEXT NOT NULL);
 	PRAGMA user_version = ${VERSION};
 `;
 /** Settings of the person or the repository must not change what we read. */
@@ -173,7 +177,56 @@ export class Commits {
 			.all(path) as Touch[];
 	}
 
-	/** The files that each of these commits changed. */
+	/** The files that each of these commits changed, for commits that did() has read. */
+	changed(commits: string[]): string[][] {
+		const find = this.#db.prepare("SELECT path FROM touch WHERE commit_id = ?");
+		return commits.map((commit) => find.all(commit).map((row) => row.path as string));
+	}
+
+	/** What a commit gave another name: from the old one to the new one. */
+	async renamed(commits: string[], parent: (commit: string) => string | null) {
+		const out = new Map<string, Map<string, string>>();
+		const find = this.#db.prepare("SELECT files FROM renamed WHERE commit_id = ?");
+		const fresh = [...new Set(commits)].filter((commit) => {
+			const row = find.get(commit);
+			if (row) out.set(commit, new Map(JSON.parse(row.files as string)));
+			return !row;
+		});
+		if (!fresh.length) return out;
+		const args = ["diff-tree", "--stdin", "--always", "-r", "-z", "-M", "-l2000", "--name-status"];
+		const plain = PLAIN.filter((arg) => arg !== "--no-renames");
+		const input = fresh.map((commit) => `${stepLine({ commit }, parent)}\n`).join("");
+		let words: string[];
+		try {
+			words = (await this.#git.run([...args, ...plain], { input })).split("\0");
+		} catch (error) {
+			// A partial clone without its remote can't compare files. Without a new name they count as gone.
+			if (!(error instanceof GitError)) throw error;
+			return out;
+		}
+		let files: Map<string, string> | undefined;
+		for (let i = 0; i < words.length; i++) {
+			const word = words[i]!;
+			if (/^[0-9a-f]{40,64}$/.test(word)) {
+				files = new Map();
+				out.set(word, files);
+			} else if (word.startsWith("R")) files!.set(words[++i]!, words[++i]!);
+			else if (word) i++;
+		}
+		const keep = this.#db.prepare("INSERT OR IGNORE INTO renamed VALUES (?, ?)");
+		for (const commit of fresh) keep.run(commit, JSON.stringify([...(out.get(commit) ?? [])]));
+		return out;
+	}
+
+	#graph: { key: string; graph: Graph } | undefined;
+	/** `changing`: names the state of a repository in which what comes before a commit isn't fixed. */
+	graph(changing: string): Graph {
+		if (this.#graph?.key !== changing)
+			this.#graph = { key: changing, graph: new Graph(this.#git, changing ? null : this.#db) };
+		return this.#graph.graph;
+	}
+
+	/** The files that each of these commits changed, asked from git. */
 	async files(commits: Iterable<string>): Promise<Map<string, Set<string>>> {
 		const found = new Map<string, Set<string>>();
 		const input = [...new Set(commits)].map((commit) => `${commit}\n`).join("");
@@ -268,7 +321,8 @@ function openCache(folder: string): DatabaseSync {
 			db.exec("BEGIN IMMEDIATE");
 			const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
 			if (user_version !== VERSION) {
-				for (const table of ["did", "patch", "touch", "moved"]) db.exec(`DROP TABLE IF EXISTS ${table}`);
+				for (const table of ["did", "patch", "touch", "moved", "renamed", "graph"])
+					db.exec(`DROP TABLE IF EXISTS ${table}`);
 				db.exec(SCHEMA);
 			}
 			db.exec("COMMIT");
