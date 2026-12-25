@@ -435,6 +435,7 @@ test("a hub that is killed leaves nothing that the next one can't pick up", asyn
 	] as const) {
 		const child = hubProcess(mode);
 		onTestFinished(() => void child.kill("SIGKILL"));
+		const gone = new Promise((resolve) => child.once("exit", resolve));
 		let output = "";
 		child.stdout.on("data", (text) => {
 			output += text;
@@ -450,7 +451,6 @@ test("a hub that is killed leaves nothing that the next one can't pick up", asyn
 			expect(second.db.get("SELECT state FROM tasks")).toEqual({ state: "working" });
 			await second.close();
 		}
-		const gone = new Promise((resolve) => child.once("exit", resolve));
 		child.kill("SIGKILL");
 		await gone;
 	}
