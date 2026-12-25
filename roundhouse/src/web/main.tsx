@@ -9,6 +9,7 @@ import "./base.css";
 import { api, listen, queries, read, useLive } from "./lib/data.ts";
 import { routes } from "./routes.tsx";
 import { Broken, Shell } from "./Shell.tsx";
+import { Loading } from "./ui/index.tsx";
 
 /** Lets links inside React Aria components use the app's router. */
 function Links() {
@@ -25,7 +26,12 @@ const Welcome = lazy(() => import("./pages/Welcome.tsx"));
 /** The first time, to the page that finds what is here. After that, to Chat. */
 function Start() {
 	const { data, isError } = useLive(["settings"], ["settings"], () => read(api.settings.$get()));
-	if (!data && !isError) return <main className="page" aria-busy="true" />;
+	if (!data && !isError)
+		return (
+			<main className="page">
+				<Loading />
+			</main>
+		);
 	return <Navigate to={data && !data.welcomed ? "/welcome" : "/chat"} replace />;
 }
 const Task = lazy(() => import("./pages/Task.tsx"));

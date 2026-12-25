@@ -24,6 +24,7 @@ import {
 	type TaskState,
 	type WorkerName,
 } from "../../shared/board.ts";
+import type { Mode } from "../../shared/llm.ts";
 import { stepLine, whyNot } from "../../shared/task.ts";
 import type { Hub } from "../hub.ts";
 
@@ -50,6 +51,7 @@ type ProjectRow = {
 	review: number;
 	network: number;
 	check_minutes: number;
+	mode: Mode | null;
 	note: string | null;
 	mend: number | null;
 	created_at: string;
@@ -167,6 +169,7 @@ function project(hub: Hub, row: ProjectRow, idle: (id: string) => string | null)
 		review: row.review === 1,
 		network: row.network === 1,
 		checkMinutes: row.check_minutes,
+		mode: row.mode,
 		createdAt: row.created_at,
 		note: row.note,
 		idle: idle(row.id),
@@ -230,6 +233,7 @@ const columns = {
 	review: "review",
 	network: "network",
 	checkMinutes: "check_minutes",
+	mode: "mode",
 } as const satisfies Record<keyof ProjectEdit, string>;
 
 export function editProject(hub: Hub, id: string, patch: ProjectPatch) {

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type { Task as Card, Project, TaskDetail } from "../../shared/board.ts";
 import { ago } from "../lib/words.ts";
-import { Button, Dialog, Field, Lamp, Menu, Problem, Tabs } from "../ui/index.tsx";
+import { Button, Dialog, Field, Lamp, Loading, Menu, Problem, Tabs } from "../ui/index.tsx";
 import { useModels } from "./models/data.ts";
 import { Checks } from "./task/Checks.tsx";
 import { Changes, inWords, type Remark } from "./task/Diff.tsx";
@@ -55,7 +55,12 @@ function Loaded(props: { project: string; number: string }) {
 			</main>
 		);
 	}
-	if (!detail.data || !project.data) return <main className="page" aria-busy="true" />;
+	if (!detail.data || !project.data)
+		return (
+			<main className="page">
+				<Loading>Reading the task…</Loading>
+			</main>
+		);
 	return (
 		<Page
 			detail={detail.data}
@@ -101,9 +106,12 @@ function Page(props: { detail: TaskDetail; project: Project; tasks: Card[]; agai
 						{task.number}
 					</p>
 					<h1>{task.title}</h1>
-					<p>
-						<Lamp state={lamp}>{said}</Lamp>
-					</p>
+					{/* The yellow sign under the line says it better. */}
+					{!(task.approvals || task.stuck || reviewing) && (
+						<p>
+							<Lamp state={lamp}>{said}</Lamp>
+						</p>
+					)}
 				</div>
 				<Tools task={task} project={project} />
 			</header>

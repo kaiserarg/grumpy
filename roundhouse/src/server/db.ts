@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 
@@ -11,7 +11,12 @@ export class Db {
 	#depth = 0;
 
 	constructor(path: string) {
-		if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+		if (path !== ":memory:") {
+			mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+			// The folder may have been there before, open to everyone. SQLite's other files take after this one.
+			closeSync(openSync(path, "a", 0o600));
+			for (const file of [path, `${path}-wal`, `${path}-shm`]) if (existsSync(file)) chmodSync(file, 0o600);
+		}
 		this.raw = new DatabaseSync(path);
 		this.raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
 		migrate(this);

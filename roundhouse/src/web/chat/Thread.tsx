@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useNavigate } from "react-router";
 import type { ChatMessage, Thread as ThreadData } from "../../shared/chat.ts";
 import { api, read } from "../lib/data.ts";
-import { Button, Dialog, Empty, Field, IconButton, Lamp, Menu, Problem, say } from "../ui/index.tsx";
+import { Button, Dialog, Empty, Field, IconButton, Lamp, Loading, Menu, Problem, say } from "../ui/index.tsx";
 import { type Again, Answer } from "./Answer.tsx";
 import { byTouch, Composer } from "./Composer.tsx";
 import { type Usable, useThread } from "./data.ts";
@@ -146,6 +146,7 @@ export function Thread(props: { id: string; usable: Usable; onList: () => void }
 		return (
 			<div className="chat-thread" aria-busy="true">
 				<h1 className="sr">Chat</h1>
+				<Loading>Reading the conversation…</Loading>
 			</div>
 		);
 	}

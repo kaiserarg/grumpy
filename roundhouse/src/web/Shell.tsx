@@ -3,7 +3,7 @@ import { NavLink, Outlet, useRouteError } from "react-router";
 import { api, read, useHub, useLive } from "./lib/data.ts";
 import { ModeFoot } from "./Mode.tsx";
 import { routes } from "./routes.tsx";
-import { Button, Empty, Page, Problem, Toasts } from "./ui/index.tsx";
+import { Button, Empty, Loading, Page, Problem, Toasts } from "./ui/index.tsx";
 import "./shell.css";
 
 export function Shell() {
@@ -28,7 +28,13 @@ export function Shell() {
 				</nav>
 				<ModeFoot />
 			</header>
-			<Suspense fallback={<main className="page" aria-busy="true" />}>
+			<Suspense
+				fallback={
+					<main className="page">
+						<Loading>Opening…</Loading>
+					</main>
+				}
+			>
 				{hub === "signed out" ? <SignIn /> : <Outlet />}
 			</Suspense>
 			{hub === "lost" && (

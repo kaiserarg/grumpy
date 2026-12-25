@@ -108,11 +108,20 @@ export function changeApp(hub: Hub, id: string, change: AppChange): App | undefi
 	return one(hub, id);
 }
 
+/** Remembered, so that going back to an older backup doesn't make the key work again. */
+function endKey(hub: Hub, id: string) {
+	const row = hub.db.get<Row>("SELECT * FROM apps WHERE id = ?", id);
+	if (row) hub.db.set("ended_keys", [...hub.db.setting<string[]>("ended_keys", []), row.key_hash]);
+}
+
 /** The old key stops working at once. */
 export function renewKey(hub: Hub, id: string): { app: App; key: string } | undefined {
 	const { key, hashed, hint } = makeKey();
-	if (!hub.db.run("UPDATE apps SET key_hash = ?, key_hint = ? WHERE id = ?", hashed, hint, id).changes)
-		return;
+	const changed = hub.db.tx(() => {
+		endKey(hub, id);
+		return hub.db.run("UPDATE apps SET key_hash = ?, key_hint = ? WHERE id = ?", hashed, hint, id).changes;
+	});
+	if (!changed) return;
 	hub.bus.tell("apps", id);
 	return { app: one(hub, id)!, key };
 }
@@ -120,6 +129,7 @@ export function renewKey(hub: Hub, id: string): { app: App; key: string } | unde
 /** What it used stays in the ledger. */
 export function removeApp(hub: Hub, id: string): boolean {
 	const gone = hub.db.tx(() => {
+		endKey(hub, id);
 		hub.db.run("DELETE FROM quotas WHERE scope_type = 'app' AND scope_id = ?", id);
 		return hub.db.run("DELETE FROM apps WHERE id = ?", id).changes > 0;
 	});

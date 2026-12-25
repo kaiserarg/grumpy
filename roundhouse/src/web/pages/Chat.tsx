@@ -29,6 +29,7 @@ export default function Chat() {
 					usable={models.usable}
 					state={models.error ? "error" : models.data ? "ready" : "loading"}
 					error={models.error}
+					onRetry={() => void models.refetch()}
 					onList={showList}
 				/>
 			)}
@@ -60,6 +61,7 @@ function New(props: {
 	usable: Usable;
 	state: "loading" | "ready" | "error";
 	error: unknown;
+	onRetry: () => void;
 	onList: () => void;
 }) {
 	const [model, setModel] = useState("auto");
@@ -74,7 +76,7 @@ function New(props: {
 				<Conversations onPress={props.onList} />
 				<h1>Chat</h1>
 			</header>
-			{props.state === "error" && <Problem error={props.error} />}
+			{props.state === "error" && <Problem error={props.error} retry={props.onRetry} />}
 			{props.state === "ready" && !list.length && <NoModels providers={props.usable.providers} />}
 			{list.length > 0 && (
 				<>
