@@ -242,6 +242,7 @@ function Edit({
 	const [name, setName] = useState(app?.name ?? "");
 	const [mode, setMode] = useState<Mode | "hub">(app?.mode ?? "hub");
 	const [here, setHere] = useState(app?.private ?? false);
+	const [projects, setProjects] = useState(app?.projects ?? false);
 	const [amount, setAmount] = useState(app?.limit ? String(app.limit.amount) : "");
 	const [span, setSpan] = useState<Span>(app?.limit?.span ?? "day");
 	const { busy, error, run } = useWork();
@@ -253,6 +254,7 @@ function Edit({
 				name,
 				mode: mode === "hub" ? null : mode,
 				private: here,
+				projects,
 				limit: amount.trim() ? { amount: dollars, span } : null,
 			};
 			if (app) {
@@ -313,6 +315,13 @@ function Edit({
 				</Switch>
 				<p className="quiet">
 					With that on, nothing this app sends leaves the machine, whichever model it asks for.
+				</p>
+				<Switch on={projects} onChange={setProjects}>
+					The board and project memory
+				</Switch>
+				<p className="quiet">
+					With that on, it can read all tasks and what agents learned, add ideas to the board, and add to the
+					memory. It can’t start, approve or land anything.
 				</p>
 			</form>
 			{error !== null && <Problem error={error} />}

@@ -15,6 +15,7 @@ type Row = {
 	key_hint: string;
 	mode: Mode | null;
 	private: number;
+	projects: number;
 	created_at: string;
 	used_at: string | null;
 };
@@ -34,6 +35,7 @@ export function apps(hub: Hub): App[] {
 			hint: row.key_hint,
 			mode: row.mode,
 			private: !!row.private,
+			projects: !!row.projects,
 			limit: limit?.enabled ? { amount: limit.amount, span: limit.span, used: limit.used } : null,
 			createdAt: row.created_at,
 			usedAt: row.used_at,
@@ -71,13 +73,14 @@ export function addApp(hub: Hub, app: z.output<typeof NewApp>): { app: App; key:
 	const { key, hashed, hint } = makeKey();
 	hub.db.tx(() => {
 		hub.db.run(
-			"INSERT INTO apps (id, name, key_hash, key_hint, mode, private, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			"INSERT INTO apps (id, name, key_hash, key_hint, mode, private, projects, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 			id,
 			app.name,
 			hashed,
 			hint,
 			app.mode,
 			+app.private,
+			+app.projects,
 			hub.now().toISOString(),
 		);
 		setLimit(hub, id, app.limit);
@@ -92,10 +95,11 @@ export function changeApp(hub: Hub, id: string, change: AppChange): App | undefi
 	const next = { ...app, ...change };
 	hub.db.tx(() => {
 		hub.db.run(
-			"UPDATE apps SET name = ?, mode = ?, private = ? WHERE id = ?",
+			"UPDATE apps SET name = ?, mode = ?, private = ?, projects = ? WHERE id = ?",
 			next.name,
 			next.mode,
 			+next.private,
+			+next.projects,
 			id,
 		);
 		if (change.limit !== undefined) setLimit(hub, id, change.limit);
@@ -126,7 +130,7 @@ export function removeApp(hub: Hub, id: string): boolean {
 	return gone;
 }
 
-export type Caller = { id: string; name: string; private: boolean };
+export type Caller = { id: string; name: string; private: boolean; projects: boolean };
 
 /** Whose key this is. Takes the same time whether a key is nearly right or not at all. */
 export function callerOf(hub: Hub, key: string): Caller | undefined {
@@ -141,5 +145,5 @@ export function callerOf(hub: Hub, key: string): Caller | undefined {
 		hub.db.run("UPDATE apps SET used_at = ? WHERE id = ?", now.toISOString(), found.id);
 		hub.bus.tell("apps", found.id);
 	}
-	return { id: found.id, name: found.name, private: !!found.private };
+	return { id: found.id, name: found.name, private: !!found.private, projects: !!found.projects };
 }
