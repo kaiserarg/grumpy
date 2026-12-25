@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<title>Crosstie</title>
+		<link rel="stylesheet" href="/page.css" />
+		<script type="module" src="/page.ts"></script>
+	</head>
+	<body>
+		<header>
+			<h1>Crosstie</h1>
+			<nav aria-label="Show">
+				<a id="to-map" href="#map">Map</a>
+				<a id="to-pages" href="#pages">Pages</a>
+			</nav>
+			<select id="project" aria-label="Project"></select>
+			<input id="search" type="search" placeholder="Search subjects and answers" aria-label="Search" />
+			<a id="connected" href="/connected" hidden>Connected</a>
+			<label class="check"><input id="everything" type="checkbox" /> All code notes</label>
+		</header>
+		<main>
+			<div id="view" tabindex="-1">
+				<p id="empty" role="status">Loading…</p>
+				<div id="sheet">
+					<div id="map">
+						<svg id="lines" aria-hidden="true"></svg>
+						<div id="lanes"></div>
+						<div id="cards"></div>
+					</div>
+				</div>
+			</div>
+			<aside id="panel" aria-live="polite"></aside>
+			<nav id="list" aria-label="Pages" hidden></nav>
+			<article id="page" tabindex="-1"></article>
+		</main>
+		<footer>
+			<label for="when">As it was</label>
+			<input id="when" type="range" min="0" max="0" value="0" />
+			<output id="date" for="when">Now</output>
+			<button id="now" type="button">Back to now</button>
+			<div class="zoom" role="group" aria-label="Zoom">
+				<button id="out" type="button" aria-label="Zoom out">−</button>
+				<button id="fit" type="button">Fit</button>
+				<button id="in" type="button" aria-label="Zoom in">+</button>
+			</div>
+		</footer>
+	</body>
+</html>

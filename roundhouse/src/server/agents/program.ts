@@ -5,7 +5,7 @@ import { accessSync, constants } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
-import { open } from "crosstie";
+import { home, open } from "crosstie";
 import type { Assignment, Ended } from "../board/worker.ts";
 import type { Hub } from "../hub.ts";
 import { guide } from "./brief.ts";
@@ -68,6 +68,7 @@ export function memoryServer(run: Assignment, agent: string) {
 		command: process.execPath,
 		args: [cli, "mcp", run.worktree],
 		env: {
+			CROSSTIE_HOME: home(),
 			CROSSTIE_AGENT: agent,
 			CROSSTIE_RUN: run.id,
 			CROSSTIE_TASK: `${run.project.id}#${run.task.number}`,

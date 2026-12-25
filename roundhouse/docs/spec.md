@@ -83,6 +83,14 @@ A hub that works while you are away has to be able to reach you. When a task nee
 
 [Crosstie](../../crosstie/docs/design.md), a separate project in this repository. The board gives every agent what applies to its task, and only what changed since it last looked. The Memory page shows the graph, what holds on the current branch, what needs checking, and why.
 
+**Views** are pages to read. A person asks something in their own words, a model answers from the memory, and the page can be saved. The memory stays the only truth: a view keeps its question and the facts it cites, not a copy to look after.
+
+- Each statement names its facts, and a fact opens beside the page, where it can be corrected. A statement that names none is marked. What the memory doesn't answer is said in a part of its own.
+- When a cited fact changes, the page says so at that statement, with what took its place. When something new was learned about the question, it says that too. One button asks the same question again.
+- The model gets the facts closest to the question first, then the rest, up to about 10,000 tokens. It goes through `dispatch`, so limits, "local only" and the check for secrets apply. Agents never read views.
+- Views are kept in the hub's database. The pages that chats save in Crosstie are kept there, and the two don't show each other's yet.
+- A page is headings, paragraphs, lists, bold and code. Links, pictures and HTML stay text.
+
 ### For your other tools
 
 - **One address for everything**: `http://127.0.0.1:4100/v1` speaks the OpenAI and the Anthropic protocol, so editors, scripts and Claude Code can use `auto` or any model, with quotas and the ledger applied. Each app gets its own key, and can have its own limits and mode.
@@ -117,6 +125,7 @@ src/server     Hono on Node, node:sqlite, no build step in development
   board/       projects, tasks, claims, landing
   agents/      the hub's own loop, tools, sandbox, Claude Code, Codex
   memory/      the bridge to Crosstie
+  views/       pages a model writes from the memory
 src/web        React, shadcn/ui on its React Aria base, Tailwind
 ```
 

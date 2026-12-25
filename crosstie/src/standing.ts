@@ -29,6 +29,8 @@ export type TieReader = {
 export type Standings = {
 	/** Every piece as it stands on a commit, or on HEAD with the files as they are on disk. */
 	at(events: readonly Event[], commit?: string): Promise<Standing[]>;
+	/** What git and the code say about the events, for decide(). */
+	facts(events: readonly Event[], commit?: string): Promise<Facts>;
 	/** Every commit in the history of this one, itself included. */
 	ancestors(commit?: string): Promise<Set<string>>;
 	/** The files that each of the last commits changed, merges left out. */
@@ -74,18 +76,17 @@ export function openStanding(git: Git, ties: TieReader): Standings {
 		return history;
 	};
 
+	const facts = (events: readonly Event[], commit?: string) =>
+		inTurn(async () => {
+			// Git can look at the files while we look at the history.
+			const tied = events.some((event) => "ties" in event && event.ties.length > 0);
+			const looked = commit === undefined && tied ? ties.look?.() : undefined;
+			const history = await read(commit);
+			return gather(git, ties, commits, history, events, commit === undefined, looked);
+		});
 	return {
-		at: (events, commit) =>
-			inTurn(async () => {
-				// Git can look at the files while we look at the history.
-				const tied = events.some((event) => "ties" in event && event.ties.length > 0);
-				const looked = commit === undefined && tied ? ties.look?.() : undefined;
-				const history = await read(commit);
-				return decide(
-					events,
-					await gather(git, ties, commits, history, events, commit === undefined, looked),
-				);
-			}),
+		facts,
+		at: async (events, commit) => decide(events, await facts(events, commit)),
 		ancestors: (commit) => inTurn(async () => (await read(commit)).ancestors()),
 		changes: (most, commit) => inTurn(async () => (await read(commit)).changes(most)),
 		close: () => commits.close(),
@@ -116,14 +117,14 @@ async function gather(
 ): Promise<Facts> {
 	const wanted = new Set<string>();
 	const landings: Landing[] = [];
-	const tied = new Map<string, { tie: Tie; at: string }>();
+	const tied = new Map<string, { tie: Tie; at: string; repo?: string }>();
 	const premises = new Set<string>();
 	for (const event of events) {
 		if (event.t === "landed" && event.by.trust !== "outside") landings.push(event);
 		if (event.t !== "piece" && event.t !== "confirm" && event.t !== "refute") continue;
 		if (event.at) wanted.add(event.at);
 		if (event.t === "refute") continue;
-		for (const tie of event.ties) tied.set(tieKey(tie, event.at), { tie, at: event.at });
+		for (const tie of event.ties) tied.set(tieKey(tie, event), { tie, at: event.at, repo: event.repo });
 		if (event.t === "piece") for (const id of event.from) premises.add(id);
 	}
 	const places = await history.places(wanted, landings, () => traces(git, commits));
@@ -156,12 +157,12 @@ async function gather(
 	const reverted = new Map<string, Touch[]>();
 	const facts = new Map<string, TieFact>();
 	const stale: { key: string; tie: Tie; at: string; path?: string }[] = [];
-	items.forEach(({ tie, at }, i) => {
+	items.forEach(({ tie, at, repo }, i) => {
 		const { state, path, symbol } = checked[i]!;
 		const away = path !== undefined && (path !== tie.path || (symbol ?? tie.symbol) !== tie.symbol);
 		const now =
 			away && (state === "same" || state === "moved") ? tieName({ ...tie, path, symbol }) : undefined;
-		const key = tieKey(tie, at);
+		const key = tieKey(tie, { at, repo });
 		const isHere = at === "" || places.get(at)?.is === "here";
 		if (state === "changed" || state === "gone") stale.push({ key, tie, at, path });
 		else if (isHere) {

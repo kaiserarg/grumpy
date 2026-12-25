@@ -1,13 +1,13 @@
 {
 	"name": "crosstie",
 	"private": true,
-	"version": "0.1.0",
-	"description": "Project memory that follows the code",
+	"version": "0.2.0",
+	"description": "One place that says what is true for a project",
 	"license": "MIT",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
-		"./tools": "./src/tools.ts"
+		"./*": "./src/*.ts"
 	},
 	"bin": {
 		"crosstie": "./src/cli.ts"

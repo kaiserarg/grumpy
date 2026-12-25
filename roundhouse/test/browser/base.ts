@@ -30,16 +30,19 @@ export async function sound(page: import("@playwright/test").Page) {
 	});
 	expect(wide, "scrolls sideways").toBe(false);
 	// Halfway through a fade, text is paler than anyone reads it. Loading lamps blink for ever, so those aren't waited for.
-	await page.evaluate(() =>
-		Promise.allSettled(
-			document
-				.getAnimations()
-				.filter((one) => one.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
-				.map((one) => one.finished),
-		),
-	);
-	const { violations } = await new AxeBuilder({ page }).analyze();
-	expect(violations.map((one) => `${one.id}: ${one.nodes.map((node) => node.target).join(", ")}`)).toEqual(
-		[],
-	);
+	// What was still loading can start to fade while this looks, so it looks again. A real problem is still there then.
+	await expect(async () => {
+		await page.evaluate(() =>
+			Promise.allSettled(
+				document
+					.getAnimations()
+					.filter((one) => one.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
+					.map((one) => one.finished),
+			),
+		);
+		const { violations } = await new AxeBuilder({ page }).analyze();
+		expect(violations.map((one) => `${one.id}: ${one.nodes.map((node) => node.target).join(", ")}`)).toEqual(
+			[],
+		);
+	}).toPass({ timeout: 8_000 });
 }

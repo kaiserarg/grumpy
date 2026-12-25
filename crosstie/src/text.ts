@@ -187,9 +187,16 @@ export function problem(input: RememberInput): string | null {
 		return `The claim is ${claim.length} characters and the limit is ${CLAIM_MAX}. Put the one thing that is true in the claim and the rest in \`why\`, or split it into several pieces.`;
 	if ((input.why?.length ?? 0) > WHY_MAX)
 		return `\`why\` is ${input.why!.length} characters and the limit is ${WHY_MAX}. Keep the reason and leave out the story.`;
-	for (const text of [input.claim, input.why, input.value, input.proof])
+	for (const text of [
+		input.claim,
+		input.why,
+		input.value,
+		input.proof,
+		...(input.against ?? []),
+		...(input.sources ?? []),
+	])
 		if (text && SECRET.test(text))
-			return "This looks like it has a key or password in it. Memory is shared through git: say where the secret is kept, not what it is.";
+			return "This looks like it has a key or password in it. Everyone on the project can read this: say where the secret is kept, not what it is.";
 	if (claim.split(" ").length < 3)
 		return `"${claim}" is too short to mean anything later. Write a whole sentence: what, and what about it.`;
 	const pointer = claim.match(OPENS_WITH_POINTER) ?? claim.match(POINTS_AT_CODE);
@@ -199,8 +206,9 @@ export function problem(input: RememberInput): string | null {
 	if (talk)
 		return `"${talk[0]}" only makes sense in the conversation it was written in. Name the thing itself, so the sentence is true for someone who wasn't there.`;
 	if (input.slot && !/^[\w$@/-]+(?:\.[\w$@/-]+)*$/.test(input.slot))
-		return `The slot "${oneLine(input.slot).slice(0, 60)}" should be a dotted name, like server.port.`;
-	if (input.slot && !input.value?.trim())
+		return `The subject "${oneLine(input.slot).slice(0, 60)}" should be a dotted name, like pricing.free-tier.`;
+	const settles = input.kind === "decision" || input.kind === "question";
+	if (input.slot && !input.value?.trim() && !settles)
 		return `The slot ${input.slot} needs a value: what is it now? For example slot "server.port", value "8787".`;
 	if (input.value && !input.slot)
 		return "A value needs a slot: the dotted name of the thing that has this value.";

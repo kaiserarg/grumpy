@@ -16,6 +16,7 @@ export type Topic =
 	| "approvals"
 	| "landings"
 	| "memory"
+	| "views" // a page from the memory grew, was saved or was deleted
 	| "apps"
 	| "settings"
 	| "notices";

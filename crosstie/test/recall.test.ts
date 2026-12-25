@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { changesFor, choose, entry, Search, tell } from "../src/recall.ts";
+import { sqlite } from "../src/sql.ts";
 import type { Id, Piece, Standing, State } from "../src/types.ts";
 import { around, changePairs, ranker, weave } from "../src/web.ts";
 
@@ -24,7 +25,7 @@ const about = (path: string, symbol?: string) => ({ path, hash: "h", ...(symbol 
 const stand = (pieces: Piece[], states: Record<Id, State> = {}): Standing[] =>
 	pieces.map((p) => ({ piece: p, state: states[p.id] ?? "holds" }));
 function ask(standings: Standing[], asked: Partial<Parameters<typeof choose>[3]>) {
-	const search = new Search();
+	const search = new Search(sqlite(":memory:"));
 	search.add(standings.map((standing) => standing.piece));
 	const pool = standings.filter(({ state }) => asked.all || ["holds", "check", "shaken"].includes(state));
 	return choose(standings, ranker(weave(pool, [])), search, { touched: [], budget: 1500, ...asked });
@@ -142,7 +143,7 @@ describe("recall", () => {
 				}),
 			);
 		const all = stand(pieces);
-		const search = new Search();
+		const search = new Search(sqlite(":memory:"));
 		search.add(pieces);
 		const ranks = ranker(weave(all, []));
 		const once = () => {

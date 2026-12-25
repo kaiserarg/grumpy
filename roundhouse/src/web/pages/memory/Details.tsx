@@ -70,7 +70,10 @@ export function Details(props: {
 			<div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 pb-5">
 				<h2 className="font-semibold text-[0.9375rem]/snug">{piece.claim}</h2>
 				<p className={cn("wrap-anywhere", stand.state === "holds" && "text-muted-foreground")}>
-					{stand.because ?? stateMeans[stand.state]}
+					{stand.because ??
+						(piece.scope && stand.state === "holds"
+							? "True for the whole project, as far as anyone knows."
+							: stateMeans[stand.state])}
 				</p>
 				{piece.why && <p className="wrap-anywhere whitespace-pre-wrap">{piece.why}</p>}
 
@@ -184,15 +187,21 @@ export function Details(props: {
 							<dd>{piece.by.task}</dd>
 						</>
 					)}
-					<dt>On commit</dt>
-					<dd>{piece.at ? <code>{piece.at.slice(0, 7)}</code> : "Before the first one"}</dd>
+					<dt>{piece.scope ? "True for" : "On commit"}</dt>
+					<dd>
+						{piece.scope ? (
+							"The whole project, on every branch"
+						) : piece.at ? (
+							<code>{piece.at.slice(0, 7)}</code>
+						) : (
+							"Before the first one"
+						)}
+					</dd>
 					{piece.slot && (
 						<>
-							<dt>Value</dt>
+							<dt>{piece.value ? "Value" : "Subject"}</dt>
 							<dd>
-								<code>
-									{piece.slot} = {piece.value}
-								</code>
+								<code>{piece.value ? `${piece.slot} = ${piece.value}` : piece.slot}</code>
 							</dd>
 						</>
 					)}
@@ -265,6 +274,7 @@ function happened(event: PieceDetail["history"][number], to: (id: Id) => string)
 	}
 	if (event.t === "refute") return `Found to be false by ${who}: ${event.reason}`;
 	if (event.t === "withdraw") return `Taken back by ${who}${event.reason ? `: ${event.reason}` : ""}`;
+	if (event.t !== "piece") return null;
 	return (
 		<>
 			Replaced by{" "}

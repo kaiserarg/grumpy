@@ -1,10 +1,10 @@
 // Another process that writes to the same log: node append-child.ts FOLDER NAME COUNT
 import { Git } from "../src/git.ts";
-import { Log } from "../src/log.ts";
+import { Ledger } from "../src/ledger.ts";
 
 const [folder = "", name = "", count = "0"] = process.argv.slice(2);
 const git = await Git.open(folder);
-const log = await Log.open(git);
+const log = await Ledger.open(git);
 for (let i = 0; i < Number(count); i++) {
 	await log.append([
 		{

@@ -21,8 +21,8 @@ const KEEP = 30 * 24 * 3600_000;
 export class Looks {
 	#dir: string;
 	#swept = false;
-	constructor(common: string) {
-		this.#dir = join(common, "crosstie", "looks");
+	constructor(home: string) {
+		this.#dir = join(home, "looks");
 	}
 	// A run's name comes from the caller, so it doesn't become a path.
 	#file(run: string) {

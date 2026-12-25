@@ -1,3 +1,4 @@
 packages:
   - crosstie
+  - crosstie/cloud
   - roundhouse

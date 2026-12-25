@@ -21,10 +21,12 @@ import {
 	states,
 	stepWords,
 } from "./memory/words.ts";
+import { Views } from "./views/Views.tsx";
 
 const views = [
 	{ id: "picture", label: "Picture" },
 	{ id: "list", label: "List" },
+	{ id: "views", label: "Views" },
 ] as const;
 type View = (typeof views)[number]["id"];
 const link = "underline underline-offset-3";
@@ -46,7 +48,8 @@ const Said = ({ children }: { children: ReactNode }) => (
 );
 
 export default function Memory() {
-	const [projectId, pieceId] = (useParams()["*"] ?? "").split("/");
+	const [projectId, pieceId, viewId] = (useParams()["*"] ?? "").split("/");
+	const navigate = useNavigate();
 	const projects = useLive(["memory", "projects"], ["projects"], () => read(api.memory.$get()));
 	if (!projects.data) {
 		return (
@@ -107,6 +110,23 @@ export default function Memory() {
 			</Frame>
 		);
 	}
+	if (pieceId === "views")
+		return (
+			<Frame
+				name={project.name}
+				chooser={<Projects chosen={project} all={projects.data} />}
+				tools={
+					<Choice<View>
+						label="Show as"
+						options={[...views]}
+						value="views"
+						onChange={(view) => navigate(`/memory/${project.id}${view === "list" ? "?view=list" : ""}`)}
+					/>
+				}
+			>
+				<Views key={project.id} project={project} viewId={viewId || undefined} />
+			</Frame>
+		);
 	return <Known key={project.id} project={project} projects={projects.data} pieceId={pieceId || undefined} />;
 }
 
@@ -235,6 +255,7 @@ function Known(props: { project: ListedProject; projects: ListedProject[]; piece
 		setSearch(next, { replace: true });
 	};
 	const setView = (next: View) => {
+		if (next === "views") return navigate(`/memory/${project.id}/views`);
 		const now = new URLSearchParams(search);
 		if (next === "list") now.set("view", next);
 		else now.delete("view");

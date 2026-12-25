@@ -316,6 +316,8 @@ async function main(args: string[]) {
 	const kept = join(tmpdir(), "crosstie-bench");
 	mkdirSync(kept, { recursive: true });
 	const work = mkdtempSync(join(tmpdir(), "crosstie-bench-run-"));
+	// Not among the projects of whoever runs this.
+	process.env.CROSSTIE_HOME = join(work, "home");
 	const git = (...args: string[]) => execFileSync("git", args, { stdio: ["ignore", "pipe", "inherit"] });
 	const reports: Report[] = [];
 	try {

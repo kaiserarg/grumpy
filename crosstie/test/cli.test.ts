@@ -13,7 +13,7 @@ vi.setConfig({ testTimeout: 240_000 });
 const CLI = join(import.meta.dirname, "../src/cli.ts");
 const env: Record<string, string> = {};
 for (const [key, value] of Object.entries(process.env)) {
-	if (value !== undefined && !/^(CROSSTIE_|CLAUDE|GIT_DIR)/.test(key)) env[key] = value;
+	if (value !== undefined && !/^(CROSSTIE_(?!HOME)|CLAUDE|GIT_DIR)/.test(key)) env[key] = value;
 }
 
 type Result = { code: number; out: string; err: string };
@@ -144,9 +144,10 @@ test("a proof from someone else doesn't run because --yes was given", async () =
 		"--proof",
 		proof,
 	);
-	expect((await run(clone, "sync")).out).toContain("Sent 1 event");
-	expect((await run(mine, "sync", remote)).out).toContain("got 1");
-	for (const root of [mine, clone]) writeFileSync(join(root, "server.ts"), `${CODE}// more\n`);
+	sh(mine, "remote", "add", "origin", remote);
+	expect((await run(mine, "show", piece.id)).out).toContain(proof);
+	// Not the same: what is confirmed in one folder also counts for the same code in the other.
+	for (const root of [mine, clone]) writeFileSync(join(root, "server.ts"), `${CODE}// ${root}\n`);
 
 	const refused = await run(mine, "prove", "--yes");
 	expect(refused).toMatchObject({ code: 2, err: expect.stringContaining("1 proof not run") });
@@ -179,7 +180,8 @@ test("mistakes are named, with exit code 2 and no stack", async () => {
 		[["refute", "abcdef"], "needs a reason"],
 		[["refute", "abcdef", "two", "words"], 'no piece "abcdef"'],
 		[["show", "abcdef", "two"], "quotes"],
-		[["sync"], "no remote"],
+		[["decide", "pricing"], "needs the answer"],
+		[["mcp", "--as", "boss"], "product or coding"],
 	] as [string[], string][]) {
 		const result = await run(root, ...args);
 		expect(result, args.join(" ")).toMatchObject({ code: 2, out: "", err: expect.stringContaining(message) });
@@ -187,7 +189,7 @@ test("mistakes are named, with exit code 2 and no stack", async () => {
 	}
 	expect(await run(temp(), "log")).toMatchObject({
 		code: 2,
-		err: expect.stringContaining("not a git repository"),
+		err: expect.stringContaining("not in a git repository"),
 	});
 	expect(await run(temp(), "--help")).toMatchObject({ code: 0, err: "" });
 });
@@ -222,8 +224,10 @@ for (const mode of ["legacy", "auto"] as const) {
 		expect(client.getInstructions()).toContain("Call recall before");
 		const { tools } = await client.listTools();
 		expect(tools.map(({ name }) => name)).toEqual([
+			"ask",
 			"recall",
 			"since",
+			"question",
 			"remember",
 			"confirm",
 			"refute",
@@ -265,3 +269,44 @@ for (const mode of ["legacy", "auto"] as const) {
 		expect(realpathSync(root)).toBe(root);
 	});
 }
+
+test("a product agent decides over MCP without a repository, and a person sees it from one", async () => {
+	const client = new Client({ name: "planner", version: "1.0.0" });
+	await client.connect(
+		new StdioClientTransport({
+			command: process.execPath,
+			args: [CLI, "mcp", "--as", "product", "--project", "Shop"],
+			cwd: temp(),
+			env,
+			stderr: "pipe",
+		}),
+	);
+	expect(client.getInstructions()).toContain("Every subject");
+	const call = async (name: string, args: Record<string, unknown> = {}) => {
+		const { content, isError } = await client.callTool({ name, arguments: args });
+		return { text: (content as { text: string }[])[0]?.text ?? "", isError: Boolean(isError) };
+	};
+	const trial = { subject: "pricing.trial", why: "Setup takes a week" };
+	expect((await call("decide", { ...trial, answer: "The trial lasts 14 days." })).text).toMatch(/^Decided/);
+	const second = await call("decide", { ...trial, answer: "The trial lasts 7 days." });
+	expect(second).toMatchObject({ isError: true, text: expect.stringContaining("replaces:") });
+	await client.close();
+
+	const root = repo();
+	expect((await run(root, "join", "shop")).out).toContain("part of Shop");
+	expect((await run(join(root), "ask", "pricing.trial")).out).toContain("why: Setup takes a week");
+	expect(await run(root, "ask", "pricing.seats")).toMatchObject({ code: 1 });
+	expect(await run(temp(), "ask", "pricing")).toMatchObject({
+		code: 2,
+		err: expect.stringContaining("--project"),
+	});
+	const copy = join(temp(), "copy.jsonl");
+	writeFileSync(copy, (await run(root, "export")).out);
+	expect((await run(temp(), "import", copy, "--project", "Copy")).out).toContain("Got 1 event");
+	expect(JSON.parse((await run(root, "projects", "--json")).out)).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ name: "Shop" }),
+			expect.objectContaining({ name: "Copy" }),
+		]),
+	);
+});

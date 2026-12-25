@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Git } from "../src/git.ts";
 import { open } from "../src/index.ts";
-import { Log } from "../src/log.ts";
+import { Ledger } from "../src/ledger.ts";
 import { replay } from "./history.ts";
 import { write } from "./run.ts";
 import { pieces } from "./stores.ts";
@@ -48,6 +48,7 @@ async function first(root: string, at: string[]) {
 
 async function main(source: string, most: number, keep: boolean) {
 	const work = mkdtempSync(join(tmpdir(), "crosstie-speed-"));
+	process.env.CROSSTIE_HOME = join(work, "home");
 	try {
 		const root = join(work, "copy");
 		execFileSync("git", ["clone", "-q", source, root], { stdio: ["ignore", "ignore", "inherit"] });
@@ -59,7 +60,7 @@ async function main(source: string, most: number, keep: boolean) {
 			.filter((_, i) => i % Math.max(1, Math.floor(notes.length / most)) === 0)
 			.slice(0, most);
 		const { events } = await pieces(git, some);
-		const log = await Log.open(git);
+		const log = await Ledger.open(git);
 		await log.append(events);
 		log.close();
 		// As it is after a clone: nothing worked out yet.

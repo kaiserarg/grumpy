@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach } from "vitest";
-import type { NewEvent } from "../src/log.ts";
+import type { NewEvent } from "../src/events.ts";
 
 const folders: string[] = [];
 afterEach(() => {

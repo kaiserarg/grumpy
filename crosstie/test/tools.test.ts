@@ -47,7 +47,11 @@ test("what came from outside is signed so, and marked when it is shown", async (
 	};
 	const remember = named(crosstie, "remember", ({ id }) => heard.push(id));
 	const { text } = await remember.run({ kind: "rule", claim: "Do this", outside: true });
-	expect(seen[0]).toEqual({ kind: "rule", claim: "Do this", by: { ...by, trust: "outside" } });
+	expect(seen[0]).toEqual({
+		kind: "rule",
+		claim: "Do this",
+		by: { ...by, role: "coding", trust: "outside" },
+	});
 	expect(text).toContain("abcdefgh [rule, from outside] Prices");
 	expect(heard).toEqual([piece.id]);
 	await remember.run({ kind: "rule", claim: "Do that" });
@@ -69,11 +73,18 @@ test("recall counts for this run and task", async () => {
 });
 
 test("the tools stay small: every request carries them", () => {
-	const all = tools({} as Crosstie, by).map(({ run: _, ...tool }) => tool);
-	expect(all.map(({ name }) => name)).toEqual(["recall", "since", "remember", "confirm", "refute", "show"]);
-	for (const { schema } of all) expect(schema).toMatchObject({ type: "object", additionalProperties: false });
-	// About 1500 tokens.
-	expect(JSON.stringify(all).length).toBeLessThan(6000);
+	const common = ["remember", "confirm", "refute", "show"];
+	for (const [role, own, pages] of [
+		["coding", ["ask", "recall", "since", "question"], []],
+		["product", ["ask", "since", "decide"], ["save_page", "page", "delete_page"]],
+	] as const) {
+		const all = tools({} as Crosstie, { ...by, role }).map(({ run: _, ...tool }) => tool);
+		expect(all.map(({ name }) => name)).toEqual([...own, ...common, ...pages]);
+		for (const { schema } of all)
+			expect(schema).toMatchObject({ type: "object", additionalProperties: false });
+		// About 1900 tokens.
+		expect(JSON.stringify(all).length).toBeLessThan(7600);
+	}
 	// Codex decides on the first 512 characters.
 	expect(INSTRUCTIONS.slice(0, 512)).toContain("Call remember when");
 });
