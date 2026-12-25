@@ -34,6 +34,8 @@ hub.db.run(
 	mode === "check" ? "echo CHECKING; sleep 60" : "test -f half.txt",
 );
 hub.bus.listen(({ topic, data }) => {
+	// For the test's message, if it waits in vain.
+	if (topic === "runs") console.log(JSON.stringify(hub.db.all("SELECT result, note FROM runs")));
 	if (topic === "landings" && (data as { text?: string }).text === "CHECKING\n") console.log("CHECKING");
 	if (mode === "moved" && topic === "landings") {
 		if (!hub.db.get("SELECT 1 FROM landings WHERE state = 'landed'")) return;
