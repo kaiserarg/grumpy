@@ -48,9 +48,19 @@ export function AddProject({ open, onClose }: { open: boolean; onClose: () => vo
 		});
 	const add = () =>
 		run(async () => {
-			const { path, name, target, checks, setup, repository } = look!;
+			const { path, name, target, checks, setup, repository, programs } = look!;
 			const project = await read(
-				api.board.projects.$post({ json: { path, name, target, checks, setup, create: !repository } }),
+				api.board.projects.$post({
+					json: {
+						path,
+						name,
+						target,
+						checks,
+						setup,
+						create: !repository,
+						runsItsPrograms: programs.length > 0,
+					},
+				}),
 			);
 			await queries.invalidateQueries({ queryKey: ["board"] });
 			setPath("");
@@ -75,7 +85,11 @@ export function AddProject({ open, onClose }: { open: boolean; onClose: () => vo
 							onPress={() => void add()}
 							isDisabled={busy || !!look.problem || !look.name.trim()}
 						>
-							{look.repository ? "Add project" : "Make it and add it"}
+							{look.programs.length
+								? "Let them run, and add it"
+								: look.repository
+									? "Add project"
+									: "Make it and add it"}
 						</Button>
 					</>
 				) : (
@@ -119,6 +133,23 @@ export function AddProject({ open, onClose }: { open: boolean; onClose: () => vo
 								? " has no git repository yet. One will be made in it."
 								: " doesn't exist yet. It will be made, with a git repository in it."}
 					</p>
+					{look.programs.length > 0 && (
+						<>
+							<p>
+								This repository's own git settings start programs on your machine, outside the sandbox. Go on
+								only if you know them.
+							</p>
+							<ul>
+								{look.programs.map(({ name, value }) => (
+									<li key={`${name} ${value}`}>
+										<code>
+											{name} = {value}
+										</code>
+									</li>
+								))}
+							</ul>
+						</>
+					)}
 					<Field label="Name" autoFocus value={look.name} onChange={(name) => edit({ name })} />
 					<Field
 						label="Checks"

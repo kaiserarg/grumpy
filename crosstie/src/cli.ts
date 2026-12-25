@@ -469,7 +469,7 @@ async function main(): Promise<number> {
 /** Files that differ from the last commit, staged or not. */
 async function changed(git: import("./git.ts").Git): Promise<string[]> {
 	const args = (await git.info("HEAD"))
-		? ["diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", "HEAD", "--"]
+		? ["diff", "--name-only", "--no-renames", "--no-ext-diff", "--ignore-submodules=all", "-z", "HEAD", "--"]
 		: ["ls-files", "-z"];
 	return (await git.run(args)).split("\0").filter(Boolean);
 }

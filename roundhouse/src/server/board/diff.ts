@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Diff, DiffFile } from "../../shared/board.ts";
 import type { Hub } from "../hub.ts";
 import { token } from "../secrets.ts";
-import { branchSha, commonDir, git, treeAt } from "./git.ts";
+import { addAll, branchSha, commonDir, git, treeAt } from "./git.ts";
 import { projectBy, taskRow } from "./store.ts";
 import { line, treePath } from "./worktrees.ts";
 
@@ -33,7 +33,7 @@ export async function taskDiff(hub: Hub, id: number, file?: string): Promise<Dif
 		const env = { GIT_INDEX_FILE: index };
 		try {
 			if (existsSync(join(tree.gitDir, "index"))) copyFileSync(join(tree.gitDir, "index"), index);
-			await git(["add", "--all"], { in: tree, env });
+			await addAll(tree, env);
 			head = await git(["write-tree"], { in: tree, env });
 		} finally {
 			for (const path of [index, `${index}.lock`]) rmSync(path, { force: true });

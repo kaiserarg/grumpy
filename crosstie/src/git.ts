@@ -50,12 +50,20 @@ function environment(more?: Record<string, string>): NodeJS.ProcessEnv {
 	return { ...env, ...more };
 }
 
+/**
+ * We only read files and write our own ref, so none of the programs that a repository can name for git has a part
+ * in it. An unpacked archive brings its .git/config along, and an agent may have written what we look at.
+ */
+const NO_PROGRAMS = ["core.fsmonitor=false", "core.hooksPath=/dev/null", "log.showSignature=false"].flatMap(
+	(setting) => ["-c", setting],
+);
+
 /** Runs git with an argument array, never through a shell. */
 function exec(args: string[], cwd: string, options: RunOptions = {}): Promise<Buffer> {
 	return new Promise((resolve, reject) => {
 		const child = execFile(
 			"git",
-			args,
+			[...NO_PROGRAMS, ...args],
 			{ cwd, env: environment(options.env), encoding: "buffer", maxBuffer: 1 << 30 },
 			(error, stdout, stderr) => {
 				if (!error) return resolve(stdout);
@@ -153,7 +161,10 @@ class Lookup {
 	}
 
 	#start() {
-		const child = spawn("git", ["cat-file", "--batch-command"], { cwd: this.#cwd, env: environment() });
+		const child = spawn("git", [...NO_PROGRAMS, "cat-file", "--batch-command"], {
+			cwd: this.#cwd,
+			env: environment(),
+		});
 		this.#child = child;
 		let stderr = "";
 		child.stderr.on("data", (data) => {

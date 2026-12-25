@@ -85,6 +85,10 @@ export function claudeArgs(run: Assignment, version: string): string[] {
 		"--include-partial-messages",
 		"--permission-mode",
 		"acceptEdits",
+		// With -p nobody is asked whether to trust the folder: hooks in .claude/settings.json and servers in .mcp.json
+		// would just run, outside any sandbox. A repository or an earlier agent may have written those.
+		"--setting-sources",
+		"user",
 		"--mcp-config",
 		JSON.stringify(memory),
 		"--allowedTools",

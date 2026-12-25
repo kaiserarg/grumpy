@@ -181,7 +181,15 @@ async function gather(
 
 /** Files that differ from HEAD. */
 async function editedFiles(git: Git): Promise<Set<string>> {
-	const status = await git.run(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
+	const status = await git.run([
+		"status",
+		"--porcelain=v1",
+		"-z",
+		"--no-renames",
+		"--untracked-files=all",
+		// Git would run itself inside each submodule, with the settings it finds there. Those may be planted.
+		"--ignore-submodules=all",
+	]);
 	return new Set(status.split("\0").flatMap((entry) => (entry.length > 3 ? [entry.slice(3)] : [])));
 }
 /** For a file that was deleted, its folder knows when. */

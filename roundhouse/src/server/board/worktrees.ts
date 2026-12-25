@@ -1,9 +1,23 @@
 // A task's own copy of the project, on a branch of its own. The person's folder is never written to, with one
 // exception: when finished work lands and the target branch is checked out there without changes, it moves forward.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import type { Hub } from "../hub.ts";
-import { branchSha, checkouts, commonDir, contains, git, gitCode, sha, type Tree, treeAt } from "./git.ts";
+import {
+	addAll,
+	branchSha,
+	checkouts,
+	commonDir,
+	contains,
+	git,
+	gitCode,
+	leaveSubmodules,
+	sha,
+	submodules,
+	type Tree,
+	tracked,
+	treeAt,
+} from "./git.ts";
 
 export const treePath = (hub: Hub, project: string, name: string | number) =>
 	join(hub.home, "worktrees", project, String(name));
@@ -60,9 +74,7 @@ export async function publish(
 		const place = places[0]!;
 		// Files git doesn't know don't count: the merge itself refuses to write over one.
 		const clean =
-			places.length === 1 &&
-			!place.busy &&
-			(await git(["status", "--porcelain", "--untracked-files=no"], { in: place.path })) === "";
+			places.length === 1 && !place.busy && (await git(["status", ...tracked], { in: place.path })) === "";
 		if (!clean) waits = `${place.path} has changes that aren't committed`;
 		else {
 			const head = (await gitCode(["symbolic-ref", "--quiet", "HEAD"], { in: place.path, ok: [1] })).out;
@@ -139,6 +151,14 @@ export async function resetTree(tree: Tree, commit: string) {
 	await git(["checkout", "--quiet", "--detach", "--force", commit], { in: tree });
 	// Twice -f: also folders that are repositories themselves.
 	await git(["clean", "-ffdxq"], { in: tree });
+	// It leaves a submodule's folder as it is, with what the last checks may have put there.
+	for (const path of await submodules(tree)) {
+		const full = join(tree.path, path);
+		const real = existsSync(dirname(full)) && realpathSync(dirname(full));
+		if (!real || !`${real}${sep}`.startsWith(`${realpathSync(tree.path)}${sep}`)) continue;
+		rmSync(full, { recursive: true, force: true });
+		mkdirSync(full);
+	}
 }
 
 const marker = "roundhouse-setup";
@@ -153,7 +173,9 @@ export const merging = (tree: Tree) => existsSync(join(tree.gitDir, "MERGE_HEAD"
 
 /** Files that still have conflict markers in them, of those that git couldn't merge. */
 export async function conflicts(tree: Tree): Promise<string[]> {
-	const list = await git(["diff", "--name-only", "--diff-filter=U", "-z"], { in: tree });
+	const list = await git(["diff", "--name-only", "--diff-filter=U", "--ignore-submodules=all", "-z"], {
+		in: tree,
+	});
 	return list
 		.split("\0")
 		.filter(Boolean)
@@ -169,7 +191,7 @@ export async function conflicts(tree: Tree): Promise<string[]> {
 /** Commits everything in the worktree, if there is anything. Gives false while conflicts are left. */
 export async function commitAll(tree: Tree, message: string, agent: string): Promise<boolean> {
 	if ((await conflicts(tree)).length) return false;
-	await git(["add", "--all"], { in: tree });
+	await addAll(tree);
 	// A repository inside this one would become a link to a commit nobody else has.
 	const links = (
 		await git(["diff", "--cached", "--raw", "--no-renames", "--ignore-submodules=none", "-z", "HEAD"], {
@@ -196,10 +218,12 @@ export async function mergeIn(tree: Tree, commit: string, message: string, agent
 	const { code, out } = await gitCode(["merge", "--no-ff", "--no-verify", "--quiet", "-m", message, commit], {
 		in: tree,
 		ok: [1],
-		env: author(agent),
+		env: { ...author(agent), ...(await leaveSubmodules(tree)) },
 	});
 	if (code === 0) return [];
-	const files = (await git(["diff", "--name-only", "--diff-filter=U", "-z"], { in: tree }))
+	const files = (
+		await git(["diff", "--name-only", "--diff-filter=U", "--ignore-submodules=all", "-z"], { in: tree })
+	)
 		.split("\0")
 		.filter(Boolean);
 	if (!files.length) throw new Error(`git could not merge: ${out.slice(0, 500)}`);

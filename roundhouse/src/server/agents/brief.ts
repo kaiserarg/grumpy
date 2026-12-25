@@ -55,17 +55,12 @@ export async function brief(
 			`An earlier attempt came back with this:\n\n${block(clip(run.feedback, cap * 0.25, "Run the checks to see it all."))}`,
 		);
 	add(`About ${project.name}, from its owner`, project.brief && clip(project.brief, cap * 0.2, ""));
-	for (const name of ["AGENTS.md", "CLAUDE.md"]) {
-		const text = await read(worktree, name, 1, 10_000, 1e6).catch((error: unknown) => {
-			if (error instanceof Problem) return "";
-			throw error;
-		});
-		// Some repositories keep one as a pointer to the other.
-		if (text.length < 200) continue;
-		const plain = text.replace(/^\d+\t/gm, "");
-		add(`${name}, the repository's own guide`, block(clip(plain, cap * 0.2, `The rest is in ${name}.`)));
-		break;
-	}
+	const own = await guide(worktree);
+	if (own)
+		add(
+			`${own.name}, the repository's own guide`,
+			block(clip(own.text, cap * 0.2, `The rest is in ${own.name}.`)),
+		);
 	add(
 		"Checks",
 		project.checks
@@ -109,6 +104,19 @@ export async function brief(
 		handover && `Your own last words before your history was cleared:\n\n${block(handover)}`,
 	);
 	return parts.join("\n\n");
+}
+
+/** What the repository says about working in it. Read like any file of the worktree: never through a link out of it. */
+export async function guide(worktree: string): Promise<{ name: string; text: string } | null> {
+	for (const name of ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md"]) {
+		const text = await read(worktree, name, 1, 10_000, 1e6).catch((error: unknown) => {
+			if (error instanceof Problem) return "";
+			throw error;
+		});
+		// Some repositories keep one as a pointer to the other.
+		if (text.length >= 200) return { name, text: text.replace(/^\d+\t/gm, "") };
+	}
+	return null;
 }
 
 /** Files the task speaks of by name, so that the first step isn't always to read them. As many as fit. */

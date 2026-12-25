@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { open } from "crosstie";
 import type { Assignment, Ended } from "../board/worker.ts";
 import type { Hub } from "../hub.ts";
+import { guide } from "./brief.ts";
 
 /** Where a program is, by PATH, or null. */
 export function find(name: string): string | null {
@@ -82,7 +83,10 @@ const clip = (text: string, most: number) =>
 	text.length <= most ? text : `${text.slice(0, most / 2)}\n[… cut …]\n${text.slice(-most / 2)}`;
 
 export const STUCK = "STUCK:";
-/** What the program is asked to do. These read AGENTS.md or CLAUDE.md themselves, so that isn't in it. */
+/**
+ * What the program is asked to do. The repository's guide is in it, because both are started without the project's
+ * own settings, and then they don't read AGENTS.md or CLAUDE.md either.
+ */
 export async function assignment(hub: Hub, run: Assignment): Promise<string> {
 	const { project, task } = run;
 	const parts: string[] = [];
@@ -97,6 +101,12 @@ export async function assignment(hub: Hub, run: Assignment): Promise<string> {
 	add("Done means", task.doneWhen);
 	add("Deal with this first", back);
 	add(`About ${project.name}, from its owner`, project.brief);
+	const own = await guide(run.worktree);
+	if (own)
+		add(
+			`${own.name}, the repository's own guide`,
+			`Folders below may have one of their own: look for it before you change files there.\n\n${block(clip(own.text, 40_000))}`,
+		);
 	add(
 		"Checks",
 		project.checks

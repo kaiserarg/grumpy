@@ -4,7 +4,8 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { Look } from "../../shared/board.ts";
 import type { Hub } from "../hub.ts";
-import { branchSha, GitError, git, gitCode } from "./git.ts";
+import { branchSha, GitError, git, gitCode, tracked } from "./git.ts";
+import { programsIn } from "./programs.ts";
 import { Refused } from "./store.ts";
 import { besideName } from "./worktrees.ts";
 
@@ -55,6 +56,7 @@ export async function look(hub: Hub, typed: string): Promise<Look> {
 		setup: "",
 		from: null,
 		clean: true,
+		programs: [],
 		problem: null,
 	};
 	const no = (problem: string) => ({ ...found, problem });
@@ -94,7 +96,9 @@ export async function look(hub: Hub, typed: string): Promise<Look> {
 	const current = (await gitCode(["symbolic-ref", "--quiet", "--short", "HEAD"], { in: path, ok: [1] })).out;
 	found.target =
 		["main", "master", "trunk", current].find((name) => found.branches.includes(name)) ?? found.branches[0]!;
-	found.clean = (await git(["status", "--porcelain", "--untracked-files=no"], { in: path })) === "";
+	found.programs = await programsIn(path);
+	// Comparing files runs a repository's filters. Looking at a folder must not run anything of it.
+	if (!found.programs.length) found.clean = (await git(["status", ...tracked], { in: path })) === "";
 	Object.assign(found, suggest(path));
 	if (hub.db.get("SELECT 1 FROM projects WHERE path = ?", path))
 		found.problem = "This folder is on the board already.";
