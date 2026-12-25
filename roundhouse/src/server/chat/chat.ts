@@ -60,6 +60,10 @@ type Live = {
 
 /** How long a deleted conversation can still come back. */
 const keepDeleted = 60 * 60_000;
+const hubClosed = JSON.stringify({
+	code: "stopped",
+	message: "The hub closed while this was being written.",
+});
 const columns = `c.id, c.title, c.model, c.private, c.updated_at,
 	EXISTS (SELECT 1 FROM messages w WHERE w.conversation = c.id AND w.state = 'writing') writing`;
 
@@ -85,10 +89,7 @@ export class Chats {
 	constructor(hub: Hub) {
 		this.#hub = hub;
 		// Whatever was being written when the hub last stopped won't go on.
-		hub.db.run(
-			"UPDATE messages SET state = 'stopped', error = ? WHERE state = 'writing'",
-			JSON.stringify({ code: "stopped", message: "The hub closed while this was being written." }),
-		);
+		hub.db.run("UPDATE messages SET state = 'stopped', error = ? WHERE state = 'writing'", hubClosed);
 		this.#purge();
 		hub.onClose(() => Promise.all([...this.#live.values()].map((live) => live.ended)));
 	}
@@ -505,7 +506,11 @@ export class Chats {
 					const { type: _, ...error } = event;
 					end =
 						event.code === "stopped"
-							? { state: "stopped", body: JSON.stringify(written()) }
+							? {
+									state: "stopped",
+									body: JSON.stringify(written()),
+									error: live.stop.signal.aborted ? null : hubClosed,
+								}
 							: { state: "failed", body: JSON.stringify(written()), error: JSON.stringify(error) };
 				}
 			}

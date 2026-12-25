@@ -123,7 +123,7 @@
 .chat-scroll header,
 .chat-messages,
 .chat-foot > *,
-.chat-new > * {
+.chat-new > :not(.empty) {
 	max-width: calc(var(--measure) + var(--stamp));
 }
 .chat-scroll header {
