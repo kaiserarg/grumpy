@@ -1,7 +1,7 @@
 // The hub's own agent: a model, its tools and a history that only grows, until the task is done or needs a person.
 import { setTimeout as wait } from "node:timers/promises";
 import { type Crosstie, open } from "crosstie";
-import type { Message, Part, RunEvent, Usage } from "../../shared/llm.ts";
+import type { Message, Part, RunEvent } from "../../shared/llm.ts";
 import type { Model } from "../../shared/model.ts";
 import { boardOf } from "../board/board.ts";
 import type { Assignment, Ended, Worker } from "../board/worker.ts";
@@ -10,11 +10,11 @@ import type { Hub } from "../hub.ts";
 import { models, providers } from "../providers/models.ts";
 import { token } from "../secrets.ts";
 import { brief, rules } from "./brief.ts";
-import { type Desk, type ToolCall, tools, use } from "./tools.ts";
+import { type Desk, type Result, type ToolCall, tools, use } from "./tools.ts";
 
-/** What one run may use before it asks a person whether to go on. In settings as "agent.limits". */
-export type Limits = { turns: number; tokens: number; dollars: number };
-const usual: Limits = { turns: 200, tokens: 3_000_000, dollars: 5 };
+/** What one run may use before a person has to say go on. In settings as "agents". Null: no limit. */
+type Limits = { steps: number; minutes: number; tokens: number | null; dollars: number | null };
+const usual: Limits = { steps: 150, minutes: 60, tokens: 3_000_000, dollars: 5 };
 
 /** Past this a longer history costs more than reading the files again. */
 const longest = 160_000;
@@ -69,7 +69,9 @@ const textOf = (message: Message) =>
 		.join("")
 		.trim();
 const callsIn = (message: Message | undefined) =>
-	(message?.content ?? []).filter((part): part is Extract<Part, { type: "tool_call" }> => part.type === "tool_call");
+	(message?.content ?? []).filter(
+		(part): part is Extract<Part, { type: "tool_call" }> => part.type === "tool_call",
+	);
 
 /** The history of one session, in memory and in the database, always the same. */
 class History {
@@ -147,8 +149,9 @@ async function turns(
 	signal: AbortSignal,
 	memory: Crosstie | null,
 ): Promise<Ended> {
-	const limits = { ...usual, ...hub.db.setting<Partial<Limits>>("agent.limits", {}) };
-	const spent = { turns: 0, tokens: 0, dollars: 0 };
+	const limits = { ...usual, ...hub.db.setting<Partial<Limits>>("agents", {}) };
+	const spent = { steps: 0, tokens: 0, dollars: 0 };
+	const began = performance.now();
 	const higher = run.returned >= 2 && run.model === "auto" ? aboveLast(hub, run) : [];
 	const avoid = new Set(higher);
 	if (higher.length)
@@ -176,6 +179,7 @@ async function turns(
 		changes: 0,
 		checkedAt: -1,
 		refusedAt: -1,
+		waited: 0,
 		say: (to, text) => say(hub, run, to, text),
 		unread: () => inbox.length > 0,
 	};
@@ -212,14 +216,17 @@ async function turns(
 
 	for (;;) {
 		if (signal.aborted) return { result: "stopped" };
+		const minutes = (performance.now() - began - desk.waited) / 60_000;
 		const over =
-			spent.turns >= limits.turns
-				? `${limits.turns} steps`
-				: spent.tokens >= limits.tokens
-					? `${limits.tokens.toLocaleString("en")} tokens`
-					: spent.dollars >= limits.dollars
-						? `$${limits.dollars}`
-						: null;
+			spent.steps >= limits.steps
+				? `${limits.steps} steps`
+				: minutes >= limits.minutes
+					? `${limits.minutes} minutes`
+					: spent.tokens >= (limits.tokens ?? Infinity)
+						? `${limits.tokens!.toLocaleString("en")} tokens`
+						: spent.dollars >= (limits.dollars ?? Infinity)
+							? `$${limits.dollars}`
+							: null;
 		if (over)
 			return {
 				result: "stuck",
@@ -230,7 +237,7 @@ async function turns(
 			// The board has put it in the transcript.
 			history.add(said(`Message from ${mail.from === "person" ? "the person" : mail.from}:\n${mail.text}`));
 		}
-		if (memory && spent.turns > 0 && spent.turns % 5 === 0) {
+		if (memory && spent.steps > 0 && spent.steps % 5 === 0) {
 			const news = await memory.since(run.id).catch(() => null);
 			if (news?.changes.length)
 				history.add(said(`What the project knows has changed since you last looked:\n${news.text}`));
@@ -247,11 +254,14 @@ async function turns(
 		}
 
 		const answer = await ask(hub, run, history, avoid, signal);
-		spent.turns++;
+		spent.steps++;
 		if (answer.type === "error") {
 			if (signal.aborted || answer.code === "stopped") return { result: "stopped" };
 			if (answer.code === "too_long" && history.messages.length > 1) {
-				run.emit({ type: "note", text: "The history got too long for the model. Starts a fresh one from the work so far." });
+				run.emit({
+					type: "note",
+					text: "The history got too long for the model. Starts a fresh one from the work so far.",
+				});
 				await begin();
 				used = history.size();
 				clearing = false;
@@ -283,7 +293,10 @@ async function turns(
 
 		if (answer.stop === "refusal") {
 			if (++refusals > 1 || run.model !== "auto")
-				return { result: "stuck", why: `The model declined to work on this.${words ? ` It said: ${words}` : ""}` };
+				return {
+					result: "stuck",
+					why: `The model declined to work on this.${words ? ` It said: ${words}` : ""}`,
+				};
 			avoid.add(answer.model);
 			continue;
 		}
@@ -293,10 +306,13 @@ async function turns(
 		if (calls.length) {
 			silent = 0;
 			// Cut off in the middle, a call may look whole and not be.
-			const results =
+			const results: Result[] =
 				answer.stop === "length"
-					? calls.map(() => ({ text: "Not run: your answer was cut off. Send this call again, with less in it.", ok: false }))
-					: await use(desk, calls, (index) => `${spent.turns}.${index + 1}`);
+					? calls.map(() => ({
+							text: "Not run: your answer was cut off. Send this call again, with less in it.",
+							ok: false,
+						}))
+					: await use(desk, calls, (index) => `${spent.steps}.${index + 1}`);
 			// What a stopped command did is unknown. mend() says so when the run goes on.
 			if (signal.aborted) return { result: "stopped" };
 			history.add({
@@ -309,20 +325,29 @@ async function turns(
 				})),
 			});
 			used += Math.ceil(results.reduce((sum, result) => sum + result.text.length, 0) / perToken);
-			const end = results.find((result) => "ends" in result && result.ends);
-			if (end && "ends" in end && end.ends) return end.ends;
+			const end = results.find((result) => result.ends)?.ends;
+			if (end) return end;
 			if (repeats.hopeless)
-				return { result: "stuck", why: `It kept repeating the same step without getting further: ${repeats.hopeless}` };
+				return {
+					result: "stuck",
+					why: `It kept repeating the same step without getting further: ${repeats.hopeless}`,
+				};
 		}
 		if (clearing) {
 			clearing = false;
-			run.emit({ type: "note", text: "Its context was full. Starts a fresh one from the task and the work so far." });
+			run.emit({
+				type: "note",
+				text: "Its context was full. Starts a fresh one from the task and the work so far.",
+			});
 			await begin(words.slice(0, 4000));
 			used = history.size();
 			repeats.reset();
 			// The brief alone nearly fills this model: it would clear itself again and again.
 			if (used > limit * 0.7)
-				return { result: "stuck", why: `This task needs more context than ${model?.label ?? "the model"} has. Choose a larger model.` };
+				return {
+					result: "stuck",
+					why: `This task needs more context than ${model?.label ?? "the model"} has. Choose a larger model.`,
+				};
 			continue;
 		}
 		if (calls.length) continue;
@@ -335,7 +360,11 @@ async function turns(
 					"You called no tool, so nothing happened. If the task is done and checked, call finish. If not, call the next tool.",
 				),
 			);
-		else return { result: "stuck", why: `It stopped using its tools. Its last words: ${words.slice(0, 1000) || "none"}` };
+		else
+			return {
+				result: "stuck",
+				why: `It stopped using its tools. Its last words: ${words.slice(0, 1000) || "none"}`,
+			};
 	}
 }
 
@@ -385,7 +414,8 @@ async function afterError(
 	if (code === "no_model" || code === "auth") return { result: "stuck", why: message };
 	if (code === "bad_request") return { result: "failed", why: message };
 	const until = retryAt ? Date.parse(retryAt) - Date.now() : null;
-	if (code === "quota" || (until !== null && until > 120_000)) return { result: "failed", why: message, retryAt };
+	if (code === "quota" || (until !== null && until > 120_000))
+		return { result: "failed", why: message, retryAt };
 	if (tries > 4) return { result: "failed", why: message };
 	const ms = Math.max(until ?? 0, 2000 * 3 ** (tries - 1));
 	run.emit({ type: "note", text: `${message} Tries again in ${Math.ceil(ms / 1000)} seconds.` });
@@ -437,7 +467,9 @@ class Repeats {
 		const times = (this.#seen.get(key) ?? 0) + 1;
 		this.#seen.set(key, times);
 		if (times >= 6) this.hopeless = `${call.name} ${JSON.stringify(call.args)}`.slice(0, 300);
-		return times >= 3 ? `\n\nThis is the same call with the same answer for the ${times}th time. Try something else.` : "";
+		return times >= 3
+			? `\n\nThis is the same call with the same answer for the ${times}th time. Try something else.`
+			: "";
 	}
 	reset() {
 		this.#seen.clear();

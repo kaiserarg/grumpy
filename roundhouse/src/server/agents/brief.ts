@@ -82,7 +82,10 @@ export async function brief(
 			})
 			.catch(() => null);
 		if (known?.pieces.length)
-			add("What earlier work learned", `Pieces marked as changed or shaken need a look before you rely on them.\n\n${known.text}`);
+			add(
+				"What earlier work learned",
+				`Pieces marked as changed or shaken need a look before you rely on them.\n\n${known.text}`,
+			);
 	}
 	add(
 		"Others at work now",
@@ -103,7 +106,10 @@ export async function brief(
 			"The work so far",
 			`This is already in the files, from earlier on this task. Go on from here.\n\n${block(clip(work, cap * 0.35, "Read the files, or run git diff, for the rest."))}`,
 		);
-	add("Where you were", handover && `Your own last words before your history was cleared:\n\n${block(handover)}`);
+	add(
+		"Where you were",
+		handover && `Your own last words before your history was cleared:\n\n${block(handover)}`,
+	);
 	return parts.join("\n\n");
 }
 
@@ -112,5 +118,7 @@ async function soFar(run: Assignment): Promise<string> {
 	const flags = ["--no-ext-diff", "--no-textconv", "--ignore-submodules=all"];
 	const diff = await git(run.worktree, ["diff", ...flags, "--stat", "--patch", run.base]);
 	const fresh = await git(run.worktree, ["ls-files", "-o", "--exclude-standard"]);
-	return [diff.trim(), fresh.trim() && `New files, not in the diff:\n${fresh.trim()}`].filter(Boolean).join("\n\n");
+	return [diff.trim(), fresh.trim() && `New files, not in the diff:\n${fresh.trim()}`]
+		.filter(Boolean)
+		.join("\n\n");
 }

@@ -53,7 +53,13 @@ export function git(root: string, args: string[], signal?: AbortSignal): Promise
 		execFile(
 			"git",
 			[...safe, ...args],
-			{ cwd: root, maxBuffer: 32 << 20, timeout: 30_000, signal, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } },
+			{
+				cwd: root,
+				maxBuffer: 32 << 20,
+				timeout: 30_000,
+				signal,
+				env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+			},
 			(error, stdout, stderr) =>
 				error ? fail(Object.assign(error, { stdout, stderr, status: error.code })) : done(stdout),
 		);
@@ -75,7 +81,9 @@ export async function list(root: string, path: string, cap: number): Promise<str
 	if (!existsSync(full)) throw new Problem(`There is no folder ${path}.${await nearest(root, path)}`);
 	const base = relative(realpathSync(root), full);
 	if (!statSync(full).isDirectory()) return `${base} is a file. Read it with read_file.`;
-	const files = (await allFiles(root, base || ".")).map((file) => (base ? file.slice(base.length + 1) : file));
+	const files = (await allFiles(root, base || ".")).map((file) =>
+		base ? file.slice(base.length + 1) : file,
+	);
 	if (!files.length) return "This folder is empty, or everything in it is ignored by git.";
 	const all = files.join("\n");
 	if (all.length <= cap) return all;
@@ -104,7 +112,8 @@ export async function search(
 ): Promise<string> {
 	if (!ask.pattern) throw new Problem("Say what to search for in `pattern`.");
 	const under = ask.path ? relative(realpathSync(root), confine(root, ask.path)) || "." : ".";
-	if (!existsSync(join(root, under))) throw new Problem(`There is no ${ask.path}.${await nearest(root, under)}`);
+	if (!existsSync(join(root, under)))
+		throw new Problem(`There is no ${ask.path}.${await nearest(root, under)}`);
 	const look = async (how: string) => {
 		const flags = ["grep", "--untracked", "-nI", how, ...(ask.ignoreCase ? ["-i"] : [])];
 		try {
@@ -139,7 +148,8 @@ async function text(root: string, path: string): Promise<{ full: string; body: s
 	if (!info) throw new Problem(`There is no file ${path}.${await nearest(root, path)}`);
 	if (info.isDirectory()) throw new Problem(`${path} is a folder. Use list_files to look inside.`);
 	if (!info.isFile()) throw new Problem(`${path} is not a regular file.`);
-	if (info.size > 10e6) throw new Problem(`${path} is ${Math.round(info.size / 1e6)} MB. Use search, or run with head.`);
+	if (info.size > 10e6)
+		throw new Problem(`${path} is ${Math.round(info.size / 1e6)} MB. Use search, or run with head.`);
 	const bytes = readFileSync(full);
 	if (bytes.subarray(0, 8000).includes(0)) throw new Problem(`${path} is not a text file.`);
 	return { full, body: bytes.toString("utf8") };
@@ -224,7 +234,10 @@ export async function edit(
 
 function notThere(body: string, old: string, path: string): string {
 	const lines = body.split("\n");
-	const wanted = old.replace(/^\n+|\n+$/g, "").split("\n").map((line) => line.trim());
+	const wanted = old
+		.replace(/^\n+|\n+$/g, "")
+		.split("\n")
+		.map((line) => line.trim());
 	const at = lines.findIndex((_, i) => wanted.every((line, j) => lines[i + j]?.trim() === line));
 	if (at >= 0)
 		return `\`old\` is not in ${path} exactly: the spaces or tabs differ. The lines there are:\n${lines.slice(at, at + wanted.length).join("\n")}\nCopy them as they are.`;
@@ -281,7 +294,8 @@ export function diff(before: string, after: string): string {
 	let top = 0;
 	while (top < a.length && top < b.length && a[top] === b[top]) top++;
 	let end = 0;
-	while (end < a.length - top && end < b.length - top && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+	while (end < a.length - top && end < b.length - top && a[a.length - 1 - end] === b[b.length - 1 - end])
+		end++;
 	const from = Math.max(0, top - 3);
 	const tail = Math.min(3, end);
 	const [oldPart, newPart] = [a.slice(top, a.length - end), b.slice(top, b.length - end)];

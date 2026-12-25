@@ -25,6 +25,8 @@ export type Desk = {
 	changes: number;
 	checkedAt: number;
 	refusedAt: number;
+	/** Milliseconds spent waiting for a person. They don't count towards the run's time. */
+	waited: number;
 	/** Sends to other agents of the project. */
 	say: (to: string | null, text: string) => string;
 	/** Messages came in that the agent hasn't seen. */
@@ -113,7 +115,8 @@ const known: Record<string, Known> = {
 		needs: ["path"],
 		reads: true,
 		kind: "read",
-		title: (args) => `Read ${str(args.path)}${num(args.start, 1) > 1 ? ` from line ${num(args.start, 1)}` : ""}`,
+		title: (args) =>
+			`Read ${str(args.path)}${num(args.start, 1) > 1 ? ` from line ${num(args.start, 1)}` : ""}`,
 		also: { path: paths, start: ["offset", "start_line", "line", "from"], count: ["limit", "lines"] },
 		async do(desk, args) {
 			const [path, start, count] = [str(args.path), num(args.start, 1), Math.max(1, num(args.count, 500))];
@@ -169,7 +172,8 @@ const known: Record<string, Known> = {
 			),
 	},
 	run: {
-		about: "Run a shell command in the project folder, such as a test. Each one starts fresh and must end by itself.",
+		about:
+			"Run a shell command in the project folder, such as a test. Each one starts fresh and must end by itself.",
 		args: {
 			command: text("The command."),
 			minutes: { type: "integer", about: "Time limit. Default 2, at most 20." },
@@ -191,7 +195,11 @@ const known: Record<string, Known> = {
 		needs: ["claim"],
 		kind: "memory",
 		title: (args) => `Note: ${str(args.claim)}`,
-		also: { claim: ["text", "note", "content", "sentence"], kind: ["type"], files: [...paths, "path", "paths"] },
+		also: {
+			claim: ["text", "note", "content", "sentence"],
+			kind: ["type"],
+			files: [...paths, "path", "paths"],
+		},
 		async do(desk, args) {
 			if (!desk.memory) throw new Problem("This project's memory is not available. Go on without it.");
 			const kind = kinds.find((one) => one === str(args.kind).toLowerCase()) ?? "fact";
@@ -229,7 +237,10 @@ const known: Record<string, Known> = {
 	},
 	message: {
 		about: "Send a short message to the other agents on this project.",
-		args: { text: text("What they need to know."), to: text('One agent, such as "Agent 2". Leave out for all.') },
+		args: {
+			text: text("What they need to know."),
+			to: text('One agent, such as "Agent 2". Leave out for all.'),
+		},
 		needs: ["text"],
 		kind: "other",
 		title: (args) => `To ${str(args.to) || "everyone"}: ${str(args.text)}`,
@@ -261,9 +272,22 @@ const known: Record<string, Known> = {
 };
 const otherNames: Record<string, string> = {
 	...{ ls: "list_files", list: "list_files", list_dir: "list_files", glob: "list_files", grep: "search" },
-	...{ search_files: "search", read: "read_file", cat: "read_file", open_file: "read_file", view: "read_file" },
+	...{
+		search_files: "search",
+		read: "read_file",
+		cat: "read_file",
+		open_file: "read_file",
+		view: "read_file",
+	},
 	...{ edit: "edit_file", replace: "edit_file", str_replace: "edit_file", write: "write_file" },
-	...{ create_file: "write_file", bash: "run", shell: "run", exec: "run", run_command: "run", execute: "run" },
+	...{
+		create_file: "write_file",
+		bash: "run",
+		shell: "run",
+		exec: "run",
+		run_command: "run",
+		execute: "run",
+	},
 	...{ remember: "note", ask: "ask_person", ask_user: "ask_person", done: "finish", submit: "finish" },
 };
 
@@ -292,7 +316,9 @@ function inRoot(desk: Desk, path: unknown): string {
 	const given = str(path).trim();
 	const { worktree } = desk.run;
 	if (given === worktree) return ".";
-	return given.startsWith(`${worktree}/`) ? given.slice(worktree.length + 1) : given.replace(/^\/(?=workspace\/)/, "");
+	return given.startsWith(`${worktree}/`)
+		? given.slice(worktree.length + 1)
+		: given.replace(/^\/(?=workspace\/)/, "");
 }
 
 export type ToolCall = { id: string; name: string; args: unknown };
@@ -309,7 +335,9 @@ export function understand(call: ToolCall): Ready {
 		try {
 			given = JSON.parse(given);
 		} catch {
-			return { problem: `The arguments of ${name} were not readable JSON. Send them again, shorter if they were long.` };
+			return {
+				problem: `The arguments of ${name} were not readable JSON. Send them again, shorter if they were long.`,
+			};
 		}
 	}
 	if (typeof given !== "object" || given === null || Array.isArray(given))
@@ -380,6 +408,7 @@ async function command(desk: Desk, line: string, minutes: number, id: string): P
 	const isCheck = !!project.checks.trim() && line.trim() === project.checks.trim();
 	const { kind, why } = await sandbox(hub);
 	if (kind === "none" && !isCheck) {
+		const asked = performance.now();
 		const allowed = await approve(hub, {
 			run: run.id,
 			command: line,
@@ -387,6 +416,7 @@ async function command(desk: Desk, line: string, minutes: number, id: string): P
 			signal,
 			asked: (approval) => run.emit({ type: "approval", id: approval, command: line, why }),
 		});
+		desk.waited += performance.now() - asked;
 		if (signal.aborted) return { text: "Stopped before it ran.", ok: false };
 		if (!allowed)
 			return { text: "The person said no to this command. Find another way, or ask_person.", ok: false };
