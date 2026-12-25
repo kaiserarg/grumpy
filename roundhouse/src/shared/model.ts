@@ -59,6 +59,16 @@ export const Model = z.object({
 });
 export type Model = z.infer<typeof Model>;
 
+/** What the ledger and the thumbs say about a model. */
+export type ModelWork = {
+	answers: number;
+	/** Until the first word, and tokens per second after it: the middle of all answers. Null when unknown. */
+	firstMs: number | null;
+	perSecond: number | null;
+	up: number;
+	down: number;
+};
+
 const dollars = z.number().min(0).max(10_000).nullable();
 /** What a person can change about a model. Only the fields that are sent change. */
 export const ModelEdits = z
