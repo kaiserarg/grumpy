@@ -29,8 +29,8 @@ export type Standings = {
 	close(): void;
 };
 
-/** Histories to keep: this commit, and a few that people compare it with. */
-const KEEP = 4;
+/** Histories to keep, counted in commits: someone who goes back and forth in time must not wait for each step. */
+const KEEP = 200_000;
 /** Work that is committed later is nearly always in one of the next commits to that file. */
 const NEXT = 50;
 
@@ -57,7 +57,11 @@ export function openStanding(git: Git, ties: TieReader): Standings {
 		const history = histories.get(key) ?? (await History.read(git, commits, here, isShallow));
 		histories.delete(key);
 		histories.set(key, history);
-		if (histories.size > KEEP) histories.delete(histories.keys().next().value!);
+		let held = 0;
+		for (const [old, { size }] of [...histories].reverse()) {
+			held += size;
+			if (held > KEEP && old !== key) histories.delete(old);
+		}
 		return history;
 	};
 
