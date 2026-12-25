@@ -27,6 +27,8 @@ export type Assignment = {
 	feedback: string | null;
 	/** Aborted by stop() and when the hub closes. */
 	signal: AbortSignal;
+	/** Sends to other agents on the project: one by name, or null for all. Gives who heard it. */
+	say?: (to: string | null, text: string) => string[];
 	/** Writes to the transcript, tells open pages, and counts as a sign of life. */
 	emit: (step: Step) => void;
 	/** A sign of life. A run without one for 5 minutes is ended, so call it during long quiet commands and requests. */
