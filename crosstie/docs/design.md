@@ -85,11 +85,13 @@ Inside the ref, an event is a line in `2026-07/14/k.jsonl`: its day, then the fi
 4. `rule` and `failed` pieces tied to the files being touched always come first.
 5. Pack to the budget, near-duplicates once, in a stable order so prompt caches keep working.
 
-`since(run)` returns only what changed since that run last looked. That is how a long-running agent stays current without re-reading anything.
+What `recall` writes for an agent: rules and dead ends of the files first, then the rest in the order it was learned. A piece that isn't `holds` says so and why. Text with trust `outside` comes last, quoted line by line, and never as a rule. The start of an id is enough wherever an id is asked for.
+
+`since(run)` returns only what changed since that run last looked: first the pieces it was shown or wrote that no longer stand as they did, then what is new. What a run knew is kept in `.git/crosstie/looks`, because it also depends on uncommitted work. Without that file it is worked out from the log. That is how a long-running agent stays current without re-reading anything.
 
 ## Writing it
 
-`remember(...)` refuses a claim that repeats a piece that holds, and answers with that piece instead. It reports likely contradictions. Structure (commits, files that change together, which task touched what) comes from git by rule, without a model.
+`remember(...)` refuses a claim that repeats a piece that holds, and answers with that piece instead. "Repeats" is strict, because losing something new is worse than keeping something twice: every word of meaning must be in the old piece, in the same order, and a "not", a number or a condition must match. A claim that repeats a stale piece takes its place. It refuses a claim that nobody could understand later ("it crashes", "as discussed") and says how to fix it, and text that looks like a key. It reports likely contradictions. Structure (commits, files that change together, which task touched what) comes from git by rule, without a model.
 
 ## Surfaces
 
