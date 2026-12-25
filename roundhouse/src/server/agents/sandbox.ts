@@ -63,6 +63,9 @@ export class NoSandbox extends Error {
 	}
 }
 
+/** The one `cache` of a project, for its setup, its checks and its agents. */
+export const cacheOf = (hub: Pick<Hub, "home">, project: string) => join(hub.home, "cache", project);
+
 const real = (path: string) => {
 	try {
 		return realpathSync(path);
