@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { addApp } from "../../src/server/gateway/keys.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { addKnown } from "../../src/server/providers/health.ts";
@@ -45,6 +47,7 @@ export function seed(hub: Hub) {
 	const notes = addApp(hub, { name: "Notes", mode: "thrifty", private: true, projects: false, limit: null });
 	hub.db.run("UPDATE apps SET used_at = ? WHERE id = ?", hub.now().toISOString(), notes.app.id);
 	seedModels(hub, model);
+	seedLocal(hub);
 }
 
 /** Providers in every state, a long list with most of it off, and some answers to take speeds from. */
@@ -86,4 +89,103 @@ function seedModels(
 				hub.now().toISOString(),
 			);
 	}
+}
+
+/** Model files and an engine. No file has anything in it, and nothing here can run. */
+function seedLocal(hub: Hub) {
+	const now = hub.now().getTime();
+	const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+	const sha = (letter: string) => letter.repeat(40);
+	const trial = {
+		verdict: "better",
+		words: "12% quicker at writing, and every answer was right.",
+		at: ago(2),
+		model: "Qwen3-1.7B-Q4_K_M.gguf",
+		prompts: 1,
+		next: { build: "new", starts: true, right: 1, prompt: 410, output: 47 },
+		current: { build: "now", starts: true, right: 1, prompt: 402, output: 42 },
+		noise: 0.03,
+		answers: [{ prompt: "What is 17 times 3?", next: "51", current: "17 times 3 is 51.", right: true }],
+	};
+	hub.db.run(
+		`INSERT INTO engines (id, name, recipe, repo, follow, current_build, upstream_sha, upstream_label, upstream_at, news, checked_at, created_at)
+		VALUES ('main', 'llama.cpp', 'llama.cpp', 'https://github.com/ggml-org/llama.cpp', 'tag:b#', 'now', ?, 'b9412', ?, ?, ?, ?)`,
+		sha("d"),
+		ago(3),
+		JSON.stringify({
+			count: 14,
+			subjects: [
+				{ sha: sha("d"), subject: "server : keep the prompt cache when a slot is reused", at: ago(3) },
+				{ sha: sha("e"), subject: "ggml : quicker matrix multiplication on AVX-512", at: ago(9) },
+			],
+		}),
+		ago(1),
+		ago(400),
+	);
+	const build = (id: string, letter: string, label: string, state: string, hours: number, more: object) => {
+		const { origin = "source", words = null, error = null } = more as Record<string, string | null>;
+		hub.db.run(
+			`INSERT INTO builds (id, engine, sha, label, origin, state, bytes, trial, error, created_at)
+			VALUES (?, 'main', ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id,
+			sha(letter),
+			label,
+			origin,
+			state,
+			state === "ready" ? 184_000_000 : 0,
+			words,
+			error,
+			ago(hours),
+		);
+	};
+	build("new", "a", "b9398", "ready", 26, { words: JSON.stringify(trial) });
+	build("bad", "b", "b9377", "failed", 90, {
+		error: "The compiler stopped at ggml-cpu.c. Its log says why.",
+	});
+	build("now", "c", "b9350", "ready", 200, { origin: "release" });
+
+	const shape = {
+		architecture: "qwen3",
+		name: "Qwen3 1.7B",
+		layers: 28,
+		embedding: 2048,
+		feedForward: 6144,
+		heads: 16,
+		context: 40_960,
+		vocab: 151_936,
+		params: 1_720_000_000,
+		embeddingBytes: 175_000_000,
+		tied: true,
+		cache: { key: 28_672, value: 28_672, windowKey: 0, windowValue: 0, window: 0, fixed: 0 },
+		tools: true,
+		thinking: true,
+		parts: 1,
+		template: true,
+	};
+	const path = join(hub.home, "Qwen3-1.7B-Q4_K_M.gguf");
+	writeFileSync(path, "");
+	const file = (id: string, repo: string | null, bytes: number, got: number, state: string, more: object) => {
+		const { error = null, meta = {} } = more as { error?: string; meta?: object };
+		hub.db.run(
+			`INSERT INTO local_files (id, repo, file, path, bytes, got, state, error, meta, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id,
+			repo,
+			`${id}.gguf`,
+			path,
+			bytes,
+			got,
+			state,
+			error,
+			JSON.stringify(meta),
+			ago(30),
+		);
+	};
+	file("Qwen3-1.7B-Q4_K_M", "Qwen/Qwen3-1.7B-GGUF", 1_107_000_000, 1_107_000_000, "ready", {
+		meta: { quant: "Q4_K_M", shape, context: 16_384 },
+	});
+	file("gemma-4-31b-it-Q8_0", "ggml-org/gemma-4-31b-it-GGUF", 33_000_000_000, 9_100_000_000, "failed", {
+		error: "Hugging Face stopped answering. What was downloaded is kept.",
+		meta: { quant: "Q8_0", parts: [] },
+	});
 }

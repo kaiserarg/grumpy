@@ -110,7 +110,7 @@ export const tools: Tool[] = [
 	},
 	{
 		id: "mcp",
-		label: "The board and memory, over MCP",
+		label: "Board and memory (MCP)",
 		steps: (url, key) => [
 			{
 				say: "Turn on “The board and project memory” for the app above. Then, for Claude Code:",

@@ -22,7 +22,7 @@ export const api = (hub: Hub) =>
 		.route("/routing", routing(hub))
 		.route("/quotas", quotaRoutes(hub))
 		.route("/approvals", approvals(hub))
-		.route("/engines", engineRoutes(hub))
-		.route("/board", boardRoutes(hub));
+		.route("/board", boardRoutes(hub))
+		.route("/engines", engineRoutes(hub));
 
 export type Api = ReturnType<typeof api>;

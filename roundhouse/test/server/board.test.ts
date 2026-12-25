@@ -6,6 +6,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { boardOf } from "../../src/server/board/board.ts";
 import { proposed } from "../../src/server/board/split.ts";
+import { openHub } from "../../src/server/hub.ts";
 import type {
 	Diff,
 	Look,
@@ -78,7 +79,8 @@ test("agents take tasks in the order of the column, never more than there are pl
 	const { add, ask, url, reaches, runs, hub } = await setup(
 		async (run) => {
 			most = Math.max(most, ++working);
-			await wait(30);
+			// The first two see each other, so there really were two at once.
+			if (run.task.title === "Two" || run.task.title === "Four") await until("both work", () => most === 2);
 			write(run, { [`${run.task.number}.txt`]: "x" });
 			working--;
 			return undefined;
@@ -433,12 +435,22 @@ test("a hub that is killed leaves nothing that the next one can't pick up", asyn
 	] as const) {
 		const child = hubProcess(mode);
 		onTestFinished(() => void child.kill("SIGKILL"));
+		const gone = new Promise((resolve) => child.once("exit", resolve));
 		let output = "";
 		child.stdout.on("data", (text) => {
 			output += text;
 		});
-		await until(`${sign} in ${mode}`, () => output.includes(sign));
-		const gone = new Promise((resolve) => child.once("exit", resolve));
+		await until(`${sign} in ${mode}`, () => output.includes(sign)).catch((error) => {
+			throw new Error(`${error.message}\n${output}`);
+		});
+		if (mode === "work") {
+			// A second hub on the same data, meanwhile, keeps its hands off.
+			const second = openHub({ home });
+			boardOf(second).start();
+			expect(boardOf(second).idle("any")).toContain("Another Roundhouse");
+			expect(second.db.get("SELECT state FROM tasks")).toEqual({ state: "working" });
+			await second.close();
+		}
 		child.kill("SIGKILL");
 		await gone;
 	}
