@@ -502,6 +502,7 @@ textarea.input {
 
 /* A page */
 .page {
+	position: relative; /* holds .sr text, which would otherwise make the whole window scroll */
 	height: 100%;
 	overflow-y: auto;
 	padding: 30px var(--gutter) 64px;
@@ -509,6 +510,7 @@ textarea.input {
 	gap: 32px;
 	align-content: start;
 	grid-template-columns: minmax(0, 1fr);
+	grid-auto-rows: max-content; /* or a wide table would be cut off below, not only at the side */
 }
 .page > header {
 	display: flex;

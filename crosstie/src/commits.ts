@@ -1,0 +1,356 @@
+// What each commit did, kept on disk. A commit never changes, so nothing here ever goes out of date.
+
+import { createHash } from "node:crypto";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { Git } from "./git.ts";
+
+/** A commit, and what to compare it with: its first parent, or for a whole branch the commit it left from. */
+export type Step = { commit: string; base?: string };
+export type Did = {
+	/** A hash of the paths it changed. Empty when it changed nothing. */
+	paths: string;
+	/** A hash of the exact change, and of the change that would take it back. */
+	exact: string;
+	unexact: string;
+	/** The commits its message says it reverts. For a merge, with the side that was kept. */
+	reverts: { commit: string; kept?: string }[];
+};
+/** The change without line numbers and whitespace, as git patch-id sees it, and the one that takes it back. */
+export type Patch = { patch: string; unpatch: string };
+export type Touch = { commit: string; old: string | null; new: string | null };
+
+const VERSION = 1;
+const SCHEMA = `
+	CREATE TABLE did (step TEXT PRIMARY KEY, paths TEXT NOT NULL, exact TEXT NOT NULL, unexact TEXT NOT NULL,
+		reverts TEXT NOT NULL) WITHOUT ROWID;
+	CREATE TABLE patch (step TEXT PRIMARY KEY, patch TEXT NOT NULL, unpatch TEXT NOT NULL) WITHOUT ROWID;
+	CREATE TABLE touch (path TEXT NOT NULL, commit_id TEXT NOT NULL, old TEXT, new TEXT,
+		PRIMARY KEY (path, commit_id)) WITHOUT ROWID;
+	PRAGMA user_version = ${VERSION};
+`;
+/** Settings of the person or the repository must not change what we read. */
+const PLAIN = ["--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short"];
+const BATCH = 500;
+
+export const stepKey = (step: Step) => (step.base ? `${step.base}..${step.commit}` : step.commit);
+const digest = (text: string) => createHash("sha256").update(text).digest("base64url").slice(0, 22);
+
+export class Commits {
+	#git: Git;
+	#db: DatabaseSync;
+	#did = new Map<string, Did>();
+	#patches = new Map<string, Patch>();
+
+	constructor(git: Git) {
+		this.#git = git;
+		this.#db = openCache(join(git.common, "crosstie"));
+	}
+
+	/**
+	 * Reads what these commits did. `parent` gives the first parent, or null for a commit without one.
+	 */
+	async did(steps: Step[], parent: (commit: string) => string | null): Promise<Map<string, Did>> {
+		const missing = steps.filter((step) => !this.#did.has(stepKey(step)));
+		// One by one is faster than a scan until there are many.
+		if (missing.length > 2000) {
+			for (const row of this.#db.prepare("SELECT * FROM did").iterate()) this.#keep(row as DidRow);
+		} else {
+			const find = this.#db.prepare("SELECT * FROM did WHERE step = ?");
+			for (const step of missing) {
+				const row = find.get(stepKey(step));
+				if (row) this.#keep(row as DidRow);
+			}
+		}
+		const unread = unique(missing.filter((step) => !this.#did.has(stepKey(step))));
+		for (let i = 0; i < unread.length; i += 5000) await this.#read(unread.slice(i, i + 5000), parent);
+		return this.#did;
+	}
+
+	#keep(row: DidRow) {
+		this.#did.set(row.step, { ...row, reverts: JSON.parse(row.reverts) });
+	}
+
+	async #read(steps: Step[], parent: (commit: string) => string | null) {
+		const input = steps.map((step) => `${stepLine(step, parent)}\n`).join("");
+		const commits = steps.filter((step) => !step.base).map((step) => step.commit);
+		const [raw, messages] = await Promise.all([
+			this.#git.run(["diff-tree", "--stdin", "--root", "--always", "-r", "-z", "--raw", ...PLAIN], { input }),
+			commits.length === 0
+				? ""
+				: this.#git.run(
+						["log", "--no-walk=unsorted", "--stdin", "-z", "--no-show-signature", "--format=%H%n%B"],
+						{ input: `${commits.join("\n")}\n` },
+					),
+		]);
+		const reverts = new Map<string, Did["reverts"]>();
+		for (const record of messages.split("\0")) {
+			const end = record.indexOf("\n");
+			const said = revertsIn(record.slice(end + 1));
+			if (said.length > 0) reverts.set(record.slice(0, end), said);
+		}
+
+		const rows: DidRow[] = [];
+		const touches: [path: string, touch: Touch][] = [];
+		let at = -1;
+		let changes: { path: string; from: string; to: string }[] = [];
+		const finish = () => {
+			const step = steps[at];
+			if (!step) return;
+			changes.sort((a, b) => (a.path < b.path ? -1 : 1));
+			const hash = (line: (c: (typeof changes)[number]) => string) =>
+				changes.length === 0 ? "" : digest(changes.map(line).join("\0"));
+			rows.push({
+				step: stepKey(step),
+				paths: hash((c) => c.path),
+				exact: hash((c) => `${c.path}\0${c.from}\0${c.to}`),
+				unexact: hash((c) => `${c.path}\0${c.to}\0${c.from}`),
+				reverts: JSON.stringify(step.base ? [] : (reverts.get(step.commit) ?? [])),
+			});
+			if (!step.base) {
+				for (const { path, from, to } of changes) {
+					touches.push([path, { commit: step.commit, old: blobOf(from), new: blobOf(to) }]);
+				}
+			}
+			changes = [];
+		};
+		const parts = raw.split("\0");
+		for (let i = 0; i < parts.length; i++) {
+			const part = parts[i]!;
+			if (part.startsWith(":")) {
+				const [mode, newMode, old, now] = part.slice(1).split(" ") as [string, string, string, string];
+				changes.push({ path: parts[++i]!, from: `${mode} ${old}`, to: `${newMode} ${now}` });
+			} else if (part) {
+				finish();
+				at++;
+			}
+		}
+		finish();
+		if (rows.length !== steps.length) throw new Error("Git's list of changes couldn't be read.");
+
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			const row = this.#db.prepare("INSERT OR IGNORE INTO did VALUES (?, ?, ?, ?, ?)");
+			for (const r of rows) row.run(r.step, r.paths, r.exact, r.unexact, r.reverts);
+			const touch = this.#db.prepare("INSERT OR IGNORE INTO touch VALUES (?, ?, ?, ?)");
+			for (const [path, t] of touches) touch.run(path, t.commit, t.old, t.new);
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
+		for (const row of rows) this.#keep(row);
+	}
+
+	/** Who changed this file, among the commits that did() has read. In no order. */
+	touches(path: string): Touch[] {
+		return this.#db
+			.prepare("SELECT commit_id AS 'commit', old, new FROM touch WHERE path = ?")
+			.all(path) as Touch[];
+	}
+
+	async patches(steps: Step[], parent: (commit: string) => string | null): Promise<Map<string, Patch>> {
+		const find = this.#db.prepare("SELECT * FROM patch WHERE step = ?");
+		const unread = unique(steps).filter((step) => {
+			const key = stepKey(step);
+			if (this.#patches.has(key)) return false;
+			const row = find.get(key) as (Patch & { step: string }) | undefined;
+			if (row) this.#patches.set(key, row);
+			return !row;
+		});
+		for (let i = 0; i < unread.length; i += BATCH) {
+			const batch = unread.slice(i, i + BATCH);
+			const text = await this.#git.bytes(
+				[
+					...["diff-tree", "--stdin", "--root", "--always", "-r", "-p", "--full-index", "-U3"],
+					...["--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", ...PLAIN],
+				],
+				{ input: batch.map((step) => `${stepLine(step, parent)}\n`).join("") },
+			);
+			// Latin-1 keeps every byte apart, whatever the file's encoding is.
+			const patches = readPatches(text.toString("latin1"));
+			if (patches.length !== batch.length) throw new Error("Git's patches couldn't be read.");
+			const keep = this.#db.prepare("INSERT OR IGNORE INTO patch VALUES (?, ?, ?)");
+			this.#db.exec("BEGIN IMMEDIATE");
+			batch.forEach((step, n) => {
+				const { patch, unpatch } = patches[n]!;
+				this.#patches.set(stepKey(step), { patch, unpatch });
+				keep.run(stepKey(step), patch, unpatch);
+			});
+			this.#db.exec("COMMIT");
+		}
+		return this.#patches;
+	}
+
+	close() {
+		this.#db.close();
+	}
+}
+
+type DidRow = Omit<Did, "reverts"> & { step: string; reverts: string };
+
+function openCache(folder: string): DatabaseSync {
+	const open = (file: string) => {
+		const db = new DatabaseSync(file);
+		try {
+			db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+			db.exec("BEGIN IMMEDIATE");
+			const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
+			if (user_version !== VERSION) {
+				db.exec("DROP TABLE IF EXISTS did; DROP TABLE IF EXISTS patch; DROP TABLE IF EXISTS touch;");
+				db.exec(SCHEMA);
+			}
+			db.exec("COMMIT");
+			return db;
+		} catch (error) {
+			db.close();
+			throw error;
+		}
+	};
+	const file = join(folder, "commits.db");
+	try {
+		mkdirSync(folder, { recursive: true, mode: 0o700 });
+		return open(file);
+	} catch (error) {
+		// Damaged: it only holds what git can tell again. Anything else (read-only, full): do without a file.
+		if ((error as { errcode?: number }).errcode === 26 || (error as { errcode?: number }).errcode === 11) {
+			for (const end of ["", "-wal", "-shm"]) rmSync(file + end, { force: true });
+			return open(file);
+		}
+		return open(":memory:");
+	}
+}
+
+const unique = (steps: Step[]) => [...new Map(steps.map((step) => [stepKey(step), step])).values()];
+/** A commit with the parent to compare it with. Git takes any commit there. */
+const stepLine = (step: Step, parent: (commit: string) => string | null) => {
+	const base = step.base ?? parent(step.commit);
+	return base ? `${step.commit} ${base}` : step.commit;
+};
+const blobOf = (entry: string) => (entry.startsWith("100") ? entry.slice(7) : null);
+
+/** The commits that a message says it reverts, in the words that git writes itself. */
+export function revertsIn(message: string): Did["reverts"] {
+	const found: Did["reverts"] = [];
+	const text = message.slice(0, 100_000);
+	for (const match of text.matchAll(/^[ \t]*This reverts commit ([0-9a-f]{7,64})\b/gim)) {
+		const rest = text.slice(match.index + match[0].length, match.index + match[0].length + 1000);
+		const kept = /^[^\n]*reversing\s{1,4}changes made to ([0-9a-f]{7,64})\b/i.exec(rest)?.[1];
+		found.push({ commit: match[1]!.toLowerCase(), ...(kept && { kept: kept.toLowerCase() }) });
+	}
+	return found;
+}
+
+/** Reads `git diff-tree -p` for many commits. Each one starts with a line that is only its id. */
+export function readPatches(text: string): Patch[] {
+	const patches: Patch[] = [];
+	let files: [string, string][] = [];
+	// What a file's part says, and what the reverse of it would say.
+	let does: string[] = [];
+	let undoes: string[] = [];
+	let removed: string[] = [];
+	let added: string[] = [];
+	let [oldLeft, newLeft] = [0, 0];
+	let inFile = false;
+	let blobs: [string, string] = ["", ""];
+
+	const block = () => {
+		for (const line of removed) does.push(`-${line}`);
+		for (const line of added) does.push(`+${line}`);
+		for (const line of added) undoes.push(`-${line}`);
+		for (const line of removed) undoes.push(`+${line}`);
+		removed = [];
+		added = [];
+	};
+	const endFile = () => {
+		block();
+		if (inFile) files.push([digest(does.join("\n")), digest(undoes.join("\n"))]);
+		does = [];
+		undoes = [];
+		inFile = false;
+	};
+	const endCommit = () => {
+		endFile();
+		const all = (side: 0 | 1) =>
+			files.length === 0
+				? ""
+				: digest(
+						files
+							.map((file) => file[side])
+							.sort()
+							.join(),
+					);
+		patches.push({ patch: all(0), unpatch: all(1) });
+		files = [];
+	};
+	const both = (line: string) => {
+		does.push(line);
+		undoes.push(line);
+	};
+
+	let started = false;
+	for (let from = 0; from < text.length; ) {
+		let end = text.indexOf("\n", from);
+		if (end < 0) end = text.length;
+		const line = text.slice(from, end);
+		from = end + 1;
+		// Inside a hunk the counts say what a line is: a removed "-- x" looks like a header.
+		if (oldLeft > 0 || newLeft > 0) {
+			const content = line.slice(1).replace(/\s+/g, "");
+			if (line[0] === "-") {
+				removed.push(content);
+				oldLeft--;
+			} else if (line[0] === "+") {
+				added.push(content);
+				newLeft--;
+			} else if (line[0] !== "\\") {
+				block();
+				both(` ${content}`);
+				oldLeft--;
+				newLeft--;
+			}
+			continue;
+		}
+		if (/^[0-9a-f]{40,64}$/.test(line)) {
+			if (started) endCommit();
+			started = true;
+			continue;
+		}
+		if (line.startsWith("diff --git ")) {
+			endFile();
+			inFile = true;
+			both(line);
+			continue;
+		}
+		const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+		if (hunk) {
+			block();
+			both("@");
+			oldLeft = Number(hunk[1] ?? 1);
+			newLeft = Number(hunk[2] ?? 1);
+			continue;
+		}
+		const mode = /^(old mode|new mode|new file mode|deleted file mode) (\d+)$/.exec(line);
+		if (mode) {
+			const [, what, value] = mode as unknown as [string, string, string];
+			const was = what === "old mode" || what === "deleted file mode";
+			does.push(`${was ? "-" : "+"}mode ${value}`);
+			// The reverse says the old mode first too, so sort them the same way.
+			if (what === "old mode") undoes.push(`+mode ${value}`);
+			else if (what === "new mode") undoes.splice(undoes.length - 1, 0, `-mode ${value}`);
+			else undoes.push(`${was ? "+" : "-"}mode ${value}`);
+			continue;
+		}
+		if (line.startsWith("Binary files ")) {
+			// Nothing to compare but which content it was: the line before said that.
+			does.push(`binary ${blobs[0]} ${blobs[1]}`);
+			undoes.push(`binary ${blobs[1]} ${blobs[0]}`);
+			continue;
+		}
+		const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)/.exec(line);
+		if (index) blobs = [index[1]!, index[2]!];
+	}
+	if (started) endCommit();
+	return patches;
+}
