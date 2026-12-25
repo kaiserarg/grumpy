@@ -42,8 +42,8 @@ On 25 December 2026, on Linux x64 with 4 shared cores, no graphics card, GCC 13 
 - Killed the hub with a model loaded: its server was gone within a second. Crashed the server twice (`SIGSEGV`): it came back once, then the model was marked as failed with the reason.
 - Left a model alone for the idle time: it was unloaded.
 - Tried a repository without a server (`ggml-org/whisper.cpp`): the build fails.
-  IKLLAMA
-  Not run: CUDA, Vulkan, Metal, macOS, arm64, and downloading a ready-made release from GitHub (GitHub's API wasn't reachable; tests use a stand-in). Their options and file names were compared with upstream's `docs/build.md`, CMake files and `release.yml` at commit 5090ef2. The room on the disk that builds for graphics cards need is a guess.
+
+Not run: a finished build of a fork, CUDA, Vulkan, Metal, macOS, arm64, and downloading a ready-made release from GitHub (GitHub's API wasn't reachable; tests use a stand-in). Their options and file names were compared with upstream's `docs/build.md`, CMake files and `release.yml` at commit 5090ef2. The room on the disk that builds for graphics cards need is a guess.
 
 ## The memory estimate
 
