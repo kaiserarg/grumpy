@@ -1,6 +1,7 @@
 // Adding, turning on and removing providers, and their keys.
 import { knownProviders, type NewKey, type NewProvider, type Provider } from "../../shared/model.ts";
 import type { Hub } from "../hub.ts";
+import { wake } from "../router/rest.ts";
 import { ProviderError } from "./adapter.ts";
 import { ask, passed } from "./health.ts";
 import { address, type ProviderRow, providers } from "./models.ts";
@@ -51,6 +52,7 @@ export async function setKey(hub: Hub, id: string, given: NewKey): Promise<Provi
 		hub.secrets.seal(key, `provider:${id}`),
 		id,
 	);
+	wake(hub, id);
 	passed(hub, id, listed);
 	return provider(hub, id).shown;
 }

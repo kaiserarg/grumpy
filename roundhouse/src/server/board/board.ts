@@ -6,6 +6,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import type { Move, Project, Step } from "../../shared/board.ts";
 import { run as runCommand } from "../agents/sandbox.ts";
 import type { Hub } from "../hub.ts";
+import { outcome } from "../router/learn.ts";
 import { token } from "../secrets.ts";
 import { branchSha, commonDir, contains, git, type Tree, treeAt } from "./git.ts";
 import { land, settle } from "./landing.ts";
@@ -99,6 +100,7 @@ export class Board {
 			if (!this.#started) {
 				this.#started = true;
 				this.#recover();
+				void this.#sweep().catch((error) => console.error("The board:", error));
 			}
 			this.kick();
 		};
@@ -139,7 +141,34 @@ export class Board {
 			}
 			db.run("UPDATE tasks SET state = 'ready' WHERE state = 'working'");
 			db.run("UPDATE landings SET state = 'waiting', started_at = NULL WHERE state = 'checking'");
+			// Stopped after a landing ended, and before its task heard.
+			for (const row of db.all<{ id: number; task: number; state: string; sha: string | null }>(
+				`SELECT l.id, l.task, l.state, l.sha FROM landings l JOIN tasks t ON t.id = l.task
+					WHERE t.state = 'review' AND l.id = (SELECT max(id) FROM landings WHERE task = t.id)`,
+			)) {
+				if (row.state === "landed")
+					place(this.#hub, row.task, "landed", { landed_sha: row.sha, stuck: null });
+				else if (row.state !== "passed") db.run("UPDATE landings SET state = 'waiting' WHERE id = ?", row.id);
+			}
 		});
+	}
+
+	/** Worktrees of tasks that landed just before the hub was stopped. */
+	async #sweep() {
+		const hub = this.#hub;
+		for (const { project, number, branch } of hub.db.all<TaskRow>(
+			"SELECT * FROM tasks WHERE state = 'landed'",
+		)) {
+			const path = treePath(hub, project, number);
+			if (existsSync(path)) await this.#tidy(projectBy(hub, project), path, branch);
+		}
+	}
+
+	async #tidy(project: Project, path: string, branch: string | null) {
+		await closeTree(project, path);
+		if (branch && existsSync(project.path)) {
+			await git(["branch", "--quiet", "-D", "--", branch], { in: project.path }).catch(() => {});
+		}
 	}
 
 	async #close() {
@@ -417,7 +446,7 @@ export class Board {
 				this.#endRun(live.run, "done", ended.summary);
 				if (!committed) {
 					const feedback = "You said you were done, but conflict markers were still in the files.";
-					this.#comesBack(live.task, live.run, feedback);
+					this.#comesBack(live.task, feedback);
 				} else {
 					place(hub, live.task, "review", { ...rest, failures: 0, stuck: null });
 					this.#enqueue(row.project, live.task, live.run, !projectBy(hub, row.project).review);
@@ -457,7 +486,7 @@ export class Board {
 	}
 
 	/** Its work didn't make it. The next run is told why, and starts from what is there. */
-	#comesBack(id: number, run: string | null, feedback: string) {
+	#comesBack(id: number, feedback: string) {
 		const hub = this.#hub;
 		const row = taskRow(hub, id);
 		const returned = row.returned + 1;
@@ -466,7 +495,6 @@ export class Board {
 				? `Its work came back ${returned} times. Last: ${feedback}`.slice(0, 4000)
 				: null;
 		place(hub, id, "ready", { feedback, returned, stuck });
-		if (run) this.#teach(run, false);
 	}
 
 	#endRun(id: string, result: string, note: string) {
@@ -601,24 +629,24 @@ export class Board {
 
 	async #runLanding(id: number, stop: AbortSignal) {
 		const hub = this.#hub;
-		const outcome = await land(hub, id, AbortSignal.any([stop, hub.closing]));
+		const result = await land(hub, id, AbortSignal.any([stop, hub.closing]));
 		if (this.#closed) return;
 		const row = hub.db.get<{ project: string; task: number | null; run: string | null }>(
 			"SELECT project, task, run FROM landings WHERE id = ?",
 			id,
 		);
 		if (!row) return; // Deleted meanwhile.
-		if (outcome.state === "stopped") {
+		if (result.state === "stopped") {
 			if (hub.closing.aborted)
 				hub.db.run("UPDATE landings SET state = 'waiting', ended_at = NULL WHERE id = ?", id);
 			return;
 		}
 		if (row.task === null) {
-			if (outcome.state === "failed") {
+			if (result.state === "failed") {
 				const { target } = projectBy(hub, row.project);
 				hub.db.run(
 					"UPDATE projects SET note = ? WHERE id = ?",
-					`Your commits on ${target} and the finished work on roundhouse/${target} don't go together by themselves. Merge roundhouse/${target} into ${target} to settle it. ${outcome.feedback}`.slice(
+					`Your commits on ${target} and the finished work on roundhouse/${target} don't go together by themselves. Merge roundhouse/${target} into ${target} to settle it. ${result.feedback}`.slice(
 						0,
 						2000,
 					),
@@ -628,26 +656,29 @@ export class Board {
 			}
 			return;
 		}
-		if (outcome.state === "landed") {
+		if (result.state === "landed") {
 			const { branch, number } = taskRow(hub, row.task);
 			const project = projectBy(hub, row.project);
 			place(hub, row.task, "landed", {
-				landed_sha: outcome.sha,
+				landed_sha: result.sha,
 				stuck: null,
 				feedback: null,
 				returned: 0,
 				failures: 0,
 			});
-			if (row.run) this.#teach(row.run, true);
-			await closeTree(project, treePath(hub, project.id, number));
-			await git(["branch", "--quiet", "-D", "--", branch!], { in: project.path }).catch(() => {});
-		} else if (outcome.state === "passed") {
+			if (row.run) outcome(hub, row.run, "landed");
+			await this.#tidy(project, treePath(hub, project.id, number), branch);
+		} else if (result.state === "passed") {
 			told(hub, row.task);
 			hub.bus.tell("projects", row.project);
-		} else if (outcome.reason === "git") {
+		} else if (result.reason === "git") {
 			// Not something an agent can put right.
-			place(hub, row.task, "ready", { stuck: outcome.feedback.slice(0, 4000) });
-		} else this.#comesBack(row.task, row.run, outcome.feedback);
+			place(hub, row.task, "ready", { stuck: result.feedback.slice(0, 4000) });
+		} else {
+			// A conflict or a failed setup says nothing about the model.
+			if (row.run && result.reason === "checks") outcome(hub, row.run, "failed");
+			this.#comesBack(row.task, result.feedback);
+		}
 	}
 
 	/** Stops the landing of a task, or takes it out of the queue. */
@@ -668,9 +699,6 @@ export class Board {
 			await now.over;
 		}
 	}
-
-	/** The router learns which models' work passes. */
-	#teach(_run: string, _good: boolean) {}
 
 	// What a person does
 
@@ -710,6 +738,8 @@ export class Board {
 		if (taskRow(hub, id).state !== "review") throw new Refused("It isn't in review.");
 		await this.#stopLanding(id);
 		if (taskRow(hub, id).state !== "review") throw new Refused("It landed just before.");
+		const { landing } = taskBy(hub, id);
+		if (note.trim() && landing?.state === "passed" && landing.run) outcome(hub, landing.run, "failed");
 		const feedback = note.trim() ? `A person looked at your work and sent it back:\n${note.trim()}` : null;
 		place(hub, id, to, { feedback, returned: 0, failures: 0, stuck: null, retry_at: null });
 		this.kick();

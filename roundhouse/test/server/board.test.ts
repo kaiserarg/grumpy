@@ -424,10 +424,11 @@ test("a hub that is killed leaves nothing that the next one can't pick up", asyn
 		spawn(process.execPath, [join(import.meta.dirname, "board-child.ts"), home, path, mode], {
 			stdio: ["ignore", "pipe", "inherit"],
 		});
-	// Killed in the middle of the work, then in the middle of the checks, then left to finish.
+	// Killed in the middle of the work, in the middle of the checks, right after git moved main, then left to finish.
 	for (const [mode, sign] of [
 		["work", "WORKING"],
 		["check", "CHECKING"],
+		["moved", "MOVED"],
 		["finish", "LANDED"],
 	] as const) {
 		const child = hubProcess(mode);

@@ -7,6 +7,7 @@ import { chat } from "./chat.ts";
 import { events } from "./events.ts";
 import { modelRoutes } from "./models.ts";
 import { quotaRoutes } from "./quotas.ts";
+import { routing } from "./routing.ts";
 
 export const api = (hub: Hub) =>
 	new Hono()
@@ -15,6 +16,7 @@ export const api = (hub: Hub) =>
 		.route("/chat", chat(hub))
 		.route("/approvals", approvals(hub))
 		.route("/board", boardRoutes(hub))
-		.route("/quotas", quotaRoutes(hub));
+		.route("/quotas", quotaRoutes(hub))
+		.route("/routing", routing(hub));
 
 export type Api = ReturnType<typeof api>;

@@ -2,20 +2,8 @@ import { z } from "zod";
 
 export const TaskState = z.enum(["idea", "ready", "working", "review", "landed"]);
 export type TaskState = z.infer<typeof TaskState>;
-export const stateNames: Record<TaskState, string> = {
-	idea: "Ideas",
-	ready: "Ready",
-	working: "Working",
-	review: "Review",
-	landed: "Landed",
-};
 export const WorkerName = z.enum(["hub", "claude-code", "codex"]);
 export type WorkerName = z.infer<typeof WorkerName>;
-export const workerNames: Record<WorkerName, string> = {
-	hub: "Roundhouse",
-	"claude-code": "Claude Code",
-	codex: "Codex",
-};
 /** 1 first, 2 normal, 3 whenever. It decides where a task starts in its column; after that the order is a person's. */
 export const Priority = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 export type Priority = z.infer<typeof Priority>;
@@ -235,29 +223,3 @@ export type DiffFile = {
 	patch: string | null;
 };
 export type Diff = { base: string; head: string; files: DiffFile[] };
-
-/** Why a person can't move a task there, or null when they can. The board and the server ask the same question. */
-export function whyNot(task: Pick<Task, "state" | "branch" | "landing">, to: TaskState): string | null {
-	if (task.state === to) return null;
-	if (task.state === "landed") return "It has landed. Add a new task to change it again.";
-	if (to === "working") return "Agents take tasks from Ready by themselves.";
-	if (to === "review") return "It gets here when an agent says it is done.";
-	if (to === "landed") {
-		if (task.state === "working") return "An agent is still on it.";
-		if (task.state === "review") {
-			return task.landing?.state === "passed" ? null : "Its checks haven't passed yet.";
-		}
-		if (task.branch) return "An agent has started on it. Let it finish, or delete the task.";
-	}
-	return null;
-}
-
-/** What a step says in one line, for a card. Null for steps that aren't worth one. */
-export function stepLine(step: Step): string | null {
-	const first = (text: string) => text.trim().split("\n", 1)[0]!.slice(0, 200) || null;
-	if (step.type === "tool") return first(step.title);
-	if (step.type === "said" || step.type === "note") return first(step.text);
-	if (step.type === "edit") return `Changed ${step.path}`;
-	if (step.type === "approval") return first(`Wants to run ${step.command}`);
-	return null;
-}

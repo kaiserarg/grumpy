@@ -6,7 +6,7 @@ import { addProject, addTask, projects } from "../../src/server/board/store.ts";
 import type { Worker } from "../../src/server/board/worker.ts";
 import { openHub } from "../../src/server/hub.ts";
 
-const [home, path, mode] = process.argv.slice(2) as [string, string, "work" | "check" | "finish"];
+const [home, path, mode] = process.argv.slice(2) as [string, string, "work" | "check" | "moved" | "finish"];
 const worker: Worker = {
 	name: "hub",
 	missing: () => null,
@@ -35,7 +35,13 @@ hub.db.run(
 );
 hub.bus.listen(({ topic, data }) => {
 	if (topic === "landings" && (data as { text?: string }).text === "CHECKING\n") console.log("CHECKING");
+	if (mode === "moved" && topic === "landings") {
+		if (!hub.db.get("SELECT 1 FROM landings WHERE state = 'landed'")) return;
+		console.log("MOVED");
+		process.kill(process.pid, "SIGKILL"); // Before the task hears of it.
+	}
 	if (topic === "tasks" && hub.db.get("SELECT 1 FROM tasks WHERE state = 'landed'")) console.log("LANDED");
 });
 boardOf(hub).start();
+if (hub.db.get("SELECT 1 FROM tasks WHERE state = 'landed'")) console.log("LANDED");
 setInterval(() => {}, 1000);

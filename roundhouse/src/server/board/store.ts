@@ -16,15 +16,13 @@ import {
 	type RunResult,
 	type Step,
 	type StepRow,
-	stateNames,
-	stepLine,
 	type Task,
 	type TaskMessage,
 	type TaskPatch,
 	type TaskState,
 	type WorkerName,
-	whyNot,
 } from "../../shared/board.ts";
+import { stepLine, whyNot } from "../../shared/task.ts";
 import type { Hub } from "../hub.ts";
 
 /** Something the person asked for that can't be done, said so that they can act on it. */
@@ -565,5 +563,3 @@ export const claimable = (hub: Hub, project: string) =>
 		project,
 		stamp(hub),
 	);
-
-export const columnName = (state: TaskState) => stateNames[state];

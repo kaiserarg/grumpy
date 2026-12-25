@@ -2,6 +2,7 @@
 import type { ErrorCode } from "../../shared/llm.ts";
 import { knownProviders, type Provider } from "../../shared/model.ts";
 import type { Hub } from "../hub.ts";
+import { reached } from "../router/rest.ts";
 import { type Listed, ProviderError } from "./adapter.ts";
 import { keepListed, refreshCatalog } from "./catalog.ts";
 import { address, type ProviderRow } from "./models.ts";
@@ -72,6 +73,7 @@ export function passed(hub: Hub, id: string, listed: Listed[]) {
 		hub.now().toISOString(),
 		id,
 	);
+	reached(hub, id);
 	if (keepListed(hub, { id, local: !!row.local }, listed)) hub.bus.tell("models");
 	hub.bus.tell("providers", id);
 }
