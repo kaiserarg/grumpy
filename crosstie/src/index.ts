@@ -45,6 +45,8 @@ import {
 
 const PROOF_TIME = 120_000;
 const PROOF_OUTPUT = 4000;
+/** The last moment that a year of four digits can say. */
+const LAST = Date.parse("9999-12-31T23:59:59.999Z");
 
 /** Opens the memory of the git repository that `path` is in, worktrees included: they all share one. */
 export async function open(path: string): Promise<Crosstie> {
@@ -91,6 +93,27 @@ class Memory implements Crosstie {
 	#now(): string {
 		this.#last = Math.max(Date.now(), this.#last + 1);
 		return new Date(this.#last).toISOString();
+	}
+	/**
+	 * The time for an event about some pieces. Whoever writes it knows what was said about them and what they
+	 * rest on, so it is later than all of that, also when another machine's clock runs ahead.
+	 */
+	async #after(ids: Iterable<Id>, slot?: string): Promise<string> {
+		const now = this.#now();
+		const pieces = await this.#pieces();
+		const known = new Set(ids);
+		for (const one of known) for (const premise of pieces.get(one)?.from ?? []) known.add(premise);
+		const slots = new Set([slot, ...[...known].map((id) => pieces.get(id)?.slot)]);
+		slots.delete(undefined);
+		let last = "";
+		for (const event of await this.#log.events()) {
+			const about =
+				event.t === "piece"
+					? known.has(event.id) || slots.has(event.slot) || event.replaces?.some((old) => known.has(old))
+					: "piece" in event && event.piece !== undefined && known.has(event.piece);
+			if (about && event.on > last) last = event.on;
+		}
+		return last < now ? now : new Date(Math.min(Date.parse(last) + 1, LAST)).toISOString();
 	}
 	async #head(): Promise<string> {
 		return (await this.#git.info("HEAD^{commit}"))?.oid ?? "";
@@ -177,7 +200,9 @@ class Memory implements Crosstie {
 				throw new Error("A piece from outside the project can't take the place of what the project knows.");
 			const ties: Tie[] = [];
 			for (const tie of input.ties ?? []) {
-				const made = await this.#ties.tie(tie);
+				// A reason says more than the claim does, and has to be doubted with all of the code.
+				const claim = input.kind === "fact" && !input.why?.trim() ? input.claim : undefined;
+				const made = await this.#ties.tie(tie, undefined, claim);
 				const same = ({ path, symbol, lines }: Tie) =>
 					path === made.path && symbol === made.symbol && String(lines) === String(made.lines);
 				if (!ties.some(same)) ties.push(made);
@@ -240,7 +265,7 @@ class Memory implements Crosstie {
 				...(replaces.size ? { replaces: [...replaces] } : {}),
 				...(input.proof?.trim() ? { proof: input.proof.trim() } : {}),
 				at: await this.#head(),
-				on: this.#now(),
+				on: await this.#after([...from, ...replaces], input.slot),
 				by: input.by,
 			});
 			const after = clashing.length ? await this.standing() : [];
@@ -321,20 +346,7 @@ class Memory implements Crosstie {
 	async #together(at?: string): Promise<Pair[]> {
 		const head = at ?? (await this.#head());
 		if (this.#pairs?.head === head) return this.#pairs.pairs;
-		let commits: string[][] = [];
-		if (head) {
-			const args = ["log", "-500", "--no-merges", "--no-renames", "--name-only", "-z", "--format=%x01", head];
-			const text = await this.#git.run(args, {});
-			commits = text
-				.split("\x01")
-				.map((part) =>
-					part
-						.split("\0")
-						.map((name) => name.replace(/^\n/, ""))
-						.filter(Boolean),
-				)
-				.filter((files) => files.length);
-		}
+		const commits = head ? (await this.#standing.changes(500, head)).filter((files) => files.length) : [];
 		const pairs = changePairs(commits);
 		this.#pairs = { head, pairs };
 		return pairs;
@@ -424,7 +436,7 @@ class Memory implements Crosstie {
 			piece: piece.id,
 			ties,
 			at: await this.#head(),
-			on: this.#now(),
+			on: await this.#after([piece.id]),
 			by,
 			how,
 		});
@@ -448,7 +460,7 @@ class Memory implements Crosstie {
 		if (!oneLine(reason)) throw new Error("Say why it is false, so nobody has to find out again.");
 		const piece = await this.#need(id);
 		const event = { t: "refute" as const, piece: piece.id, reason: oneLine(reason).slice(0, 2000) };
-		await this.#append({ ...event, at: await this.#head(), on: this.#now(), by });
+		await this.#append({ ...event, at: await this.#head(), on: await this.#after([piece.id]), by });
 		return this.#one(piece.id);
 	}
 	#trusted(by: By, what: string) {
@@ -508,7 +520,7 @@ class Memory implements Crosstie {
 			const ties = await this.#again(piece);
 			const { code, output } = await timed(exec(piece.proof, this.#git.root));
 			const by: By = { agent: "crosstie", trust: "agent" };
-			const mark = { piece: piece.id, at: await this.#head(), on: this.#now(), by };
+			const mark = { piece: piece.id, at: await this.#head(), on: await this.#after([piece.id]), by };
 			// 126 and up: the shell couldn't run it, or something killed it. That says nothing about the claim.
 			if (code === 0) await this.#append({ t: "confirm", ...mark, ties, how: "proof" });
 			else if (code > 0 && code < 126) {

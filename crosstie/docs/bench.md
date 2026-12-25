@@ -3,23 +3,52 @@
 Run it yourself, from the root of this repository:
 
 ```sh
-pnpm --filter crosstie bench                 # the two public repositories below
+pnpm --filter crosstie bench                 # the four public repositories below
+pnpm --filter crosstie bench --seed WORD     # other questions about them
 pnpm --filter crosstie bench PATH [COMMIT]   # any repository on your disk. It works on a copy.
 ```
 
-It took two and a half minutes on a busy four-core machine, and just under two minutes of that was processor time. The choice of questions is pseudo-random and the same every time: two runs gave the same tables, times aside.
+It took three and a half minutes on a busy four-core machine. The choice of questions is pseudo-random and the same every time for the same seed. The numbers below are from `--seed fresh-82b`.
 
 ## In short
 
-Over 325 questions about values that are in the code (fastify and flask, pinned below):
+Over 863 questions about values that are in the code (fastify, flask, hono and click, pinned below):
 
-- **Crosstie served no stale value as true.** Notes that aren't tied to code did in 57% to 74% of the questions. Notes committed with the code, the strongest of the simple ways, did in 20%.
-- **It gave a sure and right answer less often than notes committed with the code: 73% against 79%.** Where someone wrote every change down, on older commits and side branches, those notes were right 97% to 99% of the time and Crosstie 88% to 91%. If your notes are always written and always committed, they are enough.
-- **The difference is the change nobody noted.** There, committed notes were wrong in 58 of 65 questions. Crosstie marked 57 of 65 for checking and was sure in 6, rightly.
-- **It doubts too much about names.** In 23 questions it asked to check something that was still right. All 23 are about what a function is called: the piece is tied to the whole function, so any edit inside puts it in doubt.
-- **It costs more.** About 150 tokens an answer against 44, and about 140 ms against 1 or 2 on that busy machine.
+- **Crosstie served no stale value as true.** Notes that aren't tied to code did in 45% to 56% of the questions, and notes committed with the code, the strongest of the simple ways, in 15%.
+- **It gave a sure and right answer as often as notes committed with the code: 83% each.** Where someone wrote every change down, on older commits and side branches, those notes are still ahead: 96% and 98% against 94% and 96%. If your notes are always written and always committed, they are enough.
+- **The difference is the change nobody noted.** There, committed notes were wrong in 109 of 141 questions. Crosstie marked 108 for checking and was sure in 30, rightly.
+- **Of 192 values that were taken out of the code it served one as true.** hono moved a benchmark to another folder. Git calls that a rename, the constant in it is the same, and so the piece holds, but its sentence still names the old path. The replay doesn't read folders called `benchmarks`, so for it the value was gone. We count it as wrong. Crosstie did the same before the changes described below.
+- **It costs more.** 150 tokens an answer against 38, and about 40 ms against 1 or 2 on that busy machine.
 
-On this repository itself (at `9fff72eeba`, 246 questions) there is little to win: its values hardly change. Crosstie and committed notes were right every time, but for one question where committed notes said nothing. Notes that aren't committed were wrong in 2% when read newest first, and in 21% by best match.
+## What changed since the first version, and what it did
+
+| The first version's 325 questions (fastify and flask) | Before | After | Committed notes |
+| ----------------------------------------------------- | -----: | ----: | --------------: |
+| Right                                                 |    238 |   245 |             256 |
+| Wrong, as if true                                     |      0 |     0 |              66 |
+| Doubted, was right                                    |     23 |    16 |               0 |
+| Tokens                                                |    149 |   127 |              44 |
+
+- A claim that only says what a function is called, where it is or what it takes is tied to its signature, not to its body. The 16 doubts that are left are such claims about functions whose parameters changed. We left it at that: a new signature can be another function under an old name.
+- An answer doesn't repeat what the claim says already.
+- The claims about functions here have a form that Crosstie's grammar for such claims knows ("The function known as X in P is called Y"). A writer who puts it another way gets the doubts back.
+- Strings that got other quotes count as the same in JavaScript and Python. We added this after looking at doubts in click, in a run with another seed. That run (`--seed fresh-82`, before this rule) had 853 questions: 81% right against 83% for committed notes, none wrong, 34 doubted that were right, 173 tokens.
+
+The rules were made on fastify and flask with the first questions. hono and click were chosen before any result on them was seen.
+
+## How long it takes
+
+`node crosstie/bench/speed.ts PATH` measures `recall` on a clone, with up to 300 pieces from its history. Milliseconds on the clock, and in brackets of processor time, git's included. The machine had four cores and three to four times as much to do, so the clock says more about the others:
+
+|                                              | fastify, before | fastify, now | flask, before |  flask, now |
+| -------------------------------------------- | --------------: | -----------: | ------------: | ----------: |
+| First recall after a clone, nothing kept yet |     7264 (4954) |  3177 (2282) |   6707 (4600) | 4574 (3095) |
+| First recall in a new process                |     5107 (4066) |    580 (338) |   3025 (2307) |   442 (364) |
+| The same, after a new commit                 |     3857 (2881) |   1192 (678) |   3040 (2404) |  1091 (781) |
+| Again                                        |       364 (231) |    266 (119) |     227 (143) |    205 (63) |
+| On another commit, the median of five        |     3015 (2243) |    404 (224) |   2579 (1852) |   376 (188) |
+
+We aimed at 100 ms for the first recall and 300 ms for another commit. The first is missed by far, the second narrowly on this machine. We haven't measured on a quiet one.
 
 ## What it does
 
@@ -43,122 +72,146 @@ An answer counts by the first note about the subject. For Crosstie that is one t
 - **The questions suit the design.** A value like this stands in the code it is tied to, so when it changes, the tie changes. No stale value served as true is what should come out, and the run shows only that the machinery does it on real histories. A claim that depends on code it isn't tied to goes stale without a sign, and this doesn't measure that.
 - No model takes part. It doesn't show that agents write good pieces, tie them well, or work better with them.
 - Whoever has the code can read these values there. They stand in for things that can't be read off so easily, because their truth can be checked by rule.
-- **It says nothing about reverts**: one question in this run was about one. Tests cover them (`test/open.test.ts`, `test/standing.test.ts`).
-- One change missed in four is a guess. With none missed, committed notes would do about as well or better.
+- **It says next to nothing about reverts**: five questions in this run were about one. Tests cover them (`test/open.test.ts`, `test/standing.test.ts`, `test/reality.test.ts`).
+- One change missed in four is a guess. With none missed, committed notes would do better.
 - Pieces were written straight to the log, not through `remember`, which would also have marked what each one replaces.
-- After the first run three rules changed, for all ways alike: `let` and `var` are no longer constants, generated files and flask's old `testsuite` folder are left out, and removed values are at most one question in six, where they had been half of all. The first two removed cases where Crosstie doubted or was wrong (of the 13 stale values it served as true in that run we looked at nine, and all were in that test folder, which had moved). The last one removed cases where it wins.
+- After the very first run three rules of the replay changed, for all ways alike: `let` and `var` are no longer constants, generated files and flask's old `testsuite` folder are left out, and removed values are at most one question in six, where they had been half of all. The first two removed cases where Crosstie doubted or was wrong (of the 13 stale values it served as true in that run we looked at nine, and all were in that test folder, which had moved). The last one removed cases where it wins.
 
 ## The numbers
 
 | Repository                 | Commit       | Commits | Values followed | Notes | Questions | Seconds |
 | -------------------------- | ------------ | ------: | --------------: | ----: | --------: | ------: |
-| github.com/fastify/fastify | `683453c473` |    4998 |              46 |   640 |       299 |     104 |
-| github.com/pallets/flask   | `49943b5a94` |    5566 |              42 |   134 |       124 |      48 |
+| github.com/fastify/fastify | `683453c473` |    4998 |              46 |   666 |       345 |      74 |
+| github.com/pallets/flask   | `49943b5a94` |    5566 |              42 |   152 |       119 |      36 |
+| github.com/honojs/hono     | `4e045df87f` |    3089 |              91 |   534 |       380 |      66 |
+| github.com/pallets/click   | `433aba86a6` |    3441 |              66 |   174 |       211 |      28 |
 
-### All values that are in the code (325 questions)
+### All values that are in the code (863 questions)
 
-|                                             |     Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
-| ------------------------------------------- | --------: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
-| Notes, best match                           |  82 (25%) |             241 (74%) |             0 (0%) |             0 (0%) | 2 (1%) |             265 (82%) |     72 |
-| Notes, newest first                         | 133 (41%) |             185 (57%) |             0 (0%) |             0 (0%) | 7 (2%) |             260 (80%) |     49 |
-| Slots, last value wins                      | 135 (42%) |             188 (58%) |             0 (0%) |             0 (0%) | 2 (1%) |             188 (58%) |     71 |
-| Notes committed with the code, newest first | 256 (79%) |              66 (20%) |             0 (0%) |             0 (0%) | 3 (1%) |             239 (74%) |     44 |
-| Crosstie, writer names no slot              | 236 (73%) |                0 (0%) |           87 (27%) |             0 (0%) | 2 (1%) |                0 (0%) |    207 |
-| Crosstie                                    | 238 (73%) |                0 (0%) |           61 (19%) |            23 (7%) | 3 (1%) |                0 (0%) |    149 |
+|                                             |     Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right |  Silent | A wrong one beside it | Tokens |
+| ------------------------------------------- | --------: | --------------------: | -----------------: | -----------------: | ------: | --------------------: | -----: |
+| Notes, best match                           | 382 (44%) |             481 (56%) |             0 (0%) |             0 (0%) |  0 (0%) |             572 (66%) |     74 |
+| Notes, newest first                         | 450 (52%) |             392 (45%) |             0 (0%) |             0 (0%) | 21 (2%) |             551 (64%) |     45 |
+| Slots, last value wins                      | 454 (53%) |             409 (47%) |             0 (0%) |             0 (0%) |  0 (0%) |             409 (47%) |     73 |
+| Notes committed with the code, newest first | 718 (83%) |             127 (15%) |             0 (0%) |             0 (0%) | 18 (2%) |             467 (54%) |     38 |
+| Crosstie, writer names no slot              | 713 (83%) |                0 (0%) |          139 (16%) |             5 (1%) |  6 (1%) |                0 (0%) |    192 |
+| Crosstie                                    | 715 (83%) |                0 (0%) |          118 (14%) |            23 (3%) |  7 (1%) |                0 (0%) |    150 |
 
-### At the tip (22 questions)
-
-|                                             |    Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
-| ------------------------------------------- | -------: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
-| Notes, best match                           |  3 (14%) |              19 (86%) |             0 (0%) |             0 (0%) | 0 (0%) |              19 (86%) |     68 |
-| Notes, newest first                         | 19 (86%) |               3 (14%) |             0 (0%) |             0 (0%) | 0 (0%) |              19 (86%) |     53 |
-| Slots, last value wins                      | 21 (95%) |                1 (5%) |             0 (0%) |             0 (0%) | 0 (0%) |                1 (5%) |     70 |
-| Notes committed with the code, newest first | 19 (86%) |               3 (14%) |             0 (0%) |             0 (0%) | 0 (0%) |              19 (86%) |     53 |
-| Crosstie, writer names no slot              | 19 (86%) |                0 (0%) |            3 (14%) |             0 (0%) | 0 (0%) |                0 (0%) |    246 |
-| Crosstie                                    | 20 (91%) |                0 (0%) |             1 (5%) |             1 (5%) | 0 (0%) |                0 (0%) |    198 |
-
-### On an older commit (115 questions)
-
-|                                             |     Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
-| ------------------------------------------- | --------: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
-| Notes, best match                           |  28 (24%) |              87 (76%) |             0 (0%) |             0 (0%) | 0 (0%) |              96 (83%) |     72 |
-| Notes, newest first                         |  55 (48%) |              59 (51%) |             0 (0%) |             0 (0%) | 1 (1%) |              95 (83%) |     50 |
-| Slots, last value wins                      |  55 (48%) |              60 (52%) |             0 (0%) |             0 (0%) | 0 (0%) |              60 (52%) |     71 |
-| Notes committed with the code, newest first | 111 (97%) |                4 (3%) |             0 (0%) |             0 (0%) | 0 (0%) |              87 (76%) |     46 |
-| Crosstie, writer names no slot              |  97 (84%) |                0 (0%) |           18 (16%) |             0 (0%) | 0 (0%) |                0 (0%) |    202 |
-| Crosstie                                    | 101 (88%) |                0 (0%) |             3 (3%) |           11 (10%) | 0 (0%) |                0 (0%) |    139 |
-
-### On a side branch (122 questions)
-
-|                                             |     Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
-| ------------------------------------------- | --------: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
-| Notes, best match                           |  45 (37%) |              77 (63%) |             0 (0%) |             0 (0%) | 0 (0%) |              92 (75%) |     71 |
-| Notes, newest first                         |  53 (43%) |              68 (56%) |             0 (0%) |             0 (0%) | 1 (1%) |              91 (75%) |     49 |
-| Slots, last value wins                      |  53 (43%) |              69 (57%) |             0 (0%) |             0 (0%) | 0 (0%) |              69 (57%) |     71 |
-| Notes committed with the code, newest first | 121 (99%) |                1 (1%) |             0 (0%) |             0 (0%) | 0 (0%) |              75 (61%) |     42 |
-| Crosstie, writer names no slot              | 107 (88%) |                0 (0%) |           15 (12%) |             0 (0%) | 0 (0%) |                0 (0%) |    208 |
-| Crosstie                                    | 111 (91%) |                0 (0%) |             0 (0%) |            11 (9%) | 0 (0%) |                0 (0%) |    155 |
-
-### After a revert nobody noted (1 question)
-
-|                                             |  Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right |   Silent | A wrong one beside it | Tokens |
-| ------------------------------------------- | -----: | --------------------: | -----------------: | -----------------: | -------: | --------------------: | -----: |
-| Notes, best match                           | 0 (0%) |                0 (0%) |             0 (0%) |             0 (0%) | 1 (100%) |                0 (0%) |     91 |
-| Notes, newest first                         | 0 (0%) |                0 (0%) |             0 (0%) |             0 (0%) | 1 (100%) |                0 (0%) |     12 |
-| Slots, last value wins                      | 0 (0%) |                0 (0%) |             0 (0%) |             0 (0%) | 1 (100%) |                0 (0%) |     72 |
-| Notes committed with the code, newest first | 0 (0%) |                0 (0%) |             0 (0%) |             0 (0%) | 1 (100%) |                0 (0%) |     12 |
-| Crosstie, writer names no slot              | 0 (0%) |                0 (0%) |             0 (0%) |             0 (0%) | 1 (100%) |                0 (0%) |    254 |
-| Crosstie                                    | 0 (0%) |                0 (0%) |             0 (0%) |             0 (0%) | 1 (100%) |                0 (0%) |    235 |
-
-### After a change nobody noted (65 questions)
+### At the tip (57 questions)
 
 |                                             |    Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
 | ------------------------------------------- | -------: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
-| Notes, best match                           |   6 (9%) |              58 (89%) |             0 (0%) |             0 (0%) | 1 (2%) |              58 (89%) |     74 |
-| Notes, newest first                         |   6 (9%) |              55 (85%) |             0 (0%) |             0 (0%) | 4 (6%) |              55 (85%) |     44 |
-| Slots, last value wins                      |   6 (9%) |              58 (89%) |             0 (0%) |             0 (0%) | 1 (2%) |              58 (89%) |     73 |
-| Notes committed with the code, newest first |   5 (8%) |              58 (89%) |             0 (0%) |             0 (0%) | 2 (3%) |              58 (89%) |     41 |
-| Crosstie, writer names no slot              | 13 (20%) |                0 (0%) |           51 (78%) |             0 (0%) | 1 (2%) |                0 (0%) |    201 |
-| Crosstie                                    |   6 (9%) |                0 (0%) |           57 (88%) |             0 (0%) | 2 (3%) |                0 (0%) |    140 |
+| Notes, best match                           | 15 (26%) |              42 (74%) |             0 (0%) |             0 (0%) | 0 (0%) |              43 (75%) |     69 |
+| Notes, newest first                         | 53 (93%) |                4 (7%) |             0 (0%) |             0 (0%) | 0 (0%) |              43 (75%) |     47 |
+| Slots, last value wins                      | 56 (98%) |                1 (2%) |             0 (0%) |             0 (0%) | 0 (0%) |                1 (2%) |     69 |
+| Notes committed with the code, newest first | 53 (93%) |                4 (7%) |             0 (0%) |             0 (0%) | 0 (0%) |              43 (75%) |     47 |
+| Crosstie, writer names no slot              | 54 (95%) |                0 (0%) |             3 (5%) |             0 (0%) | 0 (0%) |                0 (0%) |    230 |
+| Crosstie                                    | 55 (96%) |                0 (0%) |             1 (2%) |             1 (2%) | 0 (0%) |                0 (0%) |    179 |
 
-### Taken out of the code (98 questions)
+### On an older commit (315 questions)
+
+|                                             |     Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
+| ------------------------------------------- | --------: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
+| Notes, best match                           | 150 (48%) |             165 (52%) |             0 (0%) |             0 (0%) | 0 (0%) |             207 (66%) |     74 |
+| Notes, newest first                         | 172 (55%) |             135 (43%) |             0 (0%) |             0 (0%) | 8 (3%) |             199 (63%) |     46 |
+| Slots, last value wins                      | 173 (55%) |             142 (45%) |             0 (0%) |             0 (0%) | 0 (0%) |             142 (45%) |     73 |
+| Notes committed with the code, newest first | 301 (96%) |               10 (3%) |             0 (0%) |             0 (0%) | 4 (1%) |             162 (51%) |     38 |
+| Crosstie, writer names no slot              | 299 (95%) |                0 (0%) |            13 (4%) |             3 (1%) | 0 (0%) |                0 (0%) |    187 |
+| Crosstie                                    | 297 (94%) |                0 (0%) |             7 (2%) |            11 (3%) | 0 (0%) |                0 (0%) |    149 |
+
+### On a side branch (345 questions)
+
+|                                             |     Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
+| ------------------------------------------- | --------: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
+| Notes, best match                           | 196 (57%) |             149 (43%) |             0 (0%) |             0 (0%) | 0 (0%) |             197 (57%) |     74 |
+| Notes, newest first                         | 199 (58%) |             140 (41%) |             0 (0%) |             0 (0%) | 6 (2%) |             191 (55%) |     41 |
+| Slots, last value wins                      | 199 (58%) |             146 (42%) |             0 (0%) |             0 (0%) | 0 (0%) |             146 (42%) |     74 |
+| Notes committed with the code, newest first | 339 (98%) |                4 (1%) |             0 (0%) |             0 (0%) | 2 (1%) |             146 (42%) |     33 |
+| Crosstie, writer names no slot              | 328 (95%) |                0 (0%) |            15 (4%) |             2 (1%) | 0 (0%) |                0 (0%) |    182 |
+| Crosstie                                    | 331 (96%) |                0 (0%) |             2 (1%) |            11 (3%) | 1 (0%) |                0 (0%) |    146 |
+
+### After a revert nobody noted (5 questions)
+
+|                                             |   Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right |  Silent | A wrong one beside it | Tokens |
+| ------------------------------------------- | ------: | --------------------: | -----------------: | -----------------: | ------: | --------------------: | -----: |
+| Notes, best match                           | 2 (40%) |               3 (60%) |             0 (0%) |             0 (0%) |  0 (0%) |               3 (60%) |     92 |
+| Notes, newest first                         | 2 (40%) |               3 (60%) |             0 (0%) |             0 (0%) |  0 (0%) |               3 (60%) |     56 |
+| Slots, last value wins                      | 2 (40%) |               3 (60%) |             0 (0%) |             0 (0%) |  0 (0%) |               3 (60%) |     87 |
+| Notes committed with the code, newest first | 2 (40%) |                0 (0%) |             0 (0%) |             0 (0%) | 3 (60%) |                0 (0%) |     29 |
+| Crosstie, writer names no slot              | 2 (40%) |                0 (0%) |             0 (0%) |             0 (0%) | 3 (60%) |                0 (0%) |    257 |
+| Crosstie                                    | 2 (40%) |                0 (0%) |             0 (0%) |             0 (0%) | 3 (60%) |                0 (0%) |    193 |
+
+### After a change nobody noted (141 questions)
+
+|                                             |    Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
+| ------------------------------------------- | -------: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
+| Notes, best match                           | 19 (13%) |             122 (87%) |             0 (0%) |             0 (0%) | 0 (0%) |             122 (87%) |     72 |
+| Notes, newest first                         | 24 (17%) |             110 (78%) |             0 (0%) |             0 (0%) | 7 (5%) |             115 (82%) |     51 |
+| Slots, last value wins                      | 24 (17%) |             117 (83%) |             0 (0%) |             0 (0%) | 0 (0%) |             117 (83%) |     73 |
+| Notes committed with the code, newest first | 23 (16%) |             109 (77%) |             0 (0%) |             0 (0%) | 9 (6%) |             116 (82%) |     44 |
+| Crosstie, writer names no slot              | 30 (21%) |                0 (0%) |          108 (77%) |             0 (0%) | 3 (2%) |                0 (0%) |    210 |
+| Crosstie                                    | 30 (21%) |                0 (0%) |          108 (77%) |             0 (0%) | 3 (2%) |                0 (0%) |    151 |
+
+### Taken out of the code (192 questions)
 
 |                                             |  Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
 | ------------------------------------------- | -----: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
-| Notes, best match                           | 0 (0%) |              97 (99%) |             0 (0%) |             0 (0%) | 1 (1%) |              97 (99%) |     70 |
-| Notes, newest first                         | 0 (0%) |              97 (99%) |             0 (0%) |             0 (0%) | 1 (1%) |              97 (99%) |     33 |
-| Slots, last value wins                      | 0 (0%) |              97 (99%) |             0 (0%) |             0 (0%) | 1 (1%) |              97 (99%) |     69 |
-| Notes committed with the code, newest first | 0 (0%) |              97 (99%) |             0 (0%) |             0 (0%) | 1 (1%) |              97 (99%) |     33 |
-| Crosstie, writer names no slot              | 0 (0%) |                0 (0%) |           97 (99%) |             0 (0%) | 1 (1%) |                0 (0%) |    211 |
-| Crosstie                                    | 0 (0%) |                0 (0%) |           97 (99%) |             0 (0%) | 1 (1%) |                0 (0%) |    177 |
+| Notes, best match                           | 0 (0%) |            192 (100%) |             0 (0%) |             0 (0%) | 0 (0%) |            192 (100%) |     73 |
+| Notes, newest first                         | 0 (0%) |             191 (99%) |             0 (0%) |             0 (0%) | 1 (1%) |             191 (99%) |     29 |
+| Slots, last value wins                      | 0 (0%) |            192 (100%) |             0 (0%) |             0 (0%) | 0 (0%) |            192 (100%) |     72 |
+| Notes committed with the code, newest first | 0 (0%) |             190 (99%) |             0 (0%) |             0 (0%) | 2 (1%) |             190 (99%) |     28 |
+| Crosstie, writer names no slot              | 0 (0%) |                1 (1%) |          189 (98%) |             0 (0%) | 2 (1%) |                1 (1%) |    166 |
+| Crosstie                                    | 0 (0%) |                1 (1%) |          190 (99%) |             0 (0%) | 1 (1%) |                1 (1%) |    147 |
 
-### github.com/fastify/fastify, values that are in the code (240 questions)
+### github.com/fastify/fastify, values that are in the code (287 questions)
 
 |                                             |     Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
 | ------------------------------------------- | --------: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
-| Notes, best match                           |  33 (14%) |             205 (85%) |             0 (0%) |             0 (0%) | 2 (1%) |             225 (94%) |     70 |
-| Notes, newest first                         |  75 (31%) |             163 (68%) |             0 (0%) |             0 (0%) | 2 (1%) |             225 (94%) |     53 |
-| Slots, last value wins                      |  77 (32%) |             161 (67%) |             0 (0%) |             0 (0%) | 2 (1%) |             161 (67%) |     69 |
-| Notes committed with the code, newest first | 186 (78%) |              52 (22%) |             0 (0%) |             0 (0%) | 2 (1%) |             203 (85%) |     49 |
-| Crosstie, writer names no slot              | 166 (69%) |                0 (0%) |           72 (30%) |             0 (0%) | 2 (1%) |                0 (0%) |    216 |
-| Crosstie                                    | 170 (71%) |                0 (0%) |           47 (20%) |            20 (8%) | 3 (1%) |                0 (0%) |    142 |
+| Notes, best match                           |  43 (15%) |             244 (85%) |             0 (0%) |             0 (0%) | 0 (0%) |             272 (95%) |     72 |
+| Notes, newest first                         |  93 (32%) |             194 (68%) |             0 (0%) |             0 (0%) | 0 (0%) |             272 (95%) |     58 |
+| Slots, last value wins                      |  95 (33%) |             192 (67%) |             0 (0%) |             0 (0%) | 0 (0%) |             192 (67%) |     72 |
+| Notes committed with the code, newest first | 215 (75%) |              68 (24%) |             0 (0%) |             0 (0%) | 4 (1%) |             240 (84%) |     50 |
+| Crosstie, writer names no slot              | 200 (70%) |                0 (0%) |           83 (29%) |             0 (0%) | 4 (1%) |                0 (0%) |    194 |
+| Crosstie                                    | 203 (71%) |                0 (0%) |           62 (22%) |            18 (6%) | 4 (1%) |                0 (0%) |    102 |
 
-### github.com/pallets/flask, values that are in the code (85 questions)
+### github.com/pallets/flask, values that are in the code (84 questions)
 
 |                                             |    Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
 | ------------------------------------------- | -------: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
-| Notes, best match                           | 49 (58%) |              36 (42%) |             0 (0%) |             0 (0%) | 0 (0%) |              40 (47%) |     76 |
-| Notes, newest first                         | 58 (68%) |              22 (26%) |             0 (0%) |             0 (0%) | 5 (6%) |              35 (41%) |     36 |
-| Slots, last value wins                      | 58 (68%) |              27 (32%) |             0 (0%) |             0 (0%) | 0 (0%) |              27 (32%) |     78 |
-| Notes committed with the code, newest first | 70 (82%) |              14 (16%) |             0 (0%) |             0 (0%) | 1 (1%) |              36 (42%) |     31 |
-| Crosstie, writer names no slot              | 70 (82%) |                0 (0%) |           15 (18%) |             0 (0%) | 0 (0%) |                0 (0%) |    182 |
-| Crosstie                                    | 68 (80%) |                0 (0%) |           14 (16%) |             3 (4%) | 0 (0%) |                0 (0%) |    171 |
+| Notes, best match                           | 49 (58%) |              35 (42%) |             0 (0%) |             0 (0%) | 0 (0%) |              37 (44%) |     80 |
+| Notes, newest first                         | 66 (79%) |              12 (14%) |             0 (0%) |             0 (0%) | 6 (7%) |              31 (37%) |     36 |
+| Slots, last value wins                      | 66 (79%) |              18 (21%) |             0 (0%) |             0 (0%) | 0 (0%) |              18 (21%) |     81 |
+| Notes committed with the code, newest first | 74 (88%) |                7 (8%) |             0 (0%) |             0 (0%) | 3 (4%) |              35 (42%) |     32 |
+| Crosstie, writer names no slot              | 79 (94%) |                0 (0%) |             5 (6%) |             0 (0%) | 0 (0%) |                0 (0%) |    143 |
+| Crosstie                                    | 78 (93%) |                0 (0%) |             6 (7%) |             0 (0%) | 0 (0%) |                0 (0%) |    116 |
+
+### github.com/honojs/hono, values that are in the code (313 questions)
+
+|                                             |     Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right |  Silent | A wrong one beside it | Tokens |
+| ------------------------------------------- | --------: | --------------------: | -----------------: | -----------------: | ------: | --------------------: | -----: |
+| Notes, best match                           | 148 (47%) |             165 (53%) |             0 (0%) |             0 (0%) |  0 (0%) |             224 (72%) |     76 |
+| Notes, newest first                         | 136 (43%) |             166 (53%) |             0 (0%) |             0 (0%) | 11 (4%) |             213 (68%) |     43 |
+| Slots, last value wins                      | 138 (44%) |             175 (56%) |             0 (0%) |             0 (0%) |  0 (0%) |             175 (56%) |     74 |
+| Notes committed with the code, newest first | 262 (84%) |              40 (13%) |             0 (0%) |             0 (0%) | 11 (4%) |             155 (50%) |     33 |
+| Crosstie, writer names no slot              | 267 (85%) |                0 (0%) |           44 (14%) |             0 (0%) |  2 (1%) |                0 (0%) |    231 |
+| Crosstie                                    | 271 (87%) |                0 (0%) |           39 (12%) |             0 (0%) |  3 (1%) |                0 (0%) |    218 |
+
+### github.com/pallets/click, values that are in the code (179 questions)
+
+|                                             |     Right | **Wrong, as if true** | Doubted, was wrong | Doubted, was right | Silent | A wrong one beside it | Tokens |
+| ------------------------------------------- | --------: | --------------------: | -----------------: | -----------------: | -----: | --------------------: | -----: |
+| Notes, best match                           | 142 (79%) |              37 (21%) |             0 (0%) |             0 (0%) | 0 (0%) |              39 (22%) |     70 |
+| Notes, newest first                         | 155 (87%) |              20 (11%) |             0 (0%) |             0 (0%) | 4 (2%) |              35 (20%) |     31 |
+| Slots, last value wins                      | 155 (87%) |              24 (13%) |             0 (0%) |             0 (0%) | 0 (0%) |              24 (13%) |     70 |
+| Notes committed with the code, newest first | 167 (93%) |               12 (7%) |             0 (0%) |             0 (0%) | 0 (0%) |              37 (21%) |     28 |
+| Crosstie, writer names no slot              | 167 (93%) |                0 (0%) |             7 (4%) |             5 (3%) | 0 (0%) |                0 (0%) |    141 |
+| Crosstie                                    | 163 (91%) |                0 (0%) |            11 (6%) |             5 (3%) | 0 (0%) |                0 (0%) |    126 |
 
 |                                             | Milliseconds per question |
 | ------------------------------------------- | ------------------------: |
-| Notes, best match                           |                       1.0 |
-| Notes, newest first                         |                       0.9 |
+| Notes, best match                           |                       1.3 |
+| Notes, newest first                         |                       1.2 |
 | Slots, last value wins                      |                       0.5 |
-| Notes committed with the code, newest first |                       1.6 |
-| Crosstie, writer names no slot              |                     134.2 |
-| Crosstie                                    |                     140.3 |
+| Notes committed with the code, newest first |                       1.5 |
+| Crosstie, writer names no slot              |                      43.4 |
+| Crosstie                                    |                      39.5 |
