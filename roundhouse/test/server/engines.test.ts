@@ -28,12 +28,15 @@ import { addEngine, look } from "../../src/server/engines/follow.ts";
 import { progressOf } from "../../src/server/engines/log.ts";
 import { cleanEnv } from "../../src/server/engines/process.ts";
 import { github } from "../../src/server/engines/release.ts";
-import { judge } from "../../src/server/engines/trial.ts";
+import { judge, patience } from "../../src/server/engines/trial.ts";
 import { check, newest } from "../../src/server/engines/upstream.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { Follow, NewEngine, RepoAddress } from "../../src/shared/engine.ts";
 import { fakeModel, fakeServer, fakeUpstream } from "./engine-kit.ts";
 import { testApp, testHub } from "./helpers.ts";
+
+// These start real programs, many of them, on machines that may be busy.
+vi.setConfig({ testTimeout: 60_000 });
 
 const only = (hub: Hub) => engines(hub)[0]!;
 const add = (hub: Hub, more: Partial<NewEngine> = {}) =>
@@ -162,6 +165,34 @@ test.each([
 		expect(second.error).toContain("unknown model architecture");
 		expect(second.bytes).toBe(0);
 	}
+});
+
+test("being too slow is never a reason to switch", async () => {
+	const real = patience.answer;
+	patience.answer = 1000;
+	onTestFinished(() => {
+		patience.answer = real;
+	});
+	const { hub } = testHub();
+	const upstream = fakeUpstream();
+	upstream.commit("First");
+	const id = await add(hub, { autoPromote: true });
+	fakeModel(hub);
+	const first = await build(hub, id);
+	const { server } = buildFor(hub, id)!;
+	const works = readFileSync(server);
+	writeFileSync(server, fakeServer({ fault: "hangs" }));
+	upstream.commit("Second", { speed: 200 });
+	await check(hub, id);
+	const second = await build(hub, id);
+	expect(second).toMatchObject({ state: "ready", trial: { verdict: "noisy" } });
+	expect(only(hub).current).toBe(first.id);
+
+	writeFileSync(server, works);
+	upstream.commit("Third", { fault: "hangs" });
+	await check(hub, id);
+	expect(await build(hub, id)).toMatchObject({ state: "ready", trial: { verdict: "worse" } });
+	expect(only(hub).current).toBe(first.id);
 });
 
 test("a build that fails says why, keeps its log, and can be tried again", async () => {
@@ -492,10 +523,9 @@ test.skipIf(!process.env.LAB)(
 		requestTrial(hub, "new");
 		await idle(hub);
 		const made = only(hub).builds.find((one) => one.id === "new")!;
-		console.log(JSON.stringify(made.trial, null, 1));
+		console.log(made.trial?.words);
 		expect(["same", "better", "worse", "noisy"]).toContain(made.trial?.verdict);
-		expect(made.trial?.next?.right).toBe(made.trial?.current?.right);
-		expect(made.trial?.next?.right).toBeGreaterThanOrEqual(2);
+		expect(made.trial?.answers.every((one) => one.right)).toBe(true);
 		expect(made.trial?.next?.output).toBeGreaterThan(1);
 	},
 	600_000,

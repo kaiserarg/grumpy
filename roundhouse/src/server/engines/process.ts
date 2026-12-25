@@ -5,7 +5,7 @@ import { searchPath, which } from "./recipe.ts";
 
 /** A build is somebody else's code. It gets what a compiler needs, and none of the hub's own variables. */
 const passed =
-	/^(HOME|USER|LANG|LC_\w+|TMPDIR|TERM|CC|CXX|CFLAGS|CXXFLAGS|LDFLAGS|SDKROOT|DEVELOPER_DIR|CUDA\w*|VULKAN_SDK|XDG_\w+|(https?|no|all)_proxy|SSL_CERT_(FILE|DIR))$/i;
+	/^(HOME|USER|LANG|LC_\w+|TMPDIR|TERM|CC|CXX|CFLAGS|CXXFLAGS|LDFLAGS|SDKROOT|DEVELOPER_DIR|CUDA\w*|VULKAN_SDK|XDG_\w+|(https?|no|all)_proxy|SSL_CERT_(FILE|DIR)|GIT_SSL_CAINFO|CURL_CA_BUNDLE)$/i;
 export const cleanEnv = (more: Record<string, string> = {}): Record<string, string> => ({
 	...Object.fromEntries(
 		Object.entries(process.env).filter((pair): pair is [string, string] => passed.test(pair[0])),
