@@ -110,7 +110,7 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 					<Button onPress={onClose}>Cancel</Button>
 					<Button
 						look="main"
-						isDisabled={busy || !now.name.trim() || Object.keys(change).length === 0}
+						isDisabled={busy || !now.name.trim() || sameTimes(now.starts) || Object.keys(change).length === 0}
 						onPress={() => void save()}
 					>
 						Save
@@ -186,6 +186,7 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 				) : (
 					<p className="help">It picks its own model, as it does when you use it yourself.</p>
 				)}
+				<When starts={now.starts} onChange={(starts) => edit({ starts })} worker={now.worker} />
 				<div className="whole">
 					<Field
 						label="What every agent is told"
@@ -203,5 +204,54 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 				</div>
 			</div>
 		</Dialog>
+	);
+}
+
+const sameTimes = (starts: string) => starts.includes("-") && starts.slice(0, 5) === starts.slice(6);
+
+type Kind = "any" | "hours" | "spare";
+function When(props: { starts: string; worker: WorkerName; onChange: (starts: string) => void }) {
+	const { starts, onChange } = props;
+	const kind: Kind = starts === "any" || starts === "spare" ? starts : "hours";
+	const [from = "", to = ""] = kind === "hours" ? starts.split("-") : [];
+	return (
+		<>
+			<Select<Kind>
+				label="When agents start"
+				value={kind}
+				options={[
+					{ id: "any", label: "Any time" },
+					{ id: "hours", label: "Between two times", note: "Such as at night" },
+					{ id: "spare", label: "When use would be lost", note: "A limit resets soon and has a lot left" },
+				]}
+				onChange={(next) => onChange(next === "hours" ? "22:00-07:00" : next)}
+			/>
+			{kind === "hours" ? (
+				<div className="board-hours">
+					<Field
+						label="From"
+						type="time"
+						value={from}
+						onChange={(value) => value && onChange(`${value}-${to}`)}
+					/>
+					<Field
+						label="To"
+						type="time"
+						value={to}
+						onChange={(value) => value && onChange(`${from}-${value}`)}
+						wrong={from === to ? "Choose another time than the first." : undefined}
+					/>
+				</div>
+			) : (
+				<p className="help">
+					{kind === "spare"
+						? `Needs a limit on ${props.worker === "hub" ? "tokens or requests" : workerNames[props.worker]} with the time it resets, on the Usage page.`
+						: "As soon as a task is ready and a place is free."}
+				</p>
+			)}
+			{kind !== "any" && (
+				<p className="help whole">An agent that is at work goes on to the end of its task.</p>
+			)}
+		</>
 	);
 }

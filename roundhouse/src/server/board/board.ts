@@ -27,6 +27,7 @@ import {
 	taskRow,
 	told,
 } from "./store.ts";
+import { notNow } from "./when.ts";
 import type { Ended, Working } from "./worker.ts";
 import {
 	branchName,
@@ -238,7 +239,8 @@ export class Board {
 				const worker = hub.workers[name];
 				missing.set(
 					name,
-					worker ? await worker.missing(hub, project) : "This worker isn't part of this version yet.",
+					notNow(hub, project, name) ??
+						(worker ? await worker.missing(hub, project) : "This worker isn't part of this version yet."),
 				);
 			}
 			const no = missing.get(name);

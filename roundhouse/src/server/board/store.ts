@@ -45,6 +45,7 @@ type ProjectRow = {
 	setup: string;
 	brief: string;
 	agents: number;
+	starts: string;
 	worker: WorkerName;
 	model: string;
 	review: number;
@@ -162,6 +163,7 @@ function project(hub: Hub, row: ProjectRow, idle: (id: string) => string | null)
 		setup: row.setup,
 		brief: row.brief,
 		agents: row.agents,
+		starts: row.starts,
 		worker: row.worker,
 		model: row.model,
 		review: row.review === 1,
@@ -195,8 +197,11 @@ export function addProject(
 			.replace(/[^a-z0-9]+/g, "-")
 			.replace(/^-+|-+$/g, "")
 			.slice(0, 40) || "project";
+	// /board/overview is a page of its own.
+	const taken = (id: string) =>
+		id === "overview" || hub.db.get("SELECT 1 FROM projects WHERE id = ?", id) !== undefined;
 	let id = slug;
-	for (let next = 2; hub.db.get("SELECT 1 FROM projects WHERE id = ?", id); next++) id = `${slug}-${next}`;
+	for (let next = 2; taken(id); next++) id = `${slug}-${next}`;
 	hub.db.tx(() => {
 		hub.db.run(
 			"INSERT INTO projects (id, name, path, target, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -218,6 +223,7 @@ const columns = {
 	setup: "setup",
 	brief: "brief",
 	agents: "agents",
+	starts: "starts",
 	worker: "worker",
 	model: "model",
 	review: "review",

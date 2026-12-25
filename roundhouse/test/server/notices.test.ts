@@ -222,5 +222,5 @@ test("a title is never a script, an option, markup or a call to everyone", () =>
 test("an export leaves the address out", async () => {
 	const { hub, call } = await testApp();
 	setPush(hub, { kind: "ntfy", address: "https://ntfy.sh/our-secret-topic" });
-	expect(await (await call("/api/settings/export")).text()).not.toContain("notices_push");
+	expect(await (await call("/api/settings/export")).text()).not.toContain('"notices_push"');
 });

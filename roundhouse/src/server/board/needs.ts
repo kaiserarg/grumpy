@@ -1,20 +1,10 @@
 // What waits for a person, over all projects.
+import type { Need as Shown } from "../../shared/overview.ts";
 import type { Hub } from "../hub.ts";
 import { stoppedByPerson, waitsForPerson } from "./store.ts";
 
-export type Need = {
-	task: number;
-	number: number;
-	title: string;
-	project: string;
-	projectName: string;
-	/** A command to allow, a question or a breakdown, or finished work to look at. */
-	why: "yes" | "stuck" | "look";
-	stuck: string | null;
-	/** Changes when the same task needs something new. */
-	key: string;
-	since: string;
-};
+/** `key` changes when the same task needs something new. */
+export type Need = Shown & { key: string };
 
 export function needs(hub: Hub): Need[] {
 	return hub.db

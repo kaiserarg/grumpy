@@ -67,6 +67,9 @@ A kanban board whose cards are worked by agents, modeled on `claudeagensh`: a te
 - **Who works**: the hub's own agent on any model that can call tools, chosen by the router, or Claude Code or Codex by their own command.
 - A task's page shows the live transcript, the diff, checks, cost and what it learned.
 - **Safety**: an agent writes only in its worktree. Commands run in a sandbox when the system has one (bubblewrap, sandbox-exec), with no network by default; otherwise each new command asks. Nothing is pushed anywhere without a person.
+- **When**: a project's agents start at any time, between two times (at night), or only on use that would be lost: a limit that resets soon and has a lot left. What is running goes on to its end.
+- **Repeating tasks** put a new task into Ready on chosen days at a time. If the one from last time isn't finished, that time is left out. What was missed while the hub was off is caught up on once.
+- **All projects** is one page over every board: what waits for you, what happened in the last day or week with a line at your last visit, and what each project used.
 - "Split this": a model proposes tasks from a goal, and you edit them before they go on the board.
 
 ### Notices

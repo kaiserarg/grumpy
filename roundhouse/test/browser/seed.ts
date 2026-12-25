@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { addRepeat, editRepeat } from "../../src/server/board/repeats.ts";
 import { addProject, addTask, commandsOf } from "../../src/server/board/store.ts";
 import { addApp } from "../../src/server/gateway/keys.ts";
 import type { Hub } from "../../src/server/hub.ts";
@@ -304,6 +305,17 @@ function seedBoard(hub: Hub) {
 	add("Write the setup guide for new people", "ready");
 	add("A quiet mode for the notifications at night", "idea");
 	add("Map view", "idea");
+	hub.db.run(
+		"UPDATE runs SET note = 'The config is looked for in every folder above, up to the home folder. Three tests.' WHERE id = 'board-1'",
+	);
+	hub.db.run("UPDATE runs SET ended_at = ? WHERE id = 'board-3'", minutesAgo(1500));
+	addRepeat(hub, project, { title: "Update the dependencies, and fix what breaks", days: "1", at: "02:00" });
+	const { id: links } = addRepeat(hub, project, {
+		title: "Look for dead links in the docs",
+		days: "12345",
+		at: "05:30",
+	});
+	editRepeat(hub, links, { enabled: false });
 	addProject(hub, "/home/ada/code/website", { target: "main" });
 	const site = addProject(hub, "/home/ada/code/yard-signs", {
 		target: "main",

@@ -12,6 +12,7 @@ import { Column } from "./Column.tsx";
 import { FirstStart } from "./FirstStart.tsx";
 import { byRank, placed } from "./order.ts";
 import { ProjectSettings } from "./ProjectSettings.tsx";
+import { Repeats } from "./Repeats.tsx";
 import { Split } from "./Split.tsx";
 import { verdict } from "./Trial.tsx";
 
@@ -27,7 +28,9 @@ export function ProjectBoard() {
 	const here = useLive<Data>(key, ["projects", "tasks", "landings", "approvals"], () =>
 		read(api.board.projects[":project"].$get({ param: { project: id } })),
 	);
-	const [dialog, setDialog] = useState<"project" | "settings" | "split" | { start: number } | null>(null);
+	const [dialog, setDialog] = useState<
+		"project" | "settings" | "split" | "repeats" | { start: number } | null
+	>(null);
 	const [adding, setAdding] = useState(false);
 	const [dragged, setDragged] = useState<Task | null>(null);
 	/** The task pointed at or focused, to show what it is connected to. */
@@ -145,6 +148,13 @@ export function ProjectBoard() {
 					hideLabel
 					value={project.id}
 					options={[
+						{
+							id: "overview",
+							label: "All projects",
+							note: board.data?.needsYou
+								? `${board.data.needsYou} waiting for you`
+								: "What happened, and what waits",
+						},
 						...(board.data?.projects ?? [project]).map((one) => ({
 							id: one.id,
 							label: one.name,
@@ -159,6 +169,7 @@ export function ProjectBoard() {
 				</IconButton>
 				<div className="tools">
 					<Stepper label="Agents at work" value={project.agents} min={0} max={8} onChange={setAgents} />
+					<Button onPress={() => setDialog("repeats")}>Repeating</Button>
 					<Button onPress={() => setDialog("split")}>Split a goal</Button>
 					<Button
 						look="main"
@@ -231,6 +242,7 @@ export function ProjectBoard() {
 			<AddProject open={dialog === "project"} onClose={() => setDialog(null)} />
 			<ProjectSettings open={dialog === "settings"} onClose={() => setDialog(null)} project={project} />
 			<Split open={dialog === "split"} onClose={() => setDialog(null)} project={project} />
+			{dialog === "repeats" && <Repeats project={project} onClose={() => setDialog(null)} />}
 			<FirstStart
 				agents={typeof dialog === "object" && dialog ? dialog.start : null}
 				project={project}

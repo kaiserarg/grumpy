@@ -106,3 +106,22 @@ export function sayWhen(at: number, now: number, zone: string): string {
 		? `${name({ weekday: "long" })} ${time}`
 		: `${then.day} ${name({ month: "long" })} ${time}`;
 }
+
+/** What a clock in `zone` shows: "02:30". */
+export function clockAt(at: number, zone: string): string {
+	const { hour, minute } = local(at, zone);
+	return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+/** The next moment after `now` when it is `clock` on one of `days`, where 1 is Monday: `nextAt("12345", "02:30", …)`. */
+export function nextAt(days: string, clock: string, now: number, zone: string): number {
+	const { year, month, day } = local(now, zone);
+	const [hour, minute] = clock.split(":").map(Number) as [number, number];
+	for (let ahead = 0; ahead <= 8; ahead++) {
+		const date = Date.UTC(year, month - 1, day + ahead);
+		if (!days.includes(String(new Date(date).getUTCDay() || 7))) continue;
+		const at = instant(date + hour * HOUR + minute * MINUTE, zone);
+		if (at > now) return at;
+	}
+	throw new Error(`No day in "${days}".`);
+}
