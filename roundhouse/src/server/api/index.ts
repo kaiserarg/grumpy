@@ -4,6 +4,7 @@ import type { Hub } from "../hub.ts";
 import { approvals } from "./approvals.ts";
 import { chat } from "./chat.ts";
 import { events } from "./events.ts";
+import { memoryRoutes } from "./memory.ts";
 import { modelRoutes } from "./models.ts";
 import { quotaRoutes } from "./quotas.ts";
 import { routing } from "./routing.ts";
@@ -14,6 +15,7 @@ export const api = (hub: Hub) =>
 		.route("/models", modelRoutes(hub))
 		.route("/chat", chat(hub))
 		.route("/routing", routing(hub))
+		.route("/memory", memoryRoutes(hub))
 		.route("/quotas", quotaRoutes(hub))
 		.route("/approvals", approvals(hub));
 

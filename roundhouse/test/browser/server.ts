@@ -7,6 +7,7 @@ import { app } from "../../src/server/app.ts";
 import { signInPath } from "../../src/server/guard.ts";
 import { openHub } from "../../src/server/hub.ts";
 import { fake } from "../server/fake.ts";
+import { seedMemory } from "./memory.ts";
 import { seed } from "./seed.ts";
 
 const port = Number(process.env.PORT ?? 4190);
@@ -21,9 +22,18 @@ const root = app(hub);
 serve({
 	port,
 	hostname: "127.0.0.1",
-	// Each visit to /test-sign-in is a browser of its own.
-	fetch: (request) =>
-		new URL(request.url).pathname === "/test-sign-in"
-			? Response.redirect(`http://127.0.0.1:${port}${signInPath(hub)}`, 302)
-			: root.fetch(request),
+	fetch: async (request) => {
+		const { pathname } = new URL(request.url);
+		// Each visit to /test-sign-in is a browser of its own.
+		if (pathname === "/test-sign-in") {
+			return Response.redirect(`http://127.0.0.1:${port}${signInPath(hub)}`, 302);
+		}
+		// Answers when the sample project is there. It is a real repository, and that takes seconds to make.
+		if (pathname === "/test-ready") {
+			await remembered;
+			return new Response("ready");
+		}
+		return root.fetch(request);
+	},
 });
+const remembered = seedMemory(hub);
