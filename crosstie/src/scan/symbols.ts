@@ -9,9 +9,12 @@ import { fold, type Lang, lex, type Tokens } from "./lex.ts";
 import { python, ruby, shell } from "./scripts.ts";
 
 /** One definition. A name can have several: overloads, a getter and its setter, the two sides of an #ifdef. */
-export type Span = { name: string; from: number; to: number };
-/** Takes a definition, and says no when there are already too many to be worth keeping. */
-export type Found = (name: string, from: number, to: number) => void;
+export type Span = { name: string; from: number; to: number; head?: number };
+/**
+ * Takes a definition, and says no when there are already too many to be worth keeping. `head` is where the signature
+ * of a function or a class ends, for the languages where we know.
+ */
+export type Found = (name: string, from: number, to: number, head?: number) => void;
 
 const LANGS: Record<string, Lang | "json"> = {};
 for (const [lang, extensions] of Object.entries({
@@ -81,13 +84,13 @@ const MOST = 20_000;
 
 export function symbols(lang: Lang | "json", tokens: Tokens): Map<string, Span[]> {
 	const found = new Map<string, Span[]>();
-	const add: Found = (name, from, to) => {
+	const add: Found = (name, from, to, head) => {
 		if (!name || name.length > 300 || to <= from) return;
 		const same = found.get(name);
 		if (!same) {
-			if (found.size < MOST) found.set(name, [{ name, from, to }]);
+			if (found.size < MOST) found.set(name, [{ name, from, to, ...(head && { head }) }]);
 			// The same definition can be reached twice, or lie inside one of the same name. Those come right after.
-		} else if (!same.slice(-4).some((s) => s.from <= from && s.to >= to)) same.push({ name, from, to });
+		} else if (!same.slice(-4).some((s) => s.from <= from && s.to >= to)) same.push({ name, from, to, ...(head && { head }) });
 	};
 	switch (lang) {
 		case "js":

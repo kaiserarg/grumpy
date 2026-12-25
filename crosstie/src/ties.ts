@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { isAbsolute, join, posix, relative, sep } from "node:path";
+import { nameAndValue, onlySignature } from "./aim.ts";
 import { Git, GitError } from "./git.ts";
 import { Code, type Part, type Spot } from "./scan/code.ts";
 import { Shelf } from "./scan/shelf.ts";
@@ -27,10 +28,16 @@ export type Checked = {
 };
 
 export type Ties = {
-	/** Works out the hash of "src/a.ts", "src/a.ts#name" or "src/a.ts:10-20", at a commit or in the working tree. */
-	tie(input: TieInput, at?: string): Promise<Tie>;
-	/** How each tie stands at a commit or in the working tree. `from` is the commit it was made on: git then knows renames. */
-	check(items: { tie: Tie; from?: string }[], at?: string): Promise<Checked[]>;
+	/**
+	 * Works out the hash of "src/a.ts", "src/a.ts#name" or "src/a.ts:10-20", at a commit or in the working tree.
+	 * With the claim it is for, the tie covers only what can make that claim false, where the claim leaves no doubt.
+	 */
+	tie(input: TieInput, at?: string, claim?: string): Promise<Tie>;
+	/**
+	 * How each tie stands at a commit or in the working tree. `from` is the commit it was made on: git then knows
+	 * renames. `follow` knows them from the history, which is much faster for many ties: see Follow.
+	 */
+	check(items: { tie: Tie; from?: string }[], at?: string, follow?: Follow): Promise<Checked[]>;
 	/** Whether a blob holds what the tie describes. */
 	has(tie: Tie, blob: string): Promise<boolean>;
 	/** What a file defines, and on which lines. */
@@ -38,11 +45,16 @@ export type Ties = {
 	close(): void;
 };
 
+/** What each of these files, gone from a commit, is called there now. */
+export type Follow = (paths: string[]) => Promise<Map<string, string>>;
+
 /** A file at one commit or on disk: its blob, or "disk:…" when git doesn't have this content. */
 type Files = {
 	id(path: string): string | undefined;
 	/** The tree to compare with an older commit, to find renames. */
 	tree: string | null;
+	/** Nothing here that isn't in the commit. */
+	clean: boolean;
 	/** Renames and new content that aren't in a commit yet. */
 	renamed: Map<string, string>;
 	fresh: string[];
@@ -130,7 +142,9 @@ export function openTies(where: string | Git): Ties {
 		hash = "",
 		data?: Map<string, Buffer>,
 	): Promise<Spot | null> {
-		const what = part.symbol ? `#${part.symbol}` : part.lines ? `:${part.lines.join("-")} ${hash}` : "";
+		const what = part.symbol
+			? `#${part.symbol}${part.signature ? " signature" : ""}`
+			: part.lines ? `:${part.lines.join("-")} ${hash}` : "";
 		const key = `${id} ${posix.basename(path)}${what}`;
 		const known = recalled(git, id, key);
 		if (known !== undefined) return known;
@@ -138,7 +152,7 @@ export function openTies(where: string | Git): Ties {
 		// Not there to be read is no answer to keep.
 		if (!file) return null;
 		let spot: Spot | null;
-		if (part.symbol) spot = file.symbol(part.symbol);
+		if (part.symbol) spot = part.signature ? file.signature(part.symbol) : file.symbol(part.symbol);
 		else if (part.lines) spot = (hash && file.passage(hash, part.lines)) || file.lines(...part.lines);
 		else spot = file.whole();
 		return keep(git, id, key, spot);
@@ -162,6 +176,7 @@ export function openTies(where: string | Git): Ties {
 		return {
 			id: (path) => files.get(path),
 			tree,
+			clean: true,
 			renamed: new Map(),
 			fresh: [],
 			data: new Map(),
@@ -210,6 +225,7 @@ export function openTies(where: string | Git): Ties {
 		return {
 			id,
 			tree,
+			clean: edited.size === 0,
 			renamed,
 			fresh: [...edited].filter((path) => id(path) !== undefined),
 			data,
@@ -240,23 +256,32 @@ export function openTies(where: string | Git): Ties {
 	const files = (git: Git, at?: string) => (at === undefined ? filesOnDisk(git) : filesAt(git, at));
 
 	/** What became of files between commits and one tree, asked for all commits in one go. */
-	async function since(git: Git, commits: Iterable<string>, tree: string): Promise<Map<string, Changes>> {
+	async function since(
+		git: Git,
+		commits: Iterable<string>,
+		tree: string,
+		renames: boolean,
+	): Promise<Map<string, Changes>> {
 		const out = new Map<string, Changes>();
 		const ask: { commit: string; from: string }[] = [];
 		await Promise.all(
 			[...new Set(commits)].map(async (commit) => {
 				const from = (await git.info(`${commit}^{tree}`))?.oid;
 				if (!from) return;
-				const known = from === tree ? { renamed: new Map(), fresh: [] } : changes.get(`${from} ${tree}`);
+				const known = from === tree ? { renamed: new Map(), fresh: [] } : changes.get(`${from} ${tree} ${renames}`);
 				if (known) out.set(commit, known);
 				else ask.push({ commit, from });
 			}),
 		);
 		if (!ask.length) return out;
 		const pairs = [...new Set(ask.map(({ from }) => from))];
-		const said = await git.run(["diff-tree", "--stdin", "-r", "-z", "-M", "-l2000", "--name-status"], {
-			input: pairs.map((from) => `${from} ${tree}\n`).join(""),
-		});
+		const said = await git.run(
+			[
+				...["diff-tree", "--stdin", "-r", "-z", "--name-status"],
+				...(renames ? ["-M", "-l2000"] : ["--no-renames"]),
+			],
+			{ input: pairs.map((from) => `${from} ${tree}\n`).join("") },
+		);
 		const byTree = new Map<string, Changes>(pairs.map((from) => [from, { renamed: new Map(), fresh: [] }]));
 		let now: Changes | undefined;
 		const words = said.split("\0");
@@ -278,7 +303,7 @@ export function openTies(where: string | Git): Ties {
 				i++;
 			}
 		}
-		for (const [from, change] of byTree) kept(changes, `${from} ${tree}`, change, 500);
+		for (const [from, change] of byTree) kept(changes, `${from} ${tree} ${renames}`, change, 500);
 		for (const { commit, from } of ask) out.set(commit, byTree.get(from)!);
 		return out;
 	}
@@ -286,6 +311,8 @@ export function openTies(where: string | Git): Ties {
 	/** The same definition in one of these files: its text covers its name, so only the class around it can differ. */
 	async function elsewhere(git: Git, now: Files, tie: Tie, paths: Iterable<string>): Promise<Checked | null> {
 		const name = tie.symbol!.split(".").at(-1)!;
+		// Two functions that take the same are not one that moved.
+		if (tie.signature) return null;
 		for (const { path } of closest(paths, tie.path)) {
 			const id = now.id(path);
 			const file = id && (await code(git, id, path, now.data));
@@ -308,7 +335,13 @@ export function openTies(where: string | Git): Ties {
 			if (!tie.symbol && !alike) break;
 			const id = now.id(path);
 			const spot = id && (await look(git, id, path, tie, tie.hash, now.data));
-			if (spot) found.push({ state: spot.hash === tie.hash ? "same" : "changed", path, alike, ...spot });
+			if (spot)
+				found.push({
+					state: spot.hash === tie.hash && !tie.signature ? "same" : "changed",
+					path,
+					alike,
+					...spot,
+				});
 		}
 		const [best, next] = found;
 		if (!best || best.alike === next?.alike) return undefined;
@@ -316,12 +349,16 @@ export function openTies(where: string | Git): Ties {
 		return checked;
 	}
 
-	async function check(items: { tie: Tie; from?: string }[], at?: string): Promise<Checked[]> {
+	async function check(
+		items: { tie: Tie; from?: string }[],
+		at?: string,
+		follow?: Follow,
+	): Promise<Checked[]> {
 		const git = await opened;
 		if (!items.length) return [];
 		const now = await files(git, at);
 		const out: (Checked | undefined)[] = [];
-		const lost: number[] = [];
+		let lost: number[] = [];
 		/** At a path: same, changed, or nothing when the symbol isn't there. */
 		const standAt = async (
 			tie: Tie,
@@ -361,16 +398,31 @@ export function openTies(where: string | Git): Ties {
 					}
 				}),
 			);
-		shelf?.flush();
-		if (!lost.length) return out as Checked[];
+		// What became of code that isn't where it was takes long to find out, and between two commits never changes.
+		const here = follow && now.clean && lost.length ? (await git.info(`${at ?? "HEAD"}^{commit}`))?.oid : "";
+		const keyOf = ({ tie, from }: (typeof items)[number]) =>
+			here && from ? `lost ${here} ${from} ${JSON.stringify([tie.path, tie.symbol, tie.lines, tie.signature, tie.hash])}` : "";
+		if (here)
+			lost = lost.filter((i) => {
+				const key = keyOf(items[i]!);
+				const known = key && onShelf(git).get<Checked>(key);
+				if (known) out[i] = known;
+				return !known;
+			});
+		if (!lost.length) {
+			shelf?.flush();
+			return out as Checked[];
+		}
 
 		const commits = lost.flatMap((i) => items[i]!.from || []);
-		const past = now.tree ? await since(git, commits, now.tree) : new Map<string, Changes>();
+		const past = now.tree ? await since(git, commits, now.tree, !follow) : new Map<string, Changes>();
+		const gone = new Set(lost.map((i) => items[i]!.tie.path).filter((path) => !now.id(path)));
+		const followed = follow && gone.size ? await follow([...gone]) : new Map<string, string>();
 		const byName = new Map<string, string[]>();
 		for (const i of lost) {
 			const { tie, from } = items[i]!;
 			const change = from ? past.get(from) : undefined;
-			const committed = change?.renamed.get(tie.path) ?? tie.path;
+			const committed = followed.get(tie.path) ?? change?.renamed.get(tie.path) ?? tie.path;
 			const path = now.renamed.get(committed) ?? committed;
 			if (path !== tie.path) out[i] = await standAt(tie, from, path);
 			if (out[i]) continue;
@@ -398,11 +450,14 @@ export function openTies(where: string | Git): Ties {
 				}
 			if (!out[i] && !now.id(tie.path)) out[i] = await rewritten(git, now, tie, places);
 			out[i] ??= { state: "gone" };
+			const key = change && keyOf(items[i]!);
+			if (key) onShelf(git).set(key, out[i]);
 		}
+		shelf?.flush();
 		return out as Checked[];
 	}
 
-	async function tie(input: TieInput, at?: string): Promise<Tie> {
+	async function tie(input: TieInput, at?: string, claim?: string): Promise<Tie> {
 		const git = await opened;
 		const now = await files(git, at);
 		const asked =
@@ -435,8 +490,13 @@ export function openTies(where: string | Git): Ties {
 		if (symbol !== undefined) {
 			const names = resolve(file.symbols.keys(), symbol, file.lang === "binary" ? "text" : file.lang);
 			if (names.length === 1) {
-				const spot = file.symbol(names[0]!)!;
-				return { path, symbol: names[0]!, hash: spot.hash };
+				const name = names[0]!;
+				const text = file.signatureText(name);
+				const narrow =
+					(typeof input !== "string" && input.signature) ||
+					(claim && text && onlySignature(claim, { path, symbol: name, signature: text }));
+				if (narrow && text) return { path, symbol: name, signature: true, hash: file.signature(name)!.hash };
+				return { path, symbol: name, hash: file.symbol(name)!.hash };
 			}
 			throw new TieError(unclear(file, path, symbol, names));
 		}
@@ -454,6 +514,9 @@ export function openTies(where: string | Git): Ties {
 			if (!spot) throw new TieError(`${path}:${from}-${to} is empty. Choose lines with something on them.`);
 			return { path, lines: [from, to], hash: spot.hash };
 		}
+		const said = claim ? nameAndValue(claim, path) : null;
+		const constant = said && file.constant(said.name, said.value);
+		if (constant) return { path, symbol: constant, hash: file.symbol(constant)!.hash };
 		return { path, hash: file.whole().hash };
 	}
 
@@ -487,7 +550,7 @@ export function openTies(where: string | Git): Ties {
 			const known = recalled(git, blob, key);
 			if (known !== undefined) return known !== null;
 			let spot = await look(git, blob, tie.path, tie, tie.hash);
-			if (spot?.hash !== tie.hash && tie.symbol) {
+			if (spot?.hash !== tie.hash && tie.symbol && !tie.signature) {
 				const file = await code(git, blob, tie.path);
 				const name = tie.symbol.split(".").at(-1)!;
 				for (const symbol of file && !file.isData ? file.symbols.keys() : [])

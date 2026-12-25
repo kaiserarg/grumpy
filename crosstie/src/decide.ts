@@ -47,6 +47,7 @@ type Own = Omit<Standing, "piece"> & {
 };
 
 export const short = (commit: string) => commit.slice(0, 7);
+const what = (tie: Tie) => (tie.signature ? `The signature of ${tieName(tie)}` : tieName(tie));
 export const tieName = (tie: Tie) =>
 	tie.symbol ? `${tie.path}#${tie.symbol}` : tie.lines ? `${tie.path}:${tie.lines.join("-")}` : tie.path;
 
@@ -258,7 +259,7 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 			because:
 				first.state === "gone"
 					? `${tieName(first.tie)} is gone${since}.`
-					: `${tieName(first.tie)} changed${since}${others}.`,
+					: `${what(first.tie)} changed${since}${others}.`,
 			cause: { ties },
 			fell: latest(known.map((fact) => fact.changed)),
 		};

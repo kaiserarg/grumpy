@@ -177,7 +177,9 @@ class Memory implements Crosstie {
 				throw new Error("A piece from outside the project can't take the place of what the project knows.");
 			const ties: Tie[] = [];
 			for (const tie of input.ties ?? []) {
-				const made = await this.#ties.tie(tie);
+				// A reason says more than the claim does, and has to be doubted with all of the code.
+				const claim = input.kind === "fact" && !input.why?.trim() ? input.claim : undefined;
+				const made = await this.#ties.tie(tie, undefined, claim);
 				const same = ({ path, symbol, lines }: Tie) =>
 					path === made.path && symbol === made.symbol && String(lines) === String(made.lines);
 				if (!ties.some(same)) ties.push(made);
