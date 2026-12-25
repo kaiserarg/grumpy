@@ -1,5 +1,7 @@
-import { Copy, DotsThree } from "@phosphor-icons/react";
+import { cn } from "cn";
+import { CopyIcon, EllipsisIcon } from "lucide-react";
 import { useState } from "react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { App } from "../../../shared/apps.ts";
 import type { Mode } from "../../../shared/llm.ts";
 import type { Span } from "../../../shared/quota.ts";
@@ -12,15 +14,16 @@ import {
 	Empty,
 	Field,
 	IconButton,
+	Lamp,
+	Loading,
 	Menu,
 	Problem,
 	Section,
 	Select,
-	Switch,
 	say,
 } from "../../ui/index.tsx";
 import { tools } from "./connect.ts";
-import "./apps.css";
+import { Rows, SwitchRow } from "./Row.tsx";
 
 const modes: { id: Mode | "hub"; label: string; note?: string }[] = [
 	{ id: "hub", label: "Same as the hub" },
@@ -57,18 +60,18 @@ export default function Apps() {
 		</Button>
 	);
 	return (
-		<>
+		<div className="grid grid-cols-[minmax(0,1fr)] gap-9">
 			<Section title="Other apps" tools={data?.length ? add : undefined}>
-				<p className="apps-about">
+				<p className="-mt-2 max-w-prose text-pretty text-muted-foreground">
 					Any program that can talk to OpenAI or Anthropic can use the hub instead. Its requests are routed,
 					counted and limited like your own.
 				</p>
 				{error ? (
 					<Problem error={error} retry={() => void refetch()} />
 				) : !data ? (
-					<p className="quiet">Loading</p>
+					<Loading />
 				) : data.length ? (
-					<Table apps={data} open={setOpen} />
+					<List apps={data} open={setOpen} />
 				) : (
 					<Empty action={add}>
 						Nothing else uses the hub yet. Each app gets a key of its own, with its own mode and limit.
@@ -116,65 +119,70 @@ export default function Apps() {
 					</Button>
 				}
 			>
-				<Code code={made?.key ?? ""} label="the key" />
+				<Code code={made?.key ?? ""} label="the key" wrap />
 				<p>
 					This is the only time it is shown. Until you leave this page, it is also filled in under “Connect an
 					app”.
 				</p>
 			</Dialog>
-		</>
+		</div>
 	);
 }
 
-function Table({ apps, open }: { apps: App[]; open: (open: Open) => void }) {
+function List({ apps, open }: { apps: App[]; open: (open: Open) => void }) {
 	return (
-		<table className="table apps-table">
-			<thead>
-				<tr>
-					<th>App</th>
-					<th>Key ends in</th>
-					<th>Mode</th>
-					<th>Limit</th>
-					<th>Last used</th>
-					<th>
-						<span className="sr">Change</span>
-					</th>
-				</tr>
-			</thead>
-			<tbody>
+		<Table stacks>
+			<TableHeader>
+				<TableRow>
+					<TableHead>App</TableHead>
+					<TableHead>Key ends in</TableHead>
+					<TableHead>Mode</TableHead>
+					<TableHead>Limit</TableHead>
+					<TableHead>Last used</TableHead>
+					<TableHead>
+						<span className="sr-only">Change</span>
+					</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
 				{apps.map((app) => (
-					<tr key={app.id}>
-						<td className="apps-name">
-							<strong>{app.name}</strong>
-						</td>
-						<td data-label="Key ends in">{app.hint ? <code>{app.hint}</code> : "needs a new key"}</td>
-						<td data-label="Mode">
+					<TableRow key={app.id} className="relative">
+						<TableCell className="wrap-anywhere font-medium max-md:pr-12!">{app.name}</TableCell>
+						<TableCell data-name="Key ends in">
+							{app.hint ? <code>{app.hint}</code> : <Lamp state="look">Needs a new key</Lamp>}
+						</TableCell>
+						<TableCell data-name="Mode">
 							{app.private ? "This machine only" : modes.find((one) => one.id === (app.mode ?? "hub"))!.label}
-						</td>
-						<td data-label="Limit">
+						</TableCell>
+						<TableCell data-name="Limit">
 							{app.limit
 								? `${money(app.limit.used)} of ${money(app.limit.amount)} ${each(app.limit.span)}`
 								: "None"}
-						</td>
-						<td data-label="Last used">{app.usedAt ? ago(app.usedAt) : "Never"}</td>
-						<td className="apps-menu">
+						</TableCell>
+						<TableCell data-name="Last used">{app.usedAt ? ago(app.usedAt) : "Never"}</TableCell>
+						<TableCell className="text-right align-middle max-md:absolute max-md:top-2 max-md:right-0 md:py-1.5">
 							<Menu
 								button={
-									<IconButton label={`Change ${app.name}`}>
-										<DotsThree size={18} weight="bold" />
+									<IconButton small label={`Change ${app.name}`}>
+										<EllipsisIcon />
 									</IconButton>
 								}
 								items={[
 									{ id: "edit", label: "Change", onAction: () => open({ is: "edit", app }) },
 									{ id: "renew", label: "Make a new key", onAction: () => open({ is: "renew", app }) },
-									{ id: "remove", label: "Remove", onAction: () => open({ is: "remove", app }) },
+									{
+										id: "remove",
+										label: "Remove",
+										danger: true,
+										onAction: () => open({ is: "remove", app }),
+									},
 								]}
 							/>
-						</td>
-					</tr>
+						</TableCell>
+					</TableRow>
 				))}
-			</tbody>
-		</table>
+			</TableBody>
+		</Table>
 	);
 }
 
@@ -278,7 +286,7 @@ function Edit({
 		>
 			<form
 				id="apps-form"
-				className="apps-form"
+				className="grid gap-4"
 				onSubmit={(event) => {
 					event.preventDefault();
 					if (ready) void save();
@@ -293,31 +301,31 @@ function Edit({
 					maxLength={60}
 				/>
 				<Select label="Mode" options={modes} value={mode} onChange={setMode} />
-				<div className="apps-limit">
+				<div className="grid grid-cols-2 items-start gap-3">
 					<Field
 						label="Limit in dollars"
 						value={amount}
 						onChange={setAmount}
 						placeholder="None"
 						inputMode="decimal"
-						isInvalid={wrong}
+						wrong={wrong ? "The limit has to be a number above zero, or empty." : undefined}
 					/>
 					<Select label="Per" options={spans} value={span} onChange={setSpan} />
 				</div>
-				{wrong && <p className="apps-wrong">The limit has to be a number above zero, or empty.</p>}
-				<Switch on={here} onChange={setHere}>
-					Only models on this machine
-				</Switch>
-				<p className="quiet">
-					With that on, nothing this app sends leaves the machine, whichever model it asks for.
-				</p>
-				<Switch on={projects} onChange={setProjects}>
-					The board and project memory
-				</Switch>
-				<p className="quiet">
-					With that on, it can read all tasks and what agents learned, add ideas to the board, and add to or
-					correct the memory. It can’t start, approve or land anything.
-				</p>
+				<Rows className="border-t [&>:first-child]:pt-4 [&>:last-child]:pb-0">
+					<SwitchRow
+						name="Only models on this machine"
+						about="Nothing this app sends leaves the machine, whichever model it asks for."
+						on={here}
+						onChange={setHere}
+					/>
+					<SwitchRow
+						name="The board and project memory"
+						about="It can read all tasks and what agents learned, add ideas to the board, and add to or correct the memory. It can’t start, approve or land anything."
+						on={projects}
+						onChange={setProjects}
+					/>
+				</Rows>
 			</form>
 			{error !== null && <Problem error={error} />}
 		</Dialog>
@@ -329,38 +337,55 @@ function Connect({ made }: { made: Made | null }) {
 	const tool = tools.find((one) => one.id === id)!;
 	const steps = tool.steps(window.location.origin, made?.key ?? "YOUR_KEY");
 	return (
-		<Section title="Connect an app">
-			<div className="apps-connect">
+		<Section
+			title="Connect an app"
+			tools={
 				<Select
-					label="App"
+					label="Program"
+					hideLabel
+					className="w-60 max-sm:w-full"
 					options={tools.map(({ id, label }) => ({ id, label }))}
 					value={id}
 					onChange={setId}
 				/>
-				<p className="quiet">
-					{made
-						? `The key for ${made.name} is filled in.`
-						: "Put the app’s key where it says YOUR_KEY. A key you make now is filled in for you."}
-				</p>
-			</div>
-			<ol className="apps-steps">
-				{steps.map((step) => (
-					<li key={step.say}>
-						<p>{step.say}</p>
+			}
+		>
+			<ol aria-label="Steps" className="grid grid-cols-[minmax(0,1fr)] gap-5">
+				<Step number={1}>
+					{made ? (
+						<>The key for {made.name} is filled in below, until you leave this page.</>
+					) : (
+						"Add an app above. Its key is then filled in below. A key you have already goes where it says YOUR_KEY."
+					)}
+				</Step>
+				{steps.map((step, index) => (
+					<Step key={step.say} number={index + 2}>
+						{step.say}
 						<Code code={step.code} label={step.say} />
-					</li>
+					</Step>
 				))}
 			</ol>
-			{tool.note && <p className="apps-about quiet">{tool.note}</p>}
-			<p className="apps-about quiet">
-				Instead of “auto”, a model can be “auto:best”, “auto:thrifty” or “auto:local”, or the name of any
-				model on the Models page.
-			</p>
+			<div className="grid max-w-prose gap-1.5 text-pretty text-muted-foreground text-xs/relaxed">
+				{tool.note && <p>{tool.note}</p>}
+				<p>
+					Instead of “auto”, a model can be “auto:best”, “auto:thrifty” or “auto:local”, or the name of any
+					model on the Models page.
+				</p>
+			</div>
 		</Section>
 	);
 }
 
-function Code({ code, label }: { code: string; label: string }) {
+const Step = ({ number, children }: { number: number; children: React.ReactNode }) => (
+	<li className="grid grid-cols-[1.25rem_minmax(0,1fr)]">
+		<span aria-hidden className="text-muted-foreground">
+			{number}
+		</span>
+		<div className="grid grid-cols-[minmax(0,1fr)] gap-2 wrap-anywhere">{children}</div>
+	</li>
+);
+
+function Code({ code, label, wrap }: { code: string; label: string; wrap?: boolean }) {
 	const copy = async () => {
 		try {
 			await navigator.clipboard.writeText(code);
@@ -370,12 +395,20 @@ function Code({ code, label }: { code: string; label: string }) {
 		}
 	};
 	return (
-		<div className="apps-code">
+		<div className="flex items-start rounded-lg border bg-muted/50">
 			{/* Reached by keyboard, because it scrolls. */}
-			{/* biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls has to take the focus */}
-			<pre tabIndex={0}>{code}</pre>
-			<IconButton label={`Copy: ${label}`} onPress={copy}>
-				<Copy size={18} />
+			<pre
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls has to take the focus
+				tabIndex={0}
+				className={cn(
+					"min-w-0 flex-1 overflow-x-auto rounded-lg px-3 py-2.5 font-mono text-[13px]/relaxed outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+					wrap && "wrap-anywhere whitespace-pre-wrap",
+				)}
+			>
+				{code}
+			</pre>
+			<IconButton small label={`Copy: ${label}`} onPress={copy} className="m-1.5 pointer-coarse:m-0.5">
+				<CopyIcon />
 			</IconButton>
 		</div>
 	);

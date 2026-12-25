@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from "react";
 import type { AgentLimits, Settings } from "../../../shared/settings.ts";
 import { Button, Field, Lamp, Loading, Problem } from "../../ui/index.tsx";
-import { Row } from "./Row.tsx";
+import { Row, Rows } from "./Row.tsx";
 import { useChange, useSettings } from "./use.ts";
 
 const kinds = { bwrap: "bubblewrap", seatbelt: "macOS sandbox" };
@@ -11,7 +11,7 @@ export default function Agents() {
 	if (isError) return <Problem error={error} retry={refetch} />;
 	if (!data) return <Loading />;
 	return (
-		<div className="settings-rows">
+		<Rows>
 			<Sandbox sandbox={data.sandbox} />
 			<Row
 				name="Limits for one run"
@@ -19,7 +19,7 @@ export default function Agents() {
 			>
 				<Limits key={JSON.stringify(data.agents)} now={data.agents} />
 			</Row>
-		</div>
+		</Rows>
 	);
 }
 
@@ -28,22 +28,26 @@ function Sandbox({ sandbox }: { sandbox: Settings["sandbox"] }) {
 		<Row
 			name="Sandbox"
 			about="Agents run commands to build and test. In a sandbox, a command can write only in its task's folder, and reaches the network only if the project allows it."
-		>
-			{sandbox.kind === "none" ? (
-				<>
+			control={
+				sandbox.kind === "none" ? (
 					<Lamp state="look">No sandbox on this machine</Lamp>
+				) : (
+					<Lamp state="go">On, with {kinds[sandbox.kind]}</Lamp>
+				)
+			}
+		>
+			{sandbox.kind === "none" && (
+				<div className="grid max-w-prose gap-1.5">
 					<p>
 						Every new command waits until you allow it, on the task's page. A project's setup and checks don't
 						wait, and they run code that agents changed, with your rights.
 					</p>
 					{sandbox.why && (
-						<p className="quiet">
+						<p className="text-muted-foreground">
 							{sandbox.why.split("`").map((text, at) => (at % 2 ? <code key={text}>{text}</code> : text))}
 						</p>
 					)}
-				</>
-			) : (
-				<Lamp state="go">On, with {kinds[sandbox.kind]}</Lamp>
+				</div>
 			)}
 		</Row>
 	);
@@ -85,8 +89,8 @@ function Limits({ now }: { now: AgentLimits }) {
 		change.mutate({ agents });
 	};
 	return (
-		<form onSubmit={save} className="settings-form" noValidate>
-			<div className="settings-limits">
+		<form onSubmit={save} className="grid gap-4" noValidate>
+			<div className="grid grid-cols-2 items-start gap-x-4 gap-y-3 @xl:grid-cols-4">
 				{numbers.map(({ name, label, optional, wrong }) => (
 					<Field
 						key={name}
@@ -99,7 +103,7 @@ function Limits({ now }: { now: AgentLimits }) {
 					/>
 				))}
 			</div>
-			<Button type="submit" isDisabled={!ok || same || change.isPending}>
+			<Button type="submit" className="justify-self-end" isDisabled={!ok || same || change.isPending}>
 				Save limits
 			</Button>
 		</form>
