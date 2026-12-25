@@ -36,7 +36,9 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 	const kind = request.kind ?? kindOf(request);
 	const facts = gather(hub, request, kind, mode);
 	const { considered, why } = choose(facts);
-	const usable = considered.filter((one) => !one.out);
+	const here = new Set(facts.models.filter((model) => model.local).map((model) => model.id));
+	// Said twice on purpose: whatever the router does, a private request doesn't leave this machine.
+	const usable = considered.filter((one) => !one.out && (!request.private || here.has(one.model)));
 	if (!usable.length) {
 		// Out only because of a limit: say which, and when the first of them has room again.
 		const limited = considered
@@ -120,7 +122,11 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 		});
 		try {
 			const to = target(hub, model);
-			for await (const event of hub.adapters[to.protocol].stream(to, { ...request, signal })) {
+			const adapter = hub.adapters[to.protocol];
+			// Only to the model it was written for: another one would refuse what is meant for this one.
+			const raw =
+				request.raw && id === request.model && adapter.takes?.(to, request.raw) ? request.raw : undefined;
+			for await (const event of adapter.stream(to, { ...request, raw, signal })) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);
 					continue;
@@ -148,7 +154,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				}
 				wrote = true;
 				if (event.type === "text" || event.type === "thinking") written += event.text.length;
-				else written += JSON.stringify(event.args ?? null).length;
+				else if (event.type === "tool_call") written += JSON.stringify(event.args ?? null).length;
 				yield event;
 			}
 			throw new ProviderError("unknown", "The answer stopped before it was finished.");
@@ -172,6 +178,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				code: problem.code,
 				message: problem.message,
 				retryAt: problem.retryAt?.toISOString(),
+				raw: problem.raw,
 			};
 			return;
 		} finally {

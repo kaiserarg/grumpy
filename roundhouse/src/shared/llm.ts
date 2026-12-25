@@ -61,6 +61,18 @@ export type Effort = z.infer<typeof Effort>;
 /** Who asked. Shows in the ledger, and quotas can apply to it. */
 export type Who = { type: "chat" | "app" | "task" | "system"; id: string; project?: string };
 
+/**
+ * A request as another program sent it, in a provider's own format. Sent on as it is when the model it names speaks
+ * that format, because re-shaping would lose what we don't know about, such as thinking blocks and cache marks.
+ */
+export type Raw = {
+	protocol: "anthropic" | "openai";
+	path: "/messages" | "/chat/completions" | "/responses";
+	body: Record<string, unknown>;
+	/** Headers that belong to the format, such as anthropic-beta. Never a key. */
+	headers: Record<string, string>;
+};
+
 export type RunRequest = {
 	/** "auto", or a model's id. */
 	model: string;
@@ -80,6 +92,8 @@ export type RunRequest = {
 	/** Requests with the same thread prefer the same model, for its prompt cache. */
 	thread?: string;
 	who: Who;
+	/** `messages` and the rest still say the same, for the choice, the limits and other models. */
+	raw?: Raw;
 	signal?: AbortSignal;
 };
 
@@ -119,6 +133,11 @@ export type RunEvent =
 	| { type: "text"; text: string }
 	| { type: "thinking"; text: string }
 	| { type: "tool_call"; id: string; name: string; args: unknown }
+	/**
+	 * Instead of text, thinking and tool calls, when `raw` was sent on: the provider's own events, one by one,
+	 * or its whole answer as one. The `done` after them has an empty message.
+	 */
+	| { type: "raw"; event?: string | null; data: string }
 	/** Last event of a run that worked. `message` is what to append to the history, unchanged. */
 	| {
 			type: "done";
@@ -133,7 +152,15 @@ export type RunEvent =
 			note?: string;
 	  }
 	/** Last event of a run that didn't. */
-	| { type: "error"; code: ErrorCode; message: string; retryAt?: string };
+	| {
+			type: "error";
+			code: ErrorCode;
+			message: string;
+			retryAt?: string;
+			/** The provider's own refusal of a `raw` request. */
+			raw?: RawError;
+	  };
+export type RawError = { status: number; body: string; headers: Record<string, string> };
 
 export type ErrorCode =
 	| "no_model" // nothing can take this request
