@@ -81,6 +81,18 @@ export function usage(hub: Hub) {
 							} satisfies Decision),
 			});
 		}
+		// One whose price nobody knows.
+		const asked = { who_type: "chat", who_id: "1", kind: "quick", mode: "auto", status: "ok" };
+		const ago = (minutes: number) => new Date(hub.now().getTime() - minutes * 60_000).toISOString();
+		add({
+			...asked,
+			at: ago(320),
+			model: "work/small-1",
+			provider: "work",
+			input: 900,
+			output: 210,
+			unpriced: 1,
+		});
 	});
 	hub.db.set("logs", { "claude-code": true });
 	const limit = (quota: NewQuota) => addQuota(hub, NewQuota.parse(quota));

@@ -1,9 +1,12 @@
 // Codex as a worker: the person's own `codex`, with their sign-in and their plan.
 // https://learn.chatgpt.com/docs/non-interactive-mode, and exec_events.rs in github.com/openai/codex
 import { execFile } from "node:child_process";
+import type { LogChoice } from "../../shared/logs.ts";
+import { costOf } from "../../shared/price.ts";
 import type { Assignment, Ended, Worker } from "../board/worker.ts";
 import type { Hub } from "../hub.ts";
 import { catalog, matcher } from "../providers/catalog.ts";
+import { readLogs } from "../quota/logs.ts";
 import { quotaOfSource } from "../quota/quotas.ts";
 import {
 	assignment,
@@ -23,6 +26,7 @@ import {
 	versionOf,
 } from "./program.ts";
 
+const nothingKnown = { input: null, output: null, cacheRead: null, cacheWrite: null };
 const LEAST = "0.50.0";
 
 export async function missing(): Promise<string | null> {
@@ -106,13 +110,16 @@ async function work(hub: Hub, run: Assignment, inbox: string[]): Promise<Ended> 
 	else if (run.model !== "auto") run.emit({ type: "model", model: run.model });
 	let prompt = await assignment(hub, run);
 	let { session } = run;
+	const counted = usedBefore(hub, run);
 	for (;;) {
+		const since = hub.now().toISOString();
 		const reader = new Reader(hub, run);
 		const program = launch(run, path, codexArgs(run, session), (event) => reader.take(event));
 		program.write(prompt);
 		program.end();
 		const { code, stderr, ended } = await program.done;
 		await reader.settled();
+		if (reader.used) await count(hub, run, reader, counted, since);
 		if (ended === "stopped") return { result: "stopped" };
 		if (ended === "silent")
 			return { result: "failed", why: "Codex said nothing for 30 minutes, so it was stopped." };
@@ -149,6 +156,46 @@ async function work(hub: Hub, run: Assignment, inbox: string[]): Promise<Ended> 
 	}
 }
 
+/** What earlier runs of this session used. */
+const usedBefore = (hub: Hub, run: Assignment) =>
+	(run.session &&
+		hub.db.get<{ tokens: number; cost: number }>(
+			"SELECT total(tokens) AS tokens, total(cost) AS cost FROM runs WHERE session = ? AND id <> ?",
+			run.session,
+			run.id,
+		)) || { tokens: 0, cost: 0 };
+
+/**
+ * Says what a turn used. Its log is the better source, when the person lets the hub read it: it has the model, also
+ * when Codex chose that by itself, and each request apart, and long prompts cost more.
+ */
+async function count(
+	hub: Hub,
+	run: Assignment,
+	{ session, used }: Reader,
+	counted: { tokens: number; cost: number },
+	since: string,
+) {
+	if (hub.db.setting<LogChoice>("logs", {}).codex) await readLogs(hub);
+	const logged = hub.db.all<{ model: string; tokens: number; cost: number; unpriced: number }>(
+		`SELECT model, sum(input + cache_write + output) AS tokens, sum(cost) AS cost, max(unpriced) AS unpriced
+		FROM ledger WHERE source = 'codex' AND who_id = ? AND at >= ? GROUP BY model ORDER BY tokens DESC`,
+		session,
+		since,
+	);
+	if (logged[0]) {
+		if (run.model !== logged[0].model) run.emit({ type: "model", model: logged[0].model });
+		for (const { tokens, cost, unpriced } of logged)
+			run.emit({ type: "usage", tokens, cost, unpriced: !!unpriced });
+	}
+	// A session that goes on counts from its start, so what was counted already is taken off.
+	const { tokens, cost, unpriced } = used!;
+	const carried = tokens >= counted.tokens ? counted : { tokens: 0, cost: 0 };
+	const more = { tokens: tokens - carried.tokens, cost: Math.max(0, cost - carried.cost) };
+	Object.assign(counted, { tokens, cost });
+	if (!logged[0] && more.tokens) run.emit({ type: "usage", ...more, unpriced });
+}
+
 /** "Try again in 2 hours 5 minutes." */
 export function resetIn(text: string, now: Date): string | undefined {
 	const units = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000 };
@@ -165,6 +212,8 @@ export class Reader {
 	last = "";
 	trouble = "";
 	finished = false;
+	/** Of the whole session so far. */
+	used: { tokens: number; cost: number; unpriced: boolean } | null = null;
 	#hub: Hub;
 	#run: Assignment;
 	#open = new Set<string>();
@@ -280,20 +329,14 @@ export class Reader {
 		if (from >= 0) this.#run.emit({ type: "edit", id, path, diff: output(text.slice(from + 1)) });
 	}
 	#use(usage: Record<string, unknown>) {
-		const cached = number(usage.cached_input_tokens);
-		const written = number(usage.cache_write_input_tokens);
-		const fresh = Math.max(0, number(usage.input_tokens) - cached - written);
-		const out = number(usage.output_tokens);
-		const price = this.#run.model.startsWith("openai/")
-			? matcher(catalog(this.#hub).entries, "openai")(this.#run.model.slice(7))?.price
+		const cacheRead = number(usage.cached_input_tokens);
+		const cacheWrite = number(usage.cache_write_input_tokens);
+		const input = Math.max(0, number(usage.input_tokens) - cacheRead - cacheWrite);
+		const used = { input, output: number(usage.output_tokens), cacheRead, cacheWrite };
+		const model = this.#run.model.startsWith("openai/")
+			? matcher(catalog(this.#hub).entries, "openai")(this.#run.model.slice(7))
 			: undefined;
-		const cost = price
-			? (fresh * (price.input ?? 0) +
-					out * (price.output ?? 0) +
-					cached * (price.cacheRead ?? price.input ?? 0) +
-					written * (price.cacheWrite ?? price.input ?? 0)) /
-				1e6
-			: 0;
-		this.#run.emit({ type: "usage", tokens: fresh + written + out, cost });
+		const { cost, unpriced } = costOf({ price: model?.price ?? nothingKnown }, used);
+		this.used = { tokens: input + cacheWrite + used.output, cost, unpriced };
 	}
 }

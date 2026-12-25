@@ -26,6 +26,8 @@ export type Totals = {
 	cached: number;
 	requests: number;
 	failed: number;
+	/** Requests whose price isn't known. What they cost is missing from the dollars. */
+	unpriced: number;
 };
 
 /** The foot of the navigation: what the mode is doing, and the limit that is closest. */
@@ -61,7 +63,7 @@ export type Request = {
 	cached: number;
 	cost: number;
 	paid: boolean;
-	/** The price of this model isn't known, so `cost` is too low. */
+	/** A price wasn't known then, so `cost` is too low. */
 	unpriced: boolean;
 	firstMs: number | null;
 	totalMs: number | null;

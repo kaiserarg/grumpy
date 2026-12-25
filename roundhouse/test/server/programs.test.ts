@@ -345,7 +345,7 @@ test("Codex: items become steps, with real diffs, and a message is heard in the 
 			await sleep(500);
 		}
 		print({ type: "item.completed", item: { id: "i4", type: "agent_message", text: "Answer " + calls } });
-		print({ type: "turn.completed", usage: { input_tokens: 1000, cached_input_tokens: 900, output_tokens: 50, reasoning_output_tokens: 20 } });`,
+		print({ type: "turn.completed", usage: { input_tokens: 1000 * calls, cached_input_tokens: 900 * calls, output_tokens: 50 * calls, reasoning_output_tokens: 20 } });`,
 	);
 	const { run, work, of } = assigned();
 	const working = work(codex);
@@ -363,8 +363,9 @@ test("Codex: items become steps, with real diffs, and a message is heard in the 
 		["new.txt", "@@ -0,0 +1 @@\n+hi\n"],
 	]);
 	expect(of("usage")).toEqual([
-		{ type: "usage", tokens: 150, cost: 0 },
-		{ type: "usage", tokens: 150, cost: 0 },
+		// It chose the model by itself, so nobody knows the price. Its counts go on from the first answer.
+		{ type: "usage", tokens: 150, cost: 0, unpriced: true },
+		{ type: "usage", tokens: 150, cost: 0, unpriced: true },
 	]);
 	expect(calls()[1]!.args.slice(-3)).toEqual(["resume", "th1", "-"]);
 	expect(readFileSync(`${run.worktree}-p2`, "utf8").trim()).toBe("Also the door.");

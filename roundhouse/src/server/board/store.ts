@@ -91,6 +91,7 @@ export type RunRow = {
 	session: string | null;
 	tokens: number;
 	cost: number;
+	unpriced: number;
 };
 export type LandingRow = {
 	id: number;
@@ -255,6 +256,7 @@ const run = (row: RunRow): Run => ({
 	note: row.note,
 	tokens: row.tokens,
 	cost: row.cost,
+	unpriced: !!row.unpriced,
 });
 export const landing = (row: LandingRow): Landing => ({
 	id: row.id,
@@ -300,8 +302,8 @@ function toTasks(hub: Hub, rows: TaskRow[]): Task[] {
 		),
 	);
 	const sums = group(
-		hub.db.all<{ task: number; tokens: number; cost: number }>(
-			`SELECT r.task, sum(r.tokens) AS tokens, sum(r.cost) AS cost FROM runs r JOIN tasks t ON t.id = r.task WHERE ${where} GROUP BY r.task`,
+		hub.db.all<{ task: number; tokens: number; cost: number; unpriced: number }>(
+			`SELECT r.task, sum(r.tokens) AS tokens, sum(r.cost) AS cost, max(r.unpriced) AS unpriced FROM runs r JOIN tasks t ON t.id = r.task WHERE ${where} GROUP BY r.task`,
 			value!,
 		),
 	);
@@ -349,6 +351,7 @@ function toTasks(hub: Hub, rows: TaskRow[]): Task[] {
 			approvals: now?.approvals ?? 0,
 			tokens: sum?.tokens ?? 0,
 			cost: sum?.cost ?? 0,
+			unpriced: !!sum?.unpriced,
 		};
 	});
 }

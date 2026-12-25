@@ -4,6 +4,7 @@ import type { z } from "zod";
 import type { RunRequest } from "../../shared/llm.ts";
 import type { LogChoice } from "../../shared/logs.ts";
 import type { Model } from "../../shared/model.ts";
+import { costOf, ratesFor } from "../../shared/price.ts";
 import {
 	amountOf,
 	type Forecast,
@@ -21,8 +22,15 @@ import type { Limit } from "../providers/adapter.ts";
 import { token } from "../secrets.ts";
 import { estimate } from "./estimate.ts";
 import { forecast, pressureOf, spareOf } from "./forecast.ts";
-import { costOf } from "./ledger.ts";
-import { heldFor, mostUsed, recentUse, roomAgainAt, usedByRequestsAfter, usedSince } from "./use.ts";
+import {
+	heldFor,
+	mostUsed,
+	recentUse,
+	roomAgainAt,
+	unpricedSince,
+	usedByRequestsAfter,
+	usedSince,
+} from "./use.ts";
 import { sayWhen, spanMs, type Window, windowAt } from "./windows.ts";
 
 type QuotaRow = {
@@ -151,6 +159,18 @@ function refusal(
 	return { out: what + state + when, resetsAt: at === null ? null : new Date(at).toISOString() };
 }
 
+/** What a request of this size will cost at most: as if all of its prompt were new, and written to a cache. */
+export function needOf(model: Model, { input, output }: { input: number; output: number }) {
+	const rates = ratesFor(model, input);
+	const written = (rates.cacheWrite ?? 0) > (rates.input ?? 0);
+	return costOf(model, {
+		input: written ? 0 : input,
+		output,
+		cacheRead: 0,
+		cacheWrite: written ? input : 0,
+	});
+}
+
 type Asking = Pick<RunRequest, "who" | "messages" | "tools" | "maxOutput">;
 export type ModelQuota = {
 	pressure: number;
@@ -212,7 +232,7 @@ export function quotaFor(
 					? 1
 					: row.unit === "tokens"
 						? size.input + size.output
-						: costOf(model, { ...size, cacheRead: 0, cacheWrite: 0 });
+						: needOf(model, size).cost;
 			const left = row.amount - one.used - one.held;
 			let no: ReturnType<typeof refusal> | undefined;
 			if (row.unit === "dollars" && (input === null || output === null))
@@ -233,6 +253,28 @@ export function quotaFor(
 	}
 	for (const so of found.values()) so.spare &&= so.pressure === 0;
 	return found;
+}
+
+export type Room = {
+	tokens: number /** Of the limit with the least room. */;
+	full: ReturnType<typeof refusal>;
+};
+/** How many more tokens this model may write before a hard limit is used up, with every request that runs now. */
+export function roomFor(hub: Hub, { who }: Pick<RunRequest, "who">, model: Model, prompt: number): Room {
+	const now = hub.now().getTime();
+	const room: Room = { tokens: Number.POSITIVE_INFINITY, full: { out: "", resetsAt: null } };
+	const rate = model.local ? 0 : (ratesFor(model, prompt).output ?? 0) / 1e6;
+	for (const row of all(hub)) {
+		// A provider's own limit is counted and kept by the provider.
+		if (!row.enabled || !row.hard || row.reported || row.unit === "requests") continue;
+		if (!applies(scopeOf(row), model, who) || (row.unit === "dollars" && !rate)) continue;
+		const one = standing(hub, row, now);
+		const left = Math.max(0, row.amount - one.used - one.held);
+		const tokens = Math.floor(row.unit === "dollars" ? left / rate : left);
+		if (tokens < room.tokens)
+			Object.assign(room, { tokens, full: refusal(hub, { ...one, held: row.amount - one.used }, now, 0) });
+	}
+	return room;
 }
 
 /** How the limits on a program's own plan stand, for deciding whether to start it. */
@@ -280,6 +322,14 @@ function words(hub: Hub, one: Standing, ahead: Forecast, spare: boolean, now: nu
 		: `On pace: about ${share}% will be used when it resets ${say(window.end)}.`;
 }
 
+function missing(hub: Hub, { row, scope, window }: Standing): string {
+	const n = row.enabled && row.unit === "dollars" ? unpricedSince(hub, scope, window.start) : 0;
+	if (!n) return "";
+	return n === 1
+		? " One request isn't in this, because its price wasn't known."
+		: ` ${n} requests aren't in this, because their price wasn't known.`;
+}
+
 function state(hub: Hub, row: QuotaRow): QuotaState {
 	const now = hub.now().getTime();
 	const one = standing(hub, row, now);
@@ -309,7 +359,7 @@ function state(hub: Hub, row: QuotaRow): QuotaState {
 		forecast: ahead,
 		pressure,
 		spare,
-		words: words(hub, one, ahead, spare, now),
+		words: words(hub, one, ahead, spare, now) + missing(hub, one),
 	};
 }
 

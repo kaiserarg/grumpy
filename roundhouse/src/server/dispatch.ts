@@ -5,7 +5,7 @@ import type { Hub } from "./hub.ts";
 import { type Billed, ProviderError } from "./providers/adapter.ts";
 import { noticed } from "./providers/health.ts";
 import { models, target } from "./providers/models.ts";
-import { estimate, tokensIn } from "./quota/estimate.ts";
+import { estimate, sizeOf, tokensIn } from "./quota/estimate.ts";
 import { hold, release } from "./quota/holds.ts";
 import { record } from "./quota/ledger.ts";
 import { modeFor } from "./quota/mode.ts";
@@ -57,6 +57,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 		let firstMs: number | null = null;
 		let wrote = false;
 		let written = 0;
+		let sent = false;
 		let finished = false;
 		const held = hold(hub, request, model, decision);
 		if ("out" in held) {
@@ -79,6 +80,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 						name,
 						label: name,
 						price: { input: null, output: null, cacheRead: null, cacheWrite: null },
+						longPrice: undefined,
 					});
 		const finish = (status: "ok" | "error" | "stopped", { name, usage }: Billed, error?: string) => {
 			finished = true;
@@ -99,7 +101,8 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 		const cutShort = (): Billed => ({
 			name: model.name,
 			usage:
-				firstMs === null
+				// Stopped while it was still thinking: the prompt was read by then.
+				firstMs === null && !(sent && signal.aborted)
 					? nothing
 					: { ...nothing, input: estimate(request).input, output: tokensIn(written) },
 		});
@@ -119,9 +122,6 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			// Only to the model it was written for: another one would refuse what is meant for this one.
 			let raw =
 				request.raw && id === request.model && adapter.takes?.(to, request.raw) ? request.raw : undefined;
-			// Apps ask for more than some models can write, and providers refuse that.
-			const maxOutput =
-				request.maxOutput && Math.min(request.maxOutput, model.maxOutput ?? request.maxOutput);
 			let messages = request.messages;
 			let replaced = false;
 			if (!to.local) {
@@ -142,7 +142,13 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 					}
 				}
 			}
+			// Apps ask for more than some models can write, and providers refuse that.
+			const wanted = request.maxOutput && Math.min(request.maxOutput, model.maxOutput ?? request.maxOutput);
+			// Thinking that the provider doesn't show can't be seen passing a limit, so it gets no more than is left.
+			const capped = !raw && held.most < (wanted ?? model.maxOutput ?? 4096);
+			const maxOutput = capped ? held.most : wanted;
 			const stream = adapter.stream(to, { ...request, messages, raw, maxOutput, signal });
+			sent = true;
 			for await (const event of guard && replaced ? guard.answer(stream) : stream) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);
@@ -155,25 +161,40 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 					const by = ran(answered.name);
 					const before = billed
 						.slice(0, -1)
-						.map((one) => finish("error", one, `Declined. ${by.label} took over.`));
+						.map((one) =>
+							one.beside ? finish("ok", one) : finish("error", one, `Declined. ${by.label} took over.`),
+						);
 					const row = finish("ok", answered);
 					recovered(hub, model);
 					noticed(hub, model.provider);
 					yield {
 						...rest,
 						cost: before.reduce((sum, one) => sum + one.cost, row.cost),
+						unpriced: row.unpriced || before.some((one) => one.unpriced),
 						model: by.id,
 						ledger: row.id,
 						note:
 							event.note ??
+							(capped && event.stop === "length"
+								? "It was cut short, because that was all a limit on the Usage page had room for."
+								: undefined) ??
 							(by === model ? undefined : `${model.label} declined this, so ${by.label} answered.`),
 					};
 					return;
 				}
 				wrote = true;
-				if (event.type === "text" || event.type === "thinking") written += event.text.length;
+				if (event.type === "raw") written += event.wrote ?? 0;
+				if (event.type === "text" || event.type === "thinking") written += sizeOf(event.text);
 				else if (event.type === "tool_call") written += JSON.stringify(event.args ?? null).length;
+				// A tool call, or an answer in a format, comes whole when it is finished. Stopping then saves nothing.
+				const full = event.type === "tool_call" || request.format ? null : held.grow(tokensIn(written));
 				yield event;
+				if (full)
+					throw new ProviderError(
+						"quota",
+						`${full.out} This answer was stopped there.`,
+						full.resetsAt ? new Date(full.resetsAt) : undefined,
+					);
 			}
 			throw new ProviderError("unknown", "The answer stopped before it was finished.");
 		} catch (error) {

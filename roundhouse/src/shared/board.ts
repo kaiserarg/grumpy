@@ -143,6 +143,8 @@ export type Run = {
 	note: string | null;
 	tokens: number;
 	cost: number;
+	/** A price wasn't known, so `cost` is too low. */
+	unpriced: boolean;
 };
 
 export type Task = {
@@ -179,6 +181,8 @@ export type Task = {
 	/** Of all its runs together. */
 	tokens: number;
 	cost: number;
+	/** A price wasn't known, so `cost` is too low. */
+	unpriced: boolean;
 };
 export type TaskMessage = { id: number; from: string; to: string | null; text: string; at: string };
 /** How often a run called each model. Only the hub's own agents call through the hub. */
@@ -211,7 +215,7 @@ export type Step =
 	| { type: "edit"; id?: string; path: string; diff: string }
 	| { type: "model"; model: string; why?: string }
 	/** Added to the run's totals, so give what is new, not the sum so far. */
-	| { type: "usage"; tokens: number; cost: number }
+	| { type: "usage"; tokens: number; cost: number; unpriced?: boolean }
 	/** What the worker needs to go on after a restart. Kept with the run, given back as `run.session`. */
 	| { type: "session"; id: string }
 	| { type: "approval"; id: string; command: string; why?: string }

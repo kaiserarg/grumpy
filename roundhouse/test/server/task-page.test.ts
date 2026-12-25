@@ -107,6 +107,7 @@ const run = (id: string, more: Partial<Run> = {}): Run => ({
 	note: null,
 	tokens: 0,
 	cost: 0,
+	unpriced: false,
 	...more,
 });
 const task = (more: Partial<Task>) => ({ state: "ready", waitsFor: [], ...more }) as Task;

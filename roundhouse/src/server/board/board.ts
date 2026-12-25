@@ -531,9 +531,10 @@ export class Board {
 			).id;
 			if (step.type === "usage") {
 				db.run(
-					"UPDATE runs SET tokens = tokens + ?, cost = cost + ? WHERE id = ?",
+					"UPDATE runs SET tokens = tokens + ?, cost = cost + ?, unpriced = max(unpriced, ?) WHERE id = ?",
 					step.tokens,
 					step.cost,
+					+!!step.unpriced,
 					run,
 				);
 			}

@@ -118,7 +118,8 @@ export function overTime(hub: Hub, range: Range, by: By, measure: Measure): Usag
 export function totals(hub: Hub, range: Range): Totals {
 	return hub.db.get<Totals>(
 		`SELECT total(paid_cost) AS paid, total(cost - paid_cost) AS covered, total(input + cache_write) AS input,
-			total(output) AS output, total(cache_read) AS cached, total(requests) AS requests, total(failed) AS failed
+			total(output) AS output, total(cache_read) AS cached, total(requests) AS requests, total(failed) AS failed,
+			total(unpriced) AS unpriced
 		FROM usage_hours WHERE hour >= ?`,
 		hourOf(edgesOf(hub, range)[0]!),
 	)!;
@@ -131,9 +132,6 @@ type LedgerRow = {
 	model: string;
 	provider: string;
 	label: string | null;
-	local: number | null;
-	price_input: number | null;
-	price_output: number | null;
 	who_type: string;
 	who_id: string;
 	who_name: string | null;
@@ -144,18 +142,19 @@ type LedgerRow = {
 	cache_read: number;
 	cache_write: number;
 	cost: number;
+	unpriced: number;
 	paid: number;
 	first_ms: number | null;
 	total_ms: number | null;
 	status: Request["status"];
 	error: string | null;
 };
-const select = `SELECT l.id, l.at, l.source, l.model, l.provider, m.label, p.local, m.price_input, m.price_output,
+const select = `SELECT l.id, l.at, l.source, l.model, l.provider, m.label, l.unpriced,
 	l.who_type, l.who_id, l.kind, l.input, l.output, l.cache_read, l.cache_write, l.cost, l.paid,
 	l.first_ms, l.total_ms, l.status, l.error, j.name AS project_name,
 	CASE l.who_type WHEN 'app' THEN (SELECT name FROM apps WHERE id = l.who_id)
 		WHEN 'chat' THEN (SELECT title FROM conversations WHERE id = l.who_id) END AS who_name
-	FROM ledger l LEFT JOIN models m ON m.id = l.model LEFT JOIN providers p ON p.id = l.provider
+	FROM ledger l LEFT JOIN models m ON m.id = l.model
 	LEFT JOIN projects j ON j.id = l.project`;
 
 function whoOf(row: LedgerRow): string {
@@ -178,11 +177,7 @@ const toRequest = (row: LedgerRow): Request => ({
 	cached: row.cache_read,
 	cost: row.cost,
 	paid: !!row.paid,
-	unpriced:
-		row.cost === 0 &&
-		!row.local &&
-		row.input + row.output > 0 &&
-		(row.price_input === null || row.price_output === null),
+	unpriced: !!row.unpriced,
 	firstMs: row.first_ms,
 	totalMs: row.total_ms,
 	status: row.status,
@@ -272,7 +267,8 @@ export function* csv(hub: Hub, filter: Filter): Generator<string> {
 					row.input,
 					row.output,
 					row.cached,
-					row.cost,
+					// An empty cell is "not known"; a 0 would be added up as free.
+					row.unpriced ? null : row.cost,
 					row.paid ? "yes" : "no",
 					row.firstMs,
 					row.totalMs,
