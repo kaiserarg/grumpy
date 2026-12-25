@@ -40,6 +40,7 @@ Each has a test in `attacks.test.ts` that failed before.
 - `/api` read bodies of any size into memory.
 - A deeply nested request failed as if the model were at fault.
 - A request passed on to OpenRouter could name more `models`, past the ones turned on here and their prices.
+- An older backup brought removed app keys and old sign-ins back to life.
 - A chat answer of thousands of nested quotes broke its conversation's page for good.
 - 100 kB of `[[[…` as a first message stopped the hub for ten seconds, to find a title.
 - A provider that never ended its line made the hub slow, and could fill its memory.
@@ -53,5 +54,4 @@ Each has a test in `attacks.test.ts` that failed before.
 - **An app's limit counts what was used**, so one request can go over it. A model without a known price doesn't count in dollars.
 - **Secrets are found by their shape.** A password in a sentence goes through. Pictures and files aren't searched.
 - **A link in an answer can carry what the conversation says** to its site, when you press it.
-- **An old backup brings back its app keys and sign-ins**, also ones removed since. Look at Settings, Other apps after going back.
 - **The hub sets only its own files' permissions.** A `ROUNDHOUSE_HOME` you made yourself keeps the folder's: agents' copies of your code are in there.

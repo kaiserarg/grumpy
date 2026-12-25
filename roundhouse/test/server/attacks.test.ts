@@ -5,8 +5,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
+import { applyRestore, backUp, restoreNext } from "../../src/server/backup.ts";
 import { dispatch } from "../../src/server/dispatch.ts";
-import { addApp } from "../../src/server/gateway/keys.ts";
+import { addApp, apps, callerOf, removeApp, renewKey } from "../../src/server/gateway/keys.ts";
 import { openHub } from "../../src/server/hub.ts";
 import { openaiAdapter } from "../../src/server/providers/openai.ts";
 import { Events } from "../../src/server/providers/wire.ts";
@@ -14,7 +15,7 @@ import { Redaction } from "../../src/server/redact.ts";
 import { NewApp } from "../../src/shared/apps.ts";
 import { titleOf } from "../../src/shared/chat.ts";
 import { html, split } from "../../src/web/chat/blocks.ts";
-import { addModel, collect, testApp, user } from "./helpers.ts";
+import { addModel, busy, collect, testApp, user } from "./helpers.ts";
 
 const fakeKey = `sk-ant-${"a1b2".repeat(10)}`;
 const providerKey = "provider-key-0123456789";
@@ -75,9 +76,7 @@ test("a text made to be slow to search for keys doesn't stop the hub", () => {
 		spaces: `Authorization${long(" ")}`,
 		many: Array.from({ length: 10_000 }, (_, n) => `sk-ant-${String(n).padStart(20, "0")}`).join(" "),
 	}).flatMap(([name, text]) => {
-		const start = performance.now();
-		new Redaction("salt", [user(text)]);
-		const ms = performance.now() - start;
+		const ms = busy(() => new Redaction("salt", [user(text)]));
 		return ms > 3000 ? [`${name}: ${Math.round(ms)} ms`] : [];
 	});
 	expect(slow).toEqual([]);
@@ -90,17 +89,16 @@ test("an answer or a question made to break the page is shown as it was written"
 		expect(blocks.map((block) => block.raw).join(""), piece).toBe(text);
 		for (const block of blocks) expect(html(block).length, piece).toBeGreaterThan(0);
 	}
-	const start = performance.now();
-	expect(titleOf("[".repeat(300_000)).length).toBeLessThan(100);
-	expect(performance.now() - start).toBeLessThan(3000);
+	expect(busy(() => expect(titleOf("[".repeat(300_000)).length).toBeLessThan(100))).toBeLessThan(3000);
 }, 120_000);
 
 test("a provider that never ends its line stops neither the hub nor fills its memory", () => {
 	const events = new Events();
 	const piece = new TextEncoder().encode("a".repeat(65_536));
-	const start = performance.now();
-	for (let n = 0; n < 320; n++) expect([...events.push(piece)]).toEqual([]);
-	expect(performance.now() - start).toBeLessThan(3000);
+	const ms = busy(() => {
+		for (let n = 0; n < 320; n++) expect([...events.push(piece)]).toEqual([]);
+	});
+	expect(ms).toBeLessThan(3000);
 	expect(() => {
 		for (let n = 0; n < 1000; n++) [...events.push(piece)];
 	}).toThrow("too large");
@@ -145,6 +143,39 @@ test("other people on this machine can't read the database, wherever it is", asy
 	hub.db.set("something", 1);
 	const open = readdirSync(home).filter((name) => statSync(join(home, name)).mode & 0o077);
 	expect(open).toEqual([]);
+});
+
+test("going back to a backup lets nobody in who was shut out since", async () => {
+	const home = mkdtempSync(join(tmpdir(), "roundhouse-back-"));
+	onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+	const app = (hub: ReturnType<typeof openHub>, name: string) => addApp(hub, NewApp.parse({ name }));
+	const first = openHub({ home });
+	const [kept, removed, renewed] = [app(first, "Kept"), app(first, "Removed"), app(first, "Renewed")];
+	first.db.set("sessions", ["then"]);
+	const backup = backUp(first);
+	removeApp(first, removed.app.id);
+	const fresh = renewKey(first, renewed.app.id)!;
+	const later = app(first, "Later");
+	first.db.set("sessions", ["now"]);
+	restoreNext(home, backup.name);
+	await first.close();
+
+	const undo = applyRestore(home)!.kept!;
+	const second = openHub({ home });
+	expect(apps(second).map(({ name }) => name)).toHaveLength(3);
+	expect(callerOf(second, kept.key)?.name).toBe("Kept");
+	expect(callerOf(second, removed.key)).toBeUndefined();
+	expect(callerOf(second, renewed.key)).toBeUndefined();
+	expect(second.db.setting("sessions", [])).toEqual(["now"]);
+	restoreNext(home, undo);
+	await second.close();
+
+	applyRestore(home);
+	const third = openHub({ home });
+	expect(callerOf(third, fresh.key)?.name).toBe("Renewed");
+	expect(callerOf(third, later.key)?.name).toBe("Later");
+	expect(callerOf(third, removed.key)).toBeUndefined();
+	await third.close();
 });
 
 test("a huge body is turned down before it is read", async () => {
