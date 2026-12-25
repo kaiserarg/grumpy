@@ -35,7 +35,7 @@ test("settings are kept, and wrong ones refused", async () => {
 	expect((await patch({ welcomed: true, secrets: "warn" })).status).toBe(200);
 	expect((await patch({ secrets: "maybe" })).status).toBe(400);
 	expect((await patch({ sessions: [] })).status).toBe(400);
-	expect((await patch({ agents: { steps: 0, minutes: 1, dollars: null } })).status).toBe(400);
+	expect((await patch({ agents: { steps: 0, minutes: 1, tokens: null, dollars: null } })).status).toBe(400);
 	const own = await call("/api/settings/projects/p/secrets", { method: "PUT", json: { secrets: "off" } });
 	expect(own.status).toBe(200);
 	expect(await read()).toMatchObject({

@@ -9,6 +9,8 @@ import { openHub } from "../../src/server/hub.ts";
 import { fake } from "../server/fake.ts";
 import { seed } from "./seed.ts";
 
+// A key to offer on the first page. It is never used: the providers here are pretend.
+process.env.OPENAI_API_KEY = "pretend-key-for-the-browser-tests";
 const port = Number(process.env.PORT ?? 4190);
 const { adapter } = fake();
 const hub = openHub({

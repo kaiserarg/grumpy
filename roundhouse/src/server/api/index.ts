@@ -6,6 +6,7 @@ import { chat } from "./chat.ts";
 import { events } from "./events.ts";
 import { modelRoutes } from "./models.ts";
 import { quotaRoutes } from "./quotas.ts";
+import { routing } from "./routing.ts";
 import { settingsRoutes } from "./settings.ts";
 
 export const api = (hub: Hub) =>
@@ -13,6 +14,7 @@ export const api = (hub: Hub) =>
 		.route("/events", events(hub))
 		.route("/models", modelRoutes(hub))
 		.route("/chat", chat(hub))
+		.route("/routing", routing(hub))
 		.route("/quotas", quotaRoutes(hub))
 		.route("/settings", settingsRoutes(hub))
 		.route("/approvals", approvals(hub));

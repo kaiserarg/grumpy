@@ -22,6 +22,8 @@ export type Hub = {
 	workers: Partial<Record<WorkerName, Worker>>;
 	/** Replaceable in tests. */
 	now: () => Date;
+	/** From 0 to 1. The router tries alternatives by it; tests hold it at 0.5, which tries nothing. */
+	random: () => number;
 	/** Aborted when the hub shuts down. Long work (builds, agents, downloads) must stop on it. */
 	closing: AbortSignal;
 	close: () => Promise<void>;
@@ -38,6 +40,7 @@ export function openHub(
 		adapters?: Partial<Hub["adapters"]>;
 		workers?: Hub["workers"];
 		now?: () => Date;
+		random?: () => number;
 	} = {},
 ): Hub {
 	const home = options.home ?? homeFolder();
@@ -52,6 +55,7 @@ export function openHub(
 		adapters: { anthropic, openai, ...options.adapters },
 		workers: options.workers ?? workers,
 		now: options.now ?? (() => new Date()),
+		random: options.random ?? Math.random,
 		closing: controller.signal,
 		onClose: (work) => closers.push(work),
 		async close() {

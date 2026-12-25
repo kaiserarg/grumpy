@@ -1,9 +1,33 @@
-import { Empty, Page } from "../ui/index.tsx";
+import { type ComponentType, lazy, Suspense } from "react";
+import { Navigate, NavLink, Route, Routes } from "react-router";
+import { Page } from "../ui/index.tsx";
+import "./Settings.css";
+
+/** Each has its own file in pages/settings and its own address. */
+const sections: { path: string; name: string; page: ComponentType }[] = [
+	{ path: "general", name: "General", page: lazy(() => import("./settings/General.tsx")) },
+	{ path: "agents", name: "Agents", page: lazy(() => import("./settings/Agents.tsx")) },
+	{ path: "data", name: "Data", page: lazy(() => import("./settings/Data.tsx")) },
+];
 
 export default function Settings() {
 	return (
 		<Page title="Settings">
-			<Empty>Keys for other apps, appearance and backup go here.</Empty>
+			<nav className="settings-nav" aria-label="Settings">
+				{sections.map(({ path, name }) => (
+					<NavLink key={path} to={`/settings/${path}`}>
+						{name}
+					</NavLink>
+				))}
+			</nav>
+			<Suspense fallback={<div aria-busy="true" />}>
+				<Routes>
+					{sections.map(({ path, page: Section }) => (
+						<Route key={path} path={path} element={<Section />} />
+					))}
+					<Route path="*" element={<Navigate to="/settings/general" replace />} />
+				</Routes>
+			</Suspense>
 		</Page>
 	);
 }

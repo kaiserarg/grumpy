@@ -67,11 +67,13 @@ type FieldProps = Omit<AriaTextFieldProps, "className"> & {
 	/** Many lines. */
 	rows?: number;
 	mono?: boolean;
+	/** What is wrong with it, in words. Marks the field too. */
+	wrong?: string;
 };
-export function Field({ label, help, placeholder, rows, mono, ...props }: FieldProps) {
+export function Field({ label, help, placeholder, rows, mono, wrong, ...props }: FieldProps) {
 	const className = `input ${mono ? "mono" : ""}`;
 	return (
-		<AriaTextField {...props} className="field">
+		<AriaTextField isInvalid={!!wrong} {...props} className="field">
 			<Label>{label}</Label>
 			{rows ? (
 				<TextArea className={className} rows={rows} placeholder={placeholder} />
@@ -83,7 +85,7 @@ export function Field({ label, help, placeholder, rows, mono, ...props }: FieldP
 					{help}
 				</Text>
 			)}
-			<FieldError className="wrong" />
+			<FieldError className="wrong">{wrong}</FieldError>
 		</AriaTextField>
 	);
 }

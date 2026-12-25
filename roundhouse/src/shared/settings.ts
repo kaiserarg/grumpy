@@ -8,11 +8,12 @@ export type SecretsMode = z.infer<typeof SecretsMode>;
 export const AgentLimits = z.object({
 	steps: z.number().int().min(5).max(2000),
 	minutes: z.number().int().min(1).max(1440),
-	/** Null: no limit of its own. Quotas still count. */
+	/** Null, here and below: no limit of its own. Quotas still count. */
+	tokens: z.number().int().min(10_000).max(1_000_000_000).nullable(),
 	dollars: z.number().min(0.1).max(1000).nullable(),
 });
 export type AgentLimits = z.infer<typeof AgentLimits>;
-export const agentLimits: AgentLimits = { steps: 150, minutes: 60, dollars: 5 };
+export const agentLimits: AgentLimits = { steps: 150, minutes: 60, tokens: 3_000_000, dollars: 5 };
 
 export const SettingsChange = z
 	.object({
@@ -32,6 +33,8 @@ export type Settings = {
 	/** Null: like everything else. */
 	projects: ProjectSecrets[];
 	agents: AgentLimits;
+	/** Where to get a key, by provider. */
+	keyPages: Record<string, string>;
 	sandbox: { kind: "bwrap" | "seatbelt" | "none"; why?: string };
 };
 

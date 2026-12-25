@@ -66,6 +66,10 @@ export type RunRequest = {
 	model: string;
 	/** Models tried and turned down already, for "try again with another model" and for moving up a tier. */
 	avoid?: string[];
+	/** The smallest tier that will do, after something smaller failed. If nothing reaches it, the highest there is. */
+	floor?: number;
+	/** True: if the model asked for by name can't take this, another may. Never past `private` or the mode Off. */
+	fallback?: boolean;
 	messages: Message[];
 	tools?: Tool[];
 	/** JSON Schema the answer must match. */
@@ -77,7 +81,10 @@ export type RunRequest = {
 	/** True: this must never leave the machine. */
 	private?: boolean;
 	kind?: Kind;
-	/** Requests with the same thread prefer the same model, for its prompt cache. */
+	/**
+	 * A conversation or an agent's run. Requests with the same thread prefer the same model, for its prompt cache,
+	 * and what comes of the run is credited to the models that worked on it.
+	 */
 	thread?: string;
 	who: Who;
 	signal?: AbortSignal;
@@ -109,6 +116,7 @@ export type Decision = {
 	chosen: string;
 	/** One plain sentence: "Best at code for you, and 62% of this week's quota is left." */
 	why: string;
+	/** Best first, then the ones that couldn't. Leaves out models that are turned off, and after 40 the rest. */
 	considered: Considered[];
 };
 

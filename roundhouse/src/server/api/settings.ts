@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
+import { knownProviders } from "../../shared/model.ts";
 import {
 	type AgentLimits,
 	agentLimits,
@@ -36,6 +37,7 @@ export const settingsRoutes = (hub: Hub) => {
 				secrets: hub.db.setting<SecretsMode | null>(`secrets:${project.id}`, null),
 			})),
 		agents: hub.db.setting<AgentLimits>("agents", agentLimits),
+		keyPages: Object.fromEntries(knownProviders.map((one) => [one.id, one.keyPage])),
 		sandbox: await sandbox(hub),
 	});
 	const attempt = (c: Context, work: () => void) => {
