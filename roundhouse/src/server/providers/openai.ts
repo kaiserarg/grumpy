@@ -221,6 +221,11 @@ function request(target: Target, call: Call, dialect: Dialect): Record<string, u
 		stream: true,
 		stream_options: { include_usage: true },
 		max_tokens: call.maxOutput,
+		// A small model can think until its answer is cut off, and never get to the tool. llama.cpp ends the
+		// thinking at this many tokens; other engines leave the field alone.
+		...(target.local && call.tools?.length && call.maxOutput
+			? { reasoning_budget_tokens: Math.ceil(call.maxOutput / 4) }
+			: {}),
 		...(call.tools?.length
 			? {
 					tools: call.tools.map(({ name, description, schema }) => ({
