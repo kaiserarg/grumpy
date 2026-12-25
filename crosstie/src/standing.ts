@@ -1,6 +1,6 @@
 // What every piece is worth on a commit: asks git and the code for the facts, and decide.ts what follows.
 
-import { statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Commits, type Touch } from "./commits.ts";
 import { decide, type Facts, type Place, type TieFact, tieKey } from "./decide.ts";
@@ -17,6 +17,8 @@ export type TieReader = {
 	check(
 		items: { tie: Tie; from?: string }[],
 		at?: string,
+		/** What files that are gone are called now. */
+		follow?: (paths: string[]) => Promise<Map<string, string>>,
 	): Promise<{ state: TieFact["state"]; path?: string }[]>;
 	/** Is the tied code in this version of the file? */
 	has(tie: Tie, blob: string): Promise<boolean>;
@@ -27,6 +29,8 @@ export type Standings = {
 	at(events: readonly Event[], commit?: string): Promise<Standing[]>;
 	/** Every commit in the history of this one, itself included. */
 	ancestors(commit?: string): Promise<Set<string>>;
+	/** The files that each of the last commits changed, merges left out. */
+	changes(most: number, commit?: string): Promise<string[][]>;
 	close(): void;
 };
 
@@ -55,7 +59,7 @@ export function openStanding(git: Git, ties: TieReader): Standings {
 		const shallow = statSync(join(git.common, "shallow"), { throwIfNoEntry: false });
 		const isShallow = shallow !== undefined && shallow.size > 0;
 		const key = `${here} ${isShallow ? shallow.mtimeMs : ""}`;
-		const history = histories.get(key) ?? (await History.read(git, commits, here, isShallow));
+		const history = histories.get(key) ?? (await History.read(git, commits, commits.graph(changing(git, shallow)), here, isShallow));
 		histories.delete(key);
 		histories.set(key, history);
 		let held = 0;
@@ -73,8 +77,22 @@ export function openStanding(git: Git, ties: TieReader): Standings {
 				return decide(events, await gather(git, ties, commits, history, events, commit === undefined));
 			}),
 		ancestors: (commit) => inTurn(async () => (await read(commit)).ancestors()),
+		changes: (most, commit) => inTurn(async () => (await read(commit)).changes(most)),
 		close: () => commits.close(),
 	};
+}
+
+/** Something to tell states of a repository apart where what comes before a commit can change, or nothing. */
+function changing(git: Git, shallow: { size: number; mtimeMs: number } | undefined): string {
+	if (shallow?.size) return `shallow ${shallow.mtimeMs}`;
+	const replaced = join(git.common, "refs", "replace");
+	const packed = join(git.common, "packed-refs");
+	const some =
+		existsSync(replaced) ||
+		existsSync(join(git.common, "info", "grafts")) ||
+		existsSync(join(git.common, "reftable")) ||
+		(existsSync(packed) && readFileSync(packed, "latin1").includes(" refs/replace/"));
+	return some ? "replaced" : "";
 }
 
 async function gather(
@@ -98,12 +116,6 @@ async function gather(
 		if (event.t === "piece") for (const id of event.from) premises.add(id);
 	}
 	const places = await history.places(wanted, landings, () => traces(git, commits));
-	const items = [...tied.values()];
-	const checked = await ties.check(
-		items.map(({ tie, at }) => (at ? { tie, from: at } : { tie })),
-		onDisk ? undefined : (history.here ?? undefined),
-	);
-
 	const touched = new Map<string, (Touch & { position: number })[]>();
 	/** The commits here that changed a file, newest first. */
 	const touches = (path: string) => {
@@ -120,6 +132,13 @@ async function gather(
 		}
 		return list;
 	};
+
+	const items = [...tied.values()];
+	const checked = await ties.check(
+		items.map(({ tie, at }) => (at ? { tie, from: at } : { tie })),
+		onDisk ? undefined : (history.here ?? undefined),
+		follow,
+	);
 
 	const undone = history.undone();
 	const facts = new Map<string, TieFact>();
@@ -148,6 +167,29 @@ async function gather(
 	};
 	await Promise.all(stale.map(examine));
 	return { places, ties: facts, isAncestor: (a, b) => history.isAncestor(a, b) };
+
+	/** Goes from the commit that took a file away to the name it got there, until there is a file with that name. */
+	async function follow(paths: string[]): Promise<Map<string, string>> {
+		const now = new Map(paths.map((path) => [path, path]));
+		const seen = new Map(paths.map((path) => [path, new Set([path])]));
+		let moving = paths;
+		while (moving.length > 0) {
+			const left = new Map<string, string>();
+			for (const path of moving) {
+				const last = touches(now.get(path)!)[0];
+				if (last && last.new === null) left.set(path, last.commit);
+			}
+			const renamed = await commits.renamed([...left.values()], (commit) => history.parent(commit));
+			moving = [...left].flatMap(([path, commit]) => {
+				const next = renamed.get(commit)?.get(now.get(path)!);
+				if (!next || seen.get(path)!.has(next)) return [];
+				seen.get(path)!.add(next);
+				now.set(path, next);
+				return [path];
+			});
+		}
+		return now;
+	}
 
 	async function cameWithReverted(tie: Tie, place: Place | undefined): Promise<TieFact["undone"]> {
 		for (const { commit, old, new: now } of touches(tie.path)) {

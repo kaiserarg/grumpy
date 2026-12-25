@@ -323,20 +323,7 @@ class Memory implements Crosstie {
 	async #together(at?: string): Promise<Pair[]> {
 		const head = at ?? (await this.#head());
 		if (this.#pairs?.head === head) return this.#pairs.pairs;
-		let commits: string[][] = [];
-		if (head) {
-			const args = ["log", "-500", "--no-merges", "--no-renames", "--name-only", "-z", "--format=%x01", head];
-			const text = await this.#git.run(args, {});
-			commits = text
-				.split("\x01")
-				.map((part) =>
-					part
-						.split("\0")
-						.map((name) => name.replace(/^\n/, ""))
-						.filter(Boolean),
-				)
-				.filter((files) => files.length);
-		}
+		const commits = head ? (await this.#standing.changes(500, head)).filter((files) => files.length) : [];
 		const pairs = changePairs(commits);
 		this.#pairs = { head, pairs };
 		return pairs;
