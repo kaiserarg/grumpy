@@ -135,6 +135,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				if (why) yield { type: "waiting", model: id, why };
 				loan = await local.borrow(model.name, signal);
 				Object.assign(to, { baseUrl: `${loan.url}/v1`, key: loan.key });
+				if (loan.model) to.name = loan.model;
 				if (why) yield { type: "waiting", model: id, why: `${model.label} is reading the conversation.` };
 				// Loading happens once; the ledger's times are about the model.
 				started = performance.now();

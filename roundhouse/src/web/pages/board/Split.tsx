@@ -1,4 +1,4 @@
-import { X } from "@phosphor-icons/react";
+import { XIcon } from "lucide-react";
 import { useState } from "react";
 import type { Project, Proposed } from "../../../shared/board.ts";
 import { api, queries, read } from "../../lib/data.ts";
@@ -85,11 +85,11 @@ export function Split({ open, onClose, project }: { open: boolean; onClose: () =
 		>
 			{error !== null && <Problem error={error} />}
 			{rows ? (
-				<ol className="board-split">
+				<ol className="grid divide-y border-y">
 					{rows.map((row, index) => (
-						<li key={row.key}>
-							<span className="no">{index + 1}</span>
-							<div className="fields">
+						<li key={row.key} className="flex items-start gap-3 py-4">
+							<span className="w-5 pt-0.5 text-muted-foreground">{index + 1}</span>
+							<div className="grid flex-1 gap-3">
 								<Field
 									label="Task"
 									// The button that was pressed is gone, so the keyboard needs a new place.
@@ -104,7 +104,7 @@ export function Split({ open, onClose, project }: { open: boolean; onClose: () =
 									onChange={(doneWhen) => edit(index, { doneWhen })}
 								/>
 								{row.needs.length > 0 && (
-									<p className="after">
+									<p className="flex items-center gap-2 text-muted-foreground">
 										After {row.needs.map((need) => need + 1).join(", ")}
 										<Button look="bare" small onPress={() => edit(index, { needs: [] })}>
 											Don't wait
@@ -113,11 +113,13 @@ export function Split({ open, onClose, project }: { open: boolean; onClose: () =
 								)}
 							</div>
 							<IconButton label={`Remove task ${index + 1}`} onPress={() => remove(index)}>
-								<X size={16} />
+								<XIcon />
 							</IconButton>
 						</li>
 					))}
-					{!rows.length && <p className="quiet">None left. Change the goal to get another list.</p>}
+					{!rows.length && (
+						<p className="py-4 text-muted-foreground">None left. Change the goal to get another list.</p>
+					)}
 				</ol>
 			) : (
 				<Field

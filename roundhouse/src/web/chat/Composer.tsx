@@ -1,4 +1,5 @@
-import { ArrowUp, CaretDown, ImageSquare, Stop, X } from "@phosphor-icons/react";
+import { cn } from "cn";
+import { ArrowUpIcon, ChevronDownIcon, ImagePlusIcon, SquareIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileTrigger } from "react-aria-components";
 import { Link } from "react-router";
@@ -12,6 +13,8 @@ import { ModelMenu } from "./ModelMenu.tsx";
 
 /** With a finger, Enter is for a new line: there is no Shift to hold. */
 export const byTouch = () => matchMedia("(pointer: coarse)").matches;
+
+const link = "underline underline-offset-3";
 
 /** The smallest price that has room, or undefined. */
 export const roomFor = (models: Model[], tokens: number, not?: string | null) =>
@@ -69,8 +72,11 @@ export function Composer(props: {
 		blocked = true;
 		trouble = (
 			<>
-				No model runs on this machine yet. <Link to="/models">Add one</Link>, or let this conversation use the
-				cloud.
+				No model runs on this machine yet.{" "}
+				<Link to="/models" className={link}>
+					Add one
+				</Link>
+				, or let this conversation use the cloud.
 			</>
 		);
 	} else if (pictures.length && !inUse.some((model) => model.images)) {
@@ -85,7 +91,9 @@ export function Composer(props: {
 		) : (
 			<>
 				None of {props.private ? "the models on this machine" : "your models"} can see images.{" "}
-				<Link to="/models">Add one that can</Link>
+				<Link to="/models" className={link}>
+					Add one that can
+				</Link>
 			</>
 		);
 	} else if (tokens > room) {
@@ -135,7 +143,10 @@ export function Composer(props: {
 
 	return (
 		<section
-			className={`chat-box ${over ? "over" : ""}`}
+			className={cn(
+				"grid gap-1 rounded-xl border border-input bg-background p-2 shadow-sm transition-colors focus-within:border-foreground/40 dark:bg-card",
+				over && "border-ring border-dashed bg-muted",
+			)}
 			aria-label="Your message"
 			onDragOver={(event) => {
 				if (!event.dataTransfer.types.includes("Files")) return;
@@ -154,16 +165,21 @@ export function Composer(props: {
 			}}
 		>
 			{pictures.length > 0 && (
-				<ul className="pictures">
+				<ul className="flex flex-wrap gap-2 p-1">
 					{pictures.map((picture, i) => (
-						<li key={picture.id}>
-							<img src={`data:${picture.mime};base64,${picture.data}`} alt={`${i + 1} to send`} />
+						<li key={picture.id} className="relative">
+							<img
+								src={`data:${picture.mime};base64,${picture.data}`}
+								alt={`${i + 1} to send`}
+								className="h-20 max-w-40 rounded-md border object-cover"
+							/>
 							<IconButton
 								small
+								className="absolute top-1 right-1 size-6 bg-background/90 pointer-coarse:min-h-8 pointer-coarse:min-w-8"
 								label={`Remove image ${i + 1}`}
 								onPress={() => setPictures((before) => before.filter((one) => one !== picture))}
 							>
-								<X size={14} />
+								<XIcon className="size-3.5" />
 							</IconButton>
 						</li>
 					))}
@@ -172,6 +188,7 @@ export function Composer(props: {
 			<textarea
 				ref={box}
 				rows={1}
+				className="max-h-[40vh] w-full resize-none bg-transparent px-2 pt-1.5 pb-2 text-base/relaxed outline-none placeholder:text-muted-foreground md:text-[0.9375rem]/relaxed"
 				value={text}
 				aria-label="Message"
 				placeholder={over ? "Drop the image here" : props.tokens ? "Reply" : "Ask anything"}
@@ -194,11 +211,11 @@ export function Composer(props: {
 				}}
 			/>
 			{trouble && (
-				<p className="trouble" role="status">
+				<p className="flex flex-wrap items-center gap-2 px-2 pb-1.5 text-attention" role="status">
 					{trouble}
 				</p>
 			)}
-			<div className="row">
+			<div className="flex items-center gap-1.5">
 				<ModelMenu
 					label="Model"
 					usable={{ ...props.usable, list: within }}
@@ -214,17 +231,22 @@ export function Composer(props: {
 					value={chosen?.id ?? "auto"}
 					onChoose={props.onModel}
 					button={
-						<Button small look="bare" className="which" aria-label={`Model: ${chosen?.label ?? "Auto"}`}>
-							<span>{chosen?.label ?? "Auto"}</span>
-							<CaretDown size={13} aria-hidden />
+						<Button
+							small
+							look="bare"
+							className="min-w-0 shrink"
+							aria-label={`Model: ${chosen?.label ?? "Auto"}`}
+						>
+							<span className="truncate">{chosen?.label ?? "Auto"}</span>
+							<ChevronDownIcon className="text-muted-foreground" aria-hidden />
 						</Button>
 					}
 				/>
-				<Switch on={props.private} onChange={props.onPrivate}>
-					<span className="long">Keep this on my machine</span>
-					<span className="brief">On my machine</span>
+				<Switch on={props.private} onChange={props.onPrivate} className="shrink-0 text-muted-foreground">
+					<span className="max-sm:hidden">Keep this on my machine</span>
+					<span className="sm:hidden">On my machine</span>
 				</Switch>
-				<span className="gap" />
+				<span className="flex-1" />
 				{sees.length > 0 && (
 					<FileTrigger
 						acceptedFileTypes={[...imageTypes]}
@@ -232,17 +254,17 @@ export function Composer(props: {
 						onSelect={(files) => files && void add([...files])}
 					>
 						<IconButton label="Add images">
-							<ImageSquare size={18} />
+							<ImagePlusIcon />
 						</IconButton>
 					</FileTrigger>
 				)}
 				{props.writing ? (
 					<IconButton label="Stop" look="main" onPress={props.onStop}>
-						<Stop size={16} weight="fill" />
+						<SquareIcon className="size-3.5 fill-current" />
 					</IconButton>
 				) : (
 					<IconButton label="Send" look="main" isDisabled={!ready} onPress={() => void send()}>
-						<ArrowUp size={18} weight="bold" />
+						<ArrowUpIcon />
 					</IconButton>
 				)}
 			</div>

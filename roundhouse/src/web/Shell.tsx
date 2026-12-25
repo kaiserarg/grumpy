@@ -1,50 +1,40 @@
 import { Suspense, useEffect } from "react";
-import { NavLink, Outlet, useRouteError } from "react-router";
-import { api, read, useHub, useLive } from "./lib/data.ts";
-import { ModeFoot } from "./Mode.tsx";
-import { routes } from "./routes.tsx";
-import { Button, Empty, Loading, Page, Problem, Toasts } from "./ui/index.tsx";
-import "./shell.css";
+import { Outlet, useRouteError } from "react-router";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/sonner";
+import { useHub } from "./lib/data.ts";
+import { useWarnings } from "./Mode.tsx";
+import { AppSidebar } from "./Sidebar.tsx";
+import { Button, Empty, Loading, Page, Problem } from "./ui/index.tsx";
 
 export function Shell() {
 	const hub = useHub();
+	useWarnings();
 	return (
-		<div className="shell">
-			<header className="rail">
-				<NavLink to="/" className="name">
-					Roundhouse
-				</NavLink>
-				<nav aria-label="Pages">
-					<ul>
-						{routes.map((route) => (
-							<li key={route.path}>
-								<NavLink to={`/${route.path}`}>
-									{route.name}
-									{route.path === "board" && <NeedsYou />}
-								</NavLink>
-							</li>
-						))}
-					</ul>
-				</nav>
-				<ModeFoot />
-			</header>
-			<Suspense
-				fallback={
-					<main className="page">
-						<Loading>Opening…</Loading>
-					</main>
-				}
-			>
-				{hub === "signed out" ? <SignIn /> : <Outlet />}
-			</Suspense>
+		<SidebarProvider className="h-full min-h-0">
+			<AppSidebar signedIn={hub !== "signed out"} />
+			<div className="h-full min-w-0 flex-1">
+				<Suspense
+					fallback={
+						<main className="p-6">
+							<Loading>Opening…</Loading>
+						</main>
+					}
+				>
+					{hub === "signed out" ? <SignIn /> : <Outlet />}
+				</Suspense>
+			</div>
 			{hub === "lost" && (
-				<p className="shell-lost" role="status">
+				<p
+					className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 max-w-[min(26rem,calc(100vw-2rem))] rounded-lg bg-foreground px-4 py-3 text-background shadow-lg"
+					role="status"
+				>
 					The hub isn't answering. If it stopped, start it again with <code>pnpm start</code>. This page goes
 					on by itself.
 				</p>
 			)}
-			<Toasts />
-		</div>
+			<Toaster />
+		</SidebarProvider>
 	);
 }
 
@@ -94,19 +84,5 @@ function SignIn() {
 				notices by itself.
 			</Empty>
 		</Page>
-	);
-}
-
-/** Tasks that wait for a person, on every page. */
-function NeedsYou() {
-	const { data } = useLive(["board"], ["projects", "tasks", "landings", "approvals"], () =>
-		read(api.board.$get()),
-	);
-	if (!data?.needsYou) return null;
-	return (
-		<span className="count">
-			{data.needsYou}
-			<span className="sr"> waiting for you</span>
-		</span>
 	);
 }

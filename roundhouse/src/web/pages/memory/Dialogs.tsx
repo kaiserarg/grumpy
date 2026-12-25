@@ -50,7 +50,7 @@ export function Refute(props: { project: string; piece: Piece; onClose: () => vo
 				</>
 			}
 		>
-			<p>{props.piece.claim}</p>
+			<p className="wrap-anywhere">{props.piece.claim}</p>
 			<Field
 				label="What did you find?"
 				help="Agents read this, so they don't come to the same wrong conclusion again."
@@ -88,10 +88,12 @@ export function Withdraw(props: {
 	const list = (title: string, ids: Id[]) =>
 		ids.length > 0 && (
 			<div>
-				<h3>{title}</h3>
-				<ul className="memory-falls">
+				<h3 className="font-medium">{title}</h3>
+				<ul className="mt-1.5 grid max-h-56 list-disc gap-1.5 overflow-y-auto pl-4.5">
 					{ids.map((id) => (
-						<li key={id}>{props.pieces.get(id)?.claim ?? id}</li>
+						<li key={id} className="wrap-anywhere">
+							{props.pieces.get(id)?.claim ?? id}
+						</li>
 					))}
 				</ul>
 			</div>
@@ -115,13 +117,13 @@ export function Withdraw(props: {
 			}
 		>
 			{falls.error && <Problem error={falls.error} retry={() => falls.refetch()} />}
-			{falls.isPending && <p className="quiet">Looking for what rests on it.</p>}
+			{falls.isPending && <p className="text-muted-foreground">Looking for what rests on it.</p>}
 			{falls.data && (
 				<>
 					{list("Goes, on every branch", falls.data.taken)}
 					{list("Rests on that, and will be shaken", falls.data.falls)}
 					{falls.data.taken.length > 0 && falls.data.falls.length === 0 && (
-						<p className="quiet">Nothing else rests on it.</p>
+						<p className="text-muted-foreground">Nothing else rests on it.</p>
 					)}
 				</>
 			)}

@@ -22,22 +22,27 @@ export function verdict(project: Pick<Project, "target">, trial: Landing): { sta
 export function Trial({ project, edited }: { project: Project; edited: boolean }) {
 	const { trial } = project;
 	const going = trial?.state === "waiting" || trial?.state === "checking";
-	if (edited) return <p className="board-trial">Save to try the new commands on {project.target}.</p>;
+	if (edited)
+		return (
+			<p className="col-span-full text-muted-foreground">Save to try the new commands on {project.target}.</p>
+		);
 	if (!project.checks.trim() && !project.setup.trim()) return null;
 	const found = trial && verdict(project, trial);
 	return (
-		<div className="board-trial">
-			<div className="line">
+		<div className="col-span-full grid grid-cols-[minmax(0,1fr)] gap-2">
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
 				{found ? <Lamp state={found.state}>{found.words}</Lamp> : <Lamp state="idle">Not tried yet</Lamp>}
 				<Button small onPress={() => void tryAgain(project.id)} isDisabled={going}>
 					{trial ? "Try again" : `Try on ${project.target}`}
 				</Button>
 			</div>
 			{trial?.state === "failed" && project.mend !== null && (
-				<p>Task {project.mend} is to fix this. The other tasks wait for it.</p>
+				<p className="text-muted-foreground">
+					Task {project.mend} is to fix this. The other tasks wait for it.
+				</p>
 			)}
 			{trial?.state === "failed" && project.mend === null && (
-				<p>
+				<p className="text-muted-foreground">
 					Until this passes, every agent's work will come back. Commands can't see your home folder, and have
 					no network unless you allow it.
 				</p>
@@ -57,6 +62,7 @@ function Output({ trial }: { trial: Landing }) {
 			<summary>Output</summary>
 			{/* The end is where it says what went wrong. */}
 			<pre
+				className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-lg border bg-muted/50 p-3 text-xs/relaxed"
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to reach it
 				tabIndex={0}
 				ref={(node) => {

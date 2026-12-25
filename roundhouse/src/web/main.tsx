@@ -5,7 +5,7 @@ import { RouterProvider as AriaRouter } from "react-aria-components";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, Outlet, useHref, useNavigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
-import "./base.css";
+import "./styles.css";
 import { api, listen, queries, read, useLive } from "./lib/data.ts";
 import { routes } from "./routes.tsx";
 import { Broken, Shell } from "./Shell.tsx";
@@ -28,7 +28,7 @@ function Start() {
 	const { data, isError } = useLive(["settings"], ["settings"], () => read(api.settings.$get()));
 	if (!data && !isError)
 		return (
-			<main className="page">
+			<main className="p-6">
 				<Loading />
 			</main>
 		);
@@ -50,7 +50,7 @@ const router = createBrowserRouter([
 							{ index: true, element: <Start /> },
 							{ path: "welcome", element: <Welcome /> },
 							...routes.map((route) => ({
-								path: route.nested ? `${route.path}/*` : route.path,
+								path: `${route.path}/*`,
 								element: <route.page />,
 							})),
 							{ path: "board/:project/:number", element: <Task /> },

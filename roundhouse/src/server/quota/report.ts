@@ -1,5 +1,5 @@
 // Use over time and the list of requests, for the Usage page. Sums come from usage_hours, so they stay fast.
-import type { Decision, Mode } from "../../shared/llm.ts";
+import { type Decision, type Kind, kindNames, type Mode } from "../../shared/llm.ts";
 import type { QuotaState } from "../../shared/quota.ts";
 import type {
 	By,
@@ -10,6 +10,7 @@ import type {
 	Request,
 	RequestDetail,
 	Requests,
+	Spent,
 	Totals,
 	UsageOverTime,
 } from "../../shared/usage.ts";
@@ -57,6 +58,13 @@ function ends(from: number, to: number): string[] {
 	const [first, last] = [Math.ceil(from / HOUR) * HOUR, Math.floor(to / HOUR) * HOUR];
 	return [iso(first).slice(0, 13), iso(last).slice(0, 13), iso(from), iso(first), iso(last), iso(to)];
 }
+/** The kind of work isn't in usage_hours, so for that the ledger itself is read. */
+const requestsBetween = `(
+	SELECT coalesce(kind, '') AS kind, status <> 'error' AS requests, input, output, cache_read, cache_write, cost,
+		cost * paid AS paid_cost, unpriced
+	FROM ledger WHERE at >= ? AND at < ?)`;
+const rowsOf = (by: By, from: number, to: number): [source: string, values: string[]] =>
+	by === "kind" ? [requestsBetween, [iso(from), iso(to)]] : [between, ends(from, to)];
 
 const measures: Record<Measure, string> = {
 	paid: "paid_cost",
@@ -69,6 +77,7 @@ const keys: Record<By, string> = {
 	model: "model",
 	provider: "iif(source = 'hub', provider, source)",
 	project: "project",
+	kind: "kind",
 	who: "iif(source <> 'hub', source, iif(who_type = 'app', 'app:' || who_id, who_type))",
 };
 const whoNames: Record<string, string> = {
@@ -84,6 +93,7 @@ function nameOf(hub: Hub, by: By, key: string): string {
 	if (by === "model") return find("SELECT label AS name FROM models WHERE id = ?") ?? key;
 	if (by === "provider") return whoNames[key] ?? find("SELECT name FROM providers WHERE id = ?") ?? key;
 	if (by === "project") return key ? (find("SELECT name FROM projects WHERE id = ?") ?? key) : "No project";
+	if (by === "kind") return key ? (kindNames[key as Kind] ?? key) : "Not known";
 	return key.startsWith("app:")
 		? (find("SELECT name FROM apps WHERE id = ?", key.slice(4)) ?? "A removed app")
 		: (whoNames[key] ?? key);
@@ -96,11 +106,12 @@ export function overTime(hub: Hub, range: Range, by: By, measure: Measure): Usag
 	const edges = edgesOf(hub, range);
 	const starts = edges.slice(0, -1);
 	const sums = new Map<string, number[]>();
-	for (const [column, start] of starts.entries())
+	for (const [column, start] of starts.entries()) {
+		const [rows, times] = rowsOf(by, start, edges[column + 1]!);
 		for (const { key, n } of hub.db.all<{ key: string; n: number }>(
-			`SELECT ${keys[by]} AS key, total(${measures[measure]}) AS n FROM ${between}
+			`SELECT ${keys[by]} AS key, total(${measures[measure]}) AS n FROM ${rows}
 			GROUP BY key HAVING n > 0`,
-			...ends(start, edges[column + 1]!),
+			...times,
 		)) {
 			let values = sums.get(key);
 			if (!values) {
@@ -109,6 +120,7 @@ export function overTime(hub: Hub, range: Range, by: By, measure: Measure): Usag
 			}
 			values[column]! += n;
 		}
+	}
 	const add = (values: number[]) => values.reduce((sum, n) => sum + n, 0);
 	const all = [...sums]
 		.map(([key, values]) => ({ key: key as string | null, values, total: add(values) }))
@@ -128,15 +140,44 @@ export function overTime(hub: Hub, range: Range, by: By, measure: Measure): Usag
 	};
 }
 
-export function totals(hub: Hub, range: Range): Totals {
-	const edges = edgesOf(hub, range);
-	return hub.db.get<Totals>(
+const sumOf = (hub: Hub, from: number, to: number) =>
+	hub.db.get<Totals>(
 		`SELECT total(paid_cost) AS paid, total(cost - paid_cost) AS covered, total(input + cache_write) AS input,
 			total(output) AS output, total(cache_read) AS cached, total(requests) AS requests, total(failed) AS failed,
 			total(unpriced) AS unpriced
 		FROM ${between}`,
-		...ends(edges[0]!, edges.at(-1)!),
+		...ends(from, to),
 	)!;
+
+export function totals(hub: Hub, range: Range): Totals {
+	const edges = edgesOf(hub, range);
+	return sumOf(hub, edges[0]!, edges.at(-1)!);
+}
+
+/**
+ * The time right before the one on the chart. The last column isn't over yet, so this is as long as what has passed,
+ * not as the whole chart: else every morning would look like a drop.
+ */
+export function before(hub: Hub, range: Range): Totals | null {
+	const start = edgesOf(hub, range)[0]!;
+	const from = 2 * start - hub.now().getTime();
+	const first = hub.db.get<{ hour: string | null }>("SELECT min(hour) AS hour FROM usage_hours")?.hour;
+	return first && first <= iso(from).slice(0, 13) ? sumOf(hub, from, start) : null;
+}
+
+/** Each group with everything it used, the most of what is measured first. */
+export function spent(hub: Hub, range: Range, by: By, measure: Measure): Spent[] {
+	const edges = edgesOf(hub, range);
+	const [rows, times] = rowsOf(by, edges[0]!, edges.at(-1)!);
+	return hub.db
+		.all<Omit<Spent, "name">>(
+			`SELECT ${keys[by]} AS key, total(paid_cost) AS paid, total(cost - paid_cost) AS covered,
+				total(${measures.tokens}) AS tokens, total(requests) AS requests, total(unpriced) AS unpriced
+			FROM ${rows} GROUP BY 1 HAVING total(requests) > 0`,
+			...times,
+		)
+		.toSorted((a, b) => b[measure] - a[measure] || b.requests - a.requests)
+		.map((group) => ({ ...group, name: nameOf(hub, by, group.key) }));
 }
 
 type LedgerRow = {

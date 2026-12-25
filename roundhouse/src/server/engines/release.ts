@@ -1,6 +1,6 @@
 // The project's own ready-made program, for a machine that has no compiler, or a person who won't wait.
 import { createHash } from "node:crypto";
-import { createWriteStream, mkdirSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, createWriteStream, mkdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { join, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -67,7 +67,7 @@ export async function findRelease(
 	for (const release of releases) {
 		if (release.draft || !wanted(release.tag_name)) continue;
 		for (const ending of recipe.releases()) {
-			const asset = release.assets.find((one) => one.name.endsWith(ending) && one.name.startsWith("llama-"));
+			const asset = release.assets.find((one) => one.name.endsWith(ending) && recipe.release.test(one.name));
 			const sha256 = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest ?? "")?.[1];
 			if (asset && sha256)
 				return {
@@ -90,7 +90,7 @@ export async function releaseCommit(engine: EngineRow, tag: string, signal: Abor
 	return found.sha;
 }
 
-/** Downloads, compares the checksum, and only then unpacks into `folder`. */
+/** Downloads, compares the checksum, and only then unpacks into `folder`. Returns the file too, where that was kept. */
 export async function unpackRelease(
 	release: Release,
 	recipe: Recipe,
@@ -100,7 +100,7 @@ export async function unpackRelease(
 	rmSync(folder, { recursive: true, force: true });
 	const bin = join(folder, "bin");
 	mkdirSync(bin, { recursive: true });
-	const file = join(folder, "release.tar.gz");
+	const file = join(folder, "release.download");
 	options.line(`Downloading ${release.file} (${Math.round(release.bytes / 1e6)} MB)`);
 	const response = await fetch(release.url, {
 		headers: { "user-agent": "roundhouse" },
@@ -127,6 +127,19 @@ export async function unpackRelease(
 	if (sum !== release.sha256)
 		throw new Failed("The download doesn't match the checksum on GitHub, so it was thrown away. Try again.");
 	options.line(`Checksum is right: ${sum}`);
+	if (recipe.releaseIs === "file") {
+		// Its name says what it is to the program that installs it, so it stays, and it can't lead anywhere else.
+		if (!/^\w[\w.+-]*$/.test(release.file))
+			throw new Failed("The release's file has a name that isn't safe.");
+		const kept = join(bin, release.file);
+		renameSync(file, kept);
+		return { bin, file: kept };
+	}
+	if (recipe.releaseIs === "program") {
+		renameSync(file, join(bin, recipe.server));
+		chmodSync(join(bin, recipe.server), 0o755);
+		return { bin, file };
+	}
 	await run("tar", ["-xzf", file, "-C", bin, "--strip-components=1"], {
 		signal: options.signal,
 		line: options.line,
@@ -140,5 +153,5 @@ export async function unpackRelease(
 		throw new Failed(`There is no ${recipe.server} in the release.`);
 	}
 	if (!server.startsWith(realpathSync(bin) + sep)) throw new Failed("The release points outside its folder.");
-	return bin;
+	return { bin, file };
 }

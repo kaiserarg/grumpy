@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Form } from "react-aria-components";
 import { knownProviders } from "../../../shared/known.ts";
 import type { Model, ModelEdits, Provider } from "../../../shared/model.ts";
@@ -17,9 +17,12 @@ export function Ask(props: {
 	onSend: () => Promise<unknown>;
 	onClose: () => void;
 	more?: ReactNode;
+	/** It deletes something. */
+	danger?: boolean;
 }) {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<unknown>();
+	const form = useId();
 	const submit = async (event: FormEvent) => {
 		event.preventDefault();
 		if (busy || !props.ready) return;
@@ -34,17 +37,32 @@ export function Ask(props: {
 		}
 	};
 	return (
-		<Dialog open onClose={props.onClose} title={props.title}>
-			<Form className="models-form" onSubmit={submit}>
-				{props.children}
-				{error !== undefined && <Problem error={error} />}
-				<div className="actions">
+		<Dialog
+			open
+			onClose={props.onClose}
+			title={props.title}
+			actions={
+				<>
 					{props.more}
 					<Button onPress={props.onClose}>Cancel</Button>
-					<Button look="main" type="submit" isDisabled={busy || !props.ready}>
+					<Button
+						look={props.danger ? "danger" : "main"}
+						type="submit"
+						form={form}
+						isDisabled={busy || !props.ready}
+					>
 						{busy ? props.sending : props.send}
 					</Button>
-				</div>
+				</>
+			}
+		>
+			<Form
+				id={form}
+				className="grid grid-cols-[minmax(0,1fr)] gap-4 [&_a]:underline [&_a]:underline-offset-3"
+				onSubmit={submit}
+			>
+				{props.children}
+				{error !== undefined && <Problem error={error} />}
 			</Form>
 		</Dialog>
 	);
@@ -197,6 +215,7 @@ export function EditDialog({ model, onClose }: { model: Model; onClose: () => vo
 				model.edited && (
 					<Button
 						look="bare"
+						className="mr-auto"
 						onPress={() => {
 							onClose();
 							void act(undoEdits(model.id), `${model.label} is back to what the catalog says.`);
@@ -207,9 +226,9 @@ export function EditDialog({ model, onClose }: { model: Model; onClose: () => vo
 				)
 			}
 		>
-			<p className="quiet mono">{model.id}</p>
+			<p className="wrap-anywhere font-mono text-muted-foreground text-xs">{model.id}</p>
 			<Field label="Name" value={now.label} onChange={(label) => setNow({ ...now, label })} maxLength={100} />
-			<div className="pair">
+			<div className="grid gap-4 sm:grid-cols-2">
 				{text("context", "Longest input, in tokens")}
 				<Select
 					label="How capable"
@@ -219,9 +238,11 @@ export function EditDialog({ model, onClose }: { model: Model; onClose: () => vo
 				/>
 			</div>
 			{!model.local && (
-				<fieldset>
-					<legend>Dollars per million tokens. Leave empty what you don't know.</legend>
-					<div className="pair">
+				<fieldset className="border-t pt-4">
+					<legend className="float-left mb-3 w-full text-muted-foreground">
+						Dollars per million tokens. Leave empty what you don't know.
+					</legend>
+					<div className="grid gap-4 clear-both sm:grid-cols-2">
 						{text("input", "Input")}
 						{text("output", "Output")}
 						{text("cacheRead", "Input read from cache")}
@@ -229,7 +250,7 @@ export function EditDialog({ model, onClose }: { model: Model; onClose: () => vo
 					</div>
 				</fieldset>
 			)}
-			<div className="can">
+			<div className="flex flex-wrap gap-x-6 gap-y-3 border-t pt-4">
 				{(["tools", "images", "thinking"] as const).map((field) => (
 					<Switch key={field} on={now[field]} onChange={(on) => setNow({ ...now, [field]: on })}>
 						{{ tools: "Can use tools", images: "Can see images", thinking: "Can think first" }[field]}

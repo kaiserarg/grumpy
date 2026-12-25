@@ -1,11 +1,13 @@
 // A new build has to earn its place: the same model, prompts and machine as the build in use, each twice.
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename } from "node:path";
-import type { Trial, TrialSide } from "../../shared/engine.ts";
+import type { Format, Trial, TrialSide } from "../../shared/engine.ts";
 import type { Hub } from "../hub.ts";
 import { type BuildRow, engineRow, holdBuild, type Runnable, runnable } from "./builds.ts";
 import { Failed } from "./process.ts";
+import type { Recipe } from "./recipe.ts";
+import { startOf } from "./runner.ts";
 import { runFolder, startServer } from "./server.ts";
 
 export const prompts: { ask: string; right: RegExp }[] = [
@@ -43,15 +45,15 @@ const percent = (part: number) => `${Math.round(Math.abs(part) * 100)}%`;
 const speed = (value: number) => (value < 100 ? value.toFixed(1) : String(Math.round(value)));
 
 /** One start of one build: three answers, then three measurements. */
-async function round(build: Runnable, model: string, folder: string, signal: AbortSignal): Promise<Round> {
+async function round(build: Runnable, model: Model, folder: string, signal: AbortSignal): Promise<Round> {
 	const late = AbortSignal.timeout(patience.round);
 	const server = await startServer({
-		server: build.server,
-		env: build.env,
-		model,
 		// A full-length context can take more memory than the model.
 		// Half the processor: when one thread waits for a busy core, all the others wait for it.
-		args: ["--ctx-size", "4096", "--threads", String(Math.max(1, Math.floor(availableParallelism() / 2)))],
+		...(await startOf(build, { id: "trial", path: model.path, context: 4096, args: [] }, [
+			"--threads",
+			String(Math.max(1, Math.floor(availableParallelism() / 2))),
+		])),
 		folder,
 		signal: AbortSignal.any([signal, late]),
 	});
@@ -70,6 +72,7 @@ async function round(build: Runnable, model: string, folder: string, signal: Abo
 		const answers: string[] = [];
 		for (const { ask: content } of prompts) {
 			const body = (await ask("/v1/chat/completions", {
+				model: server.model ?? "trial",
 				messages: [{ role: "user", content }],
 				temperature: 0,
 				seed: 1,
@@ -83,6 +86,10 @@ async function round(build: Runnable, model: string, folder: string, signal: Abo
 		const started = performance.now();
 		// Three, unless the machine is so slow that a person would wait for minutes.
 		while (samples.length < 3 && performance.now() - started < 30_000) {
+			if (build.recipe.start) {
+				samples.push(await timed(ask, server.model ?? "trial", samples.length));
+				continue;
+			}
 			const body = (await ask("/completion", {
 				prompt: toRead,
 				n_predict: 48,
@@ -110,6 +117,30 @@ async function round(build: Runnable, model: string, folder: string, signal: Abo
 	}
 }
 
+type Ask = (path: string, body: object) => Promise<Record<string, unknown>>;
+/** Speed by the clock, for engines that don't say it: one answer of a single token is reading, the rest is writing. */
+async function timed(ask: Ask, model: string, run: number) {
+	const once = async (part: string, most: number) => {
+		const started = performance.now();
+		const { usage } = (await ask("/v1/chat/completions", {
+			model,
+			// Another beginning each time, or the engine remembers what it read before.
+			messages: [{ role: "user", content: `Part ${run}${part}.\n${toRead}\nWhat happened next?` }],
+			temperature: 0,
+			max_tokens: most,
+		})) as { usage?: { prompt_tokens?: number; completion_tokens?: number } };
+		return { seconds: (performance.now() - started) / 1000, usage };
+	};
+	const short = await once("a", 1);
+	const long = await once("b", 48);
+	const writing = long.seconds - short.seconds;
+	const written = (Number(long.usage?.completion_tokens) || 0) - 1;
+	return {
+		prompt: (Number(short.usage?.prompt_tokens) || 0) / short.seconds,
+		output: writing > 0 && written > 0 ? written / writing : 0,
+	};
+}
+
 /** Free memory where the system says it plainly. macOS doesn't, so there we just try. */
 function freeMemory(): number {
 	try {
@@ -120,14 +151,18 @@ function freeMemory(): number {
 	}
 }
 
+type Model = { path: string; bytes: number };
 /** The smallest model that this engine runs: quick to load, and enough to see whether the engine works. */
-function modelFor(hub: Hub, engine: string): string | null {
-	const files = hub.db.all<{ path: string }>(
-		`SELECT path FROM local_files WHERE state = 'ready' AND (engine IS NULL OR engine = ?) AND file NOT LIKE '%mmproj%'
+function modelFor(hub: Hub, engine: string, recipe: Recipe): Model | null {
+	const files = hub.db.all<Model & { format: Format }>(
+		`SELECT path, bytes, coalesce(json_extract(meta, '$.format'), 'gguf') AS format FROM local_files
+		WHERE state = 'ready' AND (engine = ?1 OR (engine IS NULL AND ?2)) AND file NOT LIKE '%mmproj%'
 		ORDER BY engine IS NULL, bytes`,
 		engine,
+		// One that knows only some models would fail with any other, which says nothing about the build.
+		recipe.picky ? 0 : 1,
 	);
-	return files.find((file) => existsSync(file.path))?.path ?? null;
+	return files.find((file) => recipe.formats.includes(file.format) && existsSync(file.path)) ?? null;
 }
 
 const isRight = (rounds: Round[], index: number) =>
@@ -187,10 +222,11 @@ export async function tryBuild(
 	line: (text: string) => void,
 ): Promise<Trial> {
 	const engine = engineRow(hub, build.engine);
-	const model = modelFor(hub, engine.id);
+	const at = runnable(hub, build)!;
+	const model = modelFor(hub, engine.id, at.recipe);
 	const base = {
 		at: hub.now().toISOString(),
-		model: model && basename(model),
+		model: model && basename(model.path),
 		prompts: prompts.length,
 		next: null,
 		current: null,
@@ -201,11 +237,11 @@ export async function tryBuild(
 	if (!model)
 		return untried(
 			hub.db.get("SELECT 1 FROM local_files WHERE state = 'ready'")
-				? "It starts. It wasn't tried with a model, because each one here is set to another engine. Choose this one for a model, then try it again."
+				? "It starts. It wasn't tried with a model, because each one here is set to another engine or isn't for this one. Choose this one for a model, then try it again."
 				: "It starts. It wasn't tried with a model, because there is none here yet.",
 		);
-	const needs = statSync(model).size * 1.2 + 5e8;
-	if (freeMemory() < needs)
+	const needs = model.bytes * 1.2 + 5e8;
+	if (!at.recipe.spills && freeMemory() < needs)
 		return untried(
 			`It starts. It wasn't tried with a model: that needs ${(needs / 1e9).toFixed(1)} GB of free memory. Stop a running model, then try it again.`,
 		);
@@ -215,7 +251,7 @@ export async function tryBuild(
 			? hub.db.get<BuildRow>("SELECT * FROM builds WHERE id = ? AND path IS NOT NULL", engine.current_build)
 			: undefined;
 	const sides = {
-		next: { at: runnable(hub, build)!, rounds: [] as Round[], problem: "", slow: false },
+		next: { at, rounds: [] as Round[], problem: "", slow: false },
 		current: currentRow
 			? { at: runnable(hub, currentRow)!, rounds: [] as Round[], problem: "", slow: false }
 			: null,

@@ -1,6 +1,7 @@
-import { DotsThree } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
+import { EllipsisIcon } from "lucide-react";
 import { useDeferredValue, useEffect, useState } from "react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Engine, Machine as EngineMachine, RecipeInfo } from "../../../shared/engine.ts";
 import type { Fit, LocalFile, Machine } from "../../../shared/local.ts";
 import { api, read, useLive } from "../../lib/data.ts";
@@ -15,14 +16,15 @@ import {
 	Menu,
 	Meter,
 	Problem,
+	Section,
 	Select,
 	type State,
 	say,
 } from "../../ui/index.tsx";
-import { act } from "./data.ts";
+import { act, note, num, rows } from "./data.ts";
 import { Ask } from "./dialogs.tsx";
 import { FirstEngine } from "./FirstEngine.tsx";
-import { runs, runsOn } from "./runsOn.ts";
+import { enginesFor, logLook, runs, runsOn } from "./runsOn.ts";
 
 export const useFiles = () => useLive(["files"], ["files", "models"], () => read(api.files.$get()));
 
@@ -32,12 +34,12 @@ const fits: Record<Fit["verdict"], [State, string]> = {
 	big: ["halt", "Too big"],
 };
 function Fits({ fit }: { fit: Fit | null }) {
-	if (!fit) return <span className="quiet">Not known</span>;
+	if (!fit) return <span className="text-muted-foreground">Not known</span>;
 	const [state, word] = fits[fit.verdict];
 	return (
 		<>
 			<Lamp state={state}>{word}</Lamp>
-			<small>{fit.note}</small>
+			<p className={note}>{fit.note}</p>
 		</>
 	);
 }
@@ -56,7 +58,6 @@ export function Files({
 	recipes,
 	machines,
 	onGet,
-	onOwn,
 }: {
 	machine: Machine;
 	files: LocalFile[];
@@ -66,76 +67,74 @@ export function Files({
 	recipes: RecipeInfo[];
 	machines: Record<string, EngineMachine>;
 	onGet: () => void;
-	onOwn: () => void;
 }) {
 	const [open, setOpen] = useState<{ what: "settings" | "log" | "remove"; id: string }>();
 	const opened = files.find((file) => file.id === open?.id);
 	const close = () => setOpen(undefined);
 	return (
-		<div className="models-part">
-			<div className="head">
-				<h3>Model files</h3>
-				<div className="buttons">
-					<Button small onPress={onOwn}>
-						Use a file I have
-					</Button>
-					<Button small onPress={onGet}>
-						Get a model
-					</Button>
-				</div>
-			</div>
-			{files.length === 0 ? (
-				<p className="quiet">
-					No model files yet. Get one from Hugging Face, and the hub runs it on its own engine. This machine
-					has {memory(machine)}.
-				</p>
-			) : (
-				<table className="table models-files">
-					<thead>
-						<tr>
-							<th>Model</th>
-							<th>This machine</th>
-							<th>Engine</th>
-							<th>State</th>
-							<th>
-								<span className="sr">Change it</span>
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{files.map((file) => (
-							<FileRow
-								key={file.id}
-								file={file}
-								engines={engines ?? []}
-								onOpen={(what) => setOpen({ what, id: file.id })}
-							/>
-						))}
-					</tbody>
-				</table>
-			)}
-			{files.length > 0 && <IdleChoice minutes={idleMinutes} />}
+		<Section title="Model files" note={`This machine has ${memory(machine)}.`}>
 			{files.length > 0 && engines && <FirstEngine engines={engines} recipes={recipes} machines={machines} />}
+			{files.length === 0 ? (
+				<Empty
+					action={
+						<Button look="main" onPress={onGet}>
+							Get a model
+						</Button>
+					}
+				>
+					No model files yet. Get one from Hugging Face, and the hub runs it on its own engine.
+				</Empty>
+			) : (
+				<>
+					<Table stacks className={`lg:table-fixed ${rows}`} data-slot="files">
+						<TableHeader>
+							<TableRow>
+								<TableHead className="w-[21%]">Model</TableHead>
+								<TableHead className="w-[22%]">State</TableHead>
+								<TableHead>On this machine</TableHead>
+								<TableHead className="w-52">Engine</TableHead>
+								<TableHead className="w-30">
+									<span className="sr-only">Change it</span>
+								</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{files.map((file) => (
+								<FileRow
+									key={file.id}
+									file={file}
+									engines={engines ?? []}
+									recipes={recipes}
+									onOpen={(what) => setOpen({ what, id: file.id })}
+								/>
+							))}
+						</TableBody>
+					</Table>
+					<IdleChoice minutes={idleMinutes} />
+				</>
+			)}
 			{opened && open?.what === "settings" && <FileSettings file={opened} onClose={close} />}
 			{opened && open?.what === "log" && <FileLog file={opened} onClose={close} />}
 			{opened && open?.what === "remove" && <RemoveFile file={opened} onClose={close} />}
-		</div>
+		</Section>
 	);
 }
 
 function FileRow({
 	file,
 	engines,
+	recipes,
 	onOpen,
 }: {
 	file: LocalFile;
 	engines: Engine[];
+	recipes: RecipeInfo[];
 	onOpen: (what: "settings" | "log" | "remove") => void;
 }) {
 	const param = { id: file.id };
 	const [state, word] = runs(file);
 	const busy = file.run.state === "on" || file.run.state === "starting";
-	const on = runsOn(file, engines);
+	const on = runsOn(file, engines, recipes);
 	// It didn't start, and the engine has a build that was good before this one.
 	const before =
 		file.run.state === "failed" && !file.pinnedBuild
@@ -144,14 +143,16 @@ function FileRow({
 	const cancel = () =>
 		act(read(api.files[":id"].$delete({ param })), `The download of ${file.label} was cancelled.`);
 	return (
-		<tr>
-			<td>
-				<strong>{file.label}</strong>
-				<small>{[file.quant, bytes(file.bytes)].filter(Boolean).join(", ")}</small>
-			</td>
-			<td>{file.state === "downloading" ? null : <Fits fit={file.fit} />}</td>
-			<td>{file.state === "ready" && <EngineChoice file={file} engines={engines} />}</td>
-			<td>
+		<TableRow>
+			<TableCell>
+				<strong className="wrap-anywhere font-medium">{file.label}</strong>
+				<p className={note}>
+					{[file.quant && !file.label.includes(file.quant) && file.quant, bytes(file.bytes)]
+						.filter(Boolean)
+						.join(", ")}
+				</p>
+			</TableCell>
+			<TableCell>
 				{file.state === "downloading" ? (
 					<Meter
 						label="Downloading"
@@ -161,15 +162,16 @@ function FileRow({
 				) : file.state === "failed" ? (
 					<>
 						<Lamp state="halt">{file.got < file.bytes ? "Download stopped" : "Can't be used"}</Lamp>
-						{file.error && <small>{file.error}</small>}
+						{file.error && <p className={note}>{file.error}</p>}
 					</>
 				) : (
 					<>
 						<Lamp state={state}>{word}</Lamp>
-						{file.run.why && <small>{file.run.why}</small>}
+						{file.run.why && <p className={note}>{file.run.why}</p>}
 						{on && before && (
 							<Button
 								small
+								className="mt-1.5!"
 								onPress={() =>
 									act(
 										read(api.engines[":id"].back.$post({ param: { id: on.engine.id } })),
@@ -180,12 +182,18 @@ function FileRow({
 								Go back to {before.label}
 							</Button>
 						)}
-						{file.run.since && busy && <small>Since {ago(file.run.since)}</small>}
+						{file.run.since && busy && <p className={note}>Since {ago(file.run.since)}</p>}
 					</>
 				)}
-			</td>
-			<td className="do">
-				<div>
+			</TableCell>
+			<TableCell className="max-md:w-full">
+				{(file.state === "ready" || file.fit) && <Fits fit={file.fit} />}
+			</TableCell>
+			<TableCell className="min-w-0">
+				{file.state === "ready" && <EngineChoice file={file} engines={engines} recipes={recipes} />}
+			</TableCell>
+			<TableCell className="max-md:ml-auto">
+				<div className="flex items-center justify-end gap-1">
 					{file.state === "downloading" && (
 						<Button small onPress={cancel}>
 							Cancel
@@ -214,7 +222,7 @@ function FileRow({
 						<Menu
 							button={
 								<IconButton small label={`More for ${file.label}`}>
-									<DotsThree size={18} weight="bold" />
+									<EllipsisIcon />
 								</IconButton>
 							}
 							items={[
@@ -229,18 +237,20 @@ function FileRow({
 						/>
 					)}
 				</div>
-			</td>
-		</tr>
+			</TableCell>
+		</TableRow>
 	);
 }
 
 const auto = "auto";
 /** Where a person says which engine runs a model: whatever works, one engine, or one build of it for good. */
-function EngineChoice({ file, engines }: { file: LocalFile; engines: Engine[] }) {
+function EngineChoice(props: { file: LocalFile; engines: Engine[]; recipes: RecipeInfo[] }) {
+	const { file, recipes } = props;
+	const engines = enginesFor(file, props.engines, recipes);
 	const first = engines.find((engine) => engine.current);
-	const on = runsOn(file, engines);
+	const on = runsOn(file, engines, recipes);
 	if (!engines.some((engine) => engine.builds.some((build) => build.state === "ready")))
-		return <span className="quiet">None yet</span>;
+		return <span className="text-muted-foreground">None yet</span>;
 	const nameOf = (engine: Engine) =>
 		engines.some((other) => other !== engine && other.name === engine.name)
 			? `${engine.name}, ${engine.follow.replace(/^\w+:/, "")}`
@@ -250,7 +260,7 @@ function EngineChoice({ file, engines }: { file: LocalFile; engines: Engine[] })
 		{
 			id: auto,
 			label: first ? `Automatic (${nameOf(first)})` : "Automatic",
-			note: "The first engine below that has a build in use.",
+			note: "The first below that has a build in use.",
 		},
 		...engines.flatMap((engine) => [
 			{
@@ -279,6 +289,8 @@ function EngineChoice({ file, engines }: { file: LocalFile; engines: Engine[] })
 			<Select
 				label={`Engine for ${file.label}`}
 				hideLabel
+				small
+				className="-mt-1 min-w-0 pointer-coarse:mt-0"
 				options={options}
 				value={value}
 				onChange={(chosen) => {
@@ -289,13 +301,13 @@ function EngineChoice({ file, engines }: { file: LocalFile; engines: Engine[] })
 					);
 				}}
 			/>
-			<small>
+			<p className={note}>
 				{on?.build
 					? file.pinnedBuild
 						? "Pinned to this build"
 						: on.build.label
 					: "It has no build in use yet"}
-			</small>
+			</p>
 		</>
 	);
 }
@@ -310,11 +322,13 @@ function IdleChoice({ minutes }: { minutes: number }) {
 				? `After ${one / 60} ${one === 60 ? "hour" : "hours"}`
 				: `After ${one} minutes`;
 	return (
-		<div className="models-idle">
-			<span className="quiet">Take a model out of memory when nobody uses it</span>
+		<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+			<span className="text-muted-foreground">Take a model out of memory when nobody uses it</span>
 			<Select
 				label="Take a model out of memory when nobody uses it"
 				hideLabel
+				small
+				className="w-40"
 				options={[...new Set([...known, minutes])].map((one) => ({ id: String(one), label: words(one) }))}
 				value={String(minutes)}
 				onChange={(chosen) => act(read(api.files.idle.$put({ json: { minutes: Number(chosen) } })))}
@@ -326,6 +340,7 @@ function IdleChoice({ minutes }: { minutes: number }) {
 function RemoveFile({ file, onClose }: { file: LocalFile; onClose: () => void }) {
 	return (
 		<Ask
+			danger
 			title={`Remove ${file.label}?`}
 			send="Remove"
 			sending="Removing"
@@ -341,7 +356,7 @@ function RemoveFile({ file, onClose }: { file: LocalFile; onClose: () => void })
 					? `The file is deleted, which frees ${bytes(file.bytes)}. You can get it again from Hugging Face.`
 					: "It leaves this list. The file stays where it is."}
 			</p>
-			{!file.repo && <p className="quiet mono models-path">{file.path}</p>}
+			{!file.repo && <p className="wrap-anywhere font-mono text-muted-foreground text-xs">{file.path}</p>}
 		</Ask>
 	);
 }
@@ -362,7 +377,7 @@ function FileLog({ file, onClose }: { file: LocalFile; onClose: () => void }) {
 				<Problem error={log.error} />
 			) : (
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to get there
-				<pre className="models-log" role="log" tabIndex={0} aria-label="Log">
+				<pre className={logLook} role="log" tabIndex={0} aria-label="Log">
 					{log.data?.lines.join("\n") || "It hasn't run since the hub started."}
 				</pre>
 			)}
@@ -432,13 +447,13 @@ export function OwnFile({ onClose }: { onClose: () => void }) {
 			onClose={onClose}
 		>
 			<Field
-				label="Path of the .gguf file"
+				label="Path of the file or folder"
 				mono
 				autoFocus
 				value={path}
 				onChange={setPath}
 				placeholder="/home/you/models/model.gguf"
-				help="It stays where it is."
+				help="A .gguf or .basalt file, a folder with safetensors or MLX files, or the strata-….json that Strata made. It stays where it is."
 			/>
 		</Ask>
 	);
@@ -484,39 +499,45 @@ export function GetModel({ machine, onClose }: { machine: Machine; onClose: () =
 					{found.error ? (
 						<Problem error={found.error} retry={() => void found.refetch()} />
 					) : !query ? null : !found.data ? (
-						<p className="quiet">Searching</p>
+						<p className="text-muted-foreground">Searching</p>
 					) : found.data.repos.length === 0 ? (
 						<Empty>Nothing on Hugging Face matches "{query}".</Empty>
 					) : (
-						<table className="table models-repos">
-							<thead>
-								<tr>
-									<th>Repository</th>
-									<th className="num">Downloads</th>
-									<th className="when">Changed</th>
-								</tr>
-							</thead>
-							<tbody>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Repository</TableHead>
+									<TableHead className={num}>Downloads</TableHead>
+									<TableHead className={`${num} max-sm:hidden`}>Changed</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
 								{found.data.repos.map((one) => (
-									<tr key={one.repo}>
-										<td>
+									<TableRow key={one.repo}>
+										<TableCell>
 											{one.gated ? (
 												<>
 													{one.repo}
-													<small>Its owner asks for a sign-in on Hugging Face.</small>
+													<p className={note}>Its owner asks for a sign-in on Hugging Face.</p>
 												</>
 											) : (
-												<Button look="bare" className="models-link" onPress={() => setRepo(one.repo)}>
+												<Button
+													look="bare"
+													className="-mx-2 h-auto min-h-7 max-w-full whitespace-normal wrap-anywhere px-2 py-1 text-left font-medium"
+													onPress={() => setRepo(one.repo)}
+												>
 													{one.repo}
 												</Button>
 											)}
-										</td>
-										<td className="num">{short(one.downloads)}</td>
-										<td className="when">{one.updated ? ago(one.updated) : "–"}</td>
-									</tr>
+										</TableCell>
+										<TableCell className={num}>{short(one.downloads)}</TableCell>
+										<TableCell className={`${num} max-sm:hidden`}>
+											{one.updated ? ago(one.updated) : "–"}
+										</TableCell>
+									</TableRow>
 								))}
-							</tbody>
-						</table>
+							</TableBody>
+						</Table>
 					)}
 				</>
 			)}
@@ -538,32 +559,34 @@ function RepoFiles({ repo, onClose }: { repo: string; onClose: () => void }) {
 		);
 	};
 	if (error) return <Problem error={error} retry={() => void refetch()} />;
-	if (!data) return <p className="quiet">Reading what each file needs</p>;
+	if (!data) return <p className="text-muted-foreground">Reading what each file needs</p>;
 	if (!data.files.length) return <Empty>There are no model files in this repository.</Empty>;
 	return (
-		<table className="table models-repo-files">
-			<thead>
-				<tr>
-					<th>Size</th>
-					<th>This machine</th>
-					<th>
-						<span className="sr">Download</span>
-					</th>
-				</tr>
-			</thead>
-			<tbody>
+		<Table>
+			<TableHeader>
+				<TableRow>
+					<TableHead>Size</TableHead>
+					<TableHead>This machine</TableHead>
+					<TableHead>
+						<span className="sr-only">Download</span>
+					</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
 				{data.files.map((one) => (
-					<tr key={one.file}>
-						<td>
-							<strong>{bytes(one.bytes)}</strong>
-							<small title={one.file}>{one.quant ?? one.file}</small>
-						</td>
-						<td>
+					<TableRow key={one.file}>
+						<TableCell>
+							<strong className="wrap-anywhere font-medium">{bytes(one.bytes)}</strong>
+							<p className={note} title={one.file}>
+								{one.quant ?? one.file}
+							</p>
+						</TableCell>
+						<TableCell>
 							<Fits fit={one.fit} />
-						</td>
-						<td className="num">
+						</TableCell>
+						<TableCell className={num}>
 							{one.have ? (
-								<span className="quiet">On the list</span>
+								<span className="text-muted-foreground">On the list</span>
 							) : (
 								<Button
 									small
@@ -573,11 +596,11 @@ function RepoFiles({ repo, onClose }: { repo: string; onClose: () => void }) {
 									{one.fit?.verdict === "big" ? "Download anyway" : "Download"}
 								</Button>
 							)}
-						</td>
-					</tr>
+						</TableCell>
+					</TableRow>
 				))}
-			</tbody>
-		</table>
+			</TableBody>
+		</Table>
 	);
 }
 

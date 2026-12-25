@@ -1,8 +1,8 @@
 import { type Context, Hono } from "hono";
 import { stream } from "hono/streaming";
-import { By, Filter, Measure, Range } from "../../shared/usage.ts";
+import { By, Filter, Measure, Range, type UsageAnswer } from "../../shared/usage.ts";
 import type { Hub } from "../hub.ts";
-import { csv, overTime, requestDetail, requests, rightNow, totals } from "../quota/report.ts";
+import { before, csv, overTime, requestDetail, requests, rightNow, spent, totals } from "../quota/report.ts";
 
 const wrong = { error: "The hub doesn't know one of these filters." };
 const filterOf = (c: Context) =>
@@ -16,10 +16,13 @@ export const usageRoutes = (hub: Hub) =>
 			const by = By.safeParse(c.req.query("by") ?? "model");
 			const measure = Measure.safeParse(c.req.query("measure") ?? "paid");
 			if (!range.success || !by.success || !measure.success) return c.json(wrong, 400);
-			return c.json({
+			const answer: UsageAnswer = {
 				...overTime(hub, range.data, by.data, measure.data),
 				totals: totals(hub, range.data),
-			});
+				before: before(hub, range.data),
+				spent: spent(hub, range.data, by.data, measure.data),
+			};
+			return c.json(answer);
 		})
 		.get("/requests", (c) => {
 			const filter = filterOf(c);

@@ -50,11 +50,21 @@ function mark(lines: Line[]) {
 			while (end < most - start && cut.text.at(-1 - end) === add.text.at(-1 - end)) end++;
 			// Lines with next to nothing in common are plain replacements.
 			if ((start + end) * 3 < Math.max(cut.text.length, add.text.length)) continue;
+			// Whole words: that "const" and "let" end alike is no news.
+			while (start > 0 && word(cut.text, add.text, start)) start--;
+			while (end > 0 && word(cut.text, add.text, -end)) end--;
 			cut.differs = [start, cut.text.length - end];
 			add.differs = [start, add.text.length - end];
 		}
 	}
 }
+
+/** Whether a word goes on across this place in either text. Counted from the end when negative. */
+const word = (one: string, other: string, at: number) =>
+	[one, other].some((text) => {
+		const place = at < 0 ? text.length + at : at;
+		return /^\w\w$/.test(text.slice(Math.max(0, place - 1), place + 1));
+	});
 
 /** Lines cut and the lines added right after them. */
 function blocks(lines: Line[]): [Line[], Line[]][] {

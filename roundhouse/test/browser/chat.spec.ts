@@ -163,7 +163,7 @@ test("a 20,000 word answer stays smooth, and leaves a reader where they are", as
 		}).observe({ entryTypes: ["longtask"] });
 	});
 	await ask(page, "write:20000");
-	const scroll = page.locator(".chat-scroll");
+	const scroll = page.locator("[data-slot=chat-scroll]");
 	const left = () => scroll.evaluate((at) => at.scrollHeight - at.scrollTop - at.clientHeight);
 	await expect.poll(() => scroll.evaluate((at) => at.scrollHeight)).toBeGreaterThan(6000);
 	await expect.poll(left).toBeLessThan(400);
@@ -195,7 +195,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 			await expect(page.getByText("Best at code for you")).toBeVisible();
 			await sound(page);
 			if (width === 390) {
-				await page.getByRole("button", { name: "Conversations" }).click();
+				await page.getByRole("button", { name: "Menu" }).click();
 				await expect(page.getByRole("link", { name: /Basel/ })).toBeVisible();
 				await sound(page);
 				await page.getByRole("link", { name: /Basel/ }).click();

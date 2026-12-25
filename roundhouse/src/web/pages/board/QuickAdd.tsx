@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Input, Label, TextField } from "react-aria-components";
 import { api, queries, read } from "../../lib/data.ts";
-import { Problem } from "../../ui/index.tsx";
+import { Field, Problem } from "../../ui/index.tsx";
 
 /** Type, Enter, type the next one. Escape when done. */
 export function QuickAdd({ project, onClose }: { project: string; onClose: () => void }) {
@@ -27,25 +26,25 @@ export function QuickAdd({ project, onClose }: { project: string; onClose: () =>
 	};
 	return (
 		<form
-			className="board-add"
+			className="mx-2 mt-1 mb-1.5 grid gap-1.5 rounded-lg border bg-card p-2 @max-4xl:mx-4"
 			onSubmit={(event) => {
 				event.preventDefault();
 				void add();
 			}}
 		>
-			<TextField
-				className="field"
+			<Field
+				label="New task"
+				hideLabel
+				placeholder="What should be done?"
+				enterKeyHint="done"
 				value={title}
 				onChange={setTitle}
 				maxLength={200}
 				autoFocus
 				onKeyDown={(event) => event.key === "Escape" && onClose()}
 				onBlur={() => !title.trim() && onClose()}
-			>
-				<Label className="sr">New task</Label>
-				<Input className="input" placeholder="What should be done?" enterKeyHint="done" />
-			</TextField>
-			<p role="status">
+			/>
+			<p role="status" className="px-0.5 text-muted-foreground text-xs">
 				{added === null
 					? "Enter adds it. Open the task to say more."
 					: `${added} is added at the end. Type the next one, or press Escape.`}

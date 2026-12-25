@@ -1,6 +1,7 @@
 // Adding or changing a limit. The dialog says in one sentence what will happen.
 import { type FormEvent, useId, useState } from "react";
 import { Link } from "react-router";
+import { Label } from "@/components/ui/label";
 import {
 	amountOf,
 	type NewQuota,
@@ -120,6 +121,7 @@ export function LimitDialog({ draft, onClose }: { draft: Draft; onClose: () => v
 	return (
 		<Dialog
 			open
+			wide
 			onClose={onClose}
 			title={quota ? "Change limit" : "Add a limit"}
 			actions={
@@ -131,8 +133,8 @@ export function LimitDialog({ draft, onClose }: { draft: Draft; onClose: () => v
 				</>
 			}
 		>
-			<form id={form} className="usage-form" onSubmit={save}>
-				{draft.why && <p className="quiet wide">{draft.why}</p>}
+			<form id={form} className="grid gap-x-5 gap-y-4 sm:grid-cols-2" onSubmit={save}>
+				{draft.why && <p className="col-span-full text-muted-foreground">{draft.why}</p>}
 				<Select
 					label="Limit"
 					options={things}
@@ -151,7 +153,7 @@ export function LimitDialog({ draft, onClose }: { draft: Draft; onClose: () => v
 						placeholder={scopes.data && !choices.length ? `No ${pick}s yet` : "Choose one"}
 					/>
 				) : (
-					<span />
+					<span className="max-sm:hidden" />
 				)}
 				<Field
 					label={`Amount, in ${unit}`}
@@ -161,16 +163,16 @@ export function LimitDialog({ draft, onClose }: { draft: Draft; onClose: () => v
 					autoFocus
 					help={draft.most ? `The most so far: ${amountOf(unit, draft.most)}.` : undefined}
 				/>
-				<div className="field">
-					<span className="label">Counted in</span>
+				<div className="grid content-start justify-items-start gap-1.5">
+					<Label elementType="span">Counted in</Label>
 					<Choice label="Counted in" options={units} value={unit} onChange={setUnit} />
 				</div>
-				<div className="field">
-					<span className="label">Over</span>
+				<div className="grid content-start justify-items-start gap-1.5">
+					<Label elementType="span">Over</Label>
 					<Choice label="Over" options={spans} value={span} onChange={setSpan} />
 				</div>
-				<div className="field">
-					<span className="label">When it is reached</span>
+				<div className="grid content-start justify-items-start gap-1.5">
+					<Label elementType="span">When it is reached</Label>
 					<Choice
 						label="When it is reached"
 						options={[
@@ -191,17 +193,20 @@ export function LimitDialog({ draft, onClose }: { draft: Draft; onClose: () => v
 					/>
 				)}
 				<Field label="Name (optional)" value={label} onChange={setLabel} maxLength={80} />
-				<p className="wide sentence" aria-live="polite">
+				<p className="col-span-full rounded-lg bg-muted px-3 py-2.5" aria-live="polite">
 					{sentence()}
 				</p>
 				{plan && unread && (
-					<p className="wide">
+					<p className="col-span-full">
 						{about}'s use isn't counted yet, because the hub doesn't read its logs.{" "}
-						<Link to="/settings">Turn that on in Settings</Link>.
+						<Link to="/settings" className="underline underline-offset-3">
+							Turn that on in Settings
+						</Link>
+						.
 					</p>
 				)}
 				{error && (
-					<div className="wide">
+					<div className="col-span-full">
 						<Problem error={error} />
 					</div>
 				)}

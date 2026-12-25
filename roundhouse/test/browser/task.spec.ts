@@ -158,17 +158,18 @@ test("comment on a line, send the work back, and find an older try", async ({ pa
 	await file.getByRole("button", { name: "6", exact: true }).last().click();
 	await page.keyboard.type("Use the block size from the header.");
 	await file.getByRole("button", { name: "Add comment" }).click();
-	await expect(file.locator(".remark")).toHaveText("Use the block size from the header.");
+	await expect(file.locator("[data-slot=remark]")).toHaveText("Use the block size from the header.");
 	await page.getByRole("radio", { name: "Side by side" }).press("Space");
-	await expect(file.locator(".remark")).toHaveCount(1);
+	await expect(file.locator("[data-slot=remark]")).toHaveCount(1);
 	// By keyboard, for the whole file. A reload loses nothing.
 	await file.getByRole("button", { name: "Comment on src/resume.ts" }).press("Enter");
 	await page.keyboard.type("Say what a block is.");
 	await file.getByRole("button", { name: "Add comment" }).press("Enter");
 	await page.reload();
-	await expect(file.locator(".remark")).toHaveCount(2);
+	await expect(file.locator("[data-slot=remark]")).toHaveCount(2);
 
-	await review.getByRole("button", { name: "Send back with 2 comments" }).click();
+	await expect(review).toContainText("2 comments to send back with the work.");
+	await page.getByRole("button", { name: "Send back with 2 comments" }).click();
 	const dialog = page.getByRole("dialog");
 	await dialog.getByLabel("What should change").fill("Nearly there.");
 	await sound(page);
@@ -180,7 +181,7 @@ test("comment on a line, send the work back, and find an older try", async ({ pa
 	expect(note).toMatch(/^Nearly there\.\n\nsrc\/resume\.ts, line 6: `.+`\nUse the block size/);
 	expect(note).toContain("src/resume.ts: Say what a block is.");
 	await expect(review).toHaveCount(0);
-	await expect(page.locator(".remark")).toHaveCount(0);
+	await expect(page.locator("[data-slot=remark]")).toHaveCount(0);
 
 	await page.getByRole("tab", { name: "What it did" }).click();
 	await expect(page.getByRole("log")).toContainText("The rounding was the wrong way.");

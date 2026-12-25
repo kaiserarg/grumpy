@@ -1,76 +1,104 @@
-// The parts every page is made of. Behavior is React Aria's; the look is ui.css. See docs/look.md.
-import { CaretDown, Minus, Plus, X } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+// The app's own parts, put together from shadcn's in components/ui. Pages take what they need from both. See docs/look.md.
+import { cn } from "cn";
 import {
-	Button as AriaButton,
+	CircleAlertIcon,
+	CircleCheckIcon,
+	CircleDashedIcon,
+	CircleXIcon,
+	LoaderCircleIcon,
+	MinusIcon,
+	PlusIcon,
+} from "lucide-react";
+import { type ReactNode, useId } from "react";
+import {
 	type ButtonProps as AriaButtonProps,
-	Dialog as AriaDialog,
-	Menu as AriaMenu,
-	Select as AriaSelect,
-	Switch as AriaSwitch,
-	Tabs as AriaTabs,
 	TextField as AriaTextField,
 	type TextFieldProps as AriaTextFieldProps,
-	UNSTABLE_Toast as AriaToast,
-	UNSTABLE_ToastContent as AriaToastContent,
-	ComboBox,
 	FieldError,
 	Group,
-	Heading,
-	Input,
 	type Key,
-	Label,
-	ListBox,
-	ListBoxItem,
-	MenuItem,
-	MenuTrigger,
-	Modal,
-	ModalOverlay,
 	NumberField,
-	Popover,
-	SelectValue,
-	Tab,
-	TabList,
-	TabPanel,
 	Text,
-	TextArea,
-	UNSTABLE_ToastQueue as ToastQueue,
-	UNSTABLE_ToastRegion as ToastRegion,
-	ToggleButton,
-	ToggleButtonGroup,
-	Tooltip,
-	TooltipTrigger,
 } from "react-aria-components";
 import { Link } from "react-router";
-import "./ui.css";
+import { toast } from "sonner";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button as ShadButton } from "@/components/ui/button";
+import { Combobox, ComboboxContent, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
+import { DialogFooter, DialogHeader, DialogTitle, Dialog as ShadDialog } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { EmptyContent, EmptyDescription, Empty as ShadEmpty } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+	SelectItem,
+	SelectList,
+	SelectPopover,
+	SelectTrigger,
+	SelectValue,
+	Select as ShadSelect,
+} from "@/components/ui/select";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+import { Switch as ShadSwitch } from "@/components/ui/switch";
+import { Tabs as ShadTabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip";
 
-type Look = "main" | "danger" | "bare";
+const looks = { main: "default", danger: "destructive", bare: "ghost" } as const;
+type Look = keyof typeof looks;
 export type ButtonProps = Omit<AriaButtonProps, "className"> & {
 	look?: Look;
 	small?: boolean;
 	className?: string;
 };
 
-export function Button({ look, small, className = "", ...props }: ButtonProps) {
-	return <AriaButton {...props} className={`button ${look ?? ""} ${small ? "small" : ""} ${className}`} />;
+/** Fingers need more room than a mouse. */
+const touch = "pointer-coarse:min-h-10";
+
+export function Button({ look, small, className, ...props }: ButtonProps) {
+	return (
+		<ShadButton
+			{...props}
+			variant={look ? looks[look] : "outline"}
+			size={small ? "sm" : "default"}
+			className={cn(touch, className)}
+		/>
+	);
 }
 
 /** A button known by its icon. `label` is read out, and shown on hover. */
-export function IconButton({ label, children, look = "bare", ...props }: ButtonProps & { label: string }) {
+export function IconButton({
+	label,
+	children,
+	look = "bare",
+	small,
+	className,
+	...props
+}: ButtonProps & { label: string }) {
 	return (
 		<TooltipTrigger delay={500}>
-			<Button {...props} look={look} aria-label={label} className={`icon ${props.className ?? ""}`}>
+			<ShadButton
+				{...props}
+				variant={looks[look]}
+				size={small ? "icon-sm" : "icon"}
+				aria-label={label}
+				className={cn(touch, "pointer-coarse:min-w-10", className)}
+			>
 				{children}
-			</Button>
-			<Tooltip className="tip" offset={6}>
-				{label}
-			</Tooltip>
+			</ShadButton>
+			<Tooltip>{label}</Tooltip>
 		</TooltipTrigger>
 	);
 }
 
+const fieldLook = "group/field flex w-full flex-col gap-1.5";
+const helpLook = "text-xs/relaxed text-muted-foreground [&_a]:underline [&_a]:underline-offset-3";
+
 type FieldProps = Omit<AriaTextFieldProps, "className"> & {
 	label: string;
+	/** The label is only read out. */
+	hideLabel?: boolean;
 	help?: ReactNode;
 	placeholder?: string;
 	/** Many lines. */
@@ -78,28 +106,56 @@ type FieldProps = Omit<AriaTextFieldProps, "className"> & {
 	mono?: boolean;
 	/** What is wrong with it, in words. Marks the field too. */
 	wrong?: string;
+	className?: string;
 };
-export function Field({ label, help, placeholder, rows, mono, wrong, ...props }: FieldProps) {
-	const className = `input ${mono ? "mono" : ""}`;
+export function Field({
+	label,
+	hideLabel,
+	help,
+	placeholder,
+	rows,
+	mono,
+	wrong,
+	className,
+	...props
+}: FieldProps) {
+	const look = cn(mono && "font-mono md:text-[13px]", touch);
 	return (
-		<AriaTextField isInvalid={!!wrong} {...props} className="field">
-			<Label>{label}</Label>
+		<AriaTextField isInvalid={!!wrong} {...props} data-slot="field" className={cn(fieldLook, className)}>
+			<Label className={cn(hideLabel && "sr-only")}>{label}</Label>
 			{rows ? (
-				<TextArea className={className} rows={rows} placeholder={placeholder} />
+				<Textarea
+					className={look}
+					rows={rows}
+					placeholder={placeholder}
+					style={{ minHeight: `${rows * 1.43 + 1.1}rem` }}
+				/>
 			) : (
-				<Input className={className} placeholder={placeholder} />
+				<Input className={look} placeholder={placeholder} />
 			)}
 			{help && (
-				<Text slot="description" className="help">
+				<Text slot="description" className={helpLook}>
 					{help}
 				</Text>
 			)}
-			<FieldError className="wrong">{wrong}</FieldError>
+			<FieldError className="text-destructive text-xs/relaxed">{wrong}</FieldError>
 		</AriaTextField>
 	);
 }
 
 export type Option<K extends string = string> = { id: K; label: string; note?: string; disabled?: boolean };
+
+/** One line of a list or a menu: what it is, and a note under it. */
+const Entry = ({ label, note }: { label: string; note?: string }) => (
+	<span className="grid min-w-0 whitespace-normal py-0.5">
+		<Text slot="label">{label}</Text>
+		{note && (
+			<Text slot="description" className="text-muted-foreground! text-xs/snug">
+				{note}
+			</Text>
+		)}
+	</span>
+);
 
 export function Select<K extends string>(props: {
 	label: string;
@@ -108,44 +164,35 @@ export function Select<K extends string>(props: {
 	value: K | null;
 	onChange: (value: K) => void;
 	placeholder?: string;
+	small?: boolean;
+	className?: string;
 }) {
 	return (
-		<AriaSelect
-			className="field select"
+		<ShadSelect
+			className={cn(fieldLook, props.className)}
 			aria-label={props.hideLabel ? props.label : undefined}
 			value={props.value}
-			onChange={(key) => key !== null && props.onChange(key as K)}
+			onChange={(key: Key | null) => key !== null && props.onChange(key as K)}
 			placeholder={props.placeholder}
 		>
-			{!props.hideLabel && <Label className="label">{props.label}</Label>}
-			<AriaButton className="button">
-				<SelectValue>
-					{({ selectedText, defaultChildren, isPlaceholder }) =>
-						isPlaceholder ? defaultChildren : selectedText
-					}
-				</SelectValue>
-				<CaretDown size={14} aria-hidden />
-			</AriaButton>
-			<Popover className="popover">
-				<ListBox className="list" items={props.options}>
-					{(option) => (
-						<ListBoxItem
-							className="item"
-							id={option.id}
-							textValue={option.label}
-							isDisabled={option.disabled}
-						>
-							<Text slot="label">{option.label}</Text>
-							{option.note && (
-								<Text slot="description" elementType="small">
-									{option.note}
-								</Text>
-							)}
-						</ListBoxItem>
+			{!props.hideLabel && <Label elementType="span">{props.label}</Label>}
+			<SelectTrigger className={touch} size={props.small ? "sm" : "default"}>
+				<SelectValue className="min-w-0">
+					{({ selectedText, defaultChildren, isPlaceholder }) => (
+						<span className="truncate">{isPlaceholder ? defaultChildren : selectedText}</span>
 					)}
-				</ListBox>
-			</Popover>
-		</AriaSelect>
+				</SelectValue>
+			</SelectTrigger>
+			<SelectPopover className="max-w-[min(26rem,calc(100vw-1.5rem))] w-auto min-w-(--trigger-width)">
+				<SelectList items={props.options} className="p-1">
+					{(option) => (
+						<SelectItem id={option.id} textValue={option.label} isDisabled={option.disabled}>
+							<Entry label={option.label} note={option.note} />
+						</SelectItem>
+					)}
+				</SelectList>
+			</SelectPopover>
+		</ShadSelect>
 	);
 }
 
@@ -156,24 +203,26 @@ export function Stepper(props: {
 	min: number;
 	max: number;
 	onChange: (value: number) => void;
+	className?: string;
 }) {
+	const side = "rounded-none pointer-coarse:size-10";
 	return (
 		<NumberField
-			className="stepper"
+			className={cn("inline-flex items-center gap-2.5", props.className)}
 			value={props.value}
 			minValue={props.min}
 			maxValue={props.max}
 			onChange={(value) => !Number.isNaN(value) && value !== props.value && props.onChange(value)}
 		>
 			<Label>{props.label}</Label>
-			<Group className="box">
-				<AriaButton slot="decrement" className="button icon">
-					<Minus size={14} aria-hidden />
-				</AriaButton>
-				<Input className="number" />
-				<AriaButton slot="increment" className="button icon">
-					<Plus size={14} aria-hidden />
-				</AriaButton>
+			<Group className="flex h-8 items-center overflow-hidden rounded-lg border border-input focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40 pointer-coarse:h-10">
+				<ShadButton slot="decrement" variant="ghost" size="icon-sm" className={side}>
+					<MinusIcon aria-hidden />
+				</ShadButton>
+				<Input className="h-full w-8 rounded-none border-0 px-0 text-center font-medium focus-visible:ring-0" />
+				<ShadButton slot="increment" variant="ghost" size="icon-sm" className={side}>
+					<PlusIcon aria-hidden />
+				</ShadButton>
 			</Group>
 		</NumberField>
 	);
@@ -190,9 +239,10 @@ export function Suggest(props: {
 	mono?: boolean;
 	autoFocus?: boolean;
 }) {
+	const look = props.mono ? "font-mono md:text-[13px]" : "";
 	return (
-		<ComboBox
-			className="field"
+		<Combobox
+			className={fieldLook}
 			allowsCustomValue
 			menuTrigger="input"
 			autoFocus={props.autoFocus}
@@ -204,55 +254,52 @@ export function Suggest(props: {
 			defaultFilter={() => true}
 		>
 			<Label>{props.label}</Label>
-			<Input
-				className={`input ${props.mono ? "mono" : ""}`}
-				placeholder={props.placeholder}
-				spellCheck={false}
-			/>
+			<Input className={cn(look, touch)} placeholder={props.placeholder} spellCheck={false} />
 			{props.help && (
-				<Text slot="description" className="help">
+				<Text slot="description" className={helpLook}>
 					{props.help}
 				</Text>
 			)}
-			<Popover className="popover">
-				<ListBox className="list">
+			<ComboboxContent>
+				<ComboboxList>
 					{(option: { id: string }) => (
-						<ListBoxItem className={`item ${props.mono ? "mono" : ""}`} id={option.id} textValue={option.id}>
+						<ComboboxItem className={cn("break-all", look)} id={option.id} textValue={option.id}>
 							{option.id}
-						</ListBoxItem>
+						</ComboboxItem>
 					)}
-				</ListBox>
-			</Popover>
-		</ComboBox>
+				</ComboboxList>
+			</ComboboxContent>
+		</Combobox>
 	);
 }
 
 /** A button with a menu. The button is the first child. */
-export function Menu({ button, items }: { button: ReactNode; items: (Option & { onAction: () => void })[] }) {
+export function Menu({
+	button,
+	items,
+}: {
+	button: ReactNode;
+	items: (Option & { danger?: boolean; onAction: () => void })[];
+}) {
 	return (
-		<MenuTrigger>
+		<DropdownMenuTrigger>
 			{button}
-			<Popover className="popover">
-				<AriaMenu className="list" items={items}>
-					{(item) => (
-						<MenuItem
-							className="item"
-							id={item.id}
-							onAction={item.onAction}
-							isDisabled={item.disabled}
-							textValue={item.label}
-						>
-							<Text slot="label">{item.label}</Text>
-							{item.note && (
-								<Text slot="description" elementType="small">
-									{item.note}
-								</Text>
-							)}
-						</MenuItem>
-					)}
-				</AriaMenu>
-			</Popover>
-		</MenuTrigger>
+			<DropdownMenu className="w-auto min-w-40 max-w-[min(22rem,calc(100vw-1.5rem))]">
+				{items.map((item) => (
+					<DropdownMenuItem
+						key={item.id}
+						id={item.id}
+						onAction={item.onAction}
+						isDisabled={item.disabled}
+						textValue={item.label}
+						variant={item.danger ? "destructive" : "default"}
+						className="pointer-coarse:min-h-10"
+					>
+						<Entry label={item.label} note={item.note} />
+					</DropdownMenuItem>
+				))}
+			</DropdownMenu>
+		</DropdownMenuTrigger>
 	);
 }
 
@@ -262,21 +309,28 @@ export function Choice<K extends string>(props: {
 	options: Option<K>[];
 	value: K;
 	onChange: (value: K) => void;
+	className?: string;
 }) {
 	return (
-		<ToggleButtonGroup
-			className="choice"
+		<ToggleGroup
+			className={cn("max-w-full rounded-lg bg-muted p-[3px]", props.className)}
+			spacing={0.5}
 			aria-label={props.label}
 			disallowEmptySelection
 			selectedKeys={[props.value]}
 			onSelectionChange={(keys: Set<Key>) => props.onChange([...keys][0] as K)}
 		>
 			{props.options.map((option) => (
-				<ToggleButton key={option.id} id={option.id} className="button" isDisabled={option.disabled}>
+				<ToggleGroupItem
+					key={option.id}
+					id={option.id}
+					isDisabled={option.disabled}
+					className="h-6.5 min-w-0 rounded-md px-2.5 text-muted-foreground hover:bg-transparent hover:text-foreground data-selected:bg-background data-selected:text-foreground data-selected:shadow-xs dark:data-selected:bg-accent pointer-coarse:h-9"
+				>
 					{option.label}
-				</ToggleButton>
+				</ToggleGroupItem>
 			))}
-		</ToggleButtonGroup>
+		</ToggleGroup>
 	);
 }
 
@@ -286,26 +340,35 @@ export function Tabs<K extends string>(props: {
 	tabs: { id: K; label: ReactNode; panel: ReactNode }[];
 	value: K;
 	onChange: (value: K) => void;
+	className?: string;
+	/** On the row of tabs, for a page whose edges aren't its panel's. */
+	listClassName?: string;
 }) {
 	return (
-		<AriaTabs
-			className="tabs"
+		<ShadTabs
+			className={cn("min-h-0 gap-0", props.className)}
 			selectedKey={props.value}
 			onSelectionChange={(key: Key) => props.onChange(key as K)}
 		>
-			<TabList aria-label={props.label} className="tab-list">
-				{props.tabs.map((tab) => (
-					<Tab key={tab.id} id={tab.id} className="tab">
-						{tab.label}
-					</Tab>
-				))}
-			</TabList>
+			<div className={cn("overflow-x-auto overflow-y-hidden border-b", props.listClassName)}>
+				<TabsList aria-label={props.label} variant="line" className="h-9! gap-3 p-0">
+					{props.tabs.map((tab) => (
+						<TabsTrigger
+							key={tab.id}
+							id={tab.id}
+							className="h-full cursor-pointer px-1 text-muted-foreground after:bottom-0! focus-visible:ring-inset"
+						>
+							{tab.label}
+						</TabsTrigger>
+					))}
+				</TabsList>
+			</div>
 			{props.tabs.map((tab) => (
-				<TabPanel key={tab.id} id={tab.id} className="tab-panel">
+				<TabsContent key={tab.id} id={tab.id} className="min-h-0">
 					{tab.panel}
-				</TabPanel>
+				</TabsContent>
 			))}
-		</AriaTabs>
+		</ShadTabs>
 	);
 }
 
@@ -314,17 +377,16 @@ export function Switch(props: {
 	on: boolean;
 	onChange: (on: boolean) => void;
 	disabled?: boolean;
+	className?: string;
 }) {
+	const id = useId();
 	return (
-		<AriaSwitch
-			className="switch"
-			isSelected={props.on}
-			onChange={props.onChange}
-			isDisabled={props.disabled}
-		>
-			<span className="track" />
-			{props.children}
-		</AriaSwitch>
+		<span className={cn("inline-flex items-center gap-2 pointer-coarse:min-h-10", props.className)}>
+			<ShadSwitch id={id} isSelected={props.on} onChange={props.onChange} isDisabled={props.disabled} />
+			<Label htmlFor={id} className="font-normal leading-snug">
+				{props.children}
+			</Label>
+		</span>
 	);
 }
 
@@ -339,41 +401,58 @@ export function Dialog(props: {
 	wide?: boolean;
 }) {
 	return (
-		<ModalOverlay
-			className="veil"
+		<ShadDialog
 			isOpen={props.open}
 			onOpenChange={(open) => !open && props.onClose()}
-			isDismissable
+			showCloseButton={!props.actions}
+			className={cn(
+				"max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto p-5",
+				props.wide ? "sm:max-w-3xl" : "sm:max-w-lg",
+			)}
 		>
-			<Modal className={`modal ${props.wide ? "wide" : ""}`}>
-				<AriaDialog className="dialog">
-					<Heading slot="title" level={2}>
-						{props.title}
-					</Heading>
-					{props.children}
-					{props.actions && <div className="actions">{props.actions}</div>}
-				</AriaDialog>
-			</Modal>
-		</ModalOverlay>
+			<DialogHeader>
+				<DialogTitle level={2}>{props.title}</DialogTitle>
+			</DialogHeader>
+			{props.children}
+			{props.actions && (
+				<DialogFooter className="-mx-5 -mb-5 flex-row flex-wrap justify-end px-5 py-3.5">
+					{props.actions}
+				</DialogFooter>
+			)}
+		</ShadDialog>
 	);
 }
 
 export type State = "go" | "look" | "halt" | "work" | "idle";
-const shapes: Record<State, ReactNode> = {
-	go: <circle cx="5.5" cy="5.5" r="5.5" />,
-	work: <circle cx="5.5" cy="5.5" r="5.5" />,
-	look: <path d="M5.5 0.5 11 10.5H0Z" />,
-	halt: <rect x="0.5" y="0.5" width="10" height="10" />,
-	idle: <circle cx="5.5" cy="5.5" r="4.5" />,
-};
+const lamps = {
+	go: [CircleCheckIcon, "text-done"],
+	work: [LoaderCircleIcon, "text-running animate-[spin_1.6s_linear_infinite]"],
+	look: [CircleAlertIcon, "text-attention"],
+	halt: [CircleXIcon, "text-failed"],
+	idle: [CircleDashedIcon, "text-muted-foreground"],
+} as const;
 /** A state: a shape, a color and a word. */
-export function Lamp({ state, children }: { state: State; children: ReactNode }) {
+export function Lamp({
+	state,
+	children,
+	className,
+}: {
+	state: State;
+	children: ReactNode;
+	className?: string;
+}) {
+	const [Icon, look] = lamps[state];
 	return (
-		<span className={`lamp ${state}`}>
-			<svg viewBox="0 0 11 11" aria-hidden="true">
-				{shapes[state]}
-			</svg>
-			<span>{children}</span>
+		<span
+			data-slot="lamp"
+			data-state={state}
+			className={cn("inline-flex min-w-0 items-start gap-1.5", className)}
+		>
+			{/* As high as the first line of the words, however many there are. */}
+			<span className="flex h-[1lh] shrink-0 items-center">
+				<Icon aria-hidden className={cn("size-3.5", look)} />
+			</span>
+			<span className="min-w-0">{children}</span>
 		</span>
 	);
 }
@@ -382,9 +461,12 @@ export function Lamp({ state, children }: { state: State; children: ReactNode })
 export function Meter(props: { label: string; words: string; used: number; ahead?: number; state?: State }) {
 	const used = Math.min(1, Math.max(0, props.used));
 	const ahead = Math.min(1, Math.max(used, props.ahead ?? used));
+	const color =
+		props.state === "halt" ? "bg-failed" : props.state === "look" ? "bg-attention" : "bg-foreground";
 	return (
 		<div
-			className={`meter ${props.state ?? ""}`}
+			data-slot="meter"
+			className="grid grid-cols-[minmax(0,1fr)] gap-1.5"
 			role="meter"
 			aria-label={props.label}
 			aria-valuemin={0}
@@ -392,45 +474,112 @@ export function Meter(props: { label: string; words: string; used: number; ahead
 			aria-valuenow={Math.round(used * 100)}
 			aria-valuetext={props.words}
 		>
-			<div className="words">
-				<span>{props.label}</span>
-				<span className="dense">{props.words}</span>
+			<div className="flex justify-between gap-3">
+				<span className="truncate">{props.label}</span>
+				<span className="shrink-0">{props.words}</span>
 			</div>
-			<div className="bar">
-				<div className="used" style={{ width: `${used * 100}%` }} />
+			<div className="relative h-1.5 overflow-hidden rounded-full bg-foreground/10">
+				<div
+					className={cn("absolute inset-y-0 left-0 rounded-full", color)}
+					style={{ width: `${used * 100}%` }}
+				/>
 				{ahead > used && (
-					<div className="ahead" style={{ left: `${used * 100}%`, width: `${(ahead - used) * 100}%` }} />
+					<div
+						className={cn("absolute inset-y-0 left-0 rounded-full opacity-30", color)}
+						style={{ width: `${ahead * 100}%` }}
+					/>
 				)}
 			</div>
 		</div>
 	);
 }
 
-export function Page({ title, tools, children }: { title: string; tools?: ReactNode; children: ReactNode }) {
+/** The line at the top of every page: the way to the other pages, what this is, and what can be done with all of it. */
+export function Bar({
+	trail,
+	title,
+	tools,
+	children,
+}: {
+	/** The way back, in front of the name. The name may be long then, so it breaks instead of the bar. */
+	trail?: ReactNode;
+	title: ReactNode;
+	tools?: ReactNode;
+	children?: ReactNode;
+}) {
 	return (
-		<main className="page">
-			<title>{`${title} · Roundhouse`}</title>
-			<header>
-				<h1>{title}</h1>
-				{tools && <div className="tools">{tools}</div>}
-			</header>
+		<header
+			data-slot="bar"
+			className={cn(
+				"flex min-h-13 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-3 py-2 md:px-4",
+				trail &&
+					// On a phone the name has a line of its own, under the way back and the buttons.
+					"max-md:[&>h1]:order-1 max-md:[&>h1]:basis-full max-md:[&>[data-slot=lamp]]:order-1 md:flex-nowrap md:[&>div]:shrink-0",
+			)}
+		>
+			<SidebarTrigger aria-label="Menu" className="pointer-coarse:size-10 -ml-1 text-muted-foreground" />
+			{trail}
+			<h1 className="min-w-0 font-semibold text-[0.9375rem]">{title}</h1>
 			{children}
+			{tools && (
+				<div className="ml-auto flex flex-wrap items-center gap-2 max-md:has-[>.max-md\:w-full]:w-full">
+					{tools}
+				</div>
+			)}
+		</header>
+	);
+}
+
+export function Page({
+	title,
+	tools,
+	children,
+	wide,
+}: {
+	title: string;
+	tools?: ReactNode;
+	children: ReactNode;
+	/** Tables and charts take the room there is. */
+	wide?: boolean;
+}) {
+	return (
+		<main className="flex h-full flex-col">
+			<title>{`${title} · Roundhouse`}</title>
+			<Bar title={title} tools={tools} />
+			{/* relative holds hidden text, which would otherwise make the whole window scroll. */}
+			<div className="relative min-h-0 flex-1 overflow-y-auto">
+				<div
+					className={cn(
+						"mx-auto grid grid-cols-[minmax(0,1fr)] gap-9 px-4 pt-6 pb-16 md:px-8",
+						wide ? "max-w-7xl" : "max-w-5xl",
+					)}
+				>
+					{children}
+				</div>
+			</div>
 		</main>
 	);
 }
 export function Section({
 	title,
 	tools,
+	note,
 	children,
+	className,
 }: {
 	title: string;
 	tools?: ReactNode;
+	note?: ReactNode;
 	children: ReactNode;
+	className?: string;
 }) {
 	return (
-		<section className="section">
-			<div className="head">
-				<h2>{title}</h2>
+		<section className={cn("grid grid-cols-[minmax(0,1fr)] content-start gap-3", className)}>
+			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+				<div>
+					<h2 className="font-semibold">{title}</h2>
+					{note && <p className="text-muted-foreground">{note}</p>}
+				</div>
 				{tools}
 			</div>
 			{children}
@@ -440,7 +589,7 @@ export function Section({
 /** While something is read. Says so only when it takes long enough to wonder; nothing flashes past. */
 export function Loading({ children = "Reading…" }: { children?: string }) {
 	return (
-		<p className="loading" aria-busy="true">
+		<p className="fade-in-0 animate-in fill-mode-backwards text-muted-foreground delay-500" aria-busy="true">
 			{children}
 		</p>
 	);
@@ -448,17 +597,21 @@ export function Loading({ children = "Reading…" }: { children?: string }) {
 /** Nothing here yet: what goes here, and the one button that puts it there. */
 export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
 	return (
-		<div className="empty">
-			<p>{children}</p>
-			{action}
-		</div>
+		<ShadEmpty className="border py-10">
+			<EmptyDescription className="max-w-prose text-pretty">{children}</EmptyDescription>
+			{action && <EmptyContent>{action}</EmptyContent>}
+		</ShadEmpty>
 	);
 }
 /** The hub's own words, with the pages they send people to as links. */
 export const Linked = ({ children }: { children: string }) =>
 	children.split(/\b((?:Models|Usage) page)\b/).map((part, i) =>
 		i % 2 ? (
-			<Link key={part + i} to={`/${part.split(" ")[0]!.toLowerCase()}`}>
+			<Link
+				key={part + i}
+				to={`/${part.split(" ")[0]!.toLowerCase()}`}
+				className="underline underline-offset-3"
+			>
 				{part}
 			</Link>
 		) : (
@@ -468,49 +621,25 @@ export const Linked = ({ children }: { children: string }) =>
 
 export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {
 	return (
-		<div className="problem" role="alert">
-			<span>
-				<Linked>{error instanceof Error ? error.message : String(error)}</Linked>
-			</span>
-			{retry && (
-				<Button small onPress={retry}>
-					Try again
-				</Button>
-			)}
-		</div>
+		<Alert className="border-destructive/40 py-2.5">
+			<CircleXIcon className="text-destructive!" aria-hidden />
+			<AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-foreground">
+				<span className="min-w-0 wrap-anywhere">
+					<Linked>{error instanceof Error ? error.message : String(error)}</Linked>
+				</span>
+				{retry && (
+					<Button small onPress={retry}>
+						Try again
+					</Button>
+				)}
+			</AlertDescription>
+		</Alert>
 	);
 }
 
-const queue = new ToastQueue<{ text: string; action?: { label: string; run: () => void } }>({
-	maxVisibleToasts: 3,
-});
 /** Says something happened, at the corner of the screen. With an action (such as Undo) it stays longer. */
 export const say = (text: string, action?: { label: string; run: () => void }) =>
-	queue.add({ text, action }, { timeout: action ? 9000 : 5000 });
-export function Toasts() {
-	return (
-		<ToastRegion queue={queue} className="toasts">
-			{({ toast }) => (
-				<AriaToast toast={toast} className="toast">
-					<AriaToastContent>
-						<Text slot="title">{toast.content.text}</Text>
-					</AriaToastContent>
-					{toast.content.action && (
-						<Button
-							small
-							onPress={() => {
-								toast.content.action?.run();
-								queue.close(toast.key);
-							}}
-						>
-							{toast.content.action.label}
-						</Button>
-					)}
-					<AriaButton slot="close" className="button small icon" aria-label="Close">
-						<X size={14} />
-					</AriaButton>
-				</AriaToast>
-			)}
-		</ToastRegion>
-	);
-}
+	toast(text, {
+		duration: action ? 9000 : 5000,
+		action: action && { label: action.label, onClick: action.run },
+	});

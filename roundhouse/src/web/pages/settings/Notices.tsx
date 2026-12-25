@@ -4,8 +4,8 @@ import type { NoticeChoice, NoticeState, PushKind, Sent } from "../../../shared/
 import { addressProblem } from "../../../shared/push.ts";
 import { api, queries, read, useLive } from "../../lib/data.ts";
 import { ago } from "../../lib/words.ts";
-import { Button, Field, Lamp, Problem, Select, Switch, say } from "../../ui/index.tsx";
-import { Row } from "./Row.tsx";
+import { Button, Field, Lamp, Loading, Problem, Section, Select, say } from "../../ui/index.tsx";
+import { Row, Rows, SwitchRow } from "./Row.tsx";
 import { sayProblem } from "./use.ts";
 
 const key = ["notices"];
@@ -57,53 +57,70 @@ export default function Notices() {
 		onError: sayProblem,
 	});
 	if (isError) return <Problem error={error} retry={refetch} />;
-	if (!data) return <div aria-busy="true" />;
+	if (!data) return <Loading />;
 	const { choice, hereMissing } = data;
 	const toggle = (name: keyof NoticeChoice) => (on: boolean) => choose.mutate({ ...choice, [name]: on });
 	const nowhere = !data.push && (!choice.here || !!hereMissing);
 	return (
-		<div className="settings-rows">
-			<Row name="When" about="So that you can leave. Several things at once come as one notice.">
-				<Switch on={choice.needs} onChange={toggle("needs")}>
-					A task needs you: to look at, stuck, or with a command to allow
-				</Switch>
-				<Switch on={choice.done} onChange={toggle("done")}>
-					Agents have nothing left to do
-				</Switch>
-				<Switch on={choice.limits} onChange={toggle("limits")}>
-					A limit is used up
-				</Switch>
-			</Row>
-			<Row name="On this machine" about="As the system's own notifications, also when no page is open.">
-				<Switch on={choice.here && !hereMissing} disabled={!!hereMissing} onChange={toggle("here")}>
-					Show them here
-				</Switch>
-				{hereMissing ? <p className="quiet">{hereMissing}</p> : choice.here && <Last sent={data.hereSent} />}
-			</Row>
-			<Row
-				name="Somewhere else"
-				about="To your phone or a chat. What goes out is the name of the project, the title of the task and what it needs, and for a limit its name and amount. No code, and nothing of what an agent said."
+		<div className="grid gap-9">
+			<Section title="When" note="So that you can leave. Several things at once come as one notice.">
+				<Rows className="border-t [&>:first-child]:pt-4">
+					<SwitchRow
+						name="A task needs you"
+						about="To look at, stuck, or with a command to allow."
+						on={choice.needs}
+						onChange={toggle("needs")}
+					/>
+					<SwitchRow name="Agents have nothing left to do" on={choice.done} onChange={toggle("done")} />
+					<SwitchRow name="A limit is used up" on={choice.limits} onChange={toggle("limits")} />
+				</Rows>
+			</Section>
+			<Section
+				title="Where"
+				note={nowhere ? "There is no place to send one to yet." : "Every place that is on gets each notice."}
+				tools={
+					<Button small isDisabled={nowhere || test.isPending} onPress={() => test.mutate()}>
+						Send a notice
+					</Button>
+				}
 			>
-				{data.push ? (
-					<>
-						<p>
-							{kinds[data.push.kind].label}, at <code>{data.push.host}</code>
-						</p>
-						<Last sent={data.push.sent} />
-						<Button onPress={() => void read(api.notices.push.$delete()).then(put).catch(sayProblem)}>
-							Remove the address
-						</Button>
-					</>
-				) : (
-					<Address />
-				)}
-			</Row>
-			<Row name="Try it" about="Sends one now to every place that is on.">
-				<Button isDisabled={nowhere || test.isPending} onPress={() => test.mutate()}>
-					Send a notice
-				</Button>
-				{nowhere && <p className="quiet">There is no place to send one to yet.</p>}
-			</Row>
+				<Rows className="border-t [&>:first-child]:pt-4">
+					<SwitchRow
+						name="On this machine"
+						about="As the system's own notifications, also when no page is open."
+						on={choice.here && !hereMissing}
+						disabled={!!hereMissing}
+						onChange={toggle("here")}
+					>
+						{hereMissing ? (
+							<Lamp state="idle">{hereMissing}</Lamp>
+						) : (
+							choice.here && <Last sent={data.hereSent} />
+						)}
+					</SwitchRow>
+					<Row
+						inner
+						name="On your phone or in a chat"
+						about="What goes out is the name of the project, the title of the task and what it needs, and for a limit its name and amount. No code, and nothing of what an agent said."
+					>
+						{data.push ? (
+							<div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+								<div className="grid min-w-0 gap-1">
+									<p>
+										{kinds[data.push.kind].label}, at <code>{data.push.host}</code>
+									</p>
+									<Last sent={data.push.sent} />
+								</div>
+								<Button onPress={() => void read(api.notices.push.$delete()).then(put).catch(sayProblem)}>
+									Remove the address
+								</Button>
+							</div>
+						) : (
+							<Address />
+						)}
+					</Row>
+				</Rows>
+			</Section>
 		</div>
 	);
 }
@@ -136,7 +153,11 @@ function Address() {
 		if (to.address) save.mutate();
 	};
 	return (
-		<form className="settings-form settings-address" onSubmit={submit} noValidate>
+		<form
+			className="grid items-start gap-4 @xl:grid-cols-[13rem_minmax(0,1fr)_auto]"
+			onSubmit={submit}
+			noValidate
+		>
 			<Select<PushKind>
 				label="Service"
 				value={kind}
@@ -164,7 +185,7 @@ function Address() {
 				autoComplete="off"
 				wrong={save.isError ? save.error.message : undefined}
 			/>
-			<Button type="submit" isDisabled={!to.address || save.isPending}>
+			<Button type="submit" className="justify-self-end @xl:mt-5" isDisabled={!to.address || save.isPending}>
 				Save address
 			</Button>
 		</form>

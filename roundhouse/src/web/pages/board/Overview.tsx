@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Overview as Data, Happened, Need } from "../../../shared/overview.ts";
 import { stateNames } from "../../../shared/task.ts";
 import { api, read, useLive } from "../../lib/data.ts";
@@ -21,12 +22,19 @@ export function Overview() {
 	);
 	return (
 		<Page
+			wide
 			title="All projects"
 			tools={<Choice<Days> label="How far back" value={days} onChange={setDays} options={[...ranges]} />}
 		>
 			{error && <Problem error={error} retry={() => void refetch()} />}
 			{data && !data.projects.length && (
-				<Empty action={<Link to="/board">Go to the board</Link>}>
+				<Empty
+					action={
+						<Link to="/board" className="underline underline-offset-3">
+							Go to the board
+						</Link>
+					}
+				>
 					What your agents did, and what waits for you, shows here once the board has a project.
 				</Empty>
 			)}
@@ -36,14 +44,14 @@ export function Overview() {
 						{data.needs.length ? (
 							<Needs list={data.needs} />
 						) : (
-							<p className="quiet">Nothing waits for you.</p>
+							<p className="text-muted-foreground">Nothing waits for you.</p>
 						)}
 					</Section>
 					<Section title="What happened">
 						{data.happened.length ? (
 							<What data={data} mark={mark} />
 						) : (
-							<p className="quiet">No agent finished anything in this time.</p>
+							<p className="text-muted-foreground">No agent finished anything in this time.</p>
 						)}
 					</Section>
 					<Section title="Projects">
@@ -55,6 +63,9 @@ export function Overview() {
 	);
 }
 
+const num = "text-right whitespace-nowrap";
+const strong = "font-medium underline-offset-3 hover:underline";
+const note = "line-clamp-2 wrap-anywhere max-w-prose text-muted-foreground text-xs/relaxed";
 const reasons: Record<Need["why"], string> = {
 	yes: "Needs a yes to a command",
 	stuck: "Stuck",
@@ -64,35 +75,33 @@ const to = (one: { project: string; number: number }) => `/board/${one.project}/
 
 function Needs({ list }: { list: Need[] }) {
 	return (
-		<div className="table-wrap">
-			<table className="table overview-table">
-				<thead>
-					<tr>
-						<th className="what">Task</th>
-						<th>Project</th>
-						<th>Why</th>
-						<th className="num">Since</th>
-					</tr>
-				</thead>
-				<tbody>
-					{list.map((need) => (
-						<tr key={need.task}>
-							<td className="what">
-								<Link to={to(need)}>
-									<strong>{need.title}</strong>
-								</Link>
-								{need.stuck && need.why === "stuck" && <p className="note">{need.stuck}</p>}
-							</td>
-							<td>{need.projectName}</td>
-							<td>
-								<Lamp state="look">{reasons[need.why]}</Lamp>
-							</td>
-							<td className="num">{ago(need.since)}</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
-		</div>
+		<Table stacks>
+			<TableHeader>
+				<TableRow>
+					<TableHead className="w-1/2">Task</TableHead>
+					<TableHead>Project</TableHead>
+					<TableHead>Why</TableHead>
+					<TableHead className={num}>Since</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{list.map((need) => (
+					<TableRow key={need.task}>
+						<TableCell className="w-1/2">
+							<Link to={to(need)}>
+								<strong className={strong}>{need.title}</strong>
+							</Link>
+							{need.stuck && need.why === "stuck" && <p className={note}>{need.stuck}</p>}
+						</TableCell>
+						<TableCell>{need.projectName}</TableCell>
+						<TableCell>
+							<Lamp state="look">{reasons[need.why]}</Lamp>
+						</TableCell>
+						<TableCell className={num}>{ago(need.since)}</TableCell>
+					</TableRow>
+				))}
+			</TableBody>
+		</Table>
 	);
 }
 
@@ -109,19 +118,19 @@ function What({ data: { happened, more, needs }, mark }: { data: Data; mark: str
 	// The line stands between what is new and what was there the last time.
 	const old = mark ? happened.findIndex((one) => one.at < mark) : -1;
 	return (
-		<div className="table-wrap">
-			<table className="table overview-table">
-				<thead>
-					<tr>
-						<th className="what">Task</th>
-						<th>Project</th>
-						<th>Now</th>
-						<th className="num">Tries</th>
-						<th className="num">Dollars</th>
-						<th className="num">When</th>
-					</tr>
-				</thead>
-				<tbody>
+		<>
+			<Table stacks>
+				<TableHeader>
+					<TableRow>
+						<TableHead className="w-1/2">Task</TableHead>
+						<TableHead>Project</TableHead>
+						<TableHead>Now</TableHead>
+						<TableHead className={num}>Tries</TableHead>
+						<TableHead className={num}>Dollars</TableHead>
+						<TableHead className={num}>When</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
 					{happened.map((one, index) => {
 						const [lamp, word] = standing(
 							one,
@@ -130,84 +139,82 @@ function What({ data: { happened, more, needs }, mark }: { data: Data; mark: str
 						return (
 							<Fragment key={one.task}>
 								{index === old && (
-									<tr className="mark">
-										<td colSpan={6}>
+									<TableRow className="bg-muted">
+										<TableCell colSpan={6} className="py-1 pl-2! font-medium text-xs">
 											{index === 0 ? "Nothing new since you were here" : "You were here"}, {ago(mark!)}
-										</td>
-									</tr>
+										</TableCell>
+									</TableRow>
 								)}
-								<tr>
-									<td className="what">
+								<TableRow>
+									<TableCell className="w-1/2">
 										<Link to={to(one)}>
-											<strong>{one.title}</strong>
+											<strong className={strong}>{one.title}</strong>
 										</Link>
-										{one.note && <p className="note">{one.note}</p>}
-									</td>
-									<td>{one.projectName}</td>
-									<td>
+										{one.note && <p className={note}>{one.note}</p>}
+									</TableCell>
+									<TableCell>{one.projectName}</TableCell>
+									<TableCell>
 										<Lamp state={lamp}>{word}</Lamp>
-									</td>
-									<td className="num" data-name="Tries">
+									</TableCell>
+									<TableCell className={num} data-name="Tries">
 										{one.tries}
-									</td>
-									<td className="num" data-name="Dollars">
+									</TableCell>
+									<TableCell className={num} data-name="Dollars">
 										{money(one.cost).replace("$", "")}
-									</td>
-									<td className="num">{ago(one.at)}</td>
-								</tr>
+									</TableCell>
+									<TableCell className={num}>{ago(one.at)}</TableCell>
+								</TableRow>
 							</Fragment>
 						);
 					})}
-				</tbody>
-			</table>
-			{more && <p className="quiet">Only the newest {happened.length} are shown.</p>}
-		</div>
+				</TableBody>
+			</Table>
+			{more && <p className="text-muted-foreground">Only the newest {happened.length} are shown.</p>}
+		</>
 	);
 }
 
 function Projects({ list }: { list: Data["projects"] }) {
 	return (
-		<div className="table-wrap">
-			<table className="table overview-table">
-				<thead>
-					<tr>
-						<th className="what">Project</th>
-						<th className="num">Agents</th>
-						<th className="num">Working</th>
-						<th className="num">Ready</th>
-						<th className="num">Landed</th>
-						<th className="num">Dollars</th>
-					</tr>
-				</thead>
-				<tbody>
-					{list.map((one) => (
-						<tr key={one.id}>
-							<td className="what">
-								<Link to={`/board/${one.id}`}>
-									<strong>{one.name}</strong>
-								</Link>
-								{one.idle && <p className="note">No agent is starting: {one.idle}</p>}
-							</td>
-							<td className="num" data-name="Agents">
-								{one.agents || "Paused"}
-							</td>
-							<td className="num" data-name="Working">
-								{one.working}
-							</td>
-							<td className="num" data-name="Ready">
-								{one.ready}
-							</td>
-							<td className="num" data-name="Landed">
-								{one.landed}
-							</td>
-							<td className="num" data-name="Dollars">
-								{money(one.cost).replace("$", "")}
-							</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
-		</div>
+		<Table stacks>
+			<TableHeader>
+				<TableRow>
+					<TableHead className="w-1/2">Project</TableHead>
+					<TableHead className={num}>Agents</TableHead>
+					<TableHead className={num}>Working</TableHead>
+					<TableHead className={num}>Ready</TableHead>
+					<TableHead className={num}>Landed</TableHead>
+					<TableHead className={num}>Dollars</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{list.map((one) => (
+					<TableRow key={one.id}>
+						<TableCell className="w-1/2">
+							<Link to={`/board/${one.id}`}>
+								<strong className={strong}>{one.name}</strong>
+							</Link>
+							{one.idle && <p className={note}>No agent is starting: {one.idle}</p>}
+						</TableCell>
+						<TableCell className={num} data-name="Agents">
+							{one.agents || "Paused"}
+						</TableCell>
+						<TableCell className={num} data-name="Working">
+							{one.working}
+						</TableCell>
+						<TableCell className={num} data-name="Ready">
+							{one.ready}
+						</TableCell>
+						<TableCell className={num} data-name="Landed">
+							{one.landed}
+						</TableCell>
+						<TableCell className={num} data-name="Dollars">
+							{money(one.cost).replace("$", "")}
+						</TableCell>
+					</TableRow>
+				))}
+			</TableBody>
+		</Table>
 	);
 }
 

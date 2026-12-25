@@ -1,4 +1,4 @@
-import { GearSix } from "@phosphor-icons/react";
+import { EllipsisIcon, SettingsIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { Project, StepRow, Task, TaskState } from "../../../shared/board.ts";
@@ -6,11 +6,13 @@ import type { LiveEvent } from "../../../shared/live.ts";
 import { stateNames, stepLine } from "../../../shared/task.ts";
 import { api, queries, read, useEvents, useLive } from "../../lib/data.ts";
 import {
+	Bar,
 	Button,
 	Choice,
 	IconButton,
 	Lamp,
 	Linked,
+	Menu,
 	Page,
 	Problem,
 	Select,
@@ -165,14 +167,52 @@ export function ProjectBoard() {
 	const trying = trial?.state === "waiting" || trial?.state === "checking";
 	const finishing = project.agents === 0 && project.counts.working > 0;
 	const visible = shown ?? (project.counts.review ? "review" : project.counts.working ? "working" : "ready");
+	const tools = (
+		<div className="contents max-md:flex max-md:w-full max-md:items-center max-md:gap-2">
+			<Stepper
+				className="max-md:mr-auto"
+				label="Agents at work"
+				value={project.agents}
+				min={0}
+				max={8}
+				onChange={setAgents}
+			/>
+			<Button look="bare" className="max-md:hidden" onPress={() => setDialog("repeats")}>
+				Repeating
+			</Button>
+			<Button look="bare" className="max-md:hidden" onPress={() => setDialog("split")}>
+				Split a goal
+			</Button>
+			<Menu
+				button={
+					<IconButton label="More" className="md:hidden">
+						<EllipsisIcon />
+					</IconButton>
+				}
+				items={[
+					{ id: "split", label: "Split a goal", onAction: () => setDialog("split") },
+					{ id: "repeats", label: "Repeating tasks", onAction: () => setDialog("repeats") },
+				]}
+			/>
+			<Button
+				look="main"
+				onPress={() => {
+					setShown("ready");
+					setAdding(true);
+				}}
+			>
+				Add task
+			</Button>
+		</div>
+	);
 	return (
-		<main className="board">
+		<main className="@container flex h-full flex-col">
 			<title>{`${project.name} · Board · Roundhouse`}</title>
-			<header>
-				<h1>Board</h1>
+			<Bar title="Board" tools={tools}>
 				<Select
 					label="Project"
 					hideLabel
+					className="w-52 max-sm:min-w-0 max-sm:flex-1"
 					value={project.id}
 					options={[
 						{
@@ -192,28 +232,14 @@ export function ProjectBoard() {
 					onChange={(to) => (to === "+" ? setDialog("project") : navigate(`/board/${to}`))}
 				/>
 				<IconButton label="Project settings" onPress={() => setDialog("settings")}>
-					<GearSix size={18} />
+					<SettingsIcon />
 				</IconButton>
-				<div className="tools">
-					<Stepper label="Agents at work" value={project.agents} min={0} max={8} onChange={setAgents} />
-					<Button onPress={() => setDialog("repeats")}>Repeating</Button>
-					<Button onPress={() => setDialog("split")}>Split a goal</Button>
-					<Button
-						look="main"
-						onPress={() => {
-							setShown("ready");
-							setAdding(true);
-						}}
-					>
-						Add task
-					</Button>
-				</div>
-			</header>
+			</Bar>
 			{(waiting > 0 || project.idle || project.note || red || trying || finishing) && (
-				<ul className="board-notes">
+				<ul className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b px-4 py-2 [&>li]:flex [&>li]:min-h-7 [&>li]:flex-wrap [&>li]:items-center [&>li]:gap-x-2 [&_a]:underline [&_a]:underline-offset-3">
 					{waiting > 0 && (
 						<li>
-							<Lamp state="look">
+							<Lamp state="look" className="font-medium">
 								{first ? <Link to={`/board/${id}/${first.number}`}>{needs}</Link> : needs}
 							</Lamp>
 						</li>
@@ -264,22 +290,24 @@ export function ProjectBoard() {
 					)}
 				</ul>
 			)}
-			<div className="board-switch">
+			<div className="@4xl:hidden px-4 pt-3">
 				<Choice
 					label="Column"
 					value={visible}
 					onChange={setShown}
+					className="w-full [&>*]:flex-1 [&>*]:px-1 [&>*]:text-xs"
 					options={columns.map(({ state, tasks }) => ({
 						id: state,
 						label: `${stateNames[state]} ${tasks.length}`,
 					}))}
 				/>
 			</div>
-			<div className="board-columns" data-shown={visible}>
+			<div className="grid min-h-0 flex-1 grid-cols-1 @4xl:grid-cols-5 @4xl:gap-2.5 pt-3 @4xl:px-4 @4xl:pb-4">
 				{columns.map(({ state, tasks: list }) => (
 					<Column
 						key={state}
 						state={state}
+						shown={state === visible}
 						tasks={list}
 						byId={byId}
 						at={at === null ? null : (byId.get(at) ?? null)}

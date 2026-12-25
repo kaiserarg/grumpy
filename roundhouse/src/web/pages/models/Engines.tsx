@@ -1,5 +1,6 @@
-import { DotsThree } from "@phosphor-icons/react";
+import { EllipsisIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Build, Engine, Machine, RecipeInfo } from "../../../shared/engine.ts";
 import { api, read, useEvents, useLive } from "../../lib/data.ts";
 import { ago, bytes, count } from "../../lib/words.ts";
@@ -17,8 +18,10 @@ import {
 	Switch,
 	say,
 } from "../../ui/index.tsx";
-import { act } from "./data.ts";
+import { AddEngine, followHelp, Missing } from "./AddEngine.tsx";
+import { act, note, num, rows } from "./data.ts";
 import { Ask } from "./dialogs.tsx";
+import { logLook } from "./runsOn.ts";
 
 export const useEngines = () => useLive(["engines"], ["engines", "builds"], () => read(api.engines.$get()));
 
@@ -46,7 +49,7 @@ export function Engines(props: {
 			}
 		>
 			{props.engines.length === 0 && (
-				<p className="quiet models-text">
+				<p className="max-w-prose text-muted-foreground">
 					An engine runs the model files. The hub follows its git repository, builds new versions next to the
 					one in use, and tries them before you switch.
 				</p>
@@ -63,6 +66,7 @@ export function Engines(props: {
 			{open?.what === "settings" && <EngineSettings engine={open.engine} onClose={close} />}
 			{open?.what === "remove" && (
 				<Ask
+					danger
 					title={`Remove ${open.engine.name}?`}
 					send="Remove engine"
 					sending="Removing"
@@ -98,31 +102,36 @@ function OneEngine({
 	// One that failed or was cancelled can be built again.
 	const have =
 		upstream && engine.builds.find((build) => build.sha === upstream.sha && build.state !== "failed");
+	const inUse = engine.builds.find((build) => build.id === engine.current);
 	const missing = machine?.tools.filter((tool) => !tool.found) ?? [];
 	const canBuild = !!machine?.canBuild;
 	const differ =
 		canBuild && engine.canRelease && machine.releaseWords && machine.releaseWords !== machine.backendWords;
 	return (
-		<div className="models-engine">
-			<div className="head">
-				<div>
-					<h3>{engine.name}</h3>
-					<p className="quiet">
-						<a href={engine.repo} target="_blank" rel="noreferrer">
+		<article
+			aria-label={engine.name}
+			className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border bg-card p-4"
+		>
+			<div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+				<div className="min-w-0">
+					<h3 className="font-semibold">{engine.name}</h3>
+					<p className={note}>
+						<a className="underline underline-offset-3" href={engine.repo} target="_blank" rel="noreferrer">
 							{place(engine.repo)}
 						</a>
 						, {follows(engine.follow)}
 						{engine.checkedAt && `, checked ${ago(engine.checkedAt)}`}
 					</p>
 				</div>
-				<div className="buttons">
+				<div className="flex flex-wrap items-center gap-2">
 					{upstream && !have && canBuild && (
 						<Button
 							small
+							className="max-w-full"
 							look={engine.current || engine.canRelease ? undefined : "main"}
 							onPress={() => act(read(api.engines[":id"].build.$post({ param })))}
 						>
-							Build {upstream.label}
+							<span className="truncate">Build {upstream.label}</span>
 						</Button>
 					)}
 					{engine.canRelease && !have && (
@@ -137,7 +146,7 @@ function OneEngine({
 					<Menu
 						button={
 							<IconButton small label={`More for ${engine.name}`}>
-								<DotsThree size={18} weight="bold" />
+								<EllipsisIcon />
 							</IconButton>
 						}
 						items={[
@@ -164,63 +173,55 @@ function OneEngine({
 				</div>
 			</div>
 			{engine.checkError && <Problem error={engine.checkError} />}
-			{upstream && !have && (
-				<p>
-					{news?.count
-						? `${count(news.count)} new ${news.count === 1 ? "commit" : "commits"}, up to ${upstream.label}.`
-						: `The newest is ${upstream.label}${upstream.at ? `, ${ago(upstream.at)}` : ""}.`}{" "}
-					{!!news?.subjects.length && (
-						<Button small look="bare" onPress={() => onOpen({ what: "news", engine })}>
-							What is new
-						</Button>
-					)}
-				</p>
-			)}
+			<div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+				{inUse ? (
+					<Lamp state="go">
+						In use: <strong className="font-medium">{inUse.label}</strong>,{" "}
+						{inUse.origin === "release" ? "ready-made" : "built here"}
+					</Lamp>
+				) : (
+					<Lamp state="idle">No build is in use yet</Lamp>
+				)}
+				{upstream && !have && (
+					<span>
+						{news?.count
+							? `${count(news.count)} new ${news.count === 1 ? "commit" : "commits"}, up to ${upstream.label}.`
+							: `The newest is ${upstream.label}${upstream.at ? `, ${ago(upstream.at)}` : ""}.`}{" "}
+						{!!news?.subjects.length && (
+							<Button small look="bare" onPress={() => onOpen({ what: "news", engine })}>
+								What is new
+							</Button>
+						)}
+					</span>
+				)}
+			</div>
 			{differ && !have && (
-				<p className="quiet">
+				<p className="text-muted-foreground">
 					Built here it uses the {machine.backendWords}. The ready-made one: {machine.releaseWords}.
 				</p>
 			)}
 			{missing.length > 0 && <Missing tools={missing} canBuild={canBuild} />}
 			{engine.builds.length > 0 && (
-				<table className="table models-builds">
-					<thead>
-						<tr>
-							<th>Build</th>
-							<th>State</th>
-							<th>Trial</th>
-							<th className="num">On disk</th>
-							<th>
-								<span className="sr">Change it</span>
-							</th>
-						</tr>
-					</thead>
-					<tbody>
+				<Table stacks className={`lg:table-fixed ${rows}`}>
+					<TableHeader>
+						<TableRow>
+							<TableHead className="w-[20%]">Build</TableHead>
+							<TableHead className="w-[26%]">State</TableHead>
+							<TableHead>Trial</TableHead>
+							<TableHead className={`${num} w-24`}>On disk</TableHead>
+							<TableHead className="w-40">
+								<span className="sr-only">Change it</span>
+							</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
 						{engine.builds.map((build) => (
 							<BuildRow key={build.id} build={build} engine={engine} onOpen={onOpen} />
 						))}
-					</tbody>
-				</table>
+					</TableBody>
+				</Table>
 			)}
-		</div>
-	);
-}
-
-function Missing({ tools, canBuild }: { tools: Machine["tools"]; canBuild: boolean }) {
-	return (
-		<div className="models-missing">
-			<p>{canBuild ? "To use the graphics card:" : "To build from source, this machine still needs:"}</p>
-			<dl>
-				{tools.map((tool) => (
-					<div key={tool.name}>
-						<dt>{tool.name}</dt>
-						<dd>
-							{tool.why} <code>{tool.get}</code>
-						</dd>
-					</div>
-				))}
-			</dl>
-		</div>
+		</article>
 	);
 }
 
@@ -239,38 +240,40 @@ function BuildRow({ build, engine, onOpen }: { build: Build; engine: Shown; onOp
 	const busy = state === "work";
 	const worse = build.trial && ["worse", "broken"].includes(build.trial.verdict);
 	return (
-		<tr>
-			<td>
-				<strong>{build.label}</strong>
-				<small>
+		<TableRow>
+			<TableCell>
+				<strong className="font-medium">{build.label}</strong>
+				<p className={note}>
 					{build.origin === "release" ? "ready-made" : "built here"}, {ago(build.createdAt)}
-				</small>
-			</td>
-			<td>
+				</p>
+			</TableCell>
+			<TableCell>
 				{build.progress !== null && build.state === "building" ? (
 					<Meter label={word} words={`${Math.floor(build.progress * 100)}%`} used={build.progress} />
 				) : (
 					<Lamp state={state}>{word}</Lamp>
 				)}
-				{build.error && build.error !== "Cancelled." && <small>{build.error}</small>}
-			</td>
-			<td>
+				{build.error && build.error !== "Cancelled." && <p className={note}>{build.error}</p>}
+			</TableCell>
+			<TableCell>
 				{build.trial ? (
 					<>
 						{build.trial.words}
 						{build.trial.answers.length > 0 && (
-							<Button small look="bare" className="answers" onPress={() => onOpen({ what: "trial", build })}>
+							<Button small className="mt-1.5! mb-0! flex" onPress={() => onOpen({ what: "trial", build })}>
 								See the answers
 							</Button>
 						)}
 					</>
 				) : (
-					<span className="quiet">{busy ? "After it is built" : "Not tried"}</span>
+					<span className="text-muted-foreground">{busy ? "After it is built" : "Not tried"}</span>
 				)}
-			</td>
-			<td className="num">{build.bytes ? bytes(build.bytes) : "–"}</td>
-			<td className="do">
-				<div>
+			</TableCell>
+			<TableCell className={num} data-name="On disk">
+				{build.bytes ? bytes(build.bytes) : "–"}
+			</TableCell>
+			<TableCell className="max-md:ml-auto">
+				<div className="flex items-center justify-end gap-1">
 					{build.state === "ready" && !used && (
 						<Button
 							small
@@ -289,7 +292,7 @@ function BuildRow({ build, engine, onOpen }: { build: Build; engine: Shown; onOp
 					<Menu
 						button={
 							<IconButton small label={`More for build ${build.label}`}>
-								<DotsThree size={18} weight="bold" />
+								<EllipsisIcon />
 							</IconButton>
 						}
 						items={[
@@ -320,8 +323,8 @@ function BuildRow({ build, engine, onOpen }: { build: Build; engine: Shown; onOp
 						]}
 					/>
 				</div>
-			</td>
-		</tr>
+			</TableCell>
+		</TableRow>
 	);
 }
 
@@ -362,7 +365,7 @@ function BuildLog({ build, onClose }: { build: Build; onClose: () => void }) {
 				<Problem error={error} />
 			) : (
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to get there
-				<pre className="models-log" ref={box} role="log" tabIndex={0} aria-label="Log">
+				<pre className={logLook} ref={box} role="log" tabIndex={0} aria-label="Log">
 					{text || (text === undefined ? "" : "Nothing yet.")}
 				</pre>
 			)}
@@ -382,31 +385,29 @@ function TrialDialog({ build, onClose }: { build: Build; onClose: () => void }) 
 			actions={<Button onPress={onClose}>Close</Button>}
 		>
 			<p>{trial.words}</p>
-			<div className="table-wrap">
-				<table className="table models-trial">
-					<thead>
-						<tr>
-							<th>Prompt</th>
-							<th>{build.label}</th>
-							{trial.current && <th>The one in use then</th>}
-						</tr>
-					</thead>
-					<tbody>
-						{trial.answers.map((one) => (
-							<tr key={one.prompt}>
-								<td>{one.prompt}</td>
-								<td>
-									{one.next}
-									<Lamp state={one.right ? "go" : "halt"}>
-										{one.right ? "As expected" : "Not as expected"}
-									</Lamp>
-								</td>
-								{trial.current && <td>{one.current ?? "–"}</td>}
-							</tr>
-						))}
-					</tbody>
-				</table>
-			</div>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Prompt</TableHead>
+						<TableHead>{build.label}</TableHead>
+						{trial.current && <TableHead>The one in use then</TableHead>}
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{trial.answers.map((one) => (
+						<TableRow key={one.prompt}>
+							<TableCell>{one.prompt}</TableCell>
+							<TableCell>
+								{one.next}
+								<Lamp className="mt-1 flex text-xs" state={one.right ? "go" : "halt"}>
+									{one.right ? "As expected" : "Not as expected"}
+								</Lamp>
+							</TableCell>
+							{trial.current && <TableCell>{one.current ?? "–"}</TableCell>}
+						</TableRow>
+					))}
+				</TableBody>
+			</Table>
 		</Dialog>
 	);
 }
@@ -420,79 +421,16 @@ function News({ engine, onClose }: { engine: Shown; onClose: () => void }) {
 			title={`New in ${engine.name}`}
 			actions={<Button onPress={onClose}>Close</Button>}
 		>
-			<ul className="models-news">
+			<ul className="divide-y [&>li]:grid [&>li]:grid-cols-[auto_minmax(0,1fr)_auto] [&>li]:items-baseline [&>li]:gap-3 [&>li]:py-2">
 				{engine.news?.subjects.map((one) => (
 					<li key={one.sha}>
 						<code>{one.sha.slice(0, 7)}</code>
 						<span>{one.subject}</span>
-						<span className="quiet">{ago(one.at)}</span>
+						<span className="text-muted-foreground">{ago(one.at)}</span>
 					</li>
 				))}
 			</ul>
 		</Dialog>
-	);
-}
-
-export const noEngines =
-	"The hub can't build or download engines on Windows yet. Start Ollama or LM Studio instead: the hub finds them by itself.";
-const followHelp = "branch:NAME, tag:PATTERN (# is any number) or commit:SHA";
-
-function AddEngine(props: { recipes: RecipeInfo[]; machines: Record<string, Machine>; onClose: () => void }) {
-	const recipe = props.recipes[0];
-	const machine = recipe && props.machines[recipe.id];
-	const [repo, setRepo] = useState(recipe?.repo ?? "");
-	const [follow, setFollow] = useState(recipe?.follow ?? "");
-	const [yes, setYes] = useState(false);
-	const [autoBuild, setAutoBuild] = useState(false);
-	if (!recipe || !machine) return null;
-	const own = repo.trim() === recipe.repo;
-	const missing = machine.tools.filter((tool) => !tool.found);
-	if (!machine.canBuild && !machine.canRelease && !missing.length)
-		return (
-			<Dialog
-				open
-				onClose={props.onClose}
-				title="Add an engine"
-				actions={<Button onPress={props.onClose}>Close</Button>}
-			>
-				<p>{noEngines}</p>
-			</Dialog>
-		);
-	return (
-		<Ask
-			title="Add an engine"
-			send="Add engine"
-			sending="Looking at the repository"
-			ready={yes && !!repo.trim() && !!follow.trim()}
-			onSend={async () => {
-				const json = {
-					recipe: recipe.id,
-					repo,
-					follow,
-					autoBuild,
-					autoPromote: false,
-					runsItsCode: true as const,
-				};
-				await read(api.engines.$post({ json }));
-				say("Added. Build it, or get the ready-made one, to run models on it.");
-			}}
-			onClose={props.onClose}
-		>
-			<p>
-				{recipe.name}, or a fork of it. {recipe.about} On this machine it uses {machine.backendWords}.
-			</p>
-			<Field label="Git repository" mono value={repo} onChange={setRepo} inputMode="url" />
-			<Field label="What to follow" mono value={follow} onChange={setFollow} help={followHelp} />
-			<Switch on={autoBuild} onChange={setAutoBuild}>
-				Build new versions by itself
-			</Switch>
-			<Switch on={yes} onChange={setYes}>
-				{own
-					? "Building runs this project's code on my machine. That is fine."
-					: "I trust this repository. Building runs its code on my machine."}
-			</Switch>
-			{missing.length > 0 && <Missing tools={missing} canBuild={machine.canBuild} />}
-		</Ask>
 	);
 }
 

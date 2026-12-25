@@ -106,7 +106,7 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 			wide
 			actions={
 				<>
-					<Button look="bare" className="board-leave" onPress={() => setLeaving(true)}>
+					<Button look="bare" className="mr-auto text-destructive" onPress={() => setLeaving(true)}>
 						Take off the board
 					</Button>
 					<Button onPress={onClose}>Cancel</Button>
@@ -121,7 +121,7 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 			}
 		>
 			{error !== null && <Problem error={error} />}
-			<div className="board-settings">
+			<div className="grid items-start gap-x-5 gap-y-4 sm:grid-cols-2 [&>h3]:col-span-full [&>h3]:mt-2 [&>h3]:border-t [&>h3]:pt-5 [&>h3]:font-semibold">
 				<Field label="Name" value={now.name} onChange={(name) => edit({ name })} />
 				<Select
 					label="Work lands on"
@@ -186,7 +186,9 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 						onChange={(model) => edit({ model })}
 					/>
 				) : (
-					<p className="help">It picks its own model, as it does when you use it yourself.</p>
+					<p className="self-center text-muted-foreground text-xs/relaxed">
+						It picks its own model, as it does when you use it yourself.
+					</p>
 				)}
 				<When starts={now.starts} onChange={(starts) => edit({ starts })} worker={now.worker} />
 				<Select<Mode | "hub">
@@ -195,7 +197,7 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 					options={[{ id: "hub", label: "Same as the hub" }, ...modeOptions]}
 					onChange={(mode) => edit({ mode: mode === "hub" ? null : mode })}
 				/>
-				<div className="whole">
+				<div className="col-span-full">
 					<Field
 						label="What every agent is told"
 						rows={4}
@@ -205,7 +207,7 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 						help="Beside the task itself. Instructions in the repository, such as AGENTS.md, are read too."
 					/>
 				</div>
-				<div className="whole">
+				<div className="col-span-full">
 					<Switch on={now.review} onChange={(review) => edit({ review })}>
 						I look at the work before it lands
 					</Switch>
@@ -235,7 +237,7 @@ function When(props: { starts: string; worker: WorkerName; onChange: (starts: st
 				onChange={(next) => onChange(next === "hours" ? "22:00-07:00" : next)}
 			/>
 			{kind === "hours" ? (
-				<div className="board-hours">
+				<div className="grid grid-cols-2 gap-3">
 					<Field
 						label="From"
 						type="time"
@@ -251,14 +253,16 @@ function When(props: { starts: string; worker: WorkerName; onChange: (starts: st
 					/>
 				</div>
 			) : (
-				<p className="help">
+				<p className="self-center text-muted-foreground text-xs/relaxed">
 					{kind === "spare"
 						? `Needs a limit on ${props.worker === "hub" ? "tokens or requests" : workerNames[props.worker]} with the time it resets, on the Usage page.`
 						: "As soon as a task is ready and a place is free."}
 				</p>
 			)}
 			{kind !== "any" && (
-				<p className="help whole">An agent that is at work goes on to the end of its task.</p>
+				<p className="col-span-full text-muted-foreground text-xs/relaxed">
+					An agent that is at work goes on to the end of its task.
+				</p>
 			)}
 		</>
 	);

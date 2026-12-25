@@ -35,7 +35,7 @@ export function FirstStart(props: {
 				{who} will work on {tasks} in {project.name}
 				{agents > 1 && ", one task each"}. Set this back to 0 to stop.
 			</p>
-			<dl className="board-facts">
+			<dl className="grid gap-x-6 gap-y-3 border-t pt-4 sm:grid-cols-[max-content_minmax(0,1fr)] [&>dd]:text-muted-foreground [&>dt]:font-medium max-sm:[&>dt:not(:first-child)]:mt-1">
 				<dt>What it costs</dt>
 				<dd>
 					{project.worker === "hub"
