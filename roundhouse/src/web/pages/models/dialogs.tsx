@@ -8,7 +8,7 @@ import { Button, Dialog, Field, Problem, Select, Switch, say } from "../../ui/in
 import { act, patchModel, undoEdits } from "./data.ts";
 
 /** A dialog with a form that is sent to the hub. It stays open, with the reason, when that fails. */
-function Ask(props: {
+export function Ask(props: {
 	title: string;
 	children: ReactNode;
 	send: string;
