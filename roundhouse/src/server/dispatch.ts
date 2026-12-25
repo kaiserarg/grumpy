@@ -2,6 +2,7 @@ import type { Decision, ErrorCode, Mode, RunEvent, RunRequest, Usage } from "../
 import type { Model } from "../shared/model.ts";
 import type { Hub } from "./hub.ts";
 import { type Billed, ProviderError } from "./providers/adapter.ts";
+import { noticed } from "./providers/health.ts";
 import { models, target } from "./providers/models.ts";
 import { record } from "./quota/ledger.ts";
 import { reported } from "./quota/quotas.ts";
@@ -90,6 +91,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 						.slice(0, -1)
 						.map((one) => finish("error", one, `Declined. ${by.label} took over.`));
 					const row = finish("ok", answered);
+					noticed(hub, model.provider);
 					yield {
 						...rest,
 						cost: before.reduce((sum, one) => sum + one.cost, row.cost),
@@ -116,6 +118,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			];
 			for (const one of billed)
 				finish(problem.code === "stopped" ? "stopped" : "error", one, problem.message);
+			noticed(hub, model.provider, problem.code);
 			const next = usable[index + 1];
 			if (!wrote && next && worthAnother.has(problem.code)) {
 				yield { type: "switched", from: id, to: next.model, why: problem.message };
