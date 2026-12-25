@@ -1,4 +1,5 @@
-import type { Crosstie, Id, Standing } from "crosstie";
+import { type Crosstie, factsNow, type Id, type Standing } from "crosstie";
+import { UNKNOWN } from "crosstie/blocks";
 import type { Model } from "../../shared/model.ts";
 import {
 	blocksOf,
@@ -7,7 +8,6 @@ import {
 	hasChanged,
 	type ListedView,
 	type Question,
-	UNKNOWN,
 	type View,
 } from "../../shared/views.ts";
 import { dispatch } from "../dispatch.ts";
@@ -74,32 +74,7 @@ export const rowOf = (hub: Hub, project: string, id: string) =>
 
 const byId = (all: Standing[]) => new Map(all.map((one) => [one.piece.id, one]));
 
-function factsOf(row: Row, now: Map<Id, Standing>): Fact[] {
-	return (JSON.parse(row.facts) as Kept[]).map((kept) => {
-		const stand = now.get(kept.id);
-		const newer = stand?.state === "replaced" ? last(stand, now) : undefined;
-		return {
-			...kept,
-			// Gone from the memory altogether, as after a restored backup.
-			now: stand?.state ?? "withdrawn",
-			...(stand?.because && { because: stand.because }),
-			...(newer && { newer: { id: newer.piece.id, claim: newer.piece.claim } }),
-		};
-	});
-}
-/** What took its place, and the place of that, up to the one that counts now. */
-function last(from: Standing, all: Map<Id, Standing>): Standing | undefined {
-	let at: Standing | undefined;
-	const seen = new Set([from.piece.id]);
-	for (let next = from.cause?.pieces?.[0]; next && !seen.has(next); next = at?.cause?.pieces?.[0]) {
-		const found = all.get(next);
-		if (!found) break;
-		at = found;
-		seen.add(next);
-		if (at.state !== "replaced") break;
-	}
-	return at;
-}
+const factsOf = (row: Row, now: Map<Id, Standing>): Fact[] => factsNow(JSON.parse(row.facts) as Kept[], now);
 
 const listed = (hub: Hub, row: Row): Omit<ListedView, "changed"> => ({
 	id: row.id,

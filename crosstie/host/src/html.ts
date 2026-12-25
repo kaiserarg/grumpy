@@ -27,7 +27,8 @@ export const HEADERS = {
 	"content-security-policy":
 		"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
 	"x-content-type-options": "nosniff",
-	"referrer-policy": "no-referrer",
+	// With "no-referrer", browsers don't say either that a form comes from this very page.
+	"referrer-policy": "same-origin",
 	"cache-control": "no-store",
 };
 /** `body` is HTML. */

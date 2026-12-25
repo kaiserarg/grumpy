@@ -274,6 +274,7 @@ function happened(event: PieceDetail["history"][number], to: (id: Id) => string)
 	}
 	if (event.t === "refute") return `Found to be false by ${who}: ${event.reason}`;
 	if (event.t === "withdraw") return `Taken back by ${who}${event.reason ? `: ${event.reason}` : ""}`;
+	if (event.t !== "piece") return null;
 	return (
 		<>
 			Replaced by{" "}

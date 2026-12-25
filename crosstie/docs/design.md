@@ -32,9 +32,32 @@ It was, on a ref of its own. That fits what agents learn about code, and still d
 | Agents without a repository | Left out                                                                 | Work as well               |
 | A public repository         | Whoever clones it can fetch what you decided                             | Stays with you             |
 | Goes along with a clone     | Yes, with `sync`                                                         | No: `export` and `import`  |
-| Other machines              | Yes, through the remote                                                  | Not yet: one machine       |
+| Other machines              | Yes, through the remote                                                  | Yes, through a host        |
 
 SQLite, because it is in Node, needs no server, and many processes can use one file. A graph database would add a server or a dependency for what a few hundred to some thousand pieces don't need: the graph is walked in memory.
+
+## More than one computer, and chats
+
+A chat like Claude or ChatGPT talks to an MCP server from its maker's servers, so it needs one with a public address. That is the [host](../host): one Cloudflare Worker with one Durable Object, which has a SQLite database of its own. It runs the same code as your computer, only without git.
+
+**The host holds the truth for what is shared.** Each computer has a copy, and the log of events is all that goes between them:
+
+- _Reading_ first fetches what is new. If the host doesn't answer, the copy is read, and says that it may be out of date.
+- _Settling a subject_ happens on the host. It checks the one answer in the transaction that writes it, as the database on one computer does. Without the host it is refused, not queued: two answers would be found out only later.
+- _All else_, like notes, questions and pages, is written here and sent when the host answers. It doesn't compete for a subject.
+- What a run has looked at is never sent.
+
+We could have merged two databases that both decide, as with git. Then one subject has two answers until they meet, which is what this was built to end. A tunnel to a computer at home needs that computer to be on. A rented server costs money and care.
+
+**Code that isn't on this machine.** The host has no repositories, and one computer may lack one that another has. Notes about such code are in `check`, and say that the code isn't here. They don't shake a decision that rests on them, because not seeing isn't the same as changed.
+
+**Who gets in.** There is one owner, with one key, which is a secret of the Worker. Chats sign in with OAuth 2.1 and PKCE: Claude and ChatGPT say who they are with a client metadata document, others can register themselves. You see who asks and where it leads, and type the key. A computer trades the key for a token of its own, and a browser for a cookie of 30 days. `/connected` lists all of them and takes any of them back. The host keeps only hashes of these.
+
+**What a chat may do.** All that a product agent may, in all projects on the host. The tools say whether they only read, so that a chat can ask before others. What this doesn't stop: a chat that reads a web page with hidden orders in it can be talked into writing something false here, or into telling what it read. Nothing is lost by it, because old answers stay, but look at what a chat wants to write before you allow it.
+
+## Pages
+
+A page is a text for people that a chat wrote from the memory and saved. It is an event (`page`, and `unpage` to delete it), not a piece: `ask` and `recall` never return one. Its statements name pieces, as `[a1b2c3d4]`. Saving refuses a name that no piece has, and marks a statement without any. When a named piece is replaced or doubted, the page says so beside the statement. Whether the text says what its pieces say is not checked: that is up to the model, and you can open each one.
 
 ## What holds
 
@@ -123,6 +146,8 @@ type Event =
 	| { t: "refute"; piece; reason; at; by; on }
 	| { t: "withdraw"; piece?; run?; reason; by; on }
 	| { t: "landed"; from: sha[]; to: sha; on } // squash or rebase: these commits became that one
+	| { t: "page"; page; title; question?; body; cites: { id; state }[]; by; on } // the newest of a page counts
+	| { t: "unpage"; page; by; on }
 	| { t: "seen"; run; pieces: string[]; at; on }; // what a run was shown, so an answer can be traced back
 ```
 
@@ -133,7 +158,7 @@ type Event =
 - **A tie covers no more than the claim needs, where the claim leaves no doubt.** "open in src/a.ts takes a path" can only be made false by the signature of `open`, so such a tie gets `signature: true`, and an edit in the body doesn't put it in `check`. "port in src/a.ts is 8787", tied to the whole file, is tied to `port`. `aim.ts` decides, by a small grammar that has to account for every word: what something is called, where it is, which parameters it takes, or a name and its value. Anything else, a piece that isn't a `fact`, and one with a `why`, stays tied to all that its writer named. Signatures are known for JavaScript, TypeScript and Python. A Crosstie from before this compares such a tie with the whole symbol, so there it is in `check`.
 - `from`: ids of the pieces it rests on. `at`: the commit it was learned on, empty in a repository without commits. `on`: time, ISO 8601. `by`: `{ agent, model?, run?, task?, trust, role? }`, where trust is `person`, `agent` or `outside` (it came from a web page or an issue). `outside` pieces are never served as instructions.
 
-**Where it lives.** In `~/.crosstie/crosstie.db`, one table of events for all projects, only ever added to. Beside each event is the repository it was written in. That isn't part of the event or its id. A repository is known by a mark in its `.git` folder (`crosstie/id`), by where it is, and by where it was cloned from. So clones and worktrees are one, and it keeps its memory when it is moved or gets a remote. Each repository is looked at where it is on this machine. If it isn't there, what is known about its code is in `check`.
+**Where it lives.** In `~/.crosstie/crosstie.db`, one table of events for all projects, only ever added to. What is shared is on the host too. Beside each event is the repository it was written in. That isn't part of the event or its id. A repository is known by a mark in its `.git` folder (`crosstie/id`), by where it is, and by where it was cloned from. So clones and worktrees are one, and it keeps its memory when it is moved or gets a remote. Each repository is looked at where it is on this machine. If it isn't there, what is known about its code is in `check`.
 
 The rest of `.git/crosstie/` is derived, and can be deleted: what each commit did and was built on, and what each version of a file has in it. All of that never changes once it is known, but for the history of a shallow clone or of replaced commits, which is read again.
 
@@ -169,8 +194,9 @@ What `recall` writes for an agent: rules and dead ends of the files first, then 
 
 - Library: `import { open } from "crosstie"`.
 - CLI: `crosstie --help` lists the commands.
-- The map: `crosstie map`.
+- The map and the pages: `crosstie map`, or in any browser at your host.
 - MCP server: `crosstie mcp` for coding, `crosstie mcp --as product` for deciding, so Claude Code, Codex, Cursor and others share one memory.
+- MCP over the web: `/mcp` on your host, for Claude, ChatGPT and other chats.
 
 ## Does it work?
 

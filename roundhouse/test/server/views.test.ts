@@ -229,11 +229,11 @@ describe("what a page is made of", () => {
 		expect(block!.bits).toEqual([
 			{ type: "text", text: "<b>x</b> ![p](https://e.com/p.png) [l](https://e.com) " },
 			{ type: "strong", text: "bold " },
-			{ type: "cite", n: [2] },
+			{ type: "cite", to: ["2"] },
 			{ type: "text", text: " " },
 			{ type: "code", text: "c" },
 			{ type: "text", text: " " },
-			{ type: "cite", n: [1, 3] },
+			{ type: "cite", to: ["1", "3"] },
 		]);
 	});
 	test("copied, its facts come along", () => {

@@ -205,7 +205,10 @@ test("what was said stays when the host starts again, and a refreshed sign-in go
 test("a browser sees nothing without the key, and what it opens can be closed again", async () => {
 	const get = (path: string, cookie = "") =>
 		fetch(at.url + path, { headers: { cookie }, redirect: "manual" });
-	expect(await (await get("/")).text()).toContain("Your key opens the memory");
+	const door = await get("/");
+	expect(await door.text()).toContain("Your key opens the memory");
+	// With "no-referrer", a browser sends its own forms with the origin "null", and they are turned away.
+	expect(door.headers.get("referrer-policy")).toBe("same-origin");
 	expect((await get("/api/projects")).status).toBe(401);
 	expect((await get("/page.ts")).status).toBe(404);
 	const post = (path: string, body: Record<string, string>, cookie = "", origin = at.url) =>

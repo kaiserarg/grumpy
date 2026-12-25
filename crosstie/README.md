@@ -1,6 +1,6 @@
 # Crosstie
 
-The one place that says what is true for a project. Agents that decide about the product write there, agents that code read it, and you can see all of it on a map. [How it works](docs/design.md), and [what following the code gains and costs](docs/bench.md).
+The one place that says what is true for a project. Chats and agents that decide about the product write there, agents that code read it, and you can see all of it on a map. [How it works](docs/design.md), and [what following the code gains and costs](docs/bench.md).
 
 It works by itself, and [Roundhouse](../roundhouse) uses it.
 
@@ -46,6 +46,24 @@ claude mcp add product -- crosstie mcp --as product --project NAME   # an agent 
 
 Name one to get only that: `crosstie init claude --write`. Codex reads a project's `.codex/config.toml` only if you trust that project. The role is what an agent is started with. It keeps honest agents to their part. It doesn't stop a program on your machine that wants to get around it.
 
+## Claude, ChatGPT and other chats
+
+A chat on the web can't reach your computer. For that there is a [host](host): a small service on your own Cloudflare account that keeps the projects you share, with your key as the only way in. Chats connect to it over MCP and get tools to ask, decide, note and write pages. [Set it up](host/README.md), then:
+
+```sh
+crosstie host https://crosstie.YOURS.workers.dev   # asks for your key, once for each computer
+crosstie share                                     # this project is there too, from now on
+crosstie share NAME                                # on another computer, or for a project that a chat began
+```
+
+A shared project stays in step with every command, and before an agent reads. Without a connection you can still read, with a word that it may be out of date, and write notes, which are sent later. To decide you need the connection, because a subject has one answer for everybody. What you don't share never leaves your computer.
+
+## Pages
+
+Ask a chat to write something up from the memory and keep it: "Write a page about our pricing for a new investor, and save it." Every statement on it names the fact it comes from, and one that names none is marked. When a fact changes, the page says which statement is out of date. To correct a page, correct the fact, and have the page written again.
+
+Pages are for people. Agents are never given one as a fact, so a page can't become a second truth. They are beside the map, in `crosstie map` and on the host. `crosstie pages` lists them too.
+
 ## Notes about code
 
 ```sh
@@ -64,9 +82,9 @@ crosstie check
 
 It lists the piece and exits with 1. After you commit, `crosstie log --state check` still has it. If it is still true, `crosstie confirm ID`. If not, `crosstie refute ID "why"`. Switch to a branch where the code didn't change, and the piece holds there without a word from you.
 
-## With others
+## Without a host
 
-The database is on one machine, for every agent there. `crosstie export > FILE` writes a project out, and `crosstie import FILE` adds it to a project on another machine. Doing it again adds only what is new. Notes about code find their repository again if both were cloned from the same place.
+Without one, the database is on one machine, for every agent there. `crosstie export > FILE` writes a project out, and `crosstie import FILE` adds it to a project on another machine. Doing it again adds only what is new. Notes about code find their repository again if both were cloned from the same place.
 
 - What came from a web page or an issue is marked `from outside`.
 - A piece may carry a proof, a shell command. `crosstie prove` shows each one and asks first. `--yes` answers only for proofs that were typed on your machine or that you agreed to before. A proof that a model wrote is always asked about.

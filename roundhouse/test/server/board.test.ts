@@ -710,7 +710,9 @@ test("a hub that is killed leaves nothing that the next one can't pick up", asyn
 	const last = openHub({ home });
 	onTestFinished(() => last.close());
 	const { branch } = last.db.get<{ branch: string }>("SELECT branch FROM tasks")!;
-	sh(path, `git branch -f ${branch}`);
+	// The one before may have been killed even earlier, with the folder still there.
+	rmSync(join(home, "worktrees"), { recursive: true, force: true });
+	sh(path, `git worktree prune && git branch -f ${branch}`);
 	boardOf(last).start();
 	await until("the branch is gone", () => sh(path, "git branch --format='%(refname:short)'") === "main");
 });

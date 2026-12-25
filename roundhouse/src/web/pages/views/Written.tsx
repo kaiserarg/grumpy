@@ -103,7 +103,7 @@ function firstNamed(blocks: Block[], changed: Fact[]): Map<Block, Fact[]> {
 	const found = new Map<Block, Fact[]>();
 	for (const fact of changed) {
 		const first = blocks.find(({ bits }) =>
-			bits.some((bit) => bit.type === "cite" && bit.n.includes(fact.n)),
+			bits.some((bit) => bit.type === "cite" && bit.to.includes(String(fact.n))),
 		);
 		if (first) found.set(first, [...(found.get(first) ?? []), fact]);
 	}
@@ -147,7 +147,7 @@ const Bits = ({ bits, known }: { bits: Bit[]; known: Known }) =>
 		if (bit.type === "cite")
 			return (
 				<span key={i} className="whitespace-nowrap">
-					{bit.n.map((n) => (
+					{bit.to.map(Number).map((n) => (
 						<Cite key={n} n={n} known={known} />
 					))}
 				</span>

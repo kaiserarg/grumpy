@@ -486,6 +486,9 @@ body:not(.reading) #list {
 		flex-basis: 100%;
 		max-width: none;
 	}
+	header .check {
+		order: 2;
+	}
 	main {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: minmax(0, 1fr) minmax(0, 0.8fr);

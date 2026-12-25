@@ -1,6 +1,6 @@
 # Working here
 
-`roundhouse` (the hub) and `crosstie` (the memory it uses) are active. `airlock` is on hold: don't touch it. Read `roundhouse/docs/spec.md` first, `roundhouse/docs/look.md` before any screen, and `crosstie/docs/design.md` before any memory work.
+`roundhouse` (the hub) and `crosstie` (the memory it uses, with `crosstie/host` for chats on the web) are active. `airlock` is on hold: don't touch it. Read `roundhouse/docs/spec.md` first, `roundhouse/docs/look.md` before any screen, and `crosstie/docs/design.md` before any memory work.
 
 - `pnpm fix` and `pnpm check` before you call anything done.
 - Node runs our TypeScript as it is: import with `.ts`, no enums, no parameter properties. No new dependency if 40 lines do it; say why in the commit when you add one.

@@ -88,6 +88,7 @@ A hub that works while you are away has to be able to reach you. When a task nee
 - Each statement names its facts, and a fact opens beside the page, where it can be corrected. A statement that names none is marked. What the memory doesn't answer is said in a part of its own.
 - When a cited fact changes, the page says so at that statement, with what took its place. When something new was learned about the question, it says that too. One button asks the same question again.
 - The model gets the facts closest to the question first, then the rest, up to about 10,000 tokens. It goes through `dispatch`, so limits, "local only" and the check for secrets apply. Agents never read views.
+- Views are kept in the hub's database. The pages that chats save in Crosstie are kept there, and the two don't show each other's yet.
 - A page is headings, paragraphs, lists, bold and code. Links, pictures and HTML stay text.
 
 ### For your other tools
