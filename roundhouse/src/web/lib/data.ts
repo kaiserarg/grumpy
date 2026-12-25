@@ -7,17 +7,19 @@ import type { LiveEvent, Topic } from "../../shared/live.ts";
 /** The server's routes, typed: `read(api.models.$get())`. */
 export const api = hc<Api>("/api");
 
-type Answer<T> = { ok: boolean; status: number; json(): Promise<T> };
+type Answer = { ok: boolean; status: number; json(): Promise<unknown> };
 
 /** Waits for an answer and gives its JSON, or throws an Error with the server's own words. */
-export async function read<T>(answer: Promise<Answer<T>>): Promise<Exclude<T, { error: string }>> {
+export async function read<A extends Answer>(
+	answer: Promise<A>,
+): Promise<Exclude<Awaited<ReturnType<A["json"]>>, { error: string }>> {
 	const got = await answer.catch(() => {
 		throw new Error("The hub isn't answering. Is it still running in its terminal?");
 	});
 	const body = await got.json().catch(() => null);
 	if (!got.ok)
 		throw new Error((body as { error?: string } | null)?.error ?? `The hub answered ${got.status}.`);
-	return body as Exclude<T, { error: string }>;
+	return body as Exclude<Awaited<ReturnType<A["json"]>>, { error: string }>;
 }
 
 export const queries = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });

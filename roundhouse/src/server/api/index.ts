@@ -2,15 +2,23 @@
 import { Hono } from "hono";
 import type { Hub } from "../hub.ts";
 import { approvals } from "./approvals.ts";
+import { appRoutes } from "./apps.ts";
 import { chat } from "./chat.ts";
+import { engineRoutes } from "./engines.ts";
 import { events } from "./events.ts";
 import { modelRoutes } from "./models.ts";
+import { quotaRoutes } from "./quotas.ts";
+import { routing } from "./routing.ts";
 
 export const api = (hub: Hub) =>
 	new Hono()
 		.route("/events", events(hub))
 		.route("/models", modelRoutes(hub))
 		.route("/chat", chat(hub))
-		.route("/approvals", approvals(hub));
+		.route("/apps", appRoutes(hub))
+		.route("/routing", routing(hub))
+		.route("/quotas", quotaRoutes(hub))
+		.route("/approvals", approvals(hub))
+		.route("/engines", engineRoutes(hub));
 
 export type Api = ReturnType<typeof api>;

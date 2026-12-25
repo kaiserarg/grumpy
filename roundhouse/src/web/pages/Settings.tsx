@@ -1,9 +1,10 @@
-import { Empty, Page } from "../ui/index.tsx";
+import { Page } from "../ui/index.tsx";
+import Apps from "./settings/Apps.tsx";
 
 export default function Settings() {
 	return (
 		<Page title="Settings">
-			<Empty>Keys for other apps, appearance and backup go here.</Empty>
+			<Apps />
 		</Page>
 	);
 }
