@@ -50,7 +50,7 @@ export default function Memory() {
 	}
 	const project = projectId
 		? projects.data.find((one) => one.id === projectId)
-		: (projects.data.find((one) => one.here) ?? projects.data[0]!);
+		: (projects.data.find((one) => one.known) ?? projects.data.find((one) => one.here) ?? projects.data[0]!);
 	if (!project) {
 		return (
 			<Page title="Memory">
@@ -87,7 +87,11 @@ function Projects({ chosen, all }: { chosen: ListedProject; all: ListedProject[]
 			hideLabel
 			value={chosen.id}
 			onChange={(id) => navigate(`/memory/${id}`)}
-			options={all.map(({ id, name, path }) => ({ id, label: name, note: path }))}
+			options={all.map(({ id, name, path, here, known }) => ({
+				id,
+				label: name,
+				note: here && !known ? `Nothing known yet. ${path}` : path,
+			}))}
 		/>
 	);
 }

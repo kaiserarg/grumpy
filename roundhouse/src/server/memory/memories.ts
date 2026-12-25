@@ -50,6 +50,13 @@ const run = promisify(execFile);
 const git = async (path: string, ...args: string[]) =>
 	(await run("git", ["-c", "core.fsmonitor=false", ...args], { cwd: path, maxBuffer: 1 << 26 })).stdout;
 
+/** Whether something was ever written down about it. Doesn't open the memory. */
+export const isKnown = (path: string): Promise<boolean> =>
+	git(path, "show-ref", "--verify", "--quiet", "refs/crosstie/log").then(
+		() => true,
+		() => false,
+	);
+
 const STOPS = 60;
 
 /** The recent commits of a branch. Along first parents: a merge is one stop, not all that came with it. */

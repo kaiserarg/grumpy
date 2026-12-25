@@ -16,7 +16,7 @@ import {
 import { run } from "../agents/sandbox.ts";
 import { treePath } from "../board/worktrees.ts";
 import type { Hub } from "../hub.ts";
-import { lineOf, memoryOf, person, projects } from "../memory/memories.ts";
+import { isKnown, lineOf, memoryOf, person, projects } from "../memory/memories.ts";
 
 /** Crosstie says in plain words why it refuses something, and a person can act on that. */
 class Refused extends Error {
@@ -67,9 +67,13 @@ export const memoryRoutes = (hub: Hub) => {
 	const memory = (id: string): Promise<Crosstie> => told(memoryOf(hub, project(id)));
 
 	const routes = new Hono()
-		.get("/", (c) =>
-			c.json(projects(hub).map((one): ListedProject => ({ ...one, here: existsSync(one.path) }))),
-		)
+		.get("/", async (c) => {
+			const list = projects(hub).map(async (one): Promise<ListedProject> => {
+				const here = existsSync(one.path);
+				return { ...one, here, known: here && (await isKnown(one.path)) };
+			});
+			return c.json(await Promise.all(list));
+		})
 		.get("/:project/line", branch, async (c) => {
 			const { path } = project(c.req.param("project"));
 			const line = await told(lineOf(path, c.req.valid("query").branch));

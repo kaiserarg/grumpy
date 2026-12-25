@@ -224,14 +224,16 @@ test("a diff keeps what is the same", () => {
 	expect(signs("a", "a\nb")).toBe(" a|+b");
 });
 
-test("the list of projects says whose folder is gone", async () => {
-	const { hub, call } = await project();
+test("the list of projects says whose folder is gone, and which have a memory", async () => {
+	const { hub, call, add } = await project();
 	hub.db.run(
 		"INSERT INTO projects (id, name, path, created_at) VALUES ('g', 'Gone', '/nowhere/gone', '2026-01-01')",
 	);
 	const listed = await (await call("/api/memory")).json();
 	expect(listed).toMatchObject([
-		{ id: "g", here: false },
-		{ id: "p", here: true },
+		{ id: "g", here: false, known: false },
+		{ id: "p", here: true, known: false },
 	]);
+	await add("The port is 1.");
+	expect(await (await call("/api/memory")).json()).toMatchObject([{ known: false }, { known: true }]);
 });
