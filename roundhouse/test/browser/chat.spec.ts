@@ -104,7 +104,8 @@ test("a picture is pasted, seen, and needs a model that sees", async ({ page }) 
 	await page.getByRole("button", { name: "Send" }).click();
 	const sent = page.getByAltText("1 you sent");
 	await expect(sent).toBeVisible();
-	expect(await sent.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(2000);
+	// In view before it has loaded, on a busy machine.
+	await expect.poll(() => sent.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(2000);
 });
 
 test("rename, delete and undo", async ({ page }) => {
