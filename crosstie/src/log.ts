@@ -161,10 +161,16 @@ export function parse(line: string): { event: Event } | { reason: string } {
 	} catch {
 		return { reason: "not JSON" };
 	}
-	const reason = wrong(event);
-	if (reason) return { reason };
-	if ((event as Event).id !== idOf(event as Event)) return { reason: "the id doesn't match the content" };
-	return { event: event as Event };
+	try {
+		const reason = wrong(event);
+		if (reason) return { reason };
+		if ((event as Event).id !== idOf(event as Event)) return { reason: "the id doesn't match the content" };
+		return { event: event as Event };
+	} catch (error) {
+		// A hundred thousand brackets are short to write and too deep to walk.
+		if (error instanceof RangeError) return { reason: "nested too deeply" };
+		throw error;
+	}
 }
 
 // --- Where events are kept ---
@@ -698,6 +704,8 @@ export class Log {
 		try {
 			await this.#git.run([
 				...["-c", "core.hooksPath=/dev/null", "fetch", "--quiet", "--no-tags", "--no-prune"],
+				// In a partial clone, git would leave the content out and ask the remote for each file later.
+				"--no-filter",
 				...["--no-write-fetch-head", "--recurse-submodules=no", "--", remote, `+${REF}:${ref}`],
 			]);
 			const found = await this.#git.info(`${ref}^{commit}`);
