@@ -1,0 +1,28 @@
+[Unit]
+Description=Airlock helper: does the few typed operations that need root, after checking each one again
+
+[Service]
+User=root
+# The connector's group, so that it can open the socket. Nobody else can.
+Group=airlock
+RuntimeDirectory=airlock
+RuntimeDirectoryMode=0750
+ExecStart=/usr/bin/env node /opt/airlock/connector/src/cli.ts helper
+Restart=always
+RestartSec=5
+# A change that is running gets time to finish.
+TimeoutStopSec=90
+UMask=0077
+# No network at all: it hears only from the local socket, and speaks only to that and Docker's.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

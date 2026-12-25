@@ -1,0 +1,234 @@
+import { formatDistanceToNow } from "date-fns";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ErrorNote, Loading, TextField } from "@/components/app";
+import { Confirm } from "@/components/Confirm";
+import { DownloadSection } from "@/components/DownloadSection";
+import { SettingsPage, SettingsSection } from "@/components/SettingsLayout";
+import { TwoStep } from "@/components/TwoStep";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api";
+import { fields, useAction, useApi } from "@/lib/hooks";
+import { useMe } from "@/lib/me";
+import type { Session } from "../../shared/account";
+
+export function Profile() {
+	const { me } = useMe();
+	return (
+		<SettingsPage title="Profile">
+			<NameSection key={`name ${me?.user.name}`} />
+			<EmailSection key={`email ${me?.user.email}`} />
+			<DownloadSection
+				title="Your data"
+				description="A JSON file with your profile, workspaces, devices, invites and activity."
+				path="/account/export"
+				file="my-data.json"
+			/>
+			<DeleteSection />
+		</SettingsPage>
+	);
+}
+
+function NameSection() {
+	const { me, reload } = useMe();
+	const { run, busy, error } = useAction(async (input: object) => {
+		await api("PATCH", "/account", input);
+		await reload();
+		toast.success("Name saved");
+	});
+	return (
+		<SettingsSection title="Name" description="People in your workspaces see it.">
+			<form onSubmit={(e) => run(fields(e))} className="max-w-sm space-y-4">
+				<TextField
+					label="Your name"
+					name="name"
+					autoComplete="name"
+					defaultValue={me?.user.name}
+					maxLength={80}
+					required
+				/>
+				<ErrorNote>{error}</ErrorNote>
+				<Button type="submit" disabled={busy}>
+					Save name
+				</Button>
+			</form>
+		</SettingsSection>
+	);
+}
+
+function EmailSection() {
+	const { me, reload } = useMe();
+	const { run, busy, error } = useAction(async (input: object) => {
+		await api("PUT", "/account/email", input);
+		await reload();
+		toast.success("Email changed");
+	});
+	return (
+		<SettingsSection title="Email" description={<>You sign in with {me?.user.email}.</>}>
+			<form onSubmit={(e) => run(fields(e))} className="max-w-sm space-y-4">
+				<TextField label="New email" name="email" type="email" autoComplete="email" required />
+				<TextField
+					label="Password"
+					name="password"
+					type="password"
+					autoComplete="current-password"
+					required
+				/>
+				<ErrorNote>{error}</ErrorNote>
+				<Button type="submit" disabled={busy}>
+					Change email
+				</Button>
+			</form>
+		</SettingsSection>
+	);
+}
+
+function DeleteSection() {
+	const [asking, setAsking] = useState(false);
+	const remove = async (input: object) => {
+		await api("DELETE", "/account", input);
+		// A full load, so nothing of the account is left in the page.
+		location.assign("/deleted");
+	};
+	return (
+		<SettingsSection
+			title="Delete account"
+			description="Deletes your account and every workspace that only you are in. This can't be undone."
+		>
+			<Button variant="destructive" onClick={() => setAsking(true)}>
+				Delete account…
+			</Button>
+			{asking && (
+				<Confirm
+					title="Delete your account?"
+					description="Your account and the workspaces only you are in will be gone for good."
+					action="Delete account"
+					onConfirm={remove}
+					onClose={() => setAsking(false)}
+				>
+					<TextField
+						label="Password"
+						name="password"
+						type="password"
+						autoComplete="current-password"
+						required
+					/>
+				</Confirm>
+			)}
+		</SettingsSection>
+	);
+}
+
+export function Security() {
+	const sessions = useApi<{ sessions: Session[] }>("/account/sessions");
+	return (
+		<SettingsPage title="Security">
+			<PasswordSection onChanged={sessions.reload} />
+			<TwoStep />
+			<SessionsSection {...sessions} />
+		</SettingsPage>
+	);
+}
+
+function PasswordSection({ onChanged }: { onChanged: () => Promise<void> }) {
+	const [changes, setChanges] = useState(0);
+	const { run, busy, error } = useAction(async (input: object) => {
+		await api("PUT", "/account/password", input);
+		setChanges((n) => n + 1);
+		toast.success("Password changed. Your other devices are signed out.");
+		await onChanged();
+	});
+	return (
+		<SettingsSection title="Password" description="Changing it signs out your other devices.">
+			<form key={changes} onSubmit={(e) => run(fields(e))} className="max-w-sm space-y-4">
+				<TextField
+					label="Current password"
+					name="current"
+					type="password"
+					autoComplete="current-password"
+					required
+				/>
+				<TextField
+					label="New password"
+					hint="10 characters or more"
+					name="password"
+					type="password"
+					autoComplete="new-password"
+					minLength={10}
+					required
+				/>
+				<ErrorNote>{error}</ErrorNote>
+				<Button type="submit" disabled={busy}>
+					Change password
+				</Button>
+			</form>
+		</SettingsSection>
+	);
+}
+
+function SessionsSection({
+	data,
+	error,
+	reload,
+}: {
+	data?: { sessions: Session[] };
+	error?: Error;
+	reload: () => Promise<void>;
+}) {
+	const signOut = useAction(async (path: string) => {
+		await api("DELETE", path).finally(reload);
+		toast.success("Signed out");
+	});
+	return (
+		<SettingsSection
+			title="Where you're signed in"
+			description="Sign out any device you don't recognize."
+			action={
+				data &&
+				data.sessions.length > 1 && (
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={signOut.busy}
+						onClick={() => signOut.run("/account/sessions")}
+					>
+						Sign out all others
+					</Button>
+				)
+			}
+		>
+			<ErrorNote>{error?.message ?? signOut.error}</ErrorNote>
+			{!data && !error && <Loading />}
+			<ul className="divide-y">
+				{data?.sessions.map((session) => (
+					<li key={session.id} className="flex min-h-14 items-center gap-3 py-2">
+						<div className="min-w-0 flex-1">
+							<p className="text-sm font-medium">{session.device}</p>
+							<p className="text-sm text-muted-foreground">
+								{session.current
+									? `Signed in ${ago(session.createdAt)}`
+									: `Last seen ${ago(session.lastSeenAt)}`}
+							</p>
+						</div>
+						{session.current ? (
+							<Badge variant="secondary">This device</Badge>
+						) : (
+							<Button
+								variant="outline"
+								size="sm"
+								aria-label={`Sign out ${session.device}`}
+								disabled={signOut.busy}
+								onClick={() => signOut.run(`/account/sessions/${session.id}`)}
+							>
+								Sign out
+							</Button>
+						)}
+					</li>
+				))}
+			</ul>
+		</SettingsSection>
+	);
+}
+
+const ago = (time: number) => formatDistanceToNow(time, { addSuffix: true });

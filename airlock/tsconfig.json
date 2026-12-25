@@ -1,0 +1,28 @@
+{
+	"compilerOptions": {
+		"target": "ES2024",
+		"lib": ["ES2024"],
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"jsx": "react-jsx",
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"noUnusedLocals": true,
+		"skipLibCheck": true,
+		"noEmit": true,
+		"types": ["@cloudflare/vitest-plugin/types"],
+		"paths": {
+			"@/*": ["./src/web/*"]
+		},
+		"allowImportingTsExtensions": true
+	},
+	"include": [
+		".cloudflare/types",
+		"cloudflare.config.ts",
+		"src/worker",
+		"src/shared",
+		"test/worker",
+		"test/stripe/fake.ts",
+		"src/gate"
+	]
+}

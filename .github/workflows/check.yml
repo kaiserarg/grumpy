@@ -8,16 +8,16 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    env:
-      CF_SEND_TELEMETRY: "false"
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npm test
-      - run: npm run build
-      - run: npx cf deploy --prebuilt --dry-run
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm --filter roundhouse exec playwright install --with-deps chromium
+      - run: pnpm e2e

@@ -1,0 +1,159 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+
+/* public/theme.js and lib/theme.ts say which one was chosen. With nothing chosen, as the system has it. */
+@custom-variant dark {
+	&:where([data-theme="dark"], [data-theme="dark"] *) {
+		@slot;
+	}
+	@media (prefers-color-scheme: dark) {
+		&:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+			@slot;
+		}
+	}
+}
+
+/* shadcn's names. Grey for everything that is there, color only for what is going on. docs/look.md says when to use which. */
+:root {
+	color-scheme: light dark;
+	--radius: 0.5rem;
+	--background: light-dark(oklch(1 0 0), oklch(0.16 0.004 260));
+	--foreground: light-dark(oklch(0.18 0.004 260), oklch(0.96 0.002 260));
+	--card: light-dark(oklch(1 0 0), oklch(0.205 0.005 260));
+	--card-foreground: var(--foreground);
+	--popover: light-dark(oklch(1 0 0), oklch(0.225 0.006 260));
+	--popover-foreground: var(--foreground);
+	--primary: light-dark(oklch(0.21 0.005 260), oklch(0.94 0.002 260));
+	--primary-foreground: light-dark(oklch(0.99 0 0), oklch(0.19 0.004 260));
+	--secondary: light-dark(oklch(0.96 0.002 260), oklch(0.27 0.006 260));
+	--secondary-foreground: var(--foreground);
+	--muted: light-dark(oklch(0.966 0.002 260), oklch(0.245 0.006 260));
+	--muted-foreground: light-dark(oklch(0.49 0.008 260), oklch(0.72 0.008 260));
+	--accent: light-dark(oklch(0.955 0.002 260), oklch(0.28 0.007 260));
+	--accent-foreground: var(--foreground);
+	--destructive: light-dark(oklch(0.52 0.2 27), oklch(0.72 0.17 24));
+	--border: light-dark(oklch(0.915 0.003 260), oklch(1 0 0 / 0.11));
+	--input: light-dark(oklch(0.87 0.004 260), oklch(1 0 0 / 0.16));
+	--ring: light-dark(oklch(0.55 0.15 258), oklch(0.7 0.12 258));
+	--sidebar: light-dark(oklch(0.977 0.002 260), oklch(0.19 0.005 260));
+	--sidebar-foreground: light-dark(oklch(0.3 0.006 260), oklch(0.87 0.004 260));
+	--sidebar-primary: var(--primary);
+	--sidebar-primary-foreground: var(--primary-foreground);
+	--sidebar-accent: light-dark(oklch(0.935 0.003 260), oklch(0.27 0.006 260));
+	--sidebar-accent-foreground: var(--foreground);
+	--sidebar-border: var(--border);
+	--sidebar-ring: var(--ring);
+
+	/* What is going on. As text these reach 4.5:1 on every background above. */
+	--running: light-dark(oklch(0.5 0.17 258), oklch(0.75 0.12 256));
+	--attention: light-dark(oklch(0.5 0.115 62), oklch(0.82 0.14 80));
+	--done: light-dark(oklch(0.48 0.115 152), oklch(0.77 0.15 154));
+	--failed: var(--destructive);
+	--link: var(--running);
+
+	/* Series in a chart, always in this order. Checked for color blindness and contrast in light and dark. */
+	--chart-1: light-dark(#2457d6, #5b86f0);
+	--chart-2: light-dark(#e8702a, #e76624);
+	--chart-3: light-dark(#00a383, #00a888);
+	--chart-4: light-dark(#8a3ffc, #9887ef);
+	--chart-5: light-dark(#8b8f97, #7b818b); /* everything else, together */
+}
+:root[data-theme="light"] {
+	color-scheme: light;
+}
+:root[data-theme="dark"] {
+	color-scheme: dark;
+}
+
+@theme inline {
+	--font-sans: "IBM Plex Sans Variable", "Helvetica Neue", Arial, sans-serif;
+	--font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+	--radius-sm: calc(var(--radius) * 0.6);
+	--radius-md: calc(var(--radius) * 0.8);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) * 1.4);
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-ring: var(--sidebar-ring);
+	--color-running: var(--running);
+	--color-attention: var(--attention);
+	--color-done: var(--done);
+	--color-failed: var(--failed);
+	--color-link: var(--link);
+	--color-chart-1: var(--chart-1);
+	--color-chart-2: var(--chart-2);
+	--color-chart-3: var(--chart-3);
+	--color-chart-4: var(--chart-4);
+	--color-chart-5: var(--chart-5);
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/60;
+	}
+	html {
+		@apply font-sans;
+		font-variant-numeric: tabular-nums;
+	}
+	html,
+	body,
+	#root {
+		height: 100%;
+	}
+	body {
+		@apply bg-background text-foreground text-sm;
+		overflow: hidden;
+		overflow-wrap: break-word; /* a path or a pasted name has no spaces to break at */
+	}
+	h1,
+	h2,
+	h3 {
+		overflow-wrap: anywhere;
+	}
+	code,
+	pre {
+		font-size: 0.9em;
+	}
+	summary,
+	label:has(input:enabled) {
+		cursor: pointer;
+	}
+	input::-webkit-search-cancel-button {
+		display: none;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 1ms !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: 1ms !important;
+		}
+	}
+}

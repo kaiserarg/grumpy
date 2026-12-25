@@ -1,0 +1,12 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"lib": ["ES2024", "DOM", "DOM.Iterable"],
+		"types": ["vite/client"],
+		"paths": {
+			"@/*": ["./src/web/*"]
+		},
+		"allowImportingTsExtensions": true
+	},
+	"include": ["src/web", "test/web", "src/shared", "src/gate"]
+}
