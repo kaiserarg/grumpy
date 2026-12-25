@@ -28,7 +28,12 @@ export const hubWorker: Worker = {
 		const able = usable(hub);
 		if (project.model !== "auto" && !able.some((model) => model.id === project.model))
 			return `${project.model} is turned off, has no key, or can't call tools. Choose another model for this project.`;
-		return able.length ? null : "No model here can call tools. Add one on the Models page.";
+		if (able.length) return null;
+		// Many local servers don't say what their models can do.
+		const mute = ready(hub);
+		return mute.length
+			? `An agent needs a model that can use tools, and ${mute.length === 1 ? `${mute[0]!.label} isn't` : `none of your ${mute.length} models is`} marked as one. If one can, say so under Edit on the Models page. If not, add another.`
+			: "There is no model to work with. Add one on the Models page.";
 	},
 	start(hub, run) {
 		const stopped = new AbortController();
@@ -52,14 +57,16 @@ export const hubWorker: Worker = {
 };
 type Mail = { from: string; text: string };
 
-function usable(hub: Hub): Model[] {
-	const ready = new Set(
+/** Models that could be asked now. */
+function ready(hub: Hub): Model[] {
+	const open = new Set(
 		providers(hub)
 			.filter((one) => one.enabled && (one.hasKey || !one.needsKey))
 			.map((one) => one.id),
 	);
-	return models(hub).filter((model) => model.enabled && model.tools && ready.has(model.provider));
+	return models(hub).filter((model) => model.enabled && open.has(model.provider));
 }
+const usable = (hub: Hub) => ready(hub).filter((model) => model.tools);
 
 const said = (text: string): Message => ({ role: "user", content: [{ type: "text", text }] });
 const textOf = (message: Message) =>

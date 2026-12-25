@@ -195,7 +195,8 @@ export function Suggest(props: {
 			autoFocus={props.autoFocus}
 			inputValue={props.value}
 			onInputChange={props.onChange}
-			items={props.options.map((id) => ({ id }))}
+			// What is there already is no suggestion, and its list would lie over the dialog's buttons.
+			items={props.options.filter((id) => id !== props.value).map((id) => ({ id }))}
 			// The server already picked what fits.
 			defaultFilter={() => true}
 		>

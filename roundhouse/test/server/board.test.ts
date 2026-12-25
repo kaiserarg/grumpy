@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { boardOf } from "../../src/server/board/board.ts";
+import { suggest } from "../../src/server/board/look.ts";
 import { proposed } from "../../src/server/board/split.ts";
 import { openHub } from "../../src/server/hub.ts";
 import type {
@@ -513,6 +514,16 @@ test("a folder is looked at before it is added", async () => {
 	const made = await ask<Project>("/projects", { path: fresh, create: true });
 	expect(sh(made.path, "git log --format=%s main && rm -rf ../*-new")).toBe("Start");
 	await expect(ask("/projects", { path, target: "--upload-pack=x" })).rejects.toThrow();
+});
+
+test("a suggested setup leaves no lock file behind, and there is none when nothing is installed", () => {
+	const from = (manifest: object, files: Record<string, string> = {}) =>
+		suggest(repo({ "package.json": JSON.stringify(manifest), ...files })).setup;
+	const dependencies = { a: "1" };
+	expect(from({ scripts: { test: "node --test" } })).toBe("");
+	expect(from({ dependencies })).toBe("npm install --no-package-lock");
+	expect(from({ dependencies }, { "package-lock.json": "{}" })).toBe("npm ci");
+	expect(from({ dependencies, packageManager: "pnpm@10.1.0" })).toBe("pnpm install --no-lockfile");
 });
 
 test("deleting a task says which branch still has its work", async () => {

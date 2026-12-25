@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import type { Crosstie } from "crosstie";
+import { type Crosstie, open } from "crosstie";
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 import type { z } from "zod";
@@ -14,6 +14,7 @@ import {
 	Withdrawal,
 } from "../../shared/memory.ts";
 import { run } from "../agents/sandbox.ts";
+import { treePath } from "../board/worktrees.ts";
 import type { Hub } from "../hub.ts";
 import { lineOf, memoryOf, person, projects } from "../memory/memories.ts";
 
@@ -90,8 +91,12 @@ export const memoryRoutes = (hub: Hub) => {
 		})
 		/** What the runs of one task learned, as it stands now. `task` is its number in the project. */
 		.get("/:project/tasks/:task", async (c) => {
-			const standing = await told((await memory(c.req.param("project"))).standing());
-			const mine = standing.filter(({ piece }) => piece.by.task === c.req.param("task"));
+			const { project: id, task } = c.req.param();
+			// Until it lands, what it learned is about its own copy of the code, not the person's.
+			const copy = /^\d+$/.test(task) ? treePath(hub, project(id).id, task) : "";
+			const there = copy && existsSync(copy) ? await open(copy).catch(() => null) : null;
+			const standing = await told((there ?? (await memory(id))).standing()).finally(() => there?.close());
+			const mine = standing.filter(({ piece }) => piece.by.task === task);
 			return c.json(mine.map(({ piece, state, because }) => ({ piece, state, because })));
 		})
 		.get("/:project/pieces/:piece", commit, async (c) => {

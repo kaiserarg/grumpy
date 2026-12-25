@@ -168,7 +168,7 @@ test("without a sandbox it refuses, says why, and runs only what the caller vouc
 	mkdirSync(root);
 	const { kind, why } = await sandbox(hub);
 	expect(kind).toBe("none");
-	if (process.platform === "linux") expect(why).toContain("bubblewrap is not installed");
+	if (process.platform === "linux") expect(why).toContain("install the package bubblewrap");
 	await expect(run(hub, { command: "echo hi", root })).rejects.toThrow(NoSandbox);
 	expect(await run(hub, { command: "echo hi", root, unsandboxed: true })).toMatchObject({
 		output: "hi\n",
