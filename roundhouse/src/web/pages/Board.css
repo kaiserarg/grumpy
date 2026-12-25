@@ -1,0 +1,316 @@
+.board {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto auto minmax(0, 1fr);
+	height: 100%;
+	overflow: hidden;
+}
+.board > header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 14px 20px;
+	padding: 30px var(--gutter) 18px;
+}
+.board > header .select {
+	width: 220px;
+}
+.board > header .tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	margin-left: auto;
+}
+.board-notes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 28px;
+	padding: 0 var(--gutter) 14px;
+}
+.board-notes .lamp.look {
+	font-weight: 640;
+}
+.board-switch {
+	display: none;
+}
+
+/* Five columns to the edges, like tracks on a departure board */
+.board-columns {
+	grid-row: 3;
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	padding-left: calc(var(--gutter) - 12px);
+	min-height: 0;
+}
+.board-column {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	border-right: 1px solid var(--rule);
+}
+.board-column:last-child {
+	border-right: 0;
+}
+.board-column > h2 {
+	display: flex;
+	justify-content: space-between;
+	margin: 0;
+	padding: 0 12px 7px;
+	font-size: 15px;
+	border-bottom: 2px solid var(--ink);
+}
+.board-column > h2 .number {
+	font-weight: 500;
+	color: var(--ink-2);
+}
+.board-column .scroll {
+	flex: 1;
+	overflow-y: auto;
+	padding-bottom: 40px;
+}
+.board-column .react-aria-GridList {
+	min-height: 100%;
+	outline-offset: -3px;
+}
+.board-column .react-aria-GridList[data-drop-target] {
+	background: var(--field);
+}
+.board-column.closed .scroll {
+	opacity: 0.45;
+}
+.board-column .why,
+.board-column .nothing {
+	padding: 12px;
+	font-size: 13.5px;
+	color: var(--ink-2);
+}
+.board-column .why {
+	color: var(--ink);
+	background: var(--field);
+}
+.board-drop[data-drop-target] {
+	height: 3px;
+	margin: -2px 0 -1px;
+	background: var(--work);
+}
+
+.board-drop[data-drop-target]:first-child {
+	margin: 0 0 -3px;
+}
+
+/* A task: one row of the timetable */
+.board-card {
+	position: relative;
+	display: grid;
+	grid-template-columns: 26px minmax(0, 1fr);
+	column-gap: 6px;
+	padding: 9px 12px 10px;
+	border-bottom: 1px solid var(--rule);
+	color: inherit;
+	text-decoration: none;
+	cursor: pointer;
+	outline-offset: -2px;
+}
+.board-card[data-hovered],
+.board-card[data-focus-visible] {
+	background: var(--field);
+}
+.board-card.tied {
+	background: var(--field-2);
+}
+.board-card[data-dragging] {
+	opacity: 0.4;
+}
+.board-card .no {
+	font-stretch: 85%;
+	color: var(--ink-2);
+}
+.board-card .title {
+	font-weight: 600;
+	line-height: 1.35;
+	padding-top: 1px;
+	overflow-wrap: anywhere;
+}
+.board-card .line,
+.board-card .more,
+.board-card .tie {
+	grid-column: 2;
+	font-size: 13.5px;
+}
+.board-card .line {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 2px;
+}
+.board-card .line .lamp {
+	min-width: 0;
+}
+.board-card .line .lamp > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.board-card .cost {
+	margin-left: auto;
+	font-stretch: 88%;
+	color: var(--ink-2);
+}
+.board-card .more {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	color: var(--ink-2);
+	overflow-wrap: anywhere;
+}
+.board-column[data-state="working"] .board-card .more {
+	display: block;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.board-card .tie {
+	font-weight: 600;
+}
+.board-column[data-state="landed"] .board-card .title {
+	font-weight: 500;
+}
+/* What can be done with it, out of the way until it is pointed at */
+.board-card .hands {
+	position: absolute;
+	top: 5px;
+	right: 6px;
+	display: flex;
+	background: var(--field);
+	opacity: 0;
+}
+.board-card[data-hovered] .hands,
+.board-card[data-focus-visible] .hands,
+.board-card:focus-within .hands,
+.board-card .hands:has([aria-expanded="true"]) {
+	opacity: 1;
+}
+
+.board-add {
+	display: grid;
+	gap: 6px;
+	padding: 10px 12px;
+	border-bottom: 1px solid var(--rule);
+}
+.board-add p {
+	font-size: 13px;
+	color: var(--ink-2);
+}
+.board-facts {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 10px 20px;
+	border-top: 1px solid var(--rule);
+	padding-top: 16px;
+}
+.board-facts dt {
+	font-weight: 600;
+}
+.board-split {
+	display: grid;
+}
+.board-split li {
+	display: grid;
+	grid-template-columns: 22px minmax(0, 1fr) auto;
+	align-items: start;
+	gap: 6px;
+	padding: 14px 0;
+	border-top: 1px solid var(--rule);
+}
+.board-split .no {
+	font-weight: 640;
+}
+.board-split .fields {
+	display: grid;
+	gap: 10px;
+}
+.board-split .after {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 13.5px;
+}
+
+@media (hover: none) {
+	.board-card .hands {
+		position: static;
+		grid-column: 3;
+		grid-row: 1 / span 3;
+		opacity: 1;
+		background: none;
+	}
+	.board-card .hands [slot="drag"] {
+		display: none;
+	}
+	.board-card {
+		grid-template-columns: 26px minmax(0, 1fr) auto;
+	}
+}
+@media (max-width: 900px) {
+	.board {
+		grid-template-rows: auto auto auto minmax(0, 1fr);
+	}
+	.board > header {
+		padding: 20px var(--gutter) 14px;
+		gap: 12px;
+	}
+	.board > header .select {
+		flex: 1;
+	}
+	.board > header .tools {
+		width: 100%;
+		margin: 0;
+	}
+	.board > header .tools .stepper {
+		width: 100%;
+		justify-content: space-between;
+	}
+	.board > header .tools > .button {
+		flex: 1;
+	}
+	.board-switch {
+		grid-row: 3;
+		display: block;
+		overflow-x: auto;
+		padding: 0 var(--gutter) 14px;
+	}
+	.board-switch .choice {
+		display: flex;
+	}
+	.board-switch .choice .button {
+		flex: 1;
+		padding: 0 6px;
+		font-size: 13.5px;
+		font-stretch: 85%;
+	}
+	.board-columns {
+		grid-row: 4;
+		grid-template-columns: minmax(0, 1fr);
+		padding: 0;
+	}
+	.board-column {
+		display: none;
+		border: 0;
+	}
+	.board-column > h2 {
+		display: none;
+	}
+	.board-column .scroll {
+		border-top: 2px solid var(--ink);
+	}
+	.board-card {
+		padding-inline: var(--gutter);
+	}
+	.board-columns[data-shown="idea"] [data-state="idea"],
+	.board-columns[data-shown="ready"] [data-state="ready"],
+	.board-columns[data-shown="working"] [data-state="working"],
+	.board-columns[data-shown="review"] [data-state="review"],
+	.board-columns[data-shown="landed"] [data-state="landed"] {
+		display: flex;
+	}
+}

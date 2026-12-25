@@ -20,7 +20,7 @@ export type Waiting = Approval & { task: number; project: string };
  */
 export async function approve(
 	hub: Hub,
-	ask: { run: string; command: string; why?: string; signal: AbortSignal },
+	ask: { run: string; command: string; why?: string; signal: AbortSignal; asked?: (id: string) => void },
 ): Promise<boolean> {
 	const always = hub.db.get(
 		`SELECT 1 FROM approvals a JOIN runs r ON r.id = a.run JOIN tasks t ON t.id = r.task
@@ -67,6 +67,7 @@ export async function approve(
 			);
 			hub.bus.tell("approvals", id);
 		}
+		ask.asked?.(id);
 	});
 }
 
