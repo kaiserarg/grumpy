@@ -2,6 +2,7 @@ export type * from "./types.ts";
 
 import { Git } from "./git.ts";
 import { Log, type NewEvent } from "./log.ts";
+import { codeOf } from "./look.ts";
 import { Looks } from "./looks.ts";
 import {
 	type Asked,
@@ -396,6 +397,10 @@ class Memory implements Crosstie {
 		return { ...standing, history, restsOnThis };
 	}
 
+	async code(id: Id, at?: string) {
+		return codeOf(this.#git, this.#ties, await this.#need(id), await this.#commit(at));
+	}
+
 	async confirm(id: Id, by: By, how: "read" | "person" = "read"): Promise<Standing> {
 		this.#trusted(by, "confirm");
 		const piece = await this.#need(id);
@@ -456,6 +461,21 @@ class Memory implements Crosstie {
 			({ piece, state }) => state === "shaken" && before.get(piece.id) !== "shaken",
 		);
 		return [...pieces.map(({ id }) => id), ...fell.map(({ piece }) => piece.id)];
+	}
+
+	/** The same, without writing it down. */
+	async withdrawing(what: { piece: Id } | { run: string }) {
+		const events = await this.#log.events();
+		const target = "piece" in what ? { piece: (await this.#need(what.piece)).id } : { run: what.run };
+		const by: By = { agent: "crosstie", trust: "person" };
+		const event: Event = { t: "withdraw", ...target, reason: "", id: "", on: this.#now(), by };
+		const [before, after] = [await this.#stand(events), await this.#stand([...events, event])];
+		const was = new Map(before.map(({ piece, state }) => [piece.id, state]));
+		const became = (state: State) =>
+			after
+				.filter((one) => one.state === state && was.get(one.piece.id) !== state)
+				.map((one) => one.piece.id);
+		return { taken: became("withdrawn"), falls: became("shaken") };
 	}
 
 	async prove(exec: Exec, ids?: Id[]) {
