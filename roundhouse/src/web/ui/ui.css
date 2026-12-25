@@ -210,6 +210,47 @@ textarea.input {
 	outline-offset: -3px;
 }
 
+/* Tabs */
+.tabs {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr);
+}
+.tab-list {
+	display: flex;
+	gap: 24px;
+	border-bottom: 1px solid var(--rule);
+	overflow-x: auto;
+}
+.tab {
+	display: flex;
+	gap: 7px;
+	padding: 7px 0 8px;
+	margin-bottom: -1px;
+	border-bottom: 3px solid transparent;
+	color: var(--ink-2);
+	font-weight: 560;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.tab[data-hovered] {
+	color: var(--ink);
+}
+.tab[data-selected] {
+	color: var(--ink);
+	border-color: var(--ink);
+}
+.tab[data-focus-visible] {
+	outline-offset: -2px;
+}
+.tab-panel {
+	outline-offset: 2px;
+}
+@media (pointer: coarse) {
+	.tab {
+		padding-block: 11px 12px;
+	}
+}
+
 /* Switch */
 .switch {
 	display: inline-flex;

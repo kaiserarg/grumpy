@@ -1,7 +1,7 @@
 import { serve } from "@hono/node-server";
 import { app } from "./app.ts";
-import { startEngines } from "./engines/follow.ts";
 import { boardOf } from "./board/board.ts";
+import { startEngines } from "./engines/follow.ts";
 import { signInPath } from "./guard.ts";
 import { openHub } from "./hub.ts";
 import { startProviders } from "./providers/health.ts";

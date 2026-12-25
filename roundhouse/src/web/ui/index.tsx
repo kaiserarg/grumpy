@@ -8,6 +8,7 @@ import {
 	Menu as AriaMenu,
 	Select as AriaSelect,
 	Switch as AriaSwitch,
+	Tabs as AriaTabs,
 	TextField as AriaTextField,
 	type TextFieldProps as AriaTextFieldProps,
 	UNSTABLE_Toast as AriaToast,
@@ -25,6 +26,9 @@ import {
 	ModalOverlay,
 	Popover,
 	SelectValue,
+	Tab,
+	TabList,
+	TabPanel,
 	Text,
 	TextArea,
 	UNSTABLE_ToastQueue as ToastQueue,
@@ -189,6 +193,35 @@ export function Choice<K extends string>(props: {
 				</ToggleButton>
 			))}
 		</ToggleButtonGroup>
+	);
+}
+
+/** Views of the same thing, one at a time. Each `panel` is only there while it is open. */
+export function Tabs<K extends string>(props: {
+	label: string;
+	tabs: { id: K; label: ReactNode; panel: ReactNode }[];
+	value: K;
+	onChange: (value: K) => void;
+}) {
+	return (
+		<AriaTabs
+			className="tabs"
+			selectedKey={props.value}
+			onSelectionChange={(key: Key) => props.onChange(key as K)}
+		>
+			<TabList aria-label={props.label} className="tab-list">
+				{props.tabs.map((tab) => (
+					<Tab key={tab.id} id={tab.id} className="tab">
+						{tab.label}
+					</Tab>
+				))}
+			</TabList>
+			{props.tabs.map((tab) => (
+				<TabPanel key={tab.id} id={tab.id} className="tab-panel">
+					{tab.panel}
+				</TabPanel>
+			))}
+		</AriaTabs>
 	);
 }
 

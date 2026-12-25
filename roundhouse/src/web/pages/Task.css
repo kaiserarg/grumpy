@@ -1,0 +1,570 @@
+.page.task {
+	gap: 22px;
+}
+.task > header {
+	align-items: start;
+}
+.task .name {
+	display: grid;
+	gap: 8px;
+	flex: 1 1 420px;
+}
+.task .path {
+	font-size: 13.5px;
+	color: var(--ink-2);
+}
+.task h1 {
+	font-size: 28px;
+	overflow-wrap: anywhere;
+}
+.task h2 {
+	font-size: 15px;
+}
+.task .text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.task .small {
+	font-size: 13.5px;
+}
+
+/* The line: five stops from left to right */
+.task-line {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.task-line li {
+	position: relative;
+	display: grid;
+	align-content: start;
+	padding: 20px 14px 0 0;
+	font-size: 13.5px;
+	line-height: 1.4;
+}
+.task-line li::before {
+	content: "";
+	position: absolute;
+	inset: 4px 0 auto;
+	height: 3px;
+	background: var(--rule);
+}
+.task-line li:last-child::before {
+	display: none;
+}
+.task-line li::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 11px;
+	height: 11px;
+	border: 3px solid var(--rule);
+	border-radius: 50%;
+	background: var(--ground);
+}
+.task-line strong {
+	font-weight: 600;
+}
+.task-line .ahead strong {
+	font-weight: 500;
+	color: var(--ink-2);
+}
+.task-line .words {
+	color: var(--ink-2);
+}
+.task-line .done::before {
+	background: var(--ink);
+}
+.task-line .done::after {
+	border-color: var(--ink);
+	background: var(--ink);
+}
+.task-line .now::after {
+	border-color: var(--work);
+	background: var(--ground);
+}
+.task-line .bad::after {
+	border-color: var(--halt);
+	background: var(--halt);
+	border-radius: 0;
+}
+
+/* What waits for a person: the one yellow thing here */
+.task-needs {
+	display: grid;
+	gap: 12px;
+	padding: 16px 18px 18px;
+	background: var(--look);
+	color: var(--on-look);
+}
+.task-needs.review {
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 12px 24px;
+	padding-bottom: 16px;
+}
+.task-needs .ask {
+	display: grid;
+	gap: 10px;
+}
+.task-needs .top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 20px;
+}
+.task-needs pre {
+	margin: 0;
+	padding: 10px 12px;
+	max-height: 200px;
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	background: var(--ground);
+	color: var(--ink);
+}
+.task-needs .input {
+	color: var(--ink);
+	max-width: 80ch;
+}
+.task-needs .buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.task-needs .button {
+	color: var(--ink);
+	border-color: transparent;
+}
+.task-needs .button.main {
+	background: var(--on-look);
+	color: var(--on-blue);
+}
+
+.task .body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 300px;
+	gap: 40px;
+	align-items: start;
+}
+.task .tab-panel {
+	padding-top: 14px;
+}
+
+/* What the agent did */
+.task-run {
+	position: relative;
+	display: grid;
+	gap: 14px;
+}
+.task-run .tries {
+	max-width: 320px;
+}
+.task-run .pane {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 10px;
+	align-content: start;
+	height: max(420px, calc(100dvh - 430px));
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding-right: 12px;
+}
+.task-run .said {
+	max-width: 78ch;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	padding-block: 4px;
+}
+.task-run .note,
+.task-run .thinking {
+	font-size: 13.5px;
+	color: var(--ink-2);
+	overflow-wrap: anywhere;
+}
+.task-run .thinking p,
+.task-run p.thinking {
+	max-width: 78ch;
+	white-space: pre-wrap;
+}
+.task-run .thinking p {
+	padding: 6px 0 6px 18px;
+}
+.task summary {
+	cursor: pointer;
+	list-style-position: outside;
+}
+.task .head {
+	display: flex;
+	align-items: baseline;
+	gap: 14px;
+	min-height: 30px;
+	padding: 4px 10px;
+	background: var(--field);
+	font-size: 13.5px;
+}
+.task summary.head::before {
+	content: "";
+	flex: none;
+	align-self: center;
+	border: 4px solid transparent;
+	border-left: 6px solid var(--ink-2);
+	margin-right: -8px;
+	translate: 1px 0;
+}
+.task details[open] > summary.head::before {
+	rotate: 90deg;
+	translate: -1px 1px;
+}
+.task .head .title {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.task details[open] > .head .title {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.task .head .mono {
+	flex: 1;
+	font-size: 13px;
+}
+.task .looked > .tool {
+	margin: 4px 0 0 18px;
+}
+.task .out {
+	margin: 0;
+	padding: 10px 12px;
+	max-height: 320px;
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font-size: 12.5px;
+	line-height: 1.55;
+	border: 1px solid var(--rule);
+	border-top: 0;
+}
+.task .out.whole {
+	max-height: max(420px, calc(100dvh - 400px));
+	border-top: 1px solid var(--rule);
+}
+.task-run .edit {
+	border: 1px solid var(--rule);
+	border-top-width: 0;
+}
+.task-run .message {
+	display: grid;
+	gap: 2px;
+	padding: 10px 12px;
+	border-block: 1px solid var(--rule);
+}
+.task-run .message p {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.task-run .end {
+	display: grid;
+	gap: 6px;
+	padding-top: 12px;
+	border-top: 2px solid var(--ink);
+}
+.task-run .end p {
+	max-width: 78ch;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.task-run .latest {
+	position: absolute;
+	right: 24px;
+	bottom: 128px;
+	box-shadow: var(--float);
+}
+.task-run .compose {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 10px;
+	align-items: end;
+	padding-top: 12px;
+	border-top: 1px solid var(--rule);
+}
+.task-run .compose textarea {
+	min-height: 60px;
+}
+
+/* A patch */
+.task-patch {
+	font-size: 12.5px;
+	line-height: 1.55;
+	overflow: hidden;
+}
+.task-patch .hunk {
+	padding: 4px 12px 4px 96px;
+	min-height: 12px;
+	font-family: var(--mono);
+	color: var(--ink-2);
+	background: var(--field);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.task-patch .row {
+	display: grid;
+	grid-template-columns: 42px 42px minmax(0, 1fr);
+}
+.task-patch.split .row {
+	grid-template-columns: 42px minmax(0, 1fr) 42px minmax(0, 1fr);
+}
+.task-patch .n {
+	padding: 0 8px 0 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-family: var(--mono);
+	font-size: 12.5px;
+	font-stretch: 85%;
+	text-align: right;
+	color: var(--ink-2);
+	user-select: none;
+}
+.task-patch button.n {
+	cursor: pointer;
+}
+.task-patch button.n:hover {
+	background: var(--ink);
+	color: var(--ground);
+}
+.task-patch code {
+	font-variant-ligatures: none;
+	padding: 0 12px 0 8px;
+	font-size: inherit;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	tab-size: 2;
+}
+.task-patch .sign {
+	display: inline-block;
+	width: 1.4em;
+	user-select: none;
+}
+.task-patch .add {
+	background: color-mix(in oklab, var(--go) 13%, var(--ground));
+}
+.task-patch .cut {
+	background: color-mix(in oklab, var(--halt) 12%, var(--ground));
+}
+.task-patch .none {
+	background: var(--field);
+}
+.task-patch mark {
+	color: inherit;
+	background: color-mix(in oklab, var(--go) 34%, var(--ground));
+}
+.task-patch .cut mark {
+	background: color-mix(in oklab, var(--halt) 32%, var(--ground));
+}
+
+/* Changes */
+.task-changes,
+.task-checks {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: minmax(0, 1fr);
+}
+.task .bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 20px;
+}
+.task .counts {
+	display: inline-flex;
+	gap: 8px;
+	font-size: 13.5px;
+	white-space: nowrap;
+}
+.task .counts .add {
+	color: var(--go);
+}
+.task .counts .cut {
+	color: var(--halt);
+}
+.task .files li {
+	display: flex;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 5px 0;
+	border-bottom: 1px solid var(--rule);
+	font-size: 13.5px;
+}
+.task .files a {
+	overflow-wrap: anywhere;
+}
+.task .file {
+	border: 1px solid var(--rule);
+	scroll-margin-top: 16px;
+}
+.task .file > header {
+	position: sticky;
+	top: -30px; /* the page's own padding */
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-height: 40px;
+	padding: 2px 10px 2px 0;
+	background: var(--field);
+	font-size: 13.5px;
+}
+.task .file .fold {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 36px;
+	padding: 0 0 0 10px;
+	border: 0;
+	background: none;
+	text-align: left;
+	cursor: pointer;
+}
+.task .file .fold svg {
+	flex: none;
+}
+.task .file .path {
+	overflow-wrap: anywhere;
+	color: var(--ink);
+}
+.task .pad {
+	padding: 10px 12px;
+}
+.task .under {
+	display: grid;
+	gap: 10px;
+	padding: 12px 14px;
+	border-block: 1px solid var(--rule);
+	background: var(--ground);
+	font-size: 15px;
+}
+.task .remark {
+	max-width: 78ch;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.task .file > .remark {
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--rule);
+}
+.task .write {
+	display: grid;
+	gap: 10px;
+	max-width: 640px;
+}
+.task .write > div:last-child {
+	display: flex;
+	gap: 8px;
+}
+.task-remarks {
+	display: grid;
+	gap: 10px;
+	max-height: 260px;
+	overflow: auto;
+}
+.task-remarks li {
+	padding-top: 10px;
+	border-top: 1px solid var(--rule);
+	overflow-wrap: anywhere;
+}
+.task .commands {
+	display: block;
+	margin-top: 8px;
+	white-space: pre-wrap;
+}
+
+/* About the task */
+.task-side {
+	display: grid;
+	gap: 24px;
+	padding-top: 7px;
+}
+.task-side section {
+	display: grid;
+	gap: 8px;
+}
+.task-side header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+}
+.task-side header .button {
+	margin: -4px -10px -4px 0;
+}
+.task-side .needs li,
+.task-side .learned li {
+	display: grid;
+	gap: 2px;
+	padding: 7px 0;
+	border-top: 1px solid var(--rule);
+	font-size: 14px;
+	overflow-wrap: anywhere;
+}
+.task-side .table td {
+	padding-block: 7px;
+	font-size: 14px;
+}
+.task-needs-edit {
+	display: grid;
+	gap: 6px;
+}
+.task-needs-edit > div:not(.field) {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	border-bottom: 1px solid var(--rule);
+}
+
+@media (max-width: 1040px) {
+	.task .body {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@media (max-width: 700px) {
+	.task h1 {
+		font-size: 23px;
+	}
+	.task-line {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.task-line li {
+		grid-template-columns: 84px minmax(0, 1fr) auto;
+		gap: 10px;
+		padding: 0 0 10px 24px;
+	}
+	.task-line li::before {
+		inset: 10px auto -4px 4px;
+		width: 3px;
+		height: auto;
+	}
+	.task-line li::after {
+		top: 5px;
+	}
+	.task-needs.review {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.task-patch .row {
+		grid-template-columns: 0 34px minmax(0, 1fr);
+	}
+	.task-patch:not(.split) .n:first-child {
+		visibility: hidden;
+		padding: 0;
+	}
+	.task-patch .hunk {
+		padding-left: 46px;
+	}
+	.task .file > header {
+		top: -20px;
+	}
+}
