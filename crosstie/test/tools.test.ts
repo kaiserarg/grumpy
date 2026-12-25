@@ -74,12 +74,12 @@ test("recall counts for this run and task", async () => {
 
 test("the tools stay small: every request carries them", () => {
 	const common = ["remember", "confirm", "refute", "show"];
-	for (const [role, own] of [
-		["coding", ["ask", "recall", "since", "question"]],
-		["product", ["ask", "since", "decide"]],
+	for (const [role, own, pages] of [
+		["coding", ["ask", "recall", "since", "question"], []],
+		["product", ["ask", "since", "decide"], ["save_page", "page", "delete_page"]],
 	] as const) {
 		const all = tools({} as Crosstie, { ...by, role }).map(({ run: _, ...tool }) => tool);
-		expect(all.map(({ name }) => name)).toEqual([...own, ...common]);
+		expect(all.map(({ name }) => name)).toEqual([...own, ...common, ...pages]);
 		for (const { schema } of all)
 			expect(schema).toMatchObject({ type: "object", additionalProperties: false });
 		// About 1900 tokens.
