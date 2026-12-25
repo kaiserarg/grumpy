@@ -217,7 +217,9 @@ export class Caller {
 
 	async #fetch(url: URL, init: RequestInit, signal: AbortSignal) {
 		const headers: Record<string, string> = {
-			...(this.place.key ? { authorization: `Bearer ${this.place.key}` } : {}),
+			...(this.place.key && !new Headers(init.headers).has("x-goog-api-key")
+				? { authorization: `Bearer ${this.place.key}` }
+				: {}),
 			...(init.body ? { "content-type": "application/json" } : {}),
 			...(init.headers as Record<string, string>),
 		};

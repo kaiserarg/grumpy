@@ -126,7 +126,8 @@ async function* chat(caller: Caller, target: Target, call: Call): AsyncGenerator
 	if (finish === "error") throw caller.problem("");
 
 	const found = calls.read(finish === "length");
-	for (const { extra, call: one } of found) if (extra !== undefined) (kept.calls ??= {})[one.id] = extra;
+	const extras = found.filter(({ extra }) => extra !== undefined);
+	if (extras.length) kept.calls = Object.fromEntries(extras.map(({ extra, call: one }) => [one.id, extra]));
 	const content: Part[] = [];
 	if (thinking || kept.details || kept.calls) {
 		const opaque = kept.field || kept.details || kept.calls;

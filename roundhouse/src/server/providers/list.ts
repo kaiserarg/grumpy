@@ -69,7 +69,7 @@ async function gemini(caller: Caller): Promise<Listed[]> {
 	const found: Listed[] = [];
 	for (let page = ""; ; ) {
 		url.search = new URLSearchParams({ pageSize: "1000", ...(page ? { pageToken: page } : {}) }).toString();
-		const answer = await caller.getJson(url, { headers: { authorization: "", "x-goog-api-key": key ?? "" } });
+		const answer = await caller.getJson(url, key ? { headers: { "x-goog-api-key": key } } : {});
 		for (const row of rows(answer, "models")) {
 			const name = String(row.name ?? "").replace(/^models\//, "");
 			if (!name || other.test(name) || has(row.supportedGenerationMethods, "generateContent") === false)

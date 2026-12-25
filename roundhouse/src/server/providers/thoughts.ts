@@ -5,20 +5,25 @@ type Piece = { type: "text" | "thinking"; text: string };
  * same words are more likely an answer about them.
  */
 export class Thoughts {
-	#state: "start" | "thinking" | "after" | "text" = "start";
+	#state: "start" | "opened" | "thinking" | "after" | "text" = "start";
 	#held = "";
 	#close = "";
 
 	*push(text: string): Generator<Piece> {
 		this.#held += text;
 		if (this.#state === "start") {
-			const open = /^\s*<(think|thinking|thought)>\s*/.exec(this.#held);
+			const open = /^\s*<(think|thinking|thought)>/.exec(this.#held);
 			if (open) {
-				this.#state = "thinking";
+				this.#state = "opened";
 				this.#close = `</${open[1]}>`;
 				this.#held = this.#held.slice(open[0].length);
 			} else if (/^\s*(<(t(h(i(n(k(i(n(g)?)?)?)?)?|o(u(g(h(t)?)?)?)?)?)?)?)?$/.test(this.#held)) return;
 			else this.#state = "text";
+		}
+		if (this.#state === "opened") {
+			this.#held = this.#held.trimStart();
+			if (!this.#held) return;
+			this.#state = "thinking";
 		}
 		if (this.#state === "thinking") {
 			const at = this.#held.indexOf(this.#close);
