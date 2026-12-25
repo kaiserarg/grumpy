@@ -92,11 +92,12 @@ function seedModels(
 	const answer = (id: string, ago: number, output: number, first: number, total: number) =>
 		hub.db.run(
 			`INSERT INTO ledger (at, model, provider, who_type, who_id, kind, input, output, cost, first_ms, total_ms, status)
-			VALUES (?, ?, ?, 'chat', 'seed', 'quick', 900, ?, 0.004, ?, ?, 'ok')`,
+			VALUES (?, ?, ?, 'chat', 'seed', 'quick', 900, ?, ?, ?, ?, 'ok')`,
 			new Date(hub.now().getTime() - ago * 3_600_000).toISOString(),
 			id,
 			id.split("/")[0]!,
 			output,
+			id.startsWith("ollama/") ? 0 : 0.004,
 			first,
 			total,
 		).id;

@@ -4,10 +4,14 @@ One place for every language model you use: local ones, cloud ones, and the plan
 
 - **Chat** with the model that fits the question, or with one you choose. Each answer says which model it was, why, and what it cost.
 - **Models** from Anthropic, OpenAI, Google Gemini, OpenRouter and any address that speaks OpenAI's protocol. Ollama, LM Studio, vLLM and llama.cpp are found by themselves when they run on this computer.
+- **Engines** that local models run on, such as llama.cpp or a fork of it. Each is followed in its git repository, built or downloaded here, tried on your model, and rolled back if it is worse. You choose which engine runs which model. [What was run for real](docs/local-models.md).
+- **Board** of tasks for each project. Agents take them, each in its own copy of the code, and nothing lands until your checks pass and, unless you turn that off, you have looked at it. The hub's own agent works with any model that can use tools; Claude Code and Codex work with the plans you have.
+- **Memory** of each project: what agents and you learned, tied to the code it is about, by [Crosstie](../crosstie). When that code changes, a piece asks to be checked.
+- **Routing** that says why it picked a model, and that you can correct.
 - **Usage** of every request, with limits that warn or stop, and modes that pace what is left.
 - **Notices** when a task needs you, agents run out of work, or a limit is used up: on your desktop, or sent to your phone (ntfy) or a chat (Slack, Mattermost, Discord).
 
-What is planned beyond this, and how the parts fit together, is in [docs/spec.md](docs/spec.md).
+How the parts fit together is in [docs/spec.md](docs/spec.md).
 
 ## Start
 
