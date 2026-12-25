@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addProject, addTask } from "../../src/server/board/store.ts";
+import { addProject, addTask, commandsOf } from "../../src/server/board/store.ts";
 import { addApp } from "../../src/server/gateway/keys.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { addKnown } from "../../src/server/providers/health.ts";
@@ -12,6 +12,7 @@ import { usage } from "./seed-usage.ts";
 
 /** What the browser tests and screenshots start with. Add to it for your page; keep what is there. */
 export function seed(hub: Hub) {
+	hub.db.set("welcomed", true);
 	const provider = (id: string, name: string, local: number) =>
 		hub.db.run(
 			"INSERT INTO providers (id, name, protocol, base_url, local, needs_key, health) VALUES (?, ?, 'openai', 'http://127.0.0.1:1', ?, 0, 'ok')",
@@ -42,6 +43,15 @@ export function seed(hub: Hub) {
 	model("anthropic/claude-haiku-5-5", "Claude Haiku 5.5", 1, 0.1, 0.5, 1_000_000);
 	model("openrouter/deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash", 2, 0.1, 0.4, 1_000_000);
 	model("ollama/qwen3:1.7b", "Qwen3 1.7B", 1, 0, 0, 40_000);
+	const project = (id: string, name: string) =>
+		hub.db.run(
+			"INSERT OR IGNORE INTO projects (id, name, path, created_at) VALUES (?, ?, ?, '2026-12-01T09:00:00.000Z')",
+			id,
+			name,
+			`/home/you/${id}`,
+		);
+	project("shop", "Shop");
+	project("atlas", "Atlas");
 	conversations(hub);
 	addApp(hub, {
 		name: "Claude Code",
@@ -295,6 +305,20 @@ function seedBoard(hub: Hub) {
 	add("A quiet mode for the notifications at night", "idea");
 	add("Map view", "idea");
 	addProject(hub, "/home/ada/code/website", { target: "main" });
+	const site = addProject(hub, "/home/ada/code/yard-signs", {
+		target: "main",
+		setup: "npm ci",
+		checks: "npm run lint && npm test",
+	});
+	hub.db.run(
+		`INSERT INTO landings (project, land, state, reason, checks, output, created_at, ended_at)
+			VALUES (?, 0, 'failed', 'checks', ?, ?, ?, ?)`,
+		site.id,
+		commandsOf(site),
+		"$ npm ci\nadded 214 packages in 6s\n$ npm run lint && npm test\n\nsrc/fonts.test.ts\n  x loads the fonts\n    getaddrinfo EAI_AGAIN fonts.example.com\n\n1 failed, 41 passed\n\nThe checks failed with exit code 1.\n",
+		minutesAgo(3),
+		minutesAgo(2),
+	);
 }
 
 /** Logs of the tests' own, so none ever reads those of whoever runs it. One set for all hubs: it is an environment. */

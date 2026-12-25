@@ -167,8 +167,13 @@ test("a 20,000 word answer stays smooth, and leaves a reader where they are", as
 	await expect.poll(() => scroll.evaluate((at) => at.scrollHeight)).toBeGreaterThan(6000);
 	await expect.poll(left).toBeLessThan(400);
 	await scroll.hover();
+	// A few pixels up, as a finger does it, are enough to be left alone, though that is still close to the end.
+	await scroll.evaluate((at) => at.scrollBy(0, -10));
+	await expect.poll(left).toBeGreaterThan(600);
 	await page.mouse.wheel(0, -1500);
 	await expect(page.getByRole("button", { name: "Newest" })).toBeVisible();
+	// It has to be in the middle of it, or this shows nothing.
+	await expect(page.getByText("is writing")).toBeVisible();
 	const at = await scroll.evaluate((one) => one.scrollTop);
 	await expect(page.getByText("is writing")).toHaveCount(0, { timeout: 40_000 });
 	expect(Math.abs((await scroll.evaluate((one) => one.scrollTop)) - at)).toBeLessThan(3);

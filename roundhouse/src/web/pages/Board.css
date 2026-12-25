@@ -211,6 +211,73 @@
 .board-facts dt {
 	font-weight: 600;
 }
+.board-notes li:has(.button) {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-block: -4px;
+}
+.board-notes li > .lamp {
+	white-space: normal;
+}
+.board-notes li > .button {
+	flex: none;
+}
+.board-settings {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: start;
+	gap: 18px 24px;
+}
+.board-settings h3 {
+	margin: 10px 0 0;
+	padding-top: 16px;
+	border-top: 1px solid var(--rule);
+	font-size: 17px;
+}
+.board-settings h3,
+.board-settings .whole,
+.board-trial {
+	grid-column: 1 / -1;
+}
+.board-settings > .switch,
+.board-settings > .help {
+	align-self: center;
+}
+.board-settings > .help {
+	font-size: 13.5px;
+	color: var(--ink-2);
+}
+.board-trial {
+	display: grid;
+	gap: 8px;
+}
+.board-trial .line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 14px;
+}
+.board-trial .lamp {
+	white-space: normal;
+}
+.board-trial summary {
+	cursor: pointer;
+	font-size: 13.5px;
+}
+.board-trial pre {
+	max-height: 220px;
+	margin-top: 8px;
+	padding: 10px 12px;
+	overflow: auto;
+	background: var(--field);
+	font-size: 12.5px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.dialog .actions .board-leave {
+	margin-right: auto;
+}
 .board-split {
 	display: grid;
 }
@@ -272,6 +339,9 @@
 	}
 	.board > header .tools > .button {
 		flex: 1;
+	}
+	.board-settings {
+		grid-template-columns: minmax(0, 1fr);
 	}
 	.board-switch {
 		grid-row: 3;

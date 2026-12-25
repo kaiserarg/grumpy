@@ -45,6 +45,26 @@ test("an answer is kept though no page watches, and says what it cost", async ()
 	expect(behind.tokens).toEqual({ input: 10, output: 5, cached: 0 });
 });
 
+test("the person is told when a secret was kept from a cloud model, and when it wasn't", async () => {
+	const { hub, calls, get, start, settled } = await open();
+	addModel(hub, "cloud/good");
+	const ask = async () => {
+		const id = await start({ text: `my key is ${secret}` });
+		const { text, id: message } = (await settled(id)).messages[1]!;
+		return { text, note: (await get<Behind>(`/${id}/messages/${message}/behind`)).note };
+	};
+	const secret = `sk-ant-${"a1B2".repeat(8)}`;
+	const kept = await ask();
+	expect(JSON.stringify(calls[0]!.messages)).not.toContain(secret);
+	expect(kept.text).toContain(secret);
+	expect(kept.note).toBe(
+		"A secret in this conversation (Anthropic key) stayed here. The model got a stand-in instead.",
+	);
+	hub.db.set("secrets", "warn");
+	const sent = await ask();
+	expect(sent.note).toContain("went to the provider");
+});
+
 test("the model is shown the conversation, not what an edit or a retry replaced", async () => {
 	const { hub, calls, start, settled, post } = await open();
 	addModel(hub, "cloud/good");

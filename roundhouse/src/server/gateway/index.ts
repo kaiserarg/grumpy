@@ -8,6 +8,7 @@ import { ProviderError } from "../providers/adapter.ts";
 import { models, target } from "../providers/models.ts";
 import { estimate } from "../quota/estimate.ts";
 import { modeFor } from "../quota/mode.ts";
+import { hides } from "../redact.ts";
 import { hash, token } from "../secrets.ts";
 import { anthropic } from "./anthropic.ts";
 import { chat } from "./chat.ts";
@@ -56,6 +57,7 @@ export function gateway(hub: Hub, { quiet = 15_000 }: GatewayOptions = {}) {
 				protocol: protocol.speaks,
 				path: protocol.path,
 				body,
+				cant: asked.cant,
 				headers: Object.fromEntries(headers),
 			};
 		return { asked, request };
@@ -82,9 +84,11 @@ export function gateway(hub: Hub, { quiet = 15_000 }: GatewayOptions = {}) {
 
 		const about = { model: request.model, at: hub.now(), id: token(), input: estimate(request).input };
 		const headers: Record<string, string> = {};
+		const ignored = () => {
+			if (asked.ignored.size) headers["x-roundhouse-ignored"] = plain([...asked.ignored].join(", "));
+		};
 		const plain = (words: string) => words.replace(/[^\x20-\x7e]/g, "?"); // all that a header can hold
-		if (!straight && asked.ignored.size)
-			headers["x-roundhouse-ignored"] = plain([...asked.ignored].join(", "));
+		if (!straight) ignored();
 		/** What isn't part of the answer. True when it was one of those. */
 		const aside = (one: RunEvent): boolean => {
 			if (one.type === "routed" || one.type === "switched") {
@@ -95,6 +99,7 @@ export function gateway(hub: Hub, { quiet = 15_000 }: GatewayOptions = {}) {
 				if (asked.cant && about.model !== request.model) throw new Refused("bad_request", asked.cant);
 				return true;
 			}
+			if (one.type === "secrets" && one.kept) ignored(); // it is translated then, to take them out
 			return !["text", "thinking", "tool_call", "raw", "done", "error"].includes(one.type);
 		};
 
@@ -212,8 +217,10 @@ export function gateway(hub: Hub, { quiet = 15_000 }: GatewayOptions = {}) {
 		const body = await bodyOf(c);
 		const { request } = prepare(c, anthropic, body);
 		const there = direct(request);
+		// Counting sends all of it to the provider, so what may not go there isn't counted there either.
+		const secret = there && !there.to.local && hides(hub, request);
 		const counted =
-			there?.adapter.count && modeFor(hub, request) !== "local"
+			there?.adapter.count && !secret && modeFor(hub, request) !== "local"
 				? await there.adapter.count(there.to, there.raw, c.req.raw.signal).catch((error) => {
 						if (!(error instanceof ProviderError)) throw error;
 						return error;

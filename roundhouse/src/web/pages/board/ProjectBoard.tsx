@@ -1,16 +1,19 @@
+import { GearSix } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import type { Project, StepRow, Task, TaskState } from "../../../shared/board.ts";
 import type { LiveEvent } from "../../../shared/live.ts";
 import { stateNames, stepLine } from "../../../shared/task.ts";
 import { api, queries, read, useEvents, useLive } from "../../lib/data.ts";
-import { Button, Choice, Lamp, Page, Problem, Select, Stepper, say } from "../../ui/index.tsx";
+import { Button, Choice, IconButton, Lamp, Page, Problem, Select, Stepper, say } from "../../ui/index.tsx";
 import { lastProject } from "../Board.tsx";
 import { AddProject } from "./AddProject.tsx";
 import { Column } from "./Column.tsx";
 import { FirstStart } from "./FirstStart.tsx";
 import { byRank, placed } from "./order.ts";
+import { ProjectSettings } from "./ProjectSettings.tsx";
 import { Split } from "./Split.tsx";
+import { verdict } from "./Trial.tsx";
 
 type Data = { project: Project; tasks: Task[] };
 const states = Object.keys(stateNames) as TaskState[];
@@ -24,7 +27,7 @@ export function ProjectBoard() {
 	const here = useLive<Data>(key, ["projects", "tasks", "landings", "approvals"], () =>
 		read(api.board.projects[":project"].$get({ param: { project: id } })),
 	);
-	const [dialog, setDialog] = useState<"project" | "split" | { start: number } | null>(null);
+	const [dialog, setDialog] = useState<"project" | "settings" | "split" | { start: number } | null>(null);
 	const [adding, setAdding] = useState(false);
 	const [dragged, setDragged] = useState<Task | null>(null);
 	/** The task pointed at or focused, to show what it is connected to. */
@@ -105,6 +108,10 @@ export function ProjectBoard() {
 		}
 		void queries.invalidateQueries({ queryKey: key });
 	};
+	const stopAll = async () => {
+		await read(api.board.projects[":project"].stop.$post({ param: { project: id } })).catch(failed);
+		void queries.invalidateQueries({ queryKey: key });
+	};
 	const setAgents = (agents: number) => {
 		// The first start is the one that needs explaining: nothing has run here yet.
 		const fresh = project!.agents === 0 && !tasks.some((task) => task.run || task.branch || task.landedSha);
@@ -125,6 +132,8 @@ export function ProjectBoard() {
 		);
 
 	const waiting = project.needsYou;
+	const red = project.trial?.state === "failed" ? verdict(project, project.trial) : null;
+	const finishing = project.agents === 0 && project.counts.working > 0;
 	const visible = shown ?? (project.counts.review ? "review" : project.counts.working ? "working" : "ready");
 	return (
 		<main className="board">
@@ -145,6 +154,9 @@ export function ProjectBoard() {
 					]}
 					onChange={(to) => (to === "+" ? setDialog("project") : navigate(`/board/${to}`))}
 				/>
+				<IconButton label="Project settings" onPress={() => setDialog("settings")}>
+					<GearSix size={18} />
+				</IconButton>
 				<div className="tools">
 					<Stepper label="Agents at work" value={project.agents} min={0} max={8} onChange={setAgents} />
 					<Button onPress={() => setDialog("split")}>Split a goal</Button>
@@ -159,7 +171,7 @@ export function ProjectBoard() {
 					</Button>
 				</div>
 			</header>
-			{(waiting > 0 || project.idle || project.note) && (
+			{(waiting > 0 || project.idle || project.note || red || finishing) && (
 				<ul className="board-notes">
 					{waiting > 0 && (
 						<li>
@@ -168,6 +180,23 @@ export function ProjectBoard() {
 					)}
 					{project.agents > 0 && project.idle && <li>No agent is starting: {project.idle}</li>}
 					{project.note && <li>{project.note}</li>}
+					{red && (
+						<li>
+							<Lamp state={red.state}>{red.words}</Lamp>
+							<Button look="bare" small onPress={() => setDialog("settings")}>
+								See the output
+							</Button>
+						</li>
+					)}
+					{finishing && (
+						<li>
+							{project.counts.working === 1 ? "1 agent is" : `${project.counts.working} agents are`} still
+							finishing.
+							<Button look="bare" small onPress={() => void stopAll()}>
+								Stop now, keep the work
+							</Button>
+						</li>
+					)}
 				</ul>
 			)}
 			<div className="board-switch">
@@ -200,6 +229,7 @@ export function ProjectBoard() {
 				))}
 			</div>
 			<AddProject open={dialog === "project"} onClose={() => setDialog(null)} />
+			<ProjectSettings open={dialog === "settings"} onClose={() => setDialog(null)} project={project} />
 			<Split open={dialog === "split"} onClose={() => setDialog(null)} project={project} />
 			<FirstStart
 				agents={typeof dialog === "object" && dialog ? dialog.start : null}

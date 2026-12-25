@@ -1,11 +1,11 @@
 // The way onto the target branch: one at a time per project. Merge, check the merged result, then move the branch.
 import { join } from "node:path";
-import { open } from "crosstie";
 import type { Landing } from "../../shared/board.ts";
 import { run } from "../agents/sandbox.ts";
 import type { Hub } from "../hub.ts";
+import { memoryOf } from "../memory/memories.ts";
 import { contains, git, sha } from "./git.ts";
-import { type LandingRow, noteProject, projectBy, taskRow } from "./store.ts";
+import { commandsOf, type LandingRow, noteProject, projectBy, taskRow, trialOf } from "./store.ts";
 import { headOf, type Line, line, mergeIn, openTree, publish, resetTree, treePath } from "./worktrees.ts";
 
 export type Outcome =
@@ -23,6 +23,8 @@ export async function land(hub: Hub, id: number, signal: AbortSignal): Promise<O
 	const row = hub.db.get<LandingRow>("SELECT * FROM landings WHERE id = ?", id)!;
 	const project = projectBy(hub, row.project);
 	const task = row.task === null ? null : taskRow(hub, row.task);
+	/** Only the commands, on the target as it is: do they work on this machine at all? */
+	const trial = !task && !row.land;
 	const tell = (data: object = {}) => hub.bus.tell("landings", id, { task: row.task, ...data });
 
 	// The row gets the output every second, not with every line. Pages hear each line at once.
@@ -77,17 +79,17 @@ export async function land(hub: Hub, id: number, signal: AbortSignal): Promise<O
 			const now = await line(project);
 			const head = task ? await sha(project.path, `refs/heads/${task.branch}`) : now.target;
 			if (!head) throw new Error(`The branch ${task?.branch} is gone.`);
-			const checks = JSON.stringify([project.setup, project.checks, project.network]);
+			const checks = commandsOf(project);
 			const about = { onto: now.tip, head, checks };
 
-			if (!now.apart && (await contains(project.path, now.tip, head))) {
+			if (!trial && !now.apart && (await contains(project.path, now.tip, head))) {
 				// Nothing new in it, or it got there just before the hub was stopped.
 				if (row.land) await settle(hub, project, now);
 				const note = "There is nothing new to land.";
 				return finish({ state: row.land ? "landed" : "passed", sha: now.tip }, { ...about, note });
 			}
 
-			let merged = await reusable(hub, project.path, row, about);
+			let merged = trial ? null : await reusable(hub, project.path, row, about);
 			if (merged) write("These exact files passed the checks before.\n");
 			else {
 				const path = treePath(hub, project.id, "landing");
@@ -96,10 +98,12 @@ export async function land(hub: Hub, id: number, signal: AbortSignal): Promise<O
 				const message = task
 					? `${task.title}\n\nTask #${task.number}`
 					: `Join ${project.target} with finished work`;
-				for (const [commit, text] of [
-					...(now.apart && task ? [[now.target, `Merge ${project.target}`] as const] : []),
-					[head, message] as const,
-				]) {
+				for (const [commit, text] of trial
+					? []
+					: [
+							...(now.apart && task ? [[now.target, `Merge ${project.target}`] as const] : []),
+							[head, message] as const,
+						]) {
 					const files = await mergeIn(tree, commit, text, "Board");
 					if (files.length) {
 						await resetTree(tree, now.tip);
@@ -134,7 +138,11 @@ export async function land(hub: Hub, id: number, signal: AbortSignal): Promise<O
 							? `did not finish in ${project.checkMinutes} minutes`
 							: `failed with exit code ${ran.code}`;
 					write(`\n${reason === "setup" ? "Setup" : "The checks"} ${how}.\n`);
-					const feedback = `Merged with the newest ${project.target}, \`${command}\` ${how}:\n\n${tail(ran.output)}`;
+					const red = task && trialOf(hub, project.id, checks)?.state === "failed";
+					const before = red
+						? `\n\nThese commands failed on ${project.target} before your change too, so part of this may not be yours.`
+						: "";
+					const feedback = `Merged with the newest ${project.target}, \`${command}\` ${how}:\n\n${tail(ran.output)}${before}`;
 					return finish(
 						{ state: "failed", reason: ran.ended === "timeout" ? "time" : reason, feedback },
 						about,
@@ -152,7 +160,7 @@ export async function land(hub: Hub, id: number, signal: AbortSignal): Promise<O
 				continue;
 			}
 			noteProject(hub, project.id, moved === "moved" ? null : moved.waits);
-			await remember(hub, project.path, now.tip, merged, task && String(task.number));
+			await remember(hub, project, now.tip, merged, task && String(task.number));
 			return finish(
 				{ state: "landed", sha: merged },
 				{ ...about, note: moved === "moved" ? undefined : moved.waits },
@@ -208,19 +216,23 @@ export async function settle(
 }
 
 /** Crosstie hears which commits became which, so what was learned on the branch holds on the target. */
-async function remember(hub: Hub, path: string, from: string, to: string, task: string | null) {
+async function remember(
+	hub: Hub,
+	project: { id: string; name: string; path: string },
+	from: string,
+	to: string,
+	task: string | null,
+) {
 	try {
-		const commits = (await git(["rev-list", "--max-count=500", `${from}..${to}`], { in: path })).split("\n");
-		const memory = await open(path);
-		try {
-			await memory.landed(
-				commits.filter((commit) => commit && commit !== to),
-				to,
-				{ agent: "board", trust: "agent", task: task ?? undefined },
-			);
-		} finally {
-			memory.close();
-		}
+		const commits = (
+			await git(["rev-list", "--max-count=500", `${from}..${to}`], { in: project.path })
+		).split("\n");
+		const memory = await memoryOf(hub, project);
+		await memory.landed(
+			commits.filter((commit) => commit && commit !== to),
+			to,
+			{ agent: "board", trust: "agent", task: task ?? undefined },
+		);
 	} catch (error) {
 		// The work has landed either way.
 		console.error("Memory did not hear about a landing:", error instanceof Error ? error.message : error);

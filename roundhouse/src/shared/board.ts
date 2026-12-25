@@ -47,6 +47,8 @@ export type Project = ProjectEdit & {
 	note: string | null;
 	/** Why no agent takes a task although there is room: no model that can call tools, say. */
 	idle: string | null;
+	/** Setup and checks as they are now, tried on the target branch before anyone changed it. Its output: /landings/:id. */
+	trial: Landing | null;
 	counts: Record<TaskState, number>;
 	/** Tasks that wait for a person: to review, stuck, or with a command to allow. */
 	needsYou: number;
@@ -116,7 +118,7 @@ export type Landing = {
 	id: number;
 	task: number | null;
 	run: string | null;
-	/** False: it is only checked, and then waits for a person's look. */
+	/** False: it is only checked. A task then waits for a person's look; without a task it was a trial of the commands. */
 	land: boolean;
 	state: LandingState;
 	reason: "conflict" | "setup" | "checks" | "time" | "git" | null;

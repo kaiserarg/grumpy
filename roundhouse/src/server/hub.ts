@@ -31,6 +31,8 @@ export type Hub = {
 	onClose: (work: () => unknown) => void;
 };
 
+export const homeFolder = () => process.env.ROUNDHOUSE_HOME ?? join(homedir(), ".roundhouse");
+
 export function openHub(
 	options: {
 		home?: string;
@@ -41,7 +43,7 @@ export function openHub(
 		random?: () => number;
 	} = {},
 ): Hub {
-	const home = options.home ?? process.env.ROUNDHOUSE_HOME ?? join(homedir(), ".roundhouse");
+	const home = options.home ?? homeFolder();
 	const db = new Db(options.memory ? ":memory:" : join(home, "roundhouse.db"));
 	const controller = new AbortController();
 	const closers: (() => unknown)[] = [];

@@ -13,6 +13,7 @@ import { branchSha, commonDir, contains, git, type Tree, treeAt } from "./git.ts
 import { land, settle } from "./landing.ts";
 import {
 	claimable,
+	commandsOf,
 	place,
 	projectBy,
 	projects,
@@ -631,8 +632,8 @@ export class Board {
 		const hub = this.#hub;
 		const result = await land(hub, id, AbortSignal.any([stop, hub.closing]));
 		if (this.#closed) return;
-		const row = hub.db.get<{ project: string; task: number | null; run: string | null }>(
-			"SELECT project, task, run FROM landings WHERE id = ?",
+		const row = hub.db.get<{ project: string; task: number | null; run: string | null; land: number }>(
+			"SELECT project, task, run, land FROM landings WHERE id = ?",
 			id,
 		);
 		if (!row) return; // Deleted meanwhile.
@@ -642,7 +643,8 @@ export class Board {
 			return;
 		}
 		if (row.task === null) {
-			if (result.state === "failed") {
+			hub.bus.tell("projects", row.project);
+			if (result.state === "failed" && row.land) {
 				const { target } = projectBy(hub, row.project);
 				hub.db.run(
 					"UPDATE projects SET note = ? WHERE id = ?",
@@ -667,6 +669,11 @@ export class Board {
 				failures: 0,
 			});
 			if (row.run) outcome(hub, row.run, "landed");
+			// Whoever made main green again: that it was red is history.
+			hub.db.run(
+				"UPDATE landings SET state = 'stopped' WHERE project = ? AND task IS NULL AND land = 0 AND state = 'failed'",
+				row.project,
+			);
 			await this.#tidy(project, treePath(hub, project.id, number), branch);
 		} else if (result.state === "passed") {
 			told(hub, row.task);
@@ -827,6 +834,32 @@ export class Board {
 			heard.push(agent);
 		}
 		return heard;
+	}
+
+	/** Runs a project's commands on its target as it is, to find out now what would send every task back. */
+	async tryCommands(id: string) {
+		const hub = this.#hub;
+		const project = projectBy(hub, id);
+		hub.db.run(
+			"UPDATE landings SET state = 'stopped' WHERE project = ? AND task IS NULL AND land = 0 AND state = 'waiting'",
+			id,
+		);
+		const now = this.#landing.get(id);
+		if (now && hub.db.get("SELECT 1 FROM landings WHERE id = ? AND task IS NULL AND land = 0", now.id)) {
+			now.stop.abort();
+			await now.over;
+		}
+		if (project.setup.trim() || project.checks.trim()) {
+			const { id: made } = hub.db.run(
+				"INSERT INTO landings (project, land, state, checks, created_at) VALUES (?, 0, 'waiting', ?, ?)",
+				id,
+				commandsOf(project),
+				hub.now().toISOString(),
+			);
+			hub.bus.tell("landings", made, { task: null, project: id });
+		}
+		hub.bus.tell("projects", id);
+		this.kick();
 	}
 
 	/** Everyone puts down their work now. It stays on the branches, and the tasks go back to Ready. */
