@@ -11,6 +11,15 @@ export type Landing = { from: string[]; to: string };
 const LOOK = 400;
 /** Branches to consider when working out what a squash commit was made of. */
 const TIPS = 200;
+/** Commits to read beyond the oldest one asked about: a roll back to an older state shows only there. */
+const BEYOND = 100;
+
+/** What git noted on this machine about work that got another id. */
+export type Traces = {
+	landings: Landing[];
+	/** Where branches were when someone left them. The branches themselves may be gone. */
+	tips: string[];
+};
 
 export class History {
 	readonly here: string | null;
@@ -28,6 +37,13 @@ export class History {
 	#did = new Map<string, Did>();
 	#patch = new Map<string, Patch>();
 	#byPaths = new Map<string, number[]>();
+	#byTree = new Map<string, number[]>();
+	#byWho = new Map<string, number[]>();
+	#byPull = new Map<number, number[]>();
+	/** What commits here say they were picked from. */
+	#picked = new Map<string, number[]>();
+	/** Reverts of something that we haven't come across. */
+	#unmet: { at: number; find: () => number | undefined; kept?: string }[] = [];
 	/** What reverted a commit. That may have been reverted itself. */
 	#undoneBy = new Map<number, Set<number>>();
 	#undone = new Map<number, number | null>();
@@ -106,6 +122,12 @@ export class History {
 	}
 	/** Everything in the history of one commit that isn't in the history of the other. */
 	#between(commit: number, kept: number): number[] {
+		// Usually it is a straight line down.
+		const line: number[] = [];
+		for (let at = commit; at < kept && this.#parents[at]!.length === 1; at = this.#parents[at]![0]!) {
+			line.push(at);
+			if (this.#parents[at]![0] === kept) return line;
+		}
 		const walk = (from: number) => {
 			const seen = new Set([from]);
 			for (const at of seen) for (const parent of this.#parents[at]!) seen.add(parent);
@@ -124,33 +146,63 @@ export class History {
 	/** Reads what each commit did, from the newest down to this one, and what their messages revert. */
 	async #readTo(oldest: number) {
 		if (oldest < this.#read) return;
+		const until = Math.min(this.#ids.length - 1, oldest + BEYOND);
 		const range: number[] = [];
-		for (let at = this.#read; at <= oldest; at++) {
+		for (let at = this.#read; at <= until; at++) {
 			// Where a shallow clone ends, a commit looks as if it added every file.
 			if (!(this.#shallow && this.#parents[at]!.length === 0)) range.push(at);
 		}
-		this.#read = oldest + 1;
+		this.#read = until + 1;
 		this.#did = await this.#commits.did(
 			range.map((at) => ({ commit: this.#ids[at]! })),
 			this.#parent,
 		);
-		const reverting: number[] = [];
 		for (const at of range) {
 			const did = this.#didOf(at)!;
-			if (did.paths) {
-				const list = this.#byPaths.get(did.paths);
-				if (list) list.push(at);
-				else this.#byPaths.set(did.paths, [at]);
-			}
+			if (did.paths) push(this.#byPaths, did.paths, at);
+			if (did.tree) push(this.#byTree, did.tree, at);
+			if (did.who) push(this.#byWho, did.who, at);
+			if (did.pr) push(this.#byPull, did.pr, at);
+			for (const commit of did.picks ?? []) push(this.#picked, commit, at);
+			/** The last one before this. The lists have the newest first. */
+			const before = (list: number[] | undefined) => list?.find((i) => i > at && this.#reaches(at, i));
 			for (const { commit, kept } of did.reverts) {
-				const target = this.#find(commit);
-				if (target === undefined || target === at || !this.#reaches(at, target)) continue;
-				reverting.push(at);
-				const side = kept === undefined ? undefined : this.#find(kept);
-				this.#undo(side === undefined ? [target] : this.#between(target, side), at);
+				const find = () => this.#find(commit) ?? before(this.#picked.get(commit));
+				this.#unmet.push({ at, find, ...(kept && { kept }) });
 			}
+			for (const pull of did.takes ?? [])
+				this.#unmet.push({ at, find: () => before(this.#byPull.get(pull)) });
+		}
+		const reverting: number[] = [];
+		this.#unmet = this.#unmet.filter(({ at, find, kept }) => {
+			const target = find();
+			if (target === undefined) return true;
+			if (target === at || !this.#reaches(at, target)) return false;
+			reverting.push(at);
+			const parents = this.#parents[target]!;
+			// Who names a pull request means all of it.
+			const side = kept
+				? this.#find(kept)
+				: this.#didOf(at)!.takes && parents.length > 1
+					? parents[0]
+					: undefined;
+			this.#undo(side === undefined ? [target] : this.#between(target, side), at);
+			return false;
+		});
+		for (const at of range) {
+			const last = this.#rolledBackTo(at);
+			if (last === undefined) continue;
+			reverting.push(at);
+			this.#undo(this.#between(this.#parents[at]![0]!, last), at);
 		}
 		await this.#study(reverting);
+	}
+	/** The commit after which everything was as it is after this one: what came between was taken back at once. */
+	#rolledBackTo(at: number): number | undefined {
+		const did = this.#didOf(at)!;
+		const parents = this.#parents[at]!;
+		if (!did.paths || !did.tree || parents.length !== 1) return undefined;
+		return this.#byTree.get(did.tree)?.find((i) => i > parents[0]! && this.#reaches(at, i));
 	}
 	#find(id: string): number | undefined {
 		const exact = this.#index.get(id);
@@ -253,22 +305,30 @@ export class History {
 	}
 
 	/** Where each of these commits stands. */
-	async places(wanted: Iterable<string>, landings: readonly Landing[]): Promise<Map<string, Place>> {
+	async places(
+		wanted: Iterable<string>,
+		recorded: readonly Landing[],
+		trace?: (away: string[]) => Promise<Traces>,
+	): Promise<Map<string, Place>> {
 		// A fetch can bring the branch that a squash commit was made of, so "not here" isn't for ever.
-		if (landings.length !== this.#landings || Date.now() - this.#placed > 60_000) {
+		if (recorded.length !== this.#landings || Date.now() - this.#placed > 60_000) {
 			this.#places.clear();
-			this.#landings = landings.length;
+			this.#landings = recorded.length;
 			this.#placed = Date.now();
 		}
 		const todo = [...wanted].filter((commit) => !this.#places.has(commit));
 		if (todo.length === 0) return this.#places;
 		const own = todo.flatMap((commit) => this.#index.get(commit) ?? []);
 		const away = todo.filter((commit) => !this.#index.has(commit));
+		const traces = away.length > 0 ? await trace?.(away) : undefined;
 		const landed = new Map<string, string[]>();
-		for (const { from, to } of landings) {
-			for (const commit of from) landed.set(commit, [...(landed.get(commit) ?? []), to]);
+		for (const { from, to } of [...recorded, ...(traces?.landings ?? [])]) {
+			for (const commit of from) push(landed, commit, to);
 		}
-		const targets = [...landed.values()].flat();
+		// Only what leads on from the commits we were asked about.
+		const followed = new Set(todo);
+		for (const commit of followed) for (const to of landed.get(commit) ?? []) followed.add(to);
+		const targets = [...followed].filter((commit) => !todo.includes(commit));
 		own.push(...targets.flatMap((commit) => this.#index.get(commit) ?? []));
 
 		if (own.length > 0) {
@@ -277,7 +337,10 @@ export class History {
 			await this.#studyMerges(oldest);
 			await this.#study(own);
 		}
-		const foreign = await this.#lookAbroad([...away, ...targets.filter((commit) => !this.has(commit))]);
+		const foreign = await this.#lookAbroad(
+			[...away, ...targets.filter((commit) => !this.has(commit))],
+			traces?.tips ?? [],
+		);
 
 		/** The commits here that a commit came in as. */
 		const instances = (commit: string) => {
@@ -290,6 +353,7 @@ export class History {
 					for (const i of this.#again.get(at) ?? []) found.add(i);
 				}
 				for (const i of foreign.as.get(id) ?? []) found.add(i);
+				for (const i of this.#picked.get(id) ?? []) found.add(i);
 				for (const to of landed.get(id) ?? []) seen.add(to);
 			}
 			return [...found].sort((a, b) => a - b);
@@ -323,7 +387,7 @@ export class History {
 	#abroad = new Map<string, string[]>();
 
 	/** Finds commits of other branches that came in under another id: picked, rebased or squashed. */
-	async #lookAbroad(commits: string[]) {
+	async #lookAbroad(commits: string[], left: string[]) {
 		const as = new Map<string, Set<number>>();
 		const reverts = new Map<string, string[]>();
 		const missing = new Set<string>();
@@ -355,6 +419,7 @@ export class History {
 			.flatMap((line) => (line.startsWith("commit ") ? line.slice(7) : []));
 		let tips = [...new Set(refs)].filter((commit) => !this.#index.has(commit));
 		if (tips.length > TIPS) tips = [];
+		tips = [...new Set([...tips, ...left.filter((commit) => !this.#index.has(commit))])];
 		const input = `${[...there, ...tips].join("\n")}\n^${this.here}\n`;
 		const list = await this.#git.run(["rev-list", "--topo-order", "--parents", "--stdin"], { input });
 		const order: string[] = [];
@@ -413,22 +478,47 @@ export class History {
 				.filter((at) => this.#parents[at]!.length < 2 && !this.#reaches(root, at));
 			if (newer.length > 0) likely.set(step, newer.slice(-LOOK));
 		}
+		const came: number[] = [];
+		const cameAs = (commits: Iterable<string>, at: number) => {
+			came.push(at);
+			for (const commit of commits) as.set(commit, (as.get(commit) ?? new Set()).add(at));
+		};
 		const need = [...likely].flatMap(([step, list]) => [
 			step,
 			...list.map((at) => ({ commit: this.#ids[at]! })),
 		]);
 		if (need.length > 0) this.#patch = await this.#commits.patches(need, this.#parent);
-		const came: number[] = [];
 		for (const [step, list] of likely) {
 			const [did, patch] = [this.#did.get(stepKey(step))!, this.#patch.get(stepKey(step))!];
 			for (const at of list) {
 				if (this.#didOf(at)!.exact !== did.exact && this.#patch.get(this.#ids[at]!)!.patch !== patch.patch)
 					continue;
-				came.push(at);
-				for (const commit of step.base ? holds.get(step.commit)! : [step.commit]) {
-					as.set(commit, (as.get(commit) ?? new Set()).add(at));
-				}
+				cameAs(step.base ? holds.get(step.commit)! : [step.commit], at);
 			}
+		}
+		for (const [tip, seen] of holds) {
+			// Reordered, split or put together, and in the end everything was the same.
+			const root = base.get(tip)!;
+			const { tree } = this.#did.get(tip)!;
+			if (!tree || tree === this.#didOf(root)?.tree) continue;
+			const same = this.#byTree.get(tree)?.findLast((at) => at < root && !this.#reaches(root, at));
+			if (same !== undefined) cameAs(seen, same);
+		}
+		// Came in with a conflict, so the patch differs. Its author, their time and its title don't.
+		const twins: [commit: string, at: number][] = [];
+		for (const commit of branch) {
+			if (as.has(commit) || this.#abroad.get(commit)!.length > 1) continue;
+			const { who } = this.#did.get(commit)!;
+			const root = base.get(commit);
+			if (!who || root === undefined) continue;
+			const same = (this.#byWho.get(who) ?? []).filter((at) => at < root && !this.#reaches(root, at));
+			if (same.length === 1 && this.#parents[same[0]!]!.length < 2) twins.push([commit, same[0]!]);
+		}
+		// Bots write many commits in one second with one title: a file in common has to be there too.
+		const files = await this.#commits.files(twins.flatMap(([commit, at]) => [commit, this.#ids[at]!]));
+		for (const [commit, at] of twins) {
+			const theirs = files.get(this.#ids[at]!);
+			if ([...(files.get(commit) ?? [])].some((file) => theirs?.has(file))) cameAs([commit], at);
 		}
 		for (const commit of branch) {
 			for (const { commit: target } of this.#did.get(commit)!.reverts) {
@@ -439,6 +529,12 @@ export class History {
 		await this.#study(came);
 		return { as, reverts, why };
 	}
+}
+
+function push<K, V>(map: Map<K, V[]>, key: K, value: V) {
+	const list = map.get(key);
+	if (list) list.push(value);
+	else map.set(key, [value]);
 }
 
 /** Where a number is in an ascending list, or where it would go. */
