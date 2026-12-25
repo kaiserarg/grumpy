@@ -21,11 +21,11 @@ test("all projects: reached from the board, says what waits, and draws a line at
 	await expect(page).toHaveURL(/board\/overview/);
 	const row = (name: RegExp) => page.getByRole("row", { name });
 	await expect(row(/Upgrade to the new date library/).first()).toContainText("Needs a yes");
-	await expect(row(/Read the config/)).toContainText("Three tests.");
-	await expect(row(/Move the date helpers/)).toHaveCount(0);
+	await expect(row(/Say which port is taken/)).toContainText("It names the program");
+	await expect(row(/Move to port 9000/)).toHaveCount(0);
 	await expect(page.getByText("You were here")).toHaveCount(0);
 	await page.getByRole("radio", { name: "7 days" }).click();
-	await expect(row(/Move the date helpers/)).toBeVisible();
+	await expect(row(/Move to port 9000/)).toBeVisible();
 	// As if this browser had it open five hours ago.
 	await page.goto("/settings");
 	await page.evaluate(() =>
@@ -37,7 +37,7 @@ test("all projects: reached from the board, says what waits, and draws a line at
 	await page.goto("/board/overview");
 	await page.getByRole("radio", { name: "7 days" }).click();
 	await expect(row(/You were here, 5 h ago/)).toBeVisible();
-	await row(/Read the config/)
+	await row(/Say which port is taken/)
 		.getByRole("link")
 		.click();
 	await expect(page).toHaveURL(/board\/timetable\/\d+/);

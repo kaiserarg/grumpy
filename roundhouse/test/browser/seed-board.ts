@@ -112,13 +112,14 @@ export function seedBoard(hub: Hub, sample: Sample) {
 			state === "checking" ? null : at,
 		);
 
-	for (const [title, cost, note] of [
+	for (const [title, cost, note, minutes] of [
 		["Refuse a booking without seats", 0.31, "Zero seats are refused, with a message for the person."],
 		["Move to port 9000", 0.02, "The port is in one place now."],
 		["Search crossings by day", 0.44, "It gives 20 at most, the next one first."],
-	] as const) {
+		["Say which port is taken", 0.08, "It names the program that has the port, when the system tells.", 38],
+	] as [title: string, cost: number, note: string, minutes?: number][]) {
 		const id = add(title, "landed");
-		const { sha, at } = sample.commits[title]!;
+		const { sha, at } = minutes ? { sha: base, at: minutesAgo(minutes) } : sample.commits[title]!;
 		const ago = (hub.now().getTime() - Date.parse(at)) / 60_000;
 		const by = run(id, { from: ago + 19, to: ago + 2 }, { cost, tokens: Math.round(cost * 210_000), note }, [
 			...tool("command", "pnpm check", "Tests  14 passed (14)"),

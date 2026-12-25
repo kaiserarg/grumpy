@@ -83,7 +83,7 @@ test("500 pieces: lamps first, a folder in words, no sideways scrolling", async 
 	await many(page, 500);
 	for (const width of [1440, 390]) {
 		await page.setViewportSize({ width, height: 900 });
-		await page.goto("/memory/ferry");
+		await page.goto("/memory/timetable");
 		await expect(page.locator(".light")).toHaveCount(500);
 		await expect(page.locator(".light .words")).toHaveCount(0);
 		await sound(page);

@@ -24,13 +24,13 @@ export async function many(page: Page, count: number) {
 		if (i % 5 === 4) return i % 15 === 14 ? "shaken" : "holds";
 		return i % 15 === 13 ? "check" : i % 31 === 5 ? "replaced" : i % 47 === 3 ? "refuted" : "holds";
 	};
-	await page.route("**/api/memory/ferry/pieces", (route) => route.fulfill({ json: pieces }));
-	await page.route("**/api/memory/ferry/stands*", (route) => {
+	await page.route("**/api/memory/timetable/pieces", (route) => route.fulfill({ json: pieces }));
+	await page.route("**/api/memory/timetable/stands*", (route) => {
 		const at = new URL(route.request().url()).searchParams.get("at");
 		const stands: Stands = Object.fromEntries(pieces.map(({ id }, i) => [id, { state: state(i, at) }]));
 		return route.fulfill({ json: stands });
 	});
-	await page.route("**/api/memory/ferry/pieces/p*", (route) => {
+	await page.route("**/api/memory/timetable/pieces/p*", (route) => {
 		const piece = pieces.find(({ id }) => route.request().url().includes(`/pieces/${id}`))!;
 		return route.fulfill({ json: { piece, code: [], history: [], seen: 0 } });
 	});
