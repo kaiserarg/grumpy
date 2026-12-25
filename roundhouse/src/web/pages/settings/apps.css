@@ -1,0 +1,105 @@
+.apps-about {
+	max-width: 72ch;
+}
+.apps-table .apps-menu {
+	width: 36px;
+	text-align: right;
+}
+.apps-form {
+	display: grid;
+	gap: 16px;
+}
+.apps-limit {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 12px;
+}
+.apps-wrong {
+	color: var(--halt);
+	font-size: 13px;
+}
+.apps-connect {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 8px 16px;
+}
+.apps-connect .field {
+	width: 220px;
+}
+.apps-connect p {
+	padding-block: 7px;
+}
+.apps-steps {
+	display: grid;
+	gap: 16px;
+	max-width: 860px;
+	grid-template-columns: minmax(0, 1fr);
+}
+.apps-steps li {
+	display: grid;
+	gap: 6px;
+	grid-template-columns: minmax(0, 1fr);
+}
+.apps-code {
+	display: flex;
+	align-items: start;
+	gap: 4px;
+	padding: 4px 4px 4px 14px;
+	background: var(--field);
+}
+.apps-code pre {
+	flex: 1;
+	margin: 0;
+	padding-block: 8px;
+	overflow-x: auto;
+	line-height: 1.6;
+}
+.dialog .apps-code pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+	/* A row becomes a small sheet of its own: name and menu on top, the rest under it by name. */
+	.apps-table thead {
+		display: none;
+	}
+	.apps-table tr {
+		position: relative;
+		display: grid;
+		gap: 4px;
+		padding-block: 12px;
+		border-bottom: 1px solid var(--rule);
+	}
+	.apps-table tbody {
+		display: block;
+		border-top: 2px solid var(--ink);
+	}
+	.apps-table td {
+		display: flex;
+		justify-content: space-between;
+		gap: 16px;
+		padding: 0;
+		border: 0;
+	}
+	.apps-table td[data-label]::before {
+		content: attr(data-label);
+		color: var(--ink-2);
+	}
+	.apps-table .apps-name {
+		padding-right: 48px;
+		overflow-wrap: anywhere;
+	}
+	.apps-table .apps-menu {
+		position: absolute;
+		top: 6px;
+		right: 0;
+		width: auto;
+	}
+	.apps-table .apps-menu .button {
+		margin: 0;
+	}
+	.apps-connect .field {
+		width: 100%;
+	}
+}
