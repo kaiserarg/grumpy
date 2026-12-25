@@ -1,0 +1,103 @@
+import type { Decision, ErrorCode, Mode, RunEvent, RunRequest, Usage } from "../shared/llm.ts";
+import type { Hub } from "./hub.ts";
+import { ProviderError } from "./providers/adapter.ts";
+import { models, target } from "./providers/models.ts";
+import { record } from "./quota/ledger.ts";
+import { reported } from "./quota/quotas.ts";
+import { choose } from "./router/choose.ts";
+import { gather } from "./router/facts.ts";
+import { kindOf } from "./router/kind.ts";
+import { token } from "./secrets.ts";
+
+const nothing: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+/** Another model may do better with these. The rest are the request's own fault, or the person's wish. */
+const worthAnother = new Set<ErrorCode>([
+	"auth",
+	"rate_limit",
+	"overloaded",
+	"too_long",
+	"unreachable",
+	"timeout",
+	"unknown",
+]);
+
+/**
+ * The one door: every model call goes through here, whoever makes it.
+ * Picks a model, streams its answer, moves to the next best if it fails before writing anything, and writes it down.
+ * Never throws; the last event is `done` or `error`.
+ */
+export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<RunEvent> {
+	const mode = request.mode ?? hub.db.setting<Mode>("mode", "auto");
+	const kind = request.kind ?? kindOf(request);
+	const { considered, why } = choose(gather(hub, request, kind, mode));
+	const usable = considered.filter((one) => !one.out);
+	if (!usable.length) {
+		const reason = considered.find((one) => one.model === request.model)?.out;
+		yield {
+			type: "error",
+			code: "no_model",
+			message: reason ?? "No model can take this. Add one on the Models page.",
+		};
+		return;
+	}
+	const decision: Decision = { id: token(), kind, mode, chosen: usable[0]!.model, why, considered };
+	yield { type: "routed", decision };
+	hub.bus.tell("routing", decision.id, { chosen: decision.chosen, kind });
+
+	const all = new Map(models(hub).map((model) => [model.id, model]));
+	const signal = request.signal ? AbortSignal.any([request.signal, hub.closing]) : hub.closing;
+	for (const [index, { model: id }] of usable.entries()) {
+		const model = all.get(id)!;
+		const started = performance.now();
+		let firstMs: number | null = null;
+		let wrote = false;
+		const finish = (status: "ok" | "error" | "stopped", usage: Usage, error?: string) =>
+			record(hub, {
+				request,
+				decision: { ...decision, chosen: id },
+				model,
+				usage,
+				firstMs,
+				totalMs: Math.round(performance.now() - started),
+				status,
+				error,
+			});
+		try {
+			const to = target(hub, model);
+			for await (const event of hub.adapters[to.protocol].stream(to, { ...request, signal })) {
+				if (event.type === "limits") {
+					reported(hub, model.provider, id, event.limits);
+					continue;
+				}
+				firstMs ??= Math.round(performance.now() - started);
+				if (event.type === "done") {
+					const row = finish("ok", event.usage);
+					yield { ...event, cost: row.cost, model: id, ledger: row.id };
+					return;
+				}
+				wrote = true;
+				yield event;
+			}
+			throw new ProviderError("unknown", "The answer stopped before it was finished.");
+		} catch (error) {
+			const problem = signal.aborted
+				? new ProviderError("stopped", "Stopped.")
+				: error instanceof ProviderError
+					? error
+					: new ProviderError("unknown", error instanceof Error ? error.message : String(error));
+			finish(problem.code === "stopped" ? "stopped" : "error", nothing, problem.message);
+			const next = usable[index + 1];
+			if (!wrote && next && worthAnother.has(problem.code)) {
+				yield { type: "switched", from: id, to: next.model, why: problem.message };
+				continue;
+			}
+			yield {
+				type: "error",
+				code: problem.code,
+				message: problem.message,
+				retryAt: problem.retryAt?.toISOString(),
+			};
+			return;
+		}
+	}
+}

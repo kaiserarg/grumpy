@@ -1,0 +1,89 @@
+# Crosstie: project memory that follows the code
+
+Agents keep a project's context in documents: a CLAUDE.md, a plan, a progress file. Someone has to keep rewriting them, they go stale silently, and they say the same thing on every branch. Crosstie has no documents. It keeps small **pieces** of knowledge, tied to the code they describe and to each other, and works out from git which of them hold _right now, on this commit_.
+
+## The idea
+
+> What the project knows is a function of two things: an append-only log of pieces, and the commit you are standing on.
+
+Nothing is ever edited to stay up to date. A piece's state is computed, never stored:
+
+| State       | Meaning                                                       | How it is worked out                                                    |
+| ----------- | ------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `holds`     | Use it                                                        | Everything below is false                                               |
+| `check`     | The code it describes has changed since it was last confirmed | A tied span's hash differs at this commit                               |
+| `shaken`    | Something it rests on no longer holds                         | A `because` premise is not `holds`. Cascades, any depth                 |
+| `replaced`  | A newer piece present on this commit took its place           | A `replaces` tie, or the same `slot`                                    |
+| `refuted`   | Someone showed it is false                                    | A `refute` event present on this commit                                 |
+| `undone`    | The commit that taught us this was reverted                   | Git's revert trailer, or an inverse patch                               |
+| `elsewhere` | Learned on a branch that isn't part of this commit            | The birth commit isn't an ancestor, and the tied code isn't here either |
+| `withdrawn` | Its author, or a whole run, was struck from the record        | A `withdraw` event. Not tied to a commit                                |
+
+What follows from this:
+
+- **Switch branch, and memory switches with it.** Two agents on two branches never poison each other. Merging the branches merges what they know.
+- **Revert a commit, and what was learned from it goes too**, with everything that rested on it. A 2026 survey of 435 papers on agent memory names this as an open problem for coding agents: "bind the agent's persistent memory to the codebase's own rollback semantics" ([arXiv 2606.30306](https://arxiv.org/abs/2606.30306), section 10.6).
+- **Check out last month's commit, and you get what was known then.**
+- **A stale piece says so.** It isn't served as fact, and it isn't thrown away either.
+- **Pieces can prove themselves.** A piece may carry a `proof`, a command that exits 0 while it is true. When the code under it changes, running the proof confirms or refutes it without a model.
+
+## Borrowed, and new
+
+| From                                                            | What                                                                                      |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [MemStrata, arXiv 2608.20685](https://arxiv.org/abs/2608.20685) | The same subject with a new value retires the old one by rule, not by similarity (`slot`) |
+| [PACMI, arXiv 2610.05732](https://arxiv.org/abs/2610.05732)     | When a premise falls, what rests on it is marked too (`because`)                          |
+| [Rekal, arXiv 2607.14390](https://arxiv.org/abs/2607.14390)     | Git as the only transport                                                                 |
+| [Agensh](https://github.com/microsoft/agensh)                   | Short typed notes shared by a team, and failed attempts as first-class knowledge          |
+
+We found no system that computes validity from the commit graph, so branch, merge, revert and time travel apply to memory. "We found none" is a statement about one night's search, not proof that none exists.
+
+## Data
+
+One event per line, canonical JSON (keys sorted, no spaces). An event's id is the first 26 characters of the base32 SHA-256 of the event without its id. The same event twice is one event, so two logs merge by set union, in any order.
+
+```ts
+type Event =
+	| { t: "piece"; kind; claim; why?; slot?; value?; ties; from: string[]; proof?; at; by; on }
+	| { t: "confirm"; piece; ties; at; by; on; how: "read" | "proof" | "person" }
+	| { t: "refute"; piece; reason; at; by; on }
+	| { t: "withdraw"; piece?; run?; reason; by; on }
+	| { t: "landed"; from: sha[]; to: sha; on } // squash or rebase: these commits became that one
+	| { t: "seen"; run; pieces: string[]; at; on }; // what a run was shown, so an answer can be traced back
+```
+
+- `kind`: `fact`, `decision`, `rule`, `failed` (tried, doesn't work), `question`, `howto`.
+- `claim`: one sentence, at most 240 characters, that makes sense on its own. `why`: the reason or the detail, at most 2000.
+- `slot` and `value`: `server.port` and `8787`. A later piece with the same slot replaces the earlier one on every commit where both are present.
+- `ties`: what in the code it is about. `{ path, symbol?, lines?, hash }`. The hash covers the symbol's text (or the lines, or the whole file) with whitespace folded, so reformatting doesn't disturb it, and a function that only moved is found again by its name or by its hash.
+- `from`: ids of the pieces it rests on. `at`: the commit it was learned on. `on`: time, ISO 8601. `by`: `{ agent, model?, run?, task?, trust }`, where trust is `person`, `agent` or `outside` (it came from a web page or an issue). `outside` pieces are never served as instructions.
+
+**Where it lives.** In git, on the ref `refs/crosstie/log`, never in the working tree: no file to update, no merge conflicts, no noise in diffs. `crosstie sync` fetches and pushes that ref and merges by union. The SQLite index under `.git/crosstie/` is derived, and can be deleted.
+
+**Uncommitted work.** `at` is HEAD, and `ties` hash the working tree. While HEAD hasn't moved past `at`, ties compare with the working tree.
+
+## Reading it
+
+`recall({ query?, files?, task?, budget })` returns the pieces worth reading, within a token budget:
+
+1. Seeds: full-text match (SQLite FTS5) on the query; pieces tied to the files or symbols given; pieces from the task and the tasks it depends on.
+2. Spread along ties: personalized PageRank over the graph of pieces, files, symbols, commits and tasks.
+3. Drop what doesn't apply here (`elsewhere`, `undone`, `withdrawn`, `replaced`, `refuted`). `check` and `shaken` stay, marked, ranked lower.
+4. `rule` and `failed` pieces tied to the files being touched always come first.
+5. Pack to the budget, near-duplicates once, in a stable order so prompt caches keep working.
+
+`since(run)` returns only what changed since that run last looked. That is how a long-running agent stays current without re-reading anything.
+
+## Writing it
+
+`remember(...)` refuses a claim that repeats a piece that holds, and answers with that piece instead. It reports likely contradictions. Structure (commits, files that change together, which task touched what) comes from git by rule, without a model.
+
+## Surfaces
+
+- Library: `import { open } from "crosstie"`.
+- CLI: `crosstie init | remember | recall | show | why | check | prove | sync | graph | withdraw | log`.
+- MCP server: `crosstie mcp`, so Claude Code, Codex, Cursor and others share one memory.
+
+## Does it work?
+
+`crosstie bench` replays a real repository's history, takes atomic values from the code (exported constants, versions, ports, renamed functions) as they change, and asks for each current value at sampled commits, branches and reverts. It compares serving stale values for: a notes file with full-text search, newest-wins, slots alone, and Crosstie. No model is involved, so anyone can rerun it. Results, including where it loses, go in `docs/bench.md`.

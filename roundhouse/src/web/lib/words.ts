@@ -1,0 +1,40 @@
+// Numbers and times the way the whole app writes them.
+const whole = new Intl.NumberFormat("en-US");
+
+export const count = (n: number) => whole.format(Math.round(n));
+/** 1.2k, 34k, 5.6M */
+export const short = (n: number) =>
+	n < 1000 ? count(n) : n < 1e6 ? `${trim(n / 1e3)}k` : n < 1e9 ? `${trim(n / 1e6)}M` : `${trim(n / 1e9)}B`;
+const trim = (n: number) => (n < 10 ? n.toFixed(1).replace(/\.0$/, "") : String(Math.round(n)));
+
+/** $0, <$0.01, $0.42, $1,204 */
+export const money = (n: number) =>
+	n === 0 ? "$0" : n < 0.01 ? "<$0.01" : n < 100 ? `$${n.toFixed(2)}` : `$${whole.format(Math.round(n))}`;
+
+export const bytes = (n: number) => (n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`);
+
+export const duration = (ms: number) =>
+	ms < 1000
+		? `${Math.round(ms)} ms`
+		: ms < 60_000
+			? `${(ms / 1000).toFixed(1)} s`
+			: ms < 3_600_000
+				? `${Math.floor(ms / 60_000)} min`
+				: `${Math.floor(ms / 3_600_000)} h ${Math.floor((ms % 3_600_000) / 60_000)} min`;
+
+/** "just now", "5 min ago", "Tuesday 14:05", "3 Dec" */
+export function ago(at: string, now = Date.now()) {
+	const date = new Date(at);
+	const gone = now - date.getTime();
+	if (gone < 60_000) return "just now";
+	if (gone < 3_600_000) return `${Math.floor(gone / 60_000)} min ago`;
+	if (gone < 86_400_000) return `${Math.floor(gone / 3_600_000)} h ago`;
+	if (gone < 6 * 86_400_000)
+		return date.toLocaleString("en-US", {
+			weekday: "long",
+			hour: "2-digit",
+			minute: "2-digit",
+			hourCycle: "h23",
+		});
+	return date.toLocaleDateString("en-US", { day: "numeric", month: "short" });
+}

@@ -1,0 +1,22 @@
+{
+	"name": "workspace",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@10.28.0",
+	"engines": {
+		"node": ">=22.18"
+	},
+	"scripts": {
+		"start": "pnpm --filter roundhouse start",
+		"dev": "pnpm --filter roundhouse dev",
+		"check": "biome check . && pnpm -r typecheck && pnpm -r test && pnpm --filter roundhouse build",
+		"fix": "biome check --write .",
+		"e2e": "pnpm --filter roundhouse e2e"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.12",
+		"@types/node": "^22.20.0",
+		"typescript": "^7.1.2",
+		"vitest": "^5.1.2"
+	}
+}

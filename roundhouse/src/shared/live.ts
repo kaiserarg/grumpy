@@ -1,0 +1,19 @@
+export type Topic =
+	| "models"
+	| "providers"
+	| "conversations"
+	| "usage"
+	| "quotas"
+	| "routing" // data: { chosen, kind } of a request that was just routed
+	| "engines"
+	| "builds" // data may be { line } of build output
+	| "files" // downloads; data: { got, bytes }
+	| "projects"
+	| "tasks"
+	| "runs" // data: the new run event
+	| "approvals"
+	| "landings"
+	| "memory"
+	| "apps"
+	| "settings";
+export type LiveEvent = { topic: Topic; id?: string; data?: unknown };

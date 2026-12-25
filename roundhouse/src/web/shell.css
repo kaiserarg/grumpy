@@ -1,0 +1,152 @@
+.shell {
+	display: grid;
+	grid-template-columns: 208px minmax(0, 1fr);
+	height: 100%;
+}
+.rail {
+	display: flex;
+	flex-direction: column;
+	background: var(--blue);
+	color: var(--on-blue);
+	padding: 28px 0 20px;
+	overflow-y: auto;
+}
+.rail .name {
+	padding: 0 20px 26px;
+	font-size: 21px;
+	font-weight: 680;
+	letter-spacing: -0.01em;
+	color: inherit;
+	text-decoration: none;
+}
+.rail nav ul {
+	--line: 25px; /* the middle of the route line */
+}
+.rail nav a {
+	position: relative;
+	display: flex;
+	align-items: center;
+	min-height: 40px;
+	padding: 0 16px 0 48px;
+	color: var(--on-blue);
+	text-decoration: none;
+	font-weight: 540;
+}
+/* The route line and its stops */
+.rail nav a::before {
+	content: "";
+	position: absolute;
+	left: calc(var(--line) - 1.5px);
+	top: 0;
+	bottom: 0;
+	width: 3px;
+	background: var(--on-blue);
+}
+.rail nav li:first-child a::before {
+	top: 50%;
+}
+.rail nav li:last-child a::before {
+	bottom: 50%;
+}
+.rail nav a::after {
+	content: "";
+	position: absolute;
+	left: calc(var(--line) - 5.5px);
+	width: 11px;
+	height: 11px;
+	border-radius: 50%;
+	border: 3px solid var(--on-blue);
+	background: var(--blue);
+}
+.rail nav a:hover {
+	background: var(--blue-deep);
+}
+.rail nav a:hover::after {
+	background: var(--blue-deep);
+}
+.rail nav a[aria-current="page"] {
+	font-weight: 700;
+	background: var(--blue-deep);
+}
+.rail nav a[aria-current="page"]::after {
+	left: calc(var(--line) - 8.5px);
+	width: 17px;
+	height: 17px;
+	background: var(--look);
+}
+.rail nav a:focus-visible {
+	outline-color: var(--on-blue);
+	outline-offset: -3px;
+}
+.rail .count {
+	margin-left: auto;
+	min-width: 20px;
+	padding: 0 6px;
+	background: var(--look);
+	color: var(--on-look);
+	font-size: 12.5px;
+	font-weight: 700;
+	text-align: center;
+	border-radius: 2px;
+}
+.rail .foot {
+	margin-top: auto;
+	padding: 20px 20px 0;
+}
+
+@media (max-width: 760px) {
+	.shell {
+		grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+	}
+	.rail {
+		order: 2;
+		padding: 0 0 env(safe-area-inset-bottom);
+	}
+	.rail .name,
+	.rail .foot {
+		display: none;
+	}
+	.rail nav ul {
+		display: flex;
+	}
+	.rail nav li {
+		flex: 1;
+	}
+	.rail nav a {
+		justify-content: center;
+		align-items: end;
+		min-height: 54px;
+		padding: 0 0 8px;
+		font-size: 12.5px;
+		font-stretch: 85%;
+	}
+	.rail nav a::before,
+	.rail nav li:first-child a::before,
+	.rail nav li:last-child a::before {
+		left: 0;
+		right: 0;
+		top: 13px;
+		bottom: auto;
+		width: auto;
+		height: 3px;
+	}
+	.rail nav li:first-child a::before {
+		left: 50%;
+	}
+	.rail nav li:last-child a::before {
+		right: 50%;
+	}
+	.rail nav a::after {
+		left: calc(50% - 5.5px);
+		top: 9px;
+	}
+	.rail nav a[aria-current="page"]::after {
+		left: calc(50% - 8.5px);
+		top: 6px;
+	}
+	.rail .count {
+		position: absolute;
+		top: 4px;
+		right: calc(50% - 26px);
+	}
+}
