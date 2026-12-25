@@ -56,6 +56,12 @@ serve({
 			await seedMemory(mine.hub);
 			return new Response("ready");
 		}
+		// Someone who was never asked about the logs of their other tools.
+		if (new URL(request.url).pathname === "/test-no-logs") {
+			mine.hub.db.run("DELETE FROM ledger WHERE source <> 'hub'");
+			mine.hub.db.set("logs", {});
+			return new Response("ready");
+		}
 		return mine.fetch(request);
 	},
 });
