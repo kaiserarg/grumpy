@@ -12,8 +12,8 @@ import { modeFor } from "./quota/mode.ts";
 import { reported } from "./quota/quotas.ts";
 import { redact, secretsMode } from "./redact.ts";
 import { choose } from "./router/choose.ts";
+import { kindFor } from "./router/corrections.ts";
 import { gather } from "./router/facts.ts";
-import { kindOf } from "./router/kind.ts";
 import { failed, recovered } from "./router/rest.ts";
 import { token } from "./secrets.ts";
 
@@ -51,7 +51,9 @@ const tookOver = (decision: Decision, from: Model, to: Model, why: string): Deci
  */
 export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<RunEvent> {
 	const mode = modeFor(hub, request);
-	const kind = request.kind ?? kindOf(request);
+	const { kind, because }: Pick<Decision, "kind" | "because"> = request.kind
+		? { kind: request.kind }
+		: kindFor(hub, request);
 	const { considered, why, refusal } = choose(gather(hub, request, kind, mode));
 	if (refusal) {
 		yield { type: "error", ...refusal };
@@ -60,7 +62,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 	const all = new Map(models(hub).map((model) => [model.id, model]));
 	/** Still worth trying, best first. */
 	let left = considered.flatMap((one) => (one.out ? [] : [all.get(one.model)!]));
-	let decision: Decision = { id: token(), kind, mode, chosen: left[0]!.id, why, considered };
+	let decision: Decision = { id: token(), kind, because, mode, chosen: left[0]!.id, why, considered };
 	yield { type: "routed", decision };
 	hub.bus.tell("routing", decision.id, { chosen: decision.chosen, kind });
 
@@ -142,7 +144,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			// Apps ask for more than some models can write, and providers refuse that.
 			const maxOutput =
 				request.maxOutput && Math.min(request.maxOutput, model.maxOutput ?? request.maxOutput);
-			let messages = request.messages;
+			let { messages, tools, format } = request;
 			let replaced = false;
 			if (!to.local) {
 				const first = guard === undefined;
@@ -159,10 +161,12 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 							);
 						raw = undefined;
 						messages = guard.messages;
+						tools = guard.hide(tools);
+						format = guard.hide(format);
 					}
 				}
 			}
-			const stream = adapter.stream(to, { ...request, messages, raw, maxOutput, signal });
+			const stream = adapter.stream(to, { ...request, messages, tools, format, raw, maxOutput, signal });
 			for await (const event of guard && replaced ? guard.answer(stream) : stream) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);

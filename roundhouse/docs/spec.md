@@ -41,7 +41,7 @@ A request says what it needs. The router removes models that can't do it, scores
 
 - **Must**: context length, images, tools, "never leaves this machine", key present, quota left, provider healthy.
 - **Score**: how well this model has done at this kind of work _for you_, cost, speed, quota pressure, and staying with the same model in a conversation so its prompt cache is reused. Weights come from the mode.
-- **Kinds of work**: quick question, writing, code edit, hard reasoning, long reading, extraction, agent step. Decided by rules, in under a millisecond, with no model call.
+- **Kinds of work**: quick question, writing, code edit, hard reasoning, long reading, extraction, agent step. Told apart by weights learned from written examples (`scripts/kinds.ts`), in under a millisecond, with no model call. A person can correct one, in Chat or under Settings, Routing, and requests like it are read that way from then on. They can also choose the model for a kind.
 - **Learning**: each model starts from a prior (its price tier and size). Your thumbs, "try again with another model", and whether an agent's task landed update a Beta distribution per model and kind. Thompson sampling keeps trying alternatives a little, more when stakes are low.
 - **When it fails**: errors, timeouts and rate limits fall back to the next best. An agent task that fails its checks twice moves up a tier.
 - Every choice can be opened: who was considered, what ruled each out, the scores.

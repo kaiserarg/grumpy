@@ -5,6 +5,7 @@ import type { Mode } from "../../../shared/llm.ts";
 import type { Span } from "../../../shared/quota.ts";
 import { api, queries, read, useLive } from "../../lib/data.ts";
 import { ago, money } from "../../lib/words.ts";
+import { modeOptions } from "../../Mode.tsx";
 import {
 	Button,
 	Dialog,
@@ -23,11 +24,7 @@ import "./apps.css";
 
 const modes: { id: Mode | "hub"; label: string; note?: string }[] = [
 	{ id: "hub", label: "Same as the hub" },
-	{ id: "auto", label: "Auto" },
-	{ id: "best", label: "Best" },
-	{ id: "thrifty", label: "Thrifty" },
-	{ id: "local", label: "Local only" },
-	{ id: "off", label: "Off" },
+	...modeOptions,
 ];
 const spans: { id: Span; label: string }[] = [
 	{ id: "day", label: "a day" },
@@ -150,9 +147,7 @@ function Table({ apps, open }: { apps: App[]; open: (open: Open) => void }) {
 						<td className="apps-name">
 							<strong>{app.name}</strong>
 						</td>
-						<td data-label="Key ends in">
-							<code>{app.hint}</code>
-						</td>
+						<td data-label="Key ends in">{app.hint ? <code>{app.hint}</code> : "needs a new key"}</td>
 						<td data-label="Mode">
 							{app.private ? "This machine only" : modes.find((one) => one.id === (app.mode ?? "hub"))!.label}
 						</td>
