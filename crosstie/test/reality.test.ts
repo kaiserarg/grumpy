@@ -288,4 +288,65 @@ describe("less than everything", () => {
 		expect(states.get(one)).not.toBe("holds");
 		expect(states.get(tied)).not.toBe("holds");
 	});
+
+	test("in the middle of a rebase, then aborted", async () => {
+		const w = new World({ "app.txt": "port 1\n" });
+		w.git("switch", "-qc", "f");
+		w.commit("a", { "a.txt": "a\n" });
+		const a = w.learn("A.");
+		w.commit("p", { "app.txt": "port 2\n" });
+		const p = w.learn("P.");
+		w.git("switch", "-q", "main");
+		w.commit("m", { "app.txt": "port 3\n" });
+		w.git("switch", "-q", "f");
+		expect(() => w.git("rebase", "main")).toThrow();
+		expect(await w.state(a)).toBe("holds");
+		expect(await w.state(p)).toBe("elsewhere");
+		w.git("rebase", "--abort");
+		expect(await w.state(p)).toBe("holds");
+	});
+
+	test("commits that git has thrown away, and a commit graph", async () => {
+		const w = new World();
+		w.git("switch", "-qc", "f");
+		w.commit("a", { "a.txt": "a 1\n" });
+		const a = w.learn("A.");
+		const tied = w.learn("A is 1.", { ties: ["a.txt#a"] });
+		w.write("a.txt", "a 1\nb\n");
+		w.git("commit", "-qa", "--amend", "-m", "aa");
+		w.git("reflog", "expire", "--expire=now", "--all");
+		w.git("gc", "-q", "--prune=now");
+		expect(await w.state(a)).toBe("elsewhere");
+		expect(await w.state(tied)).toBe("holds");
+		w.git("commit-graph", "write", "--reachable");
+		expect(await w.state(tied)).toBe("holds");
+	});
+
+	test("an octopus merge, and one that kept nothing of the other side", async () => {
+		const w = new World();
+		for (const b of ["a", "b", "c"]) {
+			w.git("switch", "-qc", b, "main");
+			w.commit(b, { [`${b}.txt`]: `${b} 1\n` });
+			w.learn(`On ${b}.`, { ties: [`${b}.txt#${b}`] });
+		}
+		w.git("switch", "-q", "main");
+		w.git("merge", "-q", "--no-edit", "a", "b");
+		w.git("merge", "-q", "--no-edit", "-s", "ours", "c");
+		expect((await w.standing()).map((s) => s.state)).toEqual(["holds", "holds", "check"]);
+		// Keeps the first parent, which is a. The files are as they were there.
+		w.git("revert", "--no-edit", "-m", "1", "HEAD~1");
+		expect((await w.standing()).map((s) => s.state)).toEqual(["holds", "undone", "undone"]);
+	});
+
+	test("an orphan branch", async () => {
+		const w = new World();
+		const main = w.learn("Main.");
+		w.git("switch", "-q", "--orphan", "pages");
+		expect(await w.state(main)).toBe("elsewhere");
+		w.commit("pages", { "index.html": "x\n" });
+		const pages = w.learn("Pages.");
+		expect(await w.state(main)).toBe("elsewhere");
+		w.git("switch", "-q", "main");
+		expect(await w.state(pages)).toBe("elsewhere");
+	});
 });
