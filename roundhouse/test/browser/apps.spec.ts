@@ -3,6 +3,7 @@ import { expect, sound, test } from "./base.ts";
 test("an app gets a key, uses it, changes, and is removed", async ({ page, context, request }) => {
 	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 	await page.goto("/settings/apps");
+	const steps = page.getByRole("list", { name: "Steps" });
 	await page.getByRole("button", { name: "Add app" }).click();
 	const name = `Editor ${test.info().workerIndex}`;
 	await page.getByLabel("Name").fill(name);
@@ -18,12 +19,12 @@ test("an app gets a key, uses it, changes, and is removed", async ({ page, conte
 	expect(key).toMatch(/^rh-/);
 	await sound(page);
 	await page.getByRole("button", { name: "Done" }).click();
-	await expect(page.locator(".apps-steps")).toContainText(`ANTHROPIC_AUTH_TOKEN=${key}`);
+	await expect(steps).toContainText(`ANTHROPIC_AUTH_TOKEN=${key}`);
 
-	await page.locator(".apps-connect").getByRole("button").click();
+	await page.getByRole("button", { name: /Program/ }).click();
 	await page.getByRole("option", { name: "Board and memory (MCP)" }).click();
 	await expect(page.getByRole("listbox")).toHaveCount(0); // it fades, and a half faded color fails the check
-	await expect(page.locator(".apps-steps")).toContainText(`/mcp --header "Authorization: Bearer ${key}"`);
+	await expect(steps).toContainText(`/mcp --header "Authorization: Bearer ${key}"`);
 	await sound(page);
 
 	const row = page.getByRole("row", { name });
@@ -52,6 +53,6 @@ test("an app gets a key, uses it, changes, and is removed", async ({ page, conte
 	await page.getByRole("button", { name: "Remove", exact: true }).click();
 	await expect(row).toHaveCount(0);
 	await page.reload();
-	await expect(page.locator(".apps-steps")).toContainText("YOUR_KEY");
+	await expect(steps).toContainText("ANTHROPIC_AUTH_TOKEN=YOUR_KEY");
 	expect(await page.content()).not.toContain(key);
 });

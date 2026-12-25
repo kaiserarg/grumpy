@@ -26,12 +26,12 @@ test("the theme holds after a reload, without a flash", async ({ page }) => {
 	await expect(page).toHaveURL(/settings\/general/);
 	await page.getByRole("radio", { name: "Dark" }).click();
 	const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-	expect(await ground()).toBe("rgb(16, 18, 22)");
+	expect(await ground()).toBe("oklch(0.16 0.004 260)");
 	await page.reload({ waitUntil: "commit" });
 	await page.waitForFunction(() => document.body);
 	expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
 	await page.getByRole("radio", { name: "Like the system" }).click();
-	expect(await ground()).toBe("rgb(255, 255, 255)");
+	expect(await ground()).toBe("oklch(1 0 0)");
 });
 
 test("limits say what is wrong and are kept", async ({ page }) => {
