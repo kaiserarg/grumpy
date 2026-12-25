@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { estimate, kindOf } from "../../src/server/router/kind.ts";
 import type { Kind, Message } from "../../src/shared/llm.ts";
-import { user } from "./helpers.ts";
+import { busy, user } from "./helpers.ts";
 import { examples, longText, more, unseen } from "./kinds.ts";
 
 const who = { type: "chat", id: "c1" } as const;
@@ -36,10 +36,11 @@ test("a short follow-up is the same work as what it follows", () => {
 test("hostile text doesn't make the rules slow", () => {
 	for (const piece of ["a ", "(", "{ a: ", "SELECT ", "for x in ", "1. ", "a_", "```", "find all ", ": "]) {
 		const text = piece.repeat(Math.ceil(200_000 / piece.length));
-		const started = performance.now();
-		kind(user(text));
-		kind(user(text.slice(0, 2_900)));
-		expect(performance.now() - started, JSON.stringify(piece)).toBeLessThan(50);
+		const took = busy(() => {
+			kind(user(text));
+			kind(user(text.slice(0, 2_900)));
+		});
+		expect(took, JSON.stringify(piece)).toBeLessThan(50);
 	}
 });
 

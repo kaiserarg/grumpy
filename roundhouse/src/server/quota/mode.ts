@@ -10,15 +10,17 @@ export const hubMode = (hub: Hub) => hub.db.setting<Mode>("mode", "auto");
 export const ownMode = (hub: Hub, { type, id }: ModeOwner): Mode | null | undefined =>
 	hub.db.get<{ mode: Mode | null }>(`SELECT mode FROM ${table[type]} WHERE id = ?`, id)?.mode;
 
-/** The closest one that was set: the request's, its app's, its project's, the hub's. */
+/**
+ * The closest one that was set: the request's, its app's, its project's, the hub's. A program can ask for a mode
+ * in its request, but not for a way out of the Local only that a person set.
+ */
 export function modeFor(hub: Hub, request: Pick<RunRequest, "mode" | "who">): Mode {
 	const { who, mode } = request;
-	return (
-		mode ??
+	const set =
 		(who.type === "app" ? ownMode(hub, { type: "app", id: who.id }) : null) ??
 		(who.project ? ownMode(hub, { type: "project", id: who.project }) : null) ??
-		hubMode(hub)
-	);
+		hubMode(hub);
+	return set === "local" ? set : (mode ?? set);
 }
 
 /** False when there is no such project or app. */
