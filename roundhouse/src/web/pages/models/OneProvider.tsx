@@ -8,6 +8,10 @@ import { act, can, patchModel, price } from "./data.ts";
 const atOnce = 100;
 
 /** Everything one provider has: search it, turn models on and off, correct them. */
+/** Two digits after the point at least, so that the points stand under each other. */
+const inColumn = (dollars: number | null) =>
+	dollars !== null && (!dollars || dollars >= 0.1) ? dollars.toFixed(2) : price(dollars);
+
 export function OneProvider(props: { provider: Provider; models: Model[]; onEdit: (model: Model) => void }) {
 	const { provider } = props;
 	const mine = props.models.filter((model) => model.provider === provider.id);
@@ -78,8 +82,8 @@ export function OneProvider(props: { provider: Provider; models: Model[]; onEdit
 										</Switch>
 									</td>
 									<td className="num">{short(model.context)}</td>
-									{!provider.local && <td className="num">{price(model.price.input)}</td>}
-									{!provider.local && <td className="num">{price(model.price.output)}</td>}
+									{!provider.local && <td className="num">{inColumn(model.price.input)}</td>}
+									{!provider.local && <td className="num">{inColumn(model.price.output)}</td>}
 									<td className="can">{can(model)}</td>
 									<td className="num">
 										<Button small onPress={() => props.onEdit(model)} aria-label={`Edit ${model.label}`}>
