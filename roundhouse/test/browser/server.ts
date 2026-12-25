@@ -10,6 +10,7 @@ import { hash } from "../../src/server/secrets.ts";
 import { fake } from "../server/fake.ts";
 import { makeSample, ownMemory } from "./memory.ts";
 import { seed } from "./seed.ts";
+import { page, seedView } from "./seed-views.ts";
 
 // A key to offer on the first page. It is never used: the providers here are pretend.
 // The memory of the sample project, not of whoever runs this.
@@ -21,14 +22,14 @@ const sample = await makeSample();
 
 /** A hub of its own, so tests that run side by side don't see what the others did. */
 async function open() {
-	const { adapter } = fake();
+	const { adapter } = fake(page);
 	const hub = openHub({
 		memory: true,
 		home: mkdtempSync(join(tmpdir(), "roundhouse-browser-")),
 		adapters: { openai: adapter, anthropic: adapter },
 	});
 	seed(hub, sample);
-	await ownMemory(sample, join(hub.home, "timetable"));
+	seedView(hub, await ownMemory(sample, join(hub.home, "timetable")));
 	return { hub, fetch: app(hub).fetch };
 }
 const hubs = [await open()];

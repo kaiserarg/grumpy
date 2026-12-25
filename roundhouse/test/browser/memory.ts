@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { type By, type Crosstie, open, type RememberInput } from "crosstie";
+import { type By, type Crosstie, open, type Piece, type RememberInput } from "crosstie";
 import { Git } from "../../../crosstie/src/git.ts";
 import { Ledger } from "../../../crosstie/src/ledger.ts";
 
@@ -95,7 +95,7 @@ export async function makeSample(): Promise<Sample> {
 	return { path, commits: JSON.parse(stdout) };
 }
 /** A copied folder shares the memory of the first. This gives the copy one of its own, with the same in it. */
-export async function ownMemory(sample: Sample, copy: string): Promise<void> {
+export async function ownMemory(sample: Sample, copy: string): Promise<Piece[]> {
 	const at = async <T>(path: string, work: (ledger: Ledger) => Promise<T> | T): Promise<T> => {
 		const git = await Git.open(path);
 		const ledger = await Ledger.open(git);
@@ -111,6 +111,7 @@ export async function ownMemory(sample: Sample, copy: string): Promise<void> {
 	await at(copy, (ledger) =>
 		ledger.import(lines.map((line) => JSON.stringify({ ...JSON.parse(line), repo: undefined }))),
 	);
+	return lines.map((line) => JSON.parse(line)).filter((event) => event.t === "piece");
 }
 if (process.argv[1] === import.meta.filename) await make(process.argv[2]!);
 

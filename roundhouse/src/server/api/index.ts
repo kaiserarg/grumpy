@@ -19,6 +19,7 @@ import { repeatRoutes } from "./repeats.ts";
 import { routing } from "./routing.ts";
 import { settingsRoutes } from "./settings.ts";
 import { usageRoutes } from "./usage.ts";
+import { viewRoutes } from "./views.ts";
 
 /** Enough for every form on the page. Only a conversation takes pictures, and has a limit of its own. */
 const usual = bodyLimit({
@@ -38,6 +39,7 @@ export const api = (hub: Hub) =>
 		.route("/apps", appRoutes(hub))
 		.route("/routing", routing(hub))
 		.route("/memory", memoryRoutes(hub))
+		.route("/views", viewRoutes(hub))
 		.route("/notices", noticeRoutes(hub))
 		.route("/quotas", quotaRoutes(hub))
 		.route("/settings", settingsRoutes(hub))
