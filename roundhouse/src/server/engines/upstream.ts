@@ -1,5 +1,6 @@
 // Follows an engine's repository: what is the newest commit, and what is new since the build in use.
 import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { News } from "../../shared/engine.ts";
 import type { Hub } from "../hub.ts";
@@ -22,6 +23,8 @@ export function git(
 		"core.fsmonitor=false",
 	].flatMap((setting) => ["-c", setting]);
 	return run("git", [...safe, ...args], {
+		// Never the folder the hub was started in: it may be a repository with settings of its own.
+		cwd: tmpdir(),
 		...options,
 		env: cleanEnv({ GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "true", LC_ALL: "C" }),
 	});

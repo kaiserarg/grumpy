@@ -307,7 +307,7 @@ async function finished(hub: Hub, id: string, trial: Trial) {
 	);
 	setState(hub, id, "ready");
 	const engine = engineRow(hub, buildRow(hub, id).engine);
-	const first = !engine.current_build && (trial.verdict === "alone" || trial.verdict === "untried");
+	const first = !engine.current_build && trial.verdict !== "broken";
 	const earned = engine.auto_promote && (trial.verdict === "better" || trial.verdict === "same");
 	if (first || earned) {
 		promote(hub, id);

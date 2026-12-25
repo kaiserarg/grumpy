@@ -11,7 +11,7 @@ import type { Recipe } from "./recipe.ts";
 import { git, newest, tagMatcher } from "./upstream.ts";
 
 /** Replaceable in tests. */
-export const github = { api: "https://api.github.com" };
+export const github = { api: "https://api.github.com", web: "https://github.com" };
 
 const Releases = z.array(
 	z.object({
@@ -30,7 +30,9 @@ const Releases = z.array(
 export type Release = { tag: string; file: string; url: string; bytes: number; sha256: string };
 
 const place = (repo: string) =>
-	/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(repo)?.slice(1, 3);
+	repo.startsWith(`${github.web}/`)
+		? /^([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(repo.slice(github.web.length + 1))?.slice(1, 3)
+		: undefined;
 
 /** Whether this engine could have one: only GitHub says the checksum of what it serves. */
 export const mayHaveRelease = (engine: Pick<EngineRow, "repo">, recipe: Recipe) =>
