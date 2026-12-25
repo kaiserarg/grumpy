@@ -76,6 +76,7 @@ test("a run is watched as it goes", async ({ page }) => {
 			}
 		} as unknown as typeof EventSource;
 	});
+	await page.setViewportSize({ width: 1280, height: 1100 }); // the question above it takes room
 	await page.goto(at(2));
 	const log = page.getByRole("log");
 	await expect(log).toContainText("Will do");

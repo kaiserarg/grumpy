@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { Landing, Project } from "../../../shared/board.ts";
 import { ago, duration } from "../../lib/words.ts";
 import { Empty, Lamp, Select, type State } from "../../ui/index.tsx";
-import { useOutput } from "./data.ts";
+import { useEnd, useOutput } from "./data.ts";
 
 function words({ state, land, reason }: Landing): [State, string] {
 	if (state === "waiting") return ["idle", "Waits for its turn"];
@@ -70,12 +70,8 @@ export function Checks({ landings, project }: { landings: Landing[]; project: Pr
 
 function Output({ landing }: { landing: Landing }) {
 	const text = useOutput(landing);
-	const pane = useRef<HTMLPreElement>(null);
-	const stick = useRef(true);
-	useLayoutEffect(() => {
-		// The end is where a failure is.
-		if (pane.current && stick.current) pane.current.scrollTop = pane.current.scrollHeight;
-	}, [text]);
+	// The end is where a failure is.
+	const { pane, scrolled } = useEnd<HTMLPreElement>();
 	if (text === null) return <div aria-busy="true" />;
 	if (!text.trim()) {
 		return <p className="quiet">{landing.endedAt ? "It wrote nothing." : "Nothing written yet."}</p>;
@@ -86,9 +82,7 @@ function Output({ landing }: { landing: Landing }) {
 			ref={pane}
 			// biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to reach it
 			tabIndex={0}
-			onScroll={({ currentTarget: at }) => {
-				stick.current = at.scrollHeight - at.scrollTop - at.clientHeight < 48;
-			}}
+			onScroll={scrolled}
 		>
 			{text.trimEnd()}
 		</pre>

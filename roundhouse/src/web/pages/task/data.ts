@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Diff, Landing, Step, StepRow, TaskDetail } from "../../../shared/board.ts";
 import type { LiveEvent } from "../../../shared/live.ts";
 import { api, queries, read, useEvents, useLive } from "../../lib/data.ts";
@@ -142,6 +142,29 @@ export function useOutput(landing: Landing) {
 		),
 	);
 	return useMemo(() => (text === null ? null : plain(text)), [text]);
+}
+
+/**
+ * Keeps a pane at its end while things come in, until someone scrolls up. `scrolled` says whether it still does.
+ * Being away from the end isn't enough to tell: the pane may have grown before the browser reports our own scroll.
+ */
+export function useEnd<T extends HTMLElement>() {
+	const pane = useRef<T>(null);
+	const stick = useRef(true);
+	const last = useRef(0);
+	useLayoutEffect(() => {
+		const { current: at } = pane;
+		if (at && stick.current) at.scrollTop = at.scrollHeight;
+	});
+	const scrolled = () => {
+		const at = pane.current;
+		if (!at) return true;
+		if (at.scrollHeight - at.scrollTop - at.clientHeight < 48) stick.current = true;
+		else if (at.scrollTop < last.current) stick.current = false;
+		last.current = at.scrollTop;
+		return stick.current;
+	};
+	return { pane, stick, scrolled };
 }
 
 /** Does something. True when it worked; what went wrong is said in the corner. */

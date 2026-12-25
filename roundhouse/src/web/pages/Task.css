@@ -186,6 +186,9 @@
 	font-size: 15px;
 	overflow-wrap: anywhere;
 }
+.task:has(> .task-needs) .pane {
+	height: max(420px, calc(100dvh - 610px)); /* what waits for a person takes room above it */
+}
 .task-run .said {
 	max-width: 78ch;
 	padding-block: 4px;

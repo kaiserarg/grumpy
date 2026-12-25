@@ -1,11 +1,11 @@
 import { ArrowDown } from "@phosphor-icons/react";
-import { memo, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import type { Run, Task } from "../../../shared/board.ts";
 import { Markdown, onProseClick, wraps } from "../../chat/Markdown.tsx";
 import { ago, count, duration } from "../../lib/words.ts";
 import { Button, Empty, Field, Lamp, Problem, Select } from "../../ui/index.tsx";
 import { Patch } from "./Diff.tsx";
-import { act, useSteps, write } from "./data.ts";
+import { act, useEnd, useSteps, write } from "./data.ts";
 import type { Item, Tool } from "./steps.ts";
 
 /** Shown at first. The rest is one click away, so that a run of thousands of steps opens at once. */
@@ -168,14 +168,8 @@ export function Transcript(props: {
 	const going = !!run && run.endedAt === null;
 	const { items, writing, state } = useSteps(run?.id ?? null, props.again);
 	const [shown, setShown] = useState(page);
-	const pane = useRef<HTMLDivElement>(null);
-	const stick = useRef(true);
+	const { pane, stick, scrolled } = useEnd<HTMLDivElement>();
 	const [away, setAway] = useState(false);
-
-	useLayoutEffect(() => {
-		const { current } = pane;
-		if (current && stick.current) current.scrollTop = current.scrollHeight;
-	});
 
 	if (!run) {
 		return (
@@ -221,10 +215,7 @@ export function Transcript(props: {
 				role="log"
 				aria-live="off"
 				aria-label="What the agent did"
-				onScroll={({ currentTarget: at }) => {
-					stick.current = at.scrollHeight - at.scrollTop - at.clientHeight < 48;
-					setAway(!stick.current);
-				}}
+				onScroll={() => setAway(!scrolled())}
 			>
 				{hidden > 0 && (
 					<Button
