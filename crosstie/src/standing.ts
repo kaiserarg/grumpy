@@ -1,11 +1,12 @@
 // What every piece is worth on a commit: asks git and the code for the facts, and decide.ts what follows.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Commits, type Touch } from "./commits.ts";
 import { decide, type Facts, type Place, type TieFact, tieKey } from "./decide.ts";
 import type { Git } from "./git.ts";
 import { History, type Landing } from "./history.ts";
+import { traces } from "./reflog.ts";
 import type { Event, Standing, Tie } from "./types.ts";
 
 export { decide } from "./decide.ts";
@@ -96,8 +97,7 @@ async function gather(
 		for (const tie of event.ties) tied.set(tieKey(tie, event.at), { tie, at: event.at });
 		if (event.t === "piece") for (const id of event.from) premises.add(id);
 	}
-	landings.push(...amended(git));
-	const places = await history.places(wanted, landings);
+	const places = await history.places(wanted, landings, () => traces(git, commits));
 	const items = [...tied.values()];
 	const checked = await ties.check(
 		items.map(({ tie, at }) => (at ? { tie, from: at } : { tie })),
@@ -199,20 +199,4 @@ function changedOn(path: string): string {
 		if (found) return found.mtime.toISOString();
 		if (dirname(at) === at) return "";
 	}
-}
-
-/** Git's own notes of what each worktree did: `git commit --amend` leaves the old id and the new one there. */
-function amended(git: Git): Landing[] {
-	const logs = [join(git.common, "logs", "HEAD")];
-	const worktrees = join(git.common, "worktrees");
-	if (statSync(worktrees, { throwIfNoEntry: false })?.isDirectory()) {
-		for (const name of readdirSync(worktrees)) logs.push(join(worktrees, name, "logs", "HEAD"));
-	}
-	return logs.flatMap((log) => {
-		if (!statSync(log, { throwIfNoEntry: false })?.isFile()) return [];
-		const lines = readFileSync(log, "latin1").matchAll(
-			/^([0-9a-f]{40,64}) ([0-9a-f]{40,64}) .*\tcommit \(amend\)/gm,
-		);
-		return [...lines].map(([, from, to]) => ({ from: [from!], to: to! }));
-	});
 }

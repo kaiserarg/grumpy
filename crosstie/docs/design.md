@@ -23,8 +23,15 @@ How the harder cases are decided:
 
 - **Untouched code vouches for itself.** A piece learned on a commit that was reverted, or on another branch, still holds when all the code it is tied to is here, exactly as it was. Knowledge that has nothing to do with the revert survives it.
 - **Work that wasn't committed yet.** A piece is written before its code is committed, so `at` is the commit before. Crosstie looks for the commit that brought the tied code: when that one is reverted the piece is `undone`, and when no commit here ever had that code it is `elsewhere`.
-- **The same change under another id.** A commit counts as here when a `landed` event says so, when `git commit --amend` replaced it, when a commit here has the same patch (cherry-pick, rebase), or when one has the whole change of a branch that holds it (squash). A squash that was changed on the way in, without a `landed` event, can't be recognised: a piece without ties learned on that branch is then `elsewhere`, and says so.
-- **Reverts** are found by git's own words in the message, or by a patch that is the exact inverse. The revert of a merge undoes its whole branch. Reverting the revert, or doing the change again, brings the pieces back.
+- **The same change under another id.** A commit counts as here when
+  - a `landed` event says so, or a commit here says it was picked from it (`cherry-pick -x`),
+  - a commit here has the same patch (cherry-pick, rebase), or the whole change of a branch that holds it (squash),
+  - the branch and a commit here ended with exactly the same files (reordered, split, squashed by hand),
+  - one commit here has the same author, author's time and title, and changed a file of the same name: a pick or a rebase that had a conflict,
+  - git's reflog on this machine says that `git commit --amend` or a rebase replaced it. A commit that was dropped in an interactive rebase doesn't count.
+
+  A squash that was changed on the way in, without a `landed` event, can't be recognised: a piece without ties learned on that branch is then `elsewhere`, and says so.
+- **Reverts** are found by git's own words in the message, by GitHub's ("Reverts owner/repo#12"), by a patch that is the exact inverse, or by a commit after which every file is as it was some commits ago. The revert of a merge undoes its whole branch. Reverting the revert, or doing the change again, brings the pieces back. Several commits taken back in one, with other work in between and no word of it in the message, aren't seen: tied pieces are then in `check`, others still hold.
 - **Which is newer** follows the history first. Only for commits on parallel branches, or for one commit, the clock decides.
 - **A confirmation clears `shaken`** when it was made after the premise fell. Until something else falls, the piece stands on its own.
 - **`outside` pieces and events** never replace, refute, confirm or withdraw what a person or an agent wrote.
