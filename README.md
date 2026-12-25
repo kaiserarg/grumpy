@@ -6,7 +6,6 @@
 | [crosstie](crosstie)         | Project memory that follows the code, used by Roundhouse and usable without it                                                      | First version |
 | [claudeagensh](claudeagensh) | Runs a team of Claude Code agents on one repository. It builds the two above                                                        | In use        |
 | [airlock](airlock)           | A safe door between AI coding agents and production servers                                                                         | On hold       |
-| [party-game](party-game)     | A browser party game                                                                                                                | On hold       |
 
 ```sh
 corepack enable   # Node 22.18 or later
