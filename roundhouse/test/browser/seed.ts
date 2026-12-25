@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { addProject, addTask } from "../../src/server/board/store.ts";
 import { addApp } from "../../src/server/gateway/keys.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { addKnown } from "../../src/server/providers/health.ts";
@@ -52,6 +53,7 @@ export function seed(hub: Hub) {
 	hub.db.run("UPDATE apps SET used_at = ? WHERE id = ?", hub.now().toISOString(), notes.app.id);
 	seedModels(hub, model);
 	seedLocal(hub);
+	seedBoard(hub);
 	usage(hub);
 }
 
@@ -193,6 +195,104 @@ function seedLocal(hub: Hub) {
 		error: "Hugging Face stopped answering. What was downloaded is kept.",
 		meta: { quant: "Q8_0", parts: [] },
 	});
+}
+
+/** A project with a task in every state a card can show, and one with nothing in it. */
+function seedBoard(hub: Hub) {
+	const project = addProject(hub, "/home/ada/code/timetable", { target: "main", checks: "pnpm check" }).id;
+	const minutesAgo = (minutes: number) => new Date(hub.now().getTime() - minutes * 60_000).toISOString();
+	const add = (
+		title: string,
+		state: "idea" | "ready" | "working" | "review" | "landed",
+		needs: number[] = [],
+	) => {
+		const { id } = addTask(hub, project, {
+			title,
+			doneWhen: "",
+			state: "ready",
+			priority: 2,
+			needs,
+			worker: null,
+			model: null,
+		});
+		if (state !== "ready")
+			hub.db.run(
+				"UPDATE tasks SET state = ?, branch = ? WHERE id = ?",
+				state,
+				state === "idea" ? null : `task-${id}`,
+				id,
+			);
+		return id;
+	};
+	let runs = 0;
+	const run = (task: number, minutes: number, cost: number, last?: string) => {
+		const id = `board-${++runs}`;
+		hub.db.run(
+			"INSERT INTO runs (id, task, agent, worker, started_at, beat_at, ended_at, result, cost) VALUES (?, ?, ?, 'hub', ?, ?, ?, ?, ?)",
+			id,
+			task,
+			`Agent ${(runs % 3) + 1}`,
+			minutesAgo(minutes),
+			minutesAgo(0),
+			last ? null : minutesAgo(1),
+			last ? null : "done",
+			cost,
+		);
+		if (last)
+			hub.db.run(
+				"INSERT INTO run_events (run, at, body) VALUES (?, ?, ?)",
+				id,
+				minutesAgo(1),
+				JSON.stringify({ type: "tool", id: "t", kind: "command", title: last }),
+			);
+		return id;
+	};
+	const landing = (task: number, state: "checking" | "passed" | "failed", note: string | null = null) =>
+		hub.db.run(
+			"INSERT INTO landings (project, task, state, note, output, created_at) VALUES (?, ?, ?, ?, '', ?)",
+			project,
+			task,
+			state,
+			note,
+			minutesAgo(2),
+		);
+	for (const [title, minutes, cost] of [
+		["Read the config from the folder above when there is none here", 38, 0.31],
+		["Say which port is taken instead of only failing", 75, 0.08],
+		["Move the date helpers into one file", 1500, 0.12],
+	] as const) {
+		const id = add(title, "landed");
+		run(id, minutes + 9, cost);
+		hub.db.run("UPDATE tasks SET updated_at = ? WHERE id = ?", minutesAgo(minutes), id);
+	}
+	const exported = add("Export the timetable as CSV", "review");
+	run(exported, 40, 1.42);
+	landing(exported, "passed");
+	const uploads = add("Retry uploads that were cut off", "review");
+	run(uploads, 21, 0.55);
+	landing(uploads, "checking");
+	const search = add("Search stations by their short codes too", "working");
+	run(search, 14, 0.42, "pnpm vitest run test/search.test.ts");
+	const filter = add("Keep the filter when going back to the list", "working");
+	run(filter, 3, 0.03, "Read src/web/list/Filter.tsx");
+	const dates = add("Upgrade to the new date library", "working");
+	hub.db.run(
+		"INSERT INTO approvals (id, run, command, at) VALUES ('board-approval', ?, 'pnpm add temporal-kit', ?)",
+		run(dates, 22, 0.77, "Read package.json"),
+		minutesAgo(1),
+	);
+	const table = add("Add a table for delays", "ready", [search]);
+	add("Show delays on the station page", "ready", [table, filter]);
+	const midnight = add("Decide what happens to trains that cross midnight", "ready");
+	hub.db.run(
+		"UPDATE tasks SET stuck = ? WHERE id = ?",
+		"Should a train that leaves at 23:50 count for the day it leaves or the day it arrives? Both are used in the code.",
+		midnight,
+	);
+	add("Write the setup guide for new people", "ready");
+	add("A quiet mode for the notifications at night", "idea");
+	add("Map view", "idea");
+	addProject(hub, "/home/ada/code/website", { target: "main" });
 }
 
 /** Logs of the tests' own, so none ever reads those of whoever runs it. One set for all hubs: it is an environment. */
