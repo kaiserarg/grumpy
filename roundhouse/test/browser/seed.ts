@@ -1,9 +1,11 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addApp } from "../../src/server/gateway/keys.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { addKnown } from "../../src/server/providers/health.ts";
 import { editModel, saveModel } from "../../src/server/providers/models.ts";
+import { conversations } from "./seed-chat.ts";
 
 /** What the browser tests and screenshots start with. Add to it for your page; keep what is there. */
 export function seed(hub: Hub) {
@@ -37,11 +39,12 @@ export function seed(hub: Hub) {
 	model("anthropic/claude-haiku-5-5", "Claude Haiku 5.5", 1, 0.1, 0.5, 1_000_000);
 	model("openrouter/deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash", 2, 0.1, 0.4, 1_000_000);
 	model("ollama/qwen3:1.7b", "Qwen3 1.7B", 1, 0, 0, 40_000);
+	conversations(hub);
 	addApp(hub, { name: "Claude Code", mode: null, private: false, limit: { amount: 5, span: "day" } });
 	const notes = addApp(hub, { name: "Notes", mode: "thrifty", private: true, limit: null });
 	hub.db.run("UPDATE apps SET used_at = ? WHERE id = ?", hub.now().toISOString(), notes.app.id);
 	seedModels(hub, model);
-	seedLogs(hub);
+	seedLocal(hub);
 }
 
 /** Providers in every state, a long list with most of it off, and some answers to take speeds from. */
@@ -85,27 +88,127 @@ function seedModels(
 	}
 }
 
-/** Logs of the hub's own, so no test ever reads those of whoever runs it. */
-function seedLogs(hub: Hub) {
-	process.env.CLAUDE_CONFIG_DIR = join(hub.home, "claude");
-	process.env.CODEX_HOME = join(hub.home, "codex");
-	const folder = join(hub.home, "claude", "projects", "-work-shop");
-	mkdirSync(folder, { recursive: true });
-	const line = (index: number) => ({
-		type: "assistant",
-		timestamp: new Date(hub.now().getTime() - index * 3_600_000).toISOString(),
-		cwd: "/work/shop",
-		sessionId: "seed",
-		requestId: `req_seed_${index}`,
-		message: {
-			id: `msg_seed_${index}`,
-			role: "assistant",
-			model: "claude-opus-5-6",
-			usage: { input_tokens: 1200, output_tokens: 300 },
-		},
-	});
-	writeFileSync(
-		join(folder, "seed.jsonl"),
-		[1, 2, 3].map((index) => `${JSON.stringify(line(index))}\n`).join(""),
+/** Model files and an engine. No file has anything in it, and nothing here can run. */
+function seedLocal(hub: Hub) {
+	const now = hub.now().getTime();
+	const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+	const sha = (letter: string) => letter.repeat(40);
+	const trial = {
+		verdict: "better",
+		words: "12% quicker at writing, and every answer was right.",
+		at: ago(2),
+		model: "Qwen3-1.7B-Q4_K_M.gguf",
+		prompts: 1,
+		next: { build: "new", starts: true, right: 1, prompt: 410, output: 47 },
+		current: { build: "now", starts: true, right: 1, prompt: 402, output: 42 },
+		noise: 0.03,
+		answers: [{ prompt: "What is 17 times 3?", next: "51", current: "17 times 3 is 51.", right: true }],
+	};
+	hub.db.run(
+		`INSERT INTO engines (id, name, recipe, repo, follow, current_build, upstream_sha, upstream_label, upstream_at, news, checked_at, created_at)
+		VALUES ('main', 'llama.cpp', 'llama.cpp', 'https://github.com/ggml-org/llama.cpp', 'tag:b#', 'now', ?, 'b9412', ?, ?, ?, ?)`,
+		sha("d"),
+		ago(3),
+		JSON.stringify({
+			count: 14,
+			subjects: [
+				{ sha: sha("d"), subject: "server : keep the prompt cache when a slot is reused", at: ago(3) },
+				{ sha: sha("e"), subject: "ggml : quicker matrix multiplication on AVX-512", at: ago(9) },
+			],
+		}),
+		ago(1),
+		ago(400),
 	);
+	const build = (id: string, letter: string, label: string, state: string, hours: number, more: object) => {
+		const { origin = "source", words = null, error = null } = more as Record<string, string | null>;
+		hub.db.run(
+			`INSERT INTO builds (id, engine, sha, label, origin, state, bytes, trial, error, created_at)
+			VALUES (?, 'main', ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id,
+			sha(letter),
+			label,
+			origin,
+			state,
+			state === "ready" ? 184_000_000 : 0,
+			words,
+			error,
+			ago(hours),
+		);
+	};
+	build("new", "a", "b9398", "ready", 26, { words: JSON.stringify(trial) });
+	build("bad", "b", "b9377", "failed", 90, {
+		error: "The compiler stopped at ggml-cpu.c. Its log says why.",
+	});
+	build("now", "c", "b9350", "ready", 200, { origin: "release" });
+
+	const shape = {
+		architecture: "qwen3",
+		name: "Qwen3 1.7B",
+		layers: 28,
+		embedding: 2048,
+		feedForward: 6144,
+		heads: 16,
+		context: 40_960,
+		vocab: 151_936,
+		params: 1_720_000_000,
+		embeddingBytes: 175_000_000,
+		tied: true,
+		cache: { key: 28_672, value: 28_672, windowKey: 0, windowValue: 0, window: 0, fixed: 0 },
+		tools: true,
+		thinking: true,
+		parts: 1,
+		template: true,
+	};
+	const path = join(hub.home, "Qwen3-1.7B-Q4_K_M.gguf");
+	writeFileSync(path, "");
+	const file = (id: string, repo: string | null, bytes: number, got: number, state: string, more: object) => {
+		const { error = null, meta = {} } = more as { error?: string; meta?: object };
+		hub.db.run(
+			`INSERT INTO local_files (id, repo, file, path, bytes, got, state, error, meta, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id,
+			repo,
+			`${id}.gguf`,
+			path,
+			bytes,
+			got,
+			state,
+			error,
+			JSON.stringify(meta),
+			ago(30),
+		);
+	};
+	file("Qwen3-1.7B-Q4_K_M", "Qwen/Qwen3-1.7B-GGUF", 1_107_000_000, 1_107_000_000, "ready", {
+		meta: { quant: "Q4_K_M", shape, context: 16_384 },
+	});
+	file("gemma-4-31b-it-Q8_0", "ggml-org/gemma-4-31b-it-GGUF", 33_000_000_000, 9_100_000_000, "failed", {
+		error: "Hugging Face stopped answering. What was downloaded is kept.",
+		meta: { quant: "Q8_0", parts: [] },
+	});
 }
+
+/** Logs of the tests' own, so none ever reads those of whoever runs it. One set for all hubs: it is an environment. */
+const logs = mkdtempSync(join(tmpdir(), "roundhouse-browser-logs-"));
+process.env.CLAUDE_CONFIG_DIR = join(logs, "claude");
+process.env.CODEX_HOME = join(logs, "codex");
+const folder = join(logs, "claude", "projects", "-work-shop");
+mkdirSync(folder, { recursive: true });
+writeFileSync(
+	join(folder, "seed.jsonl"),
+	[1, 2, 3]
+		.map((index) => ({
+			type: "assistant",
+			timestamp: new Date(Date.now() - index * 3_600_000).toISOString(),
+			cwd: "/work/shop",
+			sessionId: "seed",
+			requestId: `req_seed_${index}`,
+			message: {
+				id: `msg_seed_${index}`,
+				role: "assistant",
+				model: "claude-opus-5-6",
+				usage: { input_tokens: 1200, output_tokens: 300 },
+			},
+		}))
+		.map((line) => `${JSON.stringify(line)}\n`)
+		.join(""),
+);
