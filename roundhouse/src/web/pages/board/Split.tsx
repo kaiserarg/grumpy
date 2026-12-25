@@ -2,7 +2,7 @@ import { X } from "@phosphor-icons/react";
 import { useState } from "react";
 import type { Project, Proposed } from "../../../shared/board.ts";
 import { api, queries, read } from "../../lib/data.ts";
-import { Button, Dialog, Field, IconButton, Problem, say } from "../../ui/index.tsx";
+import { Button, Dialog, Field, IconButton, Lamp, Problem, say } from "../../ui/index.tsx";
 
 type Row = Proposed & { key: number };
 let keys = 0;
@@ -121,12 +121,19 @@ export function Split({ open, onClose, project }: { open: boolean; onClose: () =
 				</ol>
 			) : (
 				<Field
+					isReadOnly={busy}
 					label="What do you want to have?"
 					rows={5}
 					value={goal}
 					onChange={setGoal}
 					autoFocus
-					help="A model reads the project and proposes tasks. You go through them before they are added."
+					help={
+						busy ? (
+							<Lamp state="work">A model is reading the project. A local one can take minutes.</Lamp>
+						) : (
+							"A model reads the project and proposes tasks. You go through them before they are added."
+						)
+					}
 				/>
 			)}
 		</Dialog>

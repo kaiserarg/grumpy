@@ -50,8 +50,10 @@ export type Project = ProjectEdit & {
 	note: string | null;
 	/** Why no agent takes a task although there is room: no model that can call tools, say. */
 	idle: string | null;
-	/** Setup and checks as they are now, tried on the target branch before anyone changed it. Its output: /landings/:id. */
+	/** The last time setup and checks as they are now ran on the target branch: a trial, or work that landed. Its output: /landings/:id. */
 	trial: Landing | null;
+	/** The number of the task that is to make them pass, while they fail. The others wait for it. */
+	mend: number | null;
 	counts: Record<TaskState, number>;
 	/** Tasks that wait for a person: to review, stuck, or with a command to allow. */
 	needsYou: number;

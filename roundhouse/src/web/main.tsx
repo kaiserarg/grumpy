@@ -8,7 +8,7 @@ import { RouterProvider } from "react-router/dom";
 import "./base.css";
 import { api, listen, queries, read, useLive } from "./lib/data.ts";
 import { routes } from "./routes.tsx";
-import { Shell } from "./Shell.tsx";
+import { Broken, Shell } from "./Shell.tsx";
 import { Loading } from "./ui/index.tsx";
 
 /** Lets links inside React Aria components use the app's router. */
@@ -43,21 +43,27 @@ const router = createBrowserRouter([
 			{
 				element: <Shell />,
 				children: [
-					{ index: true, element: <Start /> },
-					{ path: "welcome", element: <Welcome /> },
-					...routes.map((route) => ({
-						path: route.nested ? `${route.path}/*` : route.path,
-						element: <route.page />,
-					})),
-					{ path: "board/:project/:number", element: <Task /> },
-					{ path: "*", element: <Navigate to="/chat" replace /> },
+					{
+						// Of its own, so that the rail stays when a page breaks.
+						errorElement: <Broken />,
+						children: [
+							{ index: true, element: <Start /> },
+							{ path: "welcome", element: <Welcome /> },
+							...routes.map((route) => ({
+								path: route.nested ? `${route.path}/*` : route.path,
+								element: <route.page />,
+							})),
+							{ path: "board/:project/:number", element: <Task /> },
+							{ path: "*", element: <Navigate to="/chat" replace /> },
+						],
+					},
 				],
 			},
 		],
 	},
 ]);
 
-listen();
+void listen();
 createRoot(document.getElementById("root")!).render(
 	<StrictMode>
 		<QueryClientProvider client={queries}>

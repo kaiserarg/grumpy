@@ -67,7 +67,8 @@ function New(props: {
 	const [model, setModel] = useState("auto");
 	const [stays, setStays] = useState(false);
 	const navigate = useNavigate();
-	const { list } = props.usable;
+	const { list, providers } = props.usable;
+	const awake = list.filter((one) => providers.get(one.provider)?.health !== "down");
 	return (
 		<div className="chat-new">
 			<title>Chat · Roundhouse</title>
@@ -76,7 +77,7 @@ function New(props: {
 				<h1>Chat</h1>
 			</header>
 			{props.state === "error" && <Problem error={props.error} retry={props.onRetry} />}
-			{props.state === "ready" && !list.length && <NoModels />}
+			{props.state === "ready" && !list.length && <NoModels providers={props.usable.providers} />}
 			{list.length > 0 && (
 				<>
 					<Composer
@@ -103,7 +104,7 @@ function New(props: {
 							navigate(`/chat/${id}`);
 						}}
 					/>
-					<p className="quiet">{choices(list.filter((one) => !stays || one.local))}</p>
+					<p className="quiet">{choices(awake.filter((one) => !stays || one.local))}</p>
 				</>
 			)}
 		</div>

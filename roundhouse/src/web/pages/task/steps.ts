@@ -9,6 +9,8 @@ export type Tool = {
 	title: string;
 	output: string | null;
 	ok: boolean | null;
+	/** It had to wait for a person's yes, so its time says little. */
+	asked: boolean;
 	code: number | null;
 	edits: { path: string; diff: string }[];
 	at: string;
@@ -52,12 +54,20 @@ export function fold(rows: StepRow[]): Item[] {
 				items.push({ key, rows: 1, type: "model", model: step.model, why: step.why ?? null });
 				break;
 			}
-			case "approval":
+			case "approval": {
+				const line = step.command.split("\n")[0]!;
+				const tool = items.findLast((item) => item.type === "tool");
+				if (tool?.type === "tool" && tool.ok === null && line.startsWith(tool.title)) {
+					tool.asked = true;
+					tool.rows++;
+					break;
+				}
 				items.push({ key, rows: 1, type: "asked", command: step.command });
 				break;
+			}
 			case "tool": {
 				const { id, kind, title } = step;
-				const rest = { output: null, ok: null, code: null, edits: [], endedAt: null };
+				const rest = { output: null, ok: null, asked: false, code: null, edits: [], endedAt: null };
 				const tool: Item & Tool = { key, rows: 1, type: "tool", id, kind, title, at, ...rest };
 				tools.set(id, tool);
 				items.push(tool);

@@ -53,6 +53,7 @@ type ProjectRow = {
 	check_minutes: number;
 	mode: Mode | null;
 	note: string | null;
+	mend: number | null;
 	created_at: string;
 };
 export type TaskRow = {
@@ -136,9 +137,11 @@ export function projectBy(hub: Hub, id: string, idle: (id: string) => string | n
 /** The commands that decide whether work passes, as landings remember them. */
 export const commandsOf = (project: Pick<ProjectEdit, "setup" | "checks" | "network">) =>
 	JSON.stringify([project.setup, project.checks, project.network]);
+/** Work that lands was checked as the target became, so it says as much as a trial. Landing nothing checks nothing. */
 export const trialOf = (hub: Hub, id: string, commands: string) =>
 	hub.db.get<LandingRow>(
-		"SELECT * FROM landings WHERE project = ? AND task IS NULL AND land = 0 AND checks = ? AND state <> 'stopped' ORDER BY id DESC LIMIT 1",
+		`SELECT * FROM landings WHERE project = ? AND checks = ? AND ((task IS NULL AND land = 0 AND state <> 'stopped')
+			OR (state = 'landed' AND sha <> onto)) ORDER BY id DESC LIMIT 1`,
 		id,
 		commands,
 	);
@@ -172,6 +175,13 @@ function project(hub: Hub, row: ProjectRow, idle: (id: string) => string | null)
 		note: row.note,
 		idle: idle(row.id),
 		trial: trial ? landing(trial) : null,
+		mend:
+			trial?.state === "failed" && row.mend !== null
+				? (hub.db.get<{ number: number }>(
+						"SELECT number FROM tasks WHERE id = ? AND state IN ('ready', 'working', 'review')",
+						row.mend,
+					)?.number ?? null)
+				: null,
 		counts,
 		needsYou: hub.db.get<{ n: number }>(
 			`SELECT count(*) AS n FROM tasks t WHERE t.project = ? AND ${waitsForPerson}`,
@@ -521,6 +531,21 @@ export function addTask(hub: Hub, project: string, input: z.input<typeof NewTask
 	});
 	told(hub, id);
 	return taskBy(hub, id);
+}
+
+/** A task that makes the checks pass on the target, which nothing can land without. */
+export function addMend(hub: Hub, id: string): Task {
+	const { trial, mend, checks, target } = projectBy(hub, id);
+	if (mend !== null) return taskNumber(hub, id, mend);
+	if (trial?.state !== "failed") throw new Refused("The checks don't fail at the moment.");
+	const task = addTask(hub, id, {
+		title: `Make the checks pass on ${target}`,
+		doneWhen: `\`${checks}\` passes. It fails on ${target} as it is, so nothing can land yet. Run it, find out why, and fix the cause. No check or test is removed or weakened to get there.`,
+		priority: 1,
+	});
+	hub.db.run("UPDATE projects SET mend = ? WHERE id = ?", task.id, id);
+	hub.bus.tell("projects", id);
+	return task;
 }
 
 export function editTask(hub: Hub, id: number, patch: TaskPatch) {

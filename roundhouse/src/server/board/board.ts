@@ -247,9 +247,13 @@ export class Board {
 				"SELECT count(*) AS n FROM runs r JOIN tasks t ON t.id = r.task WHERE t.project = ? AND r.ended_at IS NULL",
 				project.id,
 			)!.n;
-			// Read again: a person may have turned it down while we asked a worker.
-			const { agents } = projectBy(hub, project.id);
+			// Read again: a person may have changed it while we asked a worker.
+			const { agents, mend } = projectBy(hub, project.id);
 			if (taken >= agents) break;
+			if (mend !== null && mend !== task.number) {
+				why ??= `The checks fail on ${project.target}. Task ${mend} is to fix that, and the others wait for it.`;
+				continue;
+			}
 			const name = task.worker ?? project.worker;
 			if (!missing.has(name)) {
 				const worker = hub.workers[name];
@@ -694,11 +698,6 @@ export class Board {
 				failures: 0,
 			});
 			if (row.run) outcome(hub, row.run, "landed");
-			// Whoever made main green again: that it was red is history.
-			hub.db.run(
-				"UPDATE landings SET state = 'stopped' WHERE project = ? AND task IS NULL AND land = 0 AND state = 'failed'",
-				row.project,
-			);
 			await this.#tidy(project, treePath(hub, project.id, number), branch);
 		} else if (result.state === "passed") {
 			told(hub, row.task);

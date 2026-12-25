@@ -187,7 +187,7 @@ function Line({ detail, project }: { detail: TaskDetail; project: Project }) {
 	useEffect(() => {
 		if (!going) return;
 		setNow(Date.now());
-		const timer = setInterval(() => setNow(Date.now()), 10_000);
+		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
 	}, [going]);
 	return (
@@ -291,13 +291,13 @@ function Needs(props: {
 							<h2>{task.run?.agent ?? "The agent"} wants to run a command</h2>
 							<div className="buttons">
 								<Button look="main" isDisabled={busy} onPress={() => during(allow(ask.id, "yes"))}>
-									Once
+									Allow once
 								</Button>
 								<Button isDisabled={busy} onPress={() => during(allow(ask.id, "always"))}>
-									Always here
+									Always allow here
 								</Button>
 								<Button isDisabled={busy} onPress={() => during(allow(ask.id, "no"))}>
-									No
+									Don't run it
 								</Button>
 							</div>
 						</div>
@@ -378,6 +378,7 @@ function Needs(props: {
 			>
 				<Field
 					label="What should change"
+					autoFocus
 					help="The next agent reads this first, and goes on from the work as it is."
 					rows={5}
 					value={note}

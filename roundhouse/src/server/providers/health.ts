@@ -107,15 +107,32 @@ async function checkNow(hub: Hub, id: string) {
 	// Someone changed the key or removed the provider while we waited: this answer is about the old one.
 	if (hub.closing.aborted || read()?.key_sealed !== row.key_sealed) return;
 	if (listed) return passed(hub, id, listed);
+	const loading = !!row.local && isLoading(problem!.raw?.status, problem!.raw?.body);
 	const busy = problem!.code === "rate_limit" || problem!.code === "overloaded";
+	const health = loading ? "loading" : busy ? row.health : problem!.code === "auth" ? "bad_key" : "down";
 	hub.db.run(
 		"UPDATE providers SET health = ?, health_note = ?, checked_at = ? WHERE id = ?",
-		busy ? row.health : problem!.code === "auth" ? "bad_key" : "down",
-		row.local && problem!.code === "unreachable" ? "Not running." : problem!.message,
+		health,
+		loading ? null : row.local && problem!.code === "unreachable" ? "Not running." : problem!.message,
 		hub.now().toISOString(),
 		id,
 	);
-	hub.bus.tell("providers", id);
+	if (health !== row.health || !loading) hub.bus.tell("providers", id);
+	if (loading) checkSoon(hub, id);
+}
+
+/** llama.cpp answers everything with this until its model is in memory, which can take minutes. */
+const isLoading = (status: number | undefined, body: unknown) =>
+	status === 503 && /loading model/i.test(typeof body === "string" ? body : (JSON.stringify(body) ?? ""));
+
+/** Someone is waiting for that model, so not at the next round but as soon as it is there. */
+function checkSoon(hub: Hub, id: string) {
+	const timer = setTimeout(() => {
+		hub.closing.removeEventListener("abort", stop);
+		void check(hub, id);
+	}, 1500);
+	const stop = () => clearTimeout(timer);
+	hub.closing.addEventListener("abort", stop, { once: true });
 }
 
 /** Dispatch says how a call went. A call that worked is as good as a check; one that couldn't get in asks for one. */
@@ -161,6 +178,8 @@ async function probe(baseUrl: string, closing: AbortSignal): Promise<{ owner?: s
 			signal: AbortSignal.any([closing, AbortSignal.timeout(1500)]),
 			redirect: "error",
 		});
+		if (answer.status === 503 && isLoading(503, (await answer.text()).slice(0, 1000)))
+			return { owner: "llamacpp" };
 		if (!answer.ok || !answer.headers.get("content-type")?.includes("json")) {
 			await answer.body?.cancel();
 			return null;

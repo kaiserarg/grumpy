@@ -9,9 +9,11 @@ test("nobody gets in without the link, and the link works once", async () => {
 	expect((await call("/api/models", { headers: { cookie: "roundhouse=guess" } })).status).toBe(401);
 	const link = `http://127.0.0.1:4100${signInPath(hub)}`;
 	const headers = { host: "127.0.0.1:4100" };
-	expect((await server.request(link, { headers })).status).toBe(302);
-	expect((await server.request(link, { headers })).status).toBe(403);
-	expect((await call("/in?t=")).status).toBe(403);
+	const cookies = async (url: string) =>
+		(await server.request(url, { headers })).headers.getSetCookie().map((one) => one.split("=")[0]);
+	expect(await cookies(link)).toEqual(["roundhouse"]);
+	for (const none of [link, "http://127.0.0.1:4100/in?t=", "http://127.0.0.1:4100/in"])
+		expect(await cookies(none)).toEqual([]);
 });
 
 test("other sites can't reach it, by name or from their pages", async () => {

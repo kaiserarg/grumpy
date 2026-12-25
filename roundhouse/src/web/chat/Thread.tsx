@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useNavigate } from "react-router";
 import type { ChatMessage, Thread as ThreadData } from "../../shared/chat.ts";
 import { api, read } from "../lib/data.ts";
-import { Button, Dialog, Empty, Field, IconButton, Loading, Menu, Problem, say } from "../ui/index.tsx";
+import { Button, Dialog, Empty, Field, IconButton, Lamp, Loading, Menu, Problem, say } from "../ui/index.tsx";
 import { type Again, Answer } from "./Answer.tsx";
 import { byTouch, Composer } from "./Composer.tsx";
 import { type Usable, useThread } from "./data.ts";
@@ -402,8 +402,17 @@ function Editor(props: { text: string; onSave: (text: string) => Promise<void>; 
 }
 
 /** Nothing can answer yet. */
-export const NoModels = () => {
+export const NoModels = ({ providers }: { providers: Usable["providers"] }) => {
 	const navigate = useNavigate();
+	const loading = [...providers.values()].find((one) => one.enabled && one.health === "loading");
+	if (loading)
+		return (
+			<Empty>
+				<Lamp state="work">{loading.name} is loading its model</Lamp>
+				<br />
+				You can ask as soon as it is in memory. This page notices by itself.
+			</Empty>
+		);
 	return (
 		<Empty
 			action={

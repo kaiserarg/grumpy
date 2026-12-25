@@ -13,6 +13,7 @@ import {
 } from "../../src/server/providers/catalog.ts";
 import { addKnown, check, noticed } from "../../src/server/providers/health.ts";
 import { models, providers, saveModel } from "../../src/server/providers/models.ts";
+import { openai } from "../../src/server/providers/openai.ts";
 import type { Model } from "../../src/shared/model.ts";
 import { addModel, testApp, testHub } from "./helpers.ts";
 
@@ -339,12 +340,14 @@ test("a peer saving a model again keeps what a person changed", async () => {
 });
 
 /** Real servers on this test's own ports, reached through the usual ones. */
-async function machine(answers: Record<number, (path: string) => { type: string; body: string }>) {
+async function machine(
+	answers: Record<number, (path: string) => { type: string; body: string; status?: number }>,
+) {
 	const real = new Map<number, number>();
 	for (const [port, answer] of Object.entries(answers)) {
 		const server = createServer((request, response) => {
-			const { type, body } = answer(request.url!);
-			response.writeHead(200, { "content-type": type }).end(body);
+			const { type, body, status = 200 } = answer(request.url!);
+			response.writeHead(status, { "content-type": type }).end(body);
 		});
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		onTestFinished(() => void server.close());
@@ -385,4 +388,26 @@ test("finds the servers on this machine, and leaves other programs alone", async
 	expect(found()).toHaveLength(2);
 	// Running, so it would come straight back.
 	expect((await call("/api/models/providers/ollama", { method: "DELETE" })).status).toBe(409);
+});
+
+test("a llama.cpp that still reads its model is in the list, and its model as soon as it is there", async () => {
+	const { hub, call } = await testApp();
+	let loading = true;
+	await machine({
+		8080: () =>
+			loading
+				? {
+						status: 503,
+						type: "application/json",
+						body: '{"error":{"message":"Loading model","type":"unavailable_error","code":503}}',
+					}
+				: json({ object: "list", data: [{ id: "tiny.gguf", owned_by: "llamacpp" }] })(),
+	});
+	hub.adapters.openai = openai;
+	const server = () => providers(hub).find((one) => one.id === "llama-cpp");
+	await call("/api/models/look", { method: "POST" });
+	expect(server()).toMatchObject({ name: "llama.cpp", local: true, health: "loading", healthNote: null });
+	loading = false;
+	await expect.poll(() => server()?.health, { timeout: 5000 }).toBe("ok");
+	expect(get(hub, "llama-cpp/tiny.gguf")).toMatchObject({ enabled: true, local: true });
 });

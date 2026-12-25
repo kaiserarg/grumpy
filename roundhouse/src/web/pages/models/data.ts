@@ -29,6 +29,7 @@ export function stateOf(provider: Provider): [State, string] {
 	if (!provider.enabled) return ["idle", "Turned off"];
 	if (provider.health === "ok") return ["go", provider.local ? "Running" : "Working"];
 	if (provider.health === "bad_key") return ["halt", "Key refused"];
+	if (provider.health === "loading") return ["work", "Loading its model"];
 	if (provider.health === "down") return provider.local ? ["idle", "Not running"] : ["halt", "Not answering"];
 	return ["idle", "Not checked yet"];
 }

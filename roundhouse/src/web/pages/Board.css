@@ -224,6 +224,14 @@
 .board-notes li > .button {
 	flex: none;
 }
+@media (max-width: 760px) {
+	.board-notes li:has(.button) {
+		flex-wrap: wrap;
+	}
+	.board-notes li > .lamp {
+		flex: 1 0 100%;
+	}
+}
 .board-settings {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));

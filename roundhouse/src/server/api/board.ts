@@ -15,6 +15,7 @@ import { GitError } from "../board/git.ts";
 import { checkTarget, create, folders, look } from "../board/look.ts";
 import { split } from "../board/split.ts";
 import {
+	addMend,
 	addProject,
 	addTask,
 	commandsOf,
@@ -110,6 +111,11 @@ export const boardRoutes = (hub: Hub) => {
 		.post("/projects/:project/check", async (c) => {
 			await board.tryCommands(c.req.param("project"));
 			return c.json(one(c.req.param("project")));
+		})
+		.post("/projects/:project/mend", (c) => {
+			const task = addMend(hub, c.req.param("project"));
+			board.kick();
+			return c.json(task, 201);
 		})
 		.post("/projects/:project/stop", async (c) => {
 			await board.stopAll(c.req.param("project"));

@@ -170,6 +170,7 @@ export function address(
 ): Omit<Target, "name"> & { protocol: "anthropic" | "openai" } {
 	return {
 		provider: row.id,
+		called: row.name,
 		protocol: row.protocol,
 		baseUrl: row.base_url,
 		key: row.key_sealed ? hub.secrets.open(row.key_sealed, `provider:${row.id}`) : null,

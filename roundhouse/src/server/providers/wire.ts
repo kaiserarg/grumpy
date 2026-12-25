@@ -54,7 +54,7 @@ export class Caller {
 	constructor(place: Place, dialect: Dialect, signal: AbortSignal, waits: Waits = usualWaits) {
 		this.place = place;
 		this.dialect = dialect;
-		this.name = names[dialect] ?? place.provider;
+		this.name = names[dialect] ?? place.called ?? place.provider;
 		this.signal = signal;
 		this.waits = waits;
 	}

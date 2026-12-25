@@ -5,7 +5,7 @@ import { Markdown, onProseClick, wraps } from "../../chat/Markdown.tsx";
 import { ago, count, duration } from "../../lib/words.ts";
 import { Button, Empty, Field, Lamp, Problem, Select } from "../../ui/index.tsx";
 import { Patch } from "./Diff.tsx";
-import { act, useEnd, useSteps, write } from "./data.ts";
+import { act, useApprovals, useEnd, useSteps, write } from "./data.ts";
 import type { Item, Tool } from "./steps.ts";
 
 /** Shown at first. The rest is one click away, so that a run of thousands of steps opens at once. */
@@ -33,20 +33,24 @@ function Output({ text }: { text: string }) {
 
 function OneTool({ tool, going, writing }: { tool: Tool; going: boolean; writing?: string }) {
 	const running = tool.ok === null && going;
+	const waiting = useApprovals().data?.waiting ?? [];
+	const held = running && tool.asked && waiting.some((one) => one.command.startsWith(tool.title));
 	const took = tool.endedAt ? new Date(tool.endedAt).getTime() - new Date(tool.at).getTime() : 0;
 	const failed = tool.ok === false;
 	const output = tool.output ?? writing ?? null;
 	const head = (
 		<>
 			<span className={`title ${tool.kind === "command" ? "mono" : ""}`}>{tool.title}</span>
-			{running ? (
+			{held ? (
+				<Lamp state="look">Waits for your yes</Lamp>
+			) : running ? (
 				<Lamp state="work">Running</Lamp>
 			) : failed ? (
 				<Lamp state="halt">{tool.code ? `Failed (${tool.code})` : "Failed"}</Lamp>
 			) : tool.ok === null ? (
 				<span className="quiet">Cut off</span>
 			) : (
-				took >= 1000 && <span className="quiet dense">{duration(took)}</span>
+				took >= 1000 && !tool.asked && <span className="quiet dense">{duration(took)}</span>
 			)}
 		</>
 	);

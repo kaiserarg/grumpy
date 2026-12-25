@@ -13,7 +13,8 @@ export const Provider = z.object({
 	hasKey: z.boolean(),
 	needsKey: z.boolean(),
 	enabled: z.boolean(),
-	health: z.enum(["unknown", "ok", "down", "bad_key"]),
+	/** "loading": a local server that is up and still reading its model. A request sent now waits for it. */
+	health: z.enum(["unknown", "ok", "loading", "down", "bad_key"]),
 	healthNote: z.string().nullable(),
 	checkedAt: z.string().nullable(),
 });
