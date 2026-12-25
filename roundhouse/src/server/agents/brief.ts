@@ -39,6 +39,8 @@ export async function brief(
 	run: Assignment,
 	memory: Crosstie | null,
 	cap: number,
+	/** Files without line numbers. */
+	plain = false,
 	/** The agent's last words before its history was cleared. */
 	handover?: string,
 ): Promise<string> {
@@ -91,8 +93,11 @@ export async function brief(
 			.join("\n"),
 	);
 	add("Files", await list(worktree, ".", Math.min(4000, Math.floor(cap * 0.1))));
-	for (const [name, text] of await named(run, cap * 0.15))
-		add(`${name}, which the task names`, `Each line starts with its number and a tab.\n\n${block(text)}`);
+	for (const [name, text] of await named(run, cap * 0.15, plain))
+		add(
+			`${name}, which the task names`,
+			`${plain ? "" : "Each line starts with its number and a tab.\n\n"}${block(text)}`,
+		);
 	const work = await soFar(run);
 	if (work)
 		add(
@@ -120,7 +125,7 @@ export async function guide(worktree: string): Promise<{ name: string; text: str
 }
 
 /** Files the task speaks of by name, so that the first step isn't always to read them. As many as fit. */
-async function named(run: Assignment, cap: number): Promise<[string, string][]> {
+async function named(run: Assignment, cap: number, plain: boolean): Promise<[string, string][]> {
 	const words = new Set(`${run.task.title} ${run.task.doneWhen}`.match(/[\w@./-]*\w\.\w+/g) ?? []);
 	const files = words.size ? await allFiles(run.worktree) : [];
 	const found: [string, string][] = [];
@@ -130,7 +135,7 @@ async function named(run: Assignment, cap: number): Promise<[string, string][]> 
 		const same = files.filter((file) => file === path || file.endsWith(`/${path}`));
 		// Several with that name: which one is meant is for the agent to find out.
 		if (same.length !== 1 || found.some(([name]) => name === same[0])) continue;
-		const text = await read(run.worktree, same[0]!, 1, 10_000, 1e6).catch(() => "");
+		const text = await read(run.worktree, same[0]!, 1, 10_000, 1e6, plain).catch(() => "");
 		if (!text || text.length > left) continue;
 		left -= text.length;
 		found.push([same[0]!, text]);

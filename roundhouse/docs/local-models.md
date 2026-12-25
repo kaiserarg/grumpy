@@ -60,3 +60,18 @@ Compared with what llama.cpp (commit 5090ef2, processor only) reports, by `LAB=1
 | Qwen3 1.7B Q4_K_M | 16,384  | 3216 MB  | 3162 MB  | +2%    |
 
 Not checked against a real server: graphics cards, macOS, mixture-of-experts models, and models with sliding windows or a fixed state. For an architecture we don't know, the cache is counted in full, which is too much rather than too little.
+
+## A small model as an agent
+
+Measured with Qwen3 1.7B (Q4_K_M, thinking off, at most 10 steps) by `LAB=~/lab node scripts/edit-bench.ts MODEL.gguf 3`: eight tiny tasks in files of about 20 lines, such as adding a function or renaming one, three times each. "Right" means that a hidden check and the project's own checks pass and no function is missing.
+
+|                                 | Before     | Now       |
+| ------------------------------- | ---------- | --------- |
+| Right                           | 4 of 24    | 9 of 24   |
+| A function was lost             | 5          | 1         |
+| Edits refused or not fitting    | 132 of 162 | 83 of 114 |
+| Said it was done, and it wasn't | 0          | 6         |
+
+What changed: files are shown without line numbers to models of the lowest tier, which copied them into their edits; an edit that drops a function, adds it twice or leaves a brace open is refused; line breaks written out as `\n` are made real; and answers say what to do next. The messages were written while watching this model on these tasks, so other models and real projects may gain less.
+
+A model this small is still wrong more often than right, and now that it gets to the end it also says "done" when it isn't. Give a project checks, and keep "a person looks first" on.

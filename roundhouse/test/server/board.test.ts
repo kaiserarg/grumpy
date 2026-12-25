@@ -428,6 +428,134 @@ test("one that breaks is tried again later, and three times at most", async () =
 	expect(row().stuck).toContain("It broke 3 times. Boom.");
 });
 
+/** A board whose clock the test moves. */
+async function clocked(act: Act) {
+	let now = Date.parse("2026-01-01T10:00:00Z");
+	const { worker, runs } = fakeWorker(act);
+	const path = repo();
+	const app = await testApp({ workers: { hub: worker }, now: () => new Date(now) });
+	const answer = await app.call("/api/board/projects", { json: { path, agents: 1 } });
+	const { id: project } = (await answer.json()) as Project;
+	const board = boardOf(app.hub);
+	board.start();
+	await app.call(`/api/board/projects/${project}/tasks`, { json: { title: "Task" } });
+	const row = () => app.hub.db.get<{ state: string; stuck: string | null }>("SELECT * FROM tasks")!;
+	const later = (minutes: number) => {
+		now += minutes * 60_000;
+		board.kick();
+	};
+	return { runs, row, later, hub: app.hub, board };
+}
+
+test("one that hangs every time goes to a person", async () => {
+	const { runs, row, later } = await clocked(() => new Promise(() => {}));
+	for (const times of [1, 2, 3]) {
+		await until(`run ${times}`, () => runs.length === times);
+		later(6);
+	}
+	await until("a person has to look", () => row().stuck);
+	expect(row()).toMatchObject({ state: "ready", stuck: expect.stringContaining("broke 3 times") });
+	expect(runs).toHaveLength(3);
+});
+
+test("one that talks for ever is stopped", async () => {
+	const { runs, row, hub, board } = await clocked(async (run) => {
+		while (!run.signal.aborted) {
+			run.emit({ type: "said", text: "Let me think again." });
+			await wait(10);
+		}
+		return undefined;
+	});
+	await until("it works", () => runs.length === 1);
+	const since = (at: string) => {
+		hub.db.run("UPDATE runs SET started_at = ?", at);
+		board.kick();
+	};
+	since("2026-01-01T04:30:00Z");
+	await wait(200);
+	expect(row().state).toBe("working");
+	since("2026-01-01T03:30:00Z");
+	await until("a person has to look", () => row().stuck);
+	expect(row().stuck).toContain("6 hours");
+});
+
+test("a limit that says it was reset already isn't asked again at once", async () => {
+	const { runs, later, hub } = await clocked(() => ({
+		result: "failed",
+		why: "Limit.",
+		retryAt: "2025-12-31T00:00:00Z",
+	}));
+	await until("it ran", () => hub.db.get("SELECT 1 FROM runs WHERE result = 'failed'"));
+	expect(hub.db.get("SELECT retry_at AS at FROM tasks")).toEqual({ at: "2026-01-01T10:01:00.000Z" });
+	later(2);
+	await until("it is tried again", () => runs.length === 2);
+});
+
+test("what an agent commits on a branch of its own lands, and so does work whose branch was deleted", async () => {
+	const { add, ask, url, reaches, path, hub, project } = await setup(
+		(run) => {
+			write(run, { [`${run.task.number}.txt`]: "work" });
+			const commit = "git add -A && git -c user.name=x -c user.email=x@x commit -qm Mine";
+			if (run.task.number === 1) sh(run.worktree, `git switch -qc mine && ${commit}`);
+			if (run.task.number === 2) sh(run.worktree, `${commit} && git update-ref -d refs/heads/${run.branch}`);
+			if (run.task.number === 3) sh(run.worktree, `${commit} && git switch -q --detach main`);
+			return undefined;
+		},
+		{ review: true },
+	);
+	for (const number of [1, 2, 3]) {
+		await add(`Task ${number}`);
+		const looked = await until("it waits for a look", async () => {
+			const { task } = await ask<TaskDetail>(`${url}/tasks/${number}`);
+			if (task.stuck) throw new Error(task.stuck);
+			return task.landing?.state === "passed" ? task : null;
+		});
+		if (number === 2) sh(path, `git update-ref -d refs/heads/${looked.branch}`);
+		await ask(`/tasks/${looked.id}/land`, {}, "POST");
+		await reaches(number, "landed");
+		expect(sh(path, `git show main:${number}.txt`)).toBe("work");
+	}
+	expect(existsSync(join(hub.home, "worktrees", project.id, "2"))).toBe(false);
+});
+
+test("an agent that joins a person's commits with finished work settles both", async () => {
+	const { add, reaches, runs, path } = await setup((run) => {
+		if (run.task.number === 1) write(run, { "README.md": "agent\n" });
+		else write(run, { "README.md": "both\n", "two.txt": "x" });
+		return undefined;
+	});
+	writeFileSync(join(path, "README.md"), "person\n");
+	await add("First");
+	await reaches(1, "landed"); // Waits beside main, because README.md is being edited.
+	sh(path, "git commit -qam Mine");
+	await add("Second");
+	await reaches(2, "landed");
+	expect(runs.length).toBeLessThan(5);
+	expect(sh(path, "git status --porcelain && git show main:README.md main:two.txt")).toBe("both\nx");
+	expect(sh(path, "git branch --list 'roundhouse/*'")).toBe("");
+});
+
+test("a full disk: the hub lives, and the work goes on when there is room", async () => {
+	const said = vi.spyOn(console, "error").mockImplementation(() => {});
+	const { add, hub, reaches, runs, board, path } = await setup(async (run) => {
+		if (run.attempt) return undefined;
+		write(run, { "a.txt": "work" });
+		hub.db.raw.exec("PRAGMA query_only = ON"); // Every write fails from here on, and reading still works.
+		run.emit({ type: "said", text: "Done." });
+		return undefined;
+	});
+	await add("Work");
+	await until("its end could not be saved", () => said.mock.calls.flat().join(" ").includes("A run's end"));
+	expect(hub.db.get("SELECT state FROM tasks")).toEqual({ state: "working" });
+	hub.db.raw.exec("PRAGMA query_only = OFF");
+	board.kick();
+	await reaches(1, "landed");
+	said.mockRestore();
+	expect(runs).toHaveLength(2);
+	expect(hub.db.get("SELECT result FROM runs ORDER BY rowid")).toEqual({ result: "lost" });
+	expect(sh(path, "git show main:a.txt")).toBe("work");
+});
+
 test("what tasks need can't go round in a circle, or across projects", async () => {
 	const { add, ask } = await setup(() => undefined, { agents: 0 });
 	const a = await add("A");
@@ -601,7 +729,7 @@ test("steps come in pages, and are told as they happen", async () => {
 	const { add, ask, reaches, runs, hub } = await setup((run) => {
 		for (let n = 1; n <= 30; n++) run.emit({ type: "said", text: `Line ${n}` });
 		run.emit({ type: "delta", of: "said", text: "..." });
-		return undefined;
+		return write(run, { "a.txt": "x" }) as undefined;
 	});
 	const told: StepRow[] = [];
 	hub.bus.listen((event) => event.topic === "runs" && told.push(event.data as StepRow));

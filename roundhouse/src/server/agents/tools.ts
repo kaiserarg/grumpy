@@ -7,7 +7,8 @@ import type { Tool } from "../../shared/llm.ts";
 import type { Assignment } from "../board/worker.ts";
 import type { Hub } from "../hub.ts";
 import { approve } from "./approve.ts";
-import { type Change, edit, git, list, numbered, Problem, read, search, write } from "./files.ts";
+import { definitions, doubled, lost } from "./definitions.ts";
+import { type Change, edit, git, list, numbered, Problem, plainText, read, search, write } from "./files.ts";
 import { cacheOf, run as inSandbox, sandbox } from "./sandbox.ts";
 
 /** What a run's tools share. */
@@ -24,6 +25,10 @@ export type Desk = {
 	outputs: string[];
 	/** Files it has read or written, so it doesn't replace one it never looked at. */
 	seen: Set<string>;
+	/** Show files without line numbers: small models copy those into their edits. */
+	plain: () => boolean;
+	/** What it was warned of. Doing it again is taken for meaning it. */
+	warned: Set<string>;
 	/** Counts changes, so finish knows whether the checks ran since the last one. */
 	changes: number;
 	checkedAt: number;
@@ -74,6 +79,60 @@ const changed = (desk: Desk, id: string, { path, diff, said }: Change) => {
 	return said;
 };
 
+/** How many more braces open than close. Those in strings count too, so it only means something as a comparison. */
+const open = (body: string) => (body.match(/\{/g)?.length ?? 0) - (body.match(/\}/g)?.length ?? 0);
+/** Taken out as a whole, and not just its first line. */
+const wholePart = (old: string, next: string) => !next.trim() && /\n|\}$/.test(old.trim()) && !open(old);
+
+/** Refuses once what is hardly ever meant: a function that goes missing or is there twice, a brace too few. */
+const careful =
+	(desk: Desk, path: string, whole: boolean, deletes = false) =>
+	(before: string, after: string) => {
+		const once = (what: string, names: string[], problem: string, always = false) => {
+			const key = `${what} ${normalize(path)} ${names.join(" ")}`;
+			if (!names.length || (desk.warned.has(key) && !always)) return;
+			desk.warned.add(key);
+			throw new Problem(problem);
+		};
+		const list = (names: string[]) =>
+			names.length > 6 ? `${names.slice(0, 6).join(", ")} and ${names.length - 6} more` : names.join(", ");
+		if (
+			whole &&
+			definitions(before).length > 1 &&
+			before.trim().includes("\n") &&
+			!after.trim().includes("\n")
+		)
+			throw new Problem(
+				`Not written: your text is all on one line. Send ${path} again with its line breaks.`,
+			);
+		// A small model sends the same again without meaning it. It can still take a function out by itself.
+		const small = desk.plain();
+		const meant = small
+			? "use edit_file with all of that function in `old` and an empty `new`"
+			: `send the same ${whole ? "" : "edit "}again`;
+		const gone = deletes ? [] : lost(before, after);
+		once(
+			"lost",
+			gone,
+			whole
+				? `Not written: ${path} has ${list(gone)} now, and your text doesn't. Send everything the file should contain, or change a part of it with edit_file. If the task is to remove that, ${meant}.`
+				: `Not changed: this would remove ${list(gone)} from ${path}, which is in \`old\` and not in \`new\`. To keep it, put it in \`new\` too, beside what you add. If the task is to remove it, ${meant}.`,
+			small,
+		);
+		const twice = doubled(before, after);
+		once(
+			"twice",
+			twice.map((one) => one.name),
+			`Not changed: ${path} has ${twice.map(({ name, line }) => `${name} at line ${line}`).join(", ")} already, and this would add it a second time. Read the file. If something is wrong with it, change it there. If it is right, go on.`,
+		);
+		if (before.trim() && !open(before) && open(after))
+			once(
+				"braces",
+				[String(open(after))],
+				`Not ${whole ? "written" : "changed"}: ${path} would have ${Math.abs(open(after))} more \`${open(after) > 0 ? "{" : "}"}\` than \`${open(after) > 0 ? "}" : "{"}\`. Look at the last lines of ${whole ? "your text" : "`old` and `new`"} and send it again.`,
+			);
+	};
+
 const known: Record<string, Known> = {
 	list_files: {
 		about: "List the files in a folder and below it.",
@@ -110,7 +169,7 @@ const known: Record<string, Known> = {
 			),
 	},
 	read_file: {
-		about: "Read a file. Each line starts with its number and a tab, which are not part of the file.",
+		about: "Read a file. Where lines start with a number and a tab, those are not part of the file.",
 		args: {
 			path: text("File to read."),
 			start: { type: "integer", about: "First line. Default 1." },
@@ -126,14 +185,14 @@ const known: Record<string, Known> = {
 			const [path, start, count] = [str(args.path), num(args.start, 1), Math.max(1, num(args.count, 500))];
 			const output = /^output:(\d+)$/.exec(path);
 			if (!output) {
-				const found = await read(desk.run.worktree, inRoot(desk, path), start, count, desk.cap);
+				const found = await read(desk.run.worktree, inRoot(desk, path), start, count, desk.cap, desk.plain());
 				// One line of it isn't enough to replace the rest.
 				if (start <= 1 && !found.includes("Go on with start:")) desk.seen.add(normalize(inRoot(desk, path)));
 				return found;
 			}
 			const whole = desk.outputs[Number(output[1]) - 1];
 			if (whole === undefined) throw new Problem(`${path} is gone. Run the command again.`);
-			return numbered(whole, start, count, desk.cap, path);
+			return numbered(whole, start, count, desk.cap, path, true);
 		},
 	},
 	edit_file: {
@@ -157,7 +216,14 @@ const known: Record<string, Known> = {
 			changed(
 				desk,
 				id,
-				await edit(desk.run.worktree, inRoot(desk, args.path), str(args.old), str(args.new), yes(args.all)),
+				await edit(
+					desk.run.worktree,
+					inRoot(desk, args.path),
+					str(args.old),
+					str(args.new),
+					yes(args.all),
+					careful(desk, inRoot(desk, args.path), false, wholePart(str(args.old), str(args.new))),
+				),
 			),
 	},
 	write_file: {
@@ -172,16 +238,16 @@ const known: Record<string, Known> = {
 			const body =
 				typeof args.content === "object" && args.content
 					? `${JSON.stringify(args.content, null, 2)}\n`
-					: str(args.content);
+					: plainText(str(args.content));
 			if (!desk.seen.has(normalize(path))) {
-				const there = await read(desk.run.worktree, path, 1, 10_000, desk.cap).catch(() => null);
+				const there = await read(desk.run.worktree, path, 1, 10_000, desk.cap, true).catch(() => null);
 				desk.seen.add(normalize(path));
 				if (there && !there.endsWith(" is empty."))
 					throw new Problem(
 						`Not written: ${path} exists and has this in it. To change or add something use edit_file. To replace all of it, call write_file again.\n${there}`,
 					);
 			}
-			return changed(desk, id, await write(desk.run.worktree, path, body));
+			return changed(desk, id, await write(desk.run.worktree, path, body, careful(desk, path, true)));
 		},
 	},
 	run: {
@@ -475,7 +541,7 @@ async function command(desk: Desk, line: string, minutes: number, id: string): P
 			? `Killed after ${minutes} minutes. It has to end by itself: no servers, no watch mode.`
 			: ran.ended === "stopped"
 				? "Stopped."
-				: `Exit code ${ran.code}.`;
+				: `Exit code ${ran.code}.${isCheck && ran.code === 0 ? " The checks pass. If what done means is true, call finish." : ""}`;
 	const hint =
 		ran.code !== 0 && !project.network && noNetwork.test(ran.output)
 			? " Commands have no network here. Work with what is installed, or ask_person."

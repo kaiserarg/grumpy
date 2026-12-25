@@ -172,6 +172,9 @@ async function turns(
 	const room = () =>
 		model?.context ??
 		Math.min(longest, ...usable(hub).flatMap((one) => (one.tier < floor ? [] : [one.context])));
+	/** While the router hasn't chosen, the smallest that could be is the safe guess here too. */
+	const plain = () =>
+		(model?.tier ?? Math.min(...usable(hub).flatMap((one) => (one.tier < floor ? [] : [one.tier])))) < 2;
 	const desk: Desk = {
 		hub,
 		run,
@@ -187,6 +190,8 @@ async function turns(
 		cap: 0,
 		outputs: [],
 		seen: new Set(),
+		warned: new Set(),
+		plain,
 		changes: 0,
 		checkedAt: -1,
 		refusedAt: -1,
@@ -203,7 +208,7 @@ async function turns(
 	// A better model starts from the task and the work, not from the thoughts of the one that failed.
 	const history = new History(hub, run.task.id, floor ? null : run.session);
 	const begin = async (handover?: string) => {
-		history.restart(said(await brief(hub, run, memory, fit(), handover)));
+		history.restart(said(await brief(hub, run, memory, fit(), plain(), handover)));
 		run.emit({ type: "session", id: history.id });
 	};
 	fit();
@@ -332,7 +337,7 @@ async function turns(
 				content: calls.map((call, index) => ({
 					type: "tool_result",
 					callId: call.id,
-					content: `${results[index]?.text ?? "Not run."}${results[index] ? repeats.warning(call, results[index].text) : ""}`,
+					content: `${results[index]?.text ?? "Not run."}${results[index] ? repeats.warning(call, results[index]) : ""}`,
 					...(results[index]?.ok === false && { isError: true }),
 				})),
 			});
@@ -476,11 +481,13 @@ function say(run: Assignment, to: string | null, text: string): string {
 class Repeats {
 	#seen = new Map<string, number>();
 	hopeless: string | null = null;
-	warning(call: ToolCall, result: string): string {
-		const key = JSON.stringify([call.name, call.args, result]);
+	warning(call: ToolCall, { text, ok }: Result): string {
+		const key = JSON.stringify([call.name, call.args, text]);
 		const times = (this.#seen.get(key) ?? 0) + 1;
 		this.#seen.set(key, times);
 		if (times >= 6) this.hopeless = `${call.name} ${JSON.stringify(call.args)}`.slice(0, 300);
+		if (!ok && times === 2)
+			return "\n\nYou sent exactly this before and got the same answer. Sending it again won't help: change it.";
 		return times >= 3
 			? `\n\nThis is the same call with the same answer for the ${times}th time. Try something else.`
 			: "";

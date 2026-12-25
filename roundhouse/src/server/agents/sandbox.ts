@@ -1,7 +1,6 @@
 // Runs commands that the hub did not write: an agent's own, a project's checks and setup, proofs from memory.
 // Inside, only the worktree can be written. Home folders, the hub's folder and sockets are not there at all,
 // the environment starts empty, and there is no network unless the caller allows it.
-import { spawn } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -16,6 +15,7 @@ import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { Hub } from "../hub.ts";
 import { removeFolder } from "../remove.ts";
+import { spawnGuarded } from "./guard.ts";
 import { mark } from "./strays.ts";
 
 export type SandboxKind = "bwrap" | "seatbelt" | "none";
@@ -98,6 +98,10 @@ export function sandbox(hub: Pick<Hub, "home">): Promise<Sandbox> {
 async function tryOut(hub: Pick<Hub, "home">): Promise<Sandbox> {
 	const kind = process.platform === "linux" ? "bwrap" : process.platform === "darwin" ? "seatbelt" : null;
 	if (!kind) return { kind: "none", why: `There is no sandbox for ${process.platform}.` };
+	const absent =
+		kind === "bwrap"
+			? "To have commands run in a sandbox without being asked, install the package bubblewrap."
+			: "sandbox-exec is missing from this Mac.";
 	mkdirSync(hub.home, { recursive: true, mode: 0o700 });
 	const folder = mkdtempSync(join(hub.home, "try-"));
 	const root = join(folder, "inside");
@@ -117,17 +121,10 @@ async function tryOut(hub: Pick<Hub, "home">): Promise<Sandbox> {
 			readFileSync(outside, "utf8") === "hidden" &&
 			existsSync(join(root, "mine"));
 		if (works) return { kind };
+		if (ran.code === 127) return { kind: "none", why: absent };
 		return { kind: "none", why: reason(kind, ran.output) };
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "ENOENT")
-			return { kind: "none", why: reason(kind, String(error)) };
-		return {
-			kind: "none",
-			why:
-				kind === "bwrap"
-					? "To have commands run in a sandbox without being asked, install the package bubblewrap."
-					: "sandbox-exec is missing from this Mac.",
-		};
+		return { kind: "none", why: reason(kind, String(error)) };
 	} finally {
 		await removeFolder(folder);
 	}
@@ -188,12 +185,7 @@ function watch(line: string[], cwd: string, env: Record<string, string>, input: 
 	return new Promise<Omit<Ran, "sandbox">>((done, fail) => {
 		const began = performance.now();
 		// Its own process group, so that everything it starts can be ended together.
-		const child = spawn(line[0]!, line.slice(1), {
-			cwd,
-			env,
-			detached: true,
-			stdio: ["ignore", "pipe", "pipe"],
-		});
+		const { child, release } = spawnGuarded(line[0]!, line.slice(1), { cwd, env });
 		const kill = (name: NodeJS.Signals) => {
 			try {
 				if (child.pid) process.kill(-child.pid, name);
@@ -230,11 +222,13 @@ function watch(line: string[], cwd: string, env: Record<string, string>, input: 
 		}
 		child.once("error", (error) => {
 			over();
+			release();
 			fail(error);
 		});
 		child.once("exit", () => {
 			// What it left in the background ends with it, and must not hold the pipes open either.
 			kill("SIGKILL");
+			release();
 			setTimeout(() => {
 				child.stdout.destroy();
 				child.stderr.destroy();

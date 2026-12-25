@@ -176,8 +176,15 @@ async function nearest(root: string, path: string): Promise<string> {
 	return found.length ? ` Did you mean ${found.join(", ")}?` : " Use list_files to see what there is.";
 }
 
-/** Lines `start` to `start + count`, each with its number and a tab in front. */
-export function numbered(body: string, start: number, count: number, cap: number, name: string): string {
+/** Lines `start` to `start + count`, each with its number and a tab in front, unless `plain`. */
+export function numbered(
+	body: string,
+	start: number,
+	count: number,
+	cap: number,
+	name: string,
+	plain = false,
+): string {
 	const lines = body.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
 	if (!body) return `${name} is empty.`;
 	if (start > lines.length) return `${name} has only ${lines.length} lines.`;
@@ -186,7 +193,7 @@ export function numbered(body: string, start: number, count: number, cap: number
 	let at = first;
 	for (; at <= lines.length && at < first + count; at++) {
 		const line = lines[at - 1]!;
-		const row = `${at}\t${line.length > 2000 ? `${line.slice(0, 2000)}... (${line.length} characters)` : line}\n`;
+		const row = `${plain ? "" : `${at}\t`}${line.length > 2000 ? `${line.slice(0, 2000)}... (${line.length} characters)` : line}\n`;
 		if (out && out.length + row.length > cap) break;
 		out += row;
 	}
@@ -194,10 +201,38 @@ export function numbered(body: string, start: number, count: number, cap: number
 	return out.trimEnd();
 }
 
-export const read = async (root: string, path: string, start: number, count: number, cap: number) =>
-	numbered((await text(root, path)).body, start, count, cap, path);
+export const read = async (
+	root: string,
+	path: string,
+	start: number,
+	count: number,
+	cap: number,
+	plain = false,
+) => numbered((await text(root, path)).body, start, count, cap, path, plain);
+
+/**
+ * What a small model meant when it sent a whole file on one line with \n written out, or with the line numbers that
+ * read_file shows. Both are only undone when all of the text is like that.
+ */
+export function plainText(body: string): string {
+	let text = lineBreaks(body, 3);
+	const lines = text.trimEnd().split("\n");
+	if (lines.length > 2 && lines.every((line, i) => new RegExp(`^\\s*${i + 1}(\\s|$)`).test(line)))
+		text = `${lines.map((line) => line.replace(/^\s*\d+[\t ]?/, "")).join("\n")}\n`;
+	return text;
+}
+
+/** Line breaks written out as \n, at least so many of them, made real. */
+export function lineBreaks(text: string, least: number): string {
+	// In quotes they belong to the code.
+	const bare = text.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, "");
+	if (text.trimEnd().includes("\n") || (bare.match(/\\n/g)?.length ?? 0) < least) return text;
+	return text.replace(/\\(n|t|"|\\)/g, (_, sign) => ({ n: "\n", t: "\t" })[sign as string] ?? sign);
+}
 
 export type Change = { path: string; diff: string; said: string };
+/** Looks at a change before it is made. Throws a Problem to refuse it. */
+export type Look = (before: string, after: string) => void;
 
 /** Puts `replace` where `find` is. It must be there exactly once, unless `all`. */
 export async function edit(
@@ -206,21 +241,32 @@ export async function edit(
 	find: string,
 	replace: string,
 	all: boolean,
+	look?: Look,
 ): Promise<Change> {
 	if (!find) {
 		if (existsSync(confine(root, path)))
 			throw new Problem("`old` is empty. Copy the lines to change into it, exactly as they are in the file.");
-		return write(root, path, replace);
+		return write(root, path, replace, look);
 	}
 	const { full, body } = await text(root, path);
 	const windows = body.includes("\r\n");
 	const now = windows ? body.replace(/\r\n/g, "\n") : body;
 	let old = find.replace(/\r\n/g, "\n");
-	let next = replace.replace(/\r\n/g, "\n");
-	if (!now.includes(old) && old.split("\n").every((line) => !line || /^\s*\d+\t/.test(line))) {
-		// Copied from read_file with the line numbers.
-		old = old.replace(/^\s*\d+\t/gm, "");
-		next = next.replace(/^\s*\d+\t/gm, "");
+	let next = lineBreaks(replace.replace(/\r\n/g, "\n"), 2);
+	if (!now.includes(old)) old = lineBreaks(old, 1);
+	if (
+		!now.includes(old) &&
+		old.trim() &&
+		old.split("\n").every((line) => !line || /^\s*\d+[\t ]/.test(line))
+	) {
+		// Copied from read_file with the line numbers, sometimes with a space for the tab.
+		const first = Number(/\d+/.exec(old)![0]);
+		if (next.includes(` ${first + 1} `) && next.includes(` ${first + 2} `))
+			throw new Problem(
+				"`new` has line numbers in the middle of its lines. Send it again without any numbers, each line of code on a line of its own.",
+			);
+		old = old.replace(/^\s*\d+[\t ]/gm, "");
+		next = next.replace(/^\s*\d+[\t ]/gm, "");
 	}
 	let fitted = "";
 	if (!now.includes(old)) {
@@ -230,9 +276,21 @@ export async function edit(
 			fitted = " The spaces or tabs differed from yours, and were kept as they are in the file.";
 		}
 	}
+	// What goes away can be found by its text alone, however its lines were broken.
+	if (!now.includes(old) && !next.trim()) old = looseLines(now, old) ?? old;
 	const places = now.split(old).length - 1;
-	if (!places) throw new Problem(notThere(now, old, path));
-	if (old === next) throw new Problem("`old` and `new` are the same, so nothing would change.");
+	if (!places) {
+		const number = /^\s*(\d+)(?=\D)/.exec(old);
+		const hint =
+			number && now.includes(old.slice(number[0].length))
+				? `\`old\` starts with the line number ${number[1]}, which isn't part of the file. Leave numbers out of \`old\` and \`new\`.\n`
+				: "";
+		throw new Problem(hint + notThere(now, old, next, path));
+	}
+	if (old === next)
+		throw new Problem(
+			"`old` and `new` are the same, so nothing would change. Put the text as it should become in `new`.",
+		);
 	if (places > 1 && !all) {
 		const at: number[] = [];
 		for (let i = now.indexOf(old); i >= 0; i = now.indexOf(old, i + old.length))
@@ -241,13 +299,36 @@ export async function edit(
 			`\`old\` is in ${path} ${places} times, at lines ${at.slice(0, 10).join(", ")}. Add the lines around the one you mean, or set all to true.`,
 		);
 	}
+	// Small models send an edit again that worked. When `new` has `old` in it, that would add it a second time.
+	if (places === 1 && next.includes(old) && now.includes(next))
+		throw new Problem(
+			`Nothing to change: ${path} has \`new\` already, from line ${now.slice(0, now.indexOf(next)).split("\n").length}. This part is done. Next, run the checks, or call finish if they passed.`,
+		);
 	const after = now.split(old).join(next);
+	look?.(now, after);
 	save(full, windows ? after.replace(/\n/g, "\r\n") : after);
 	return {
 		path,
 		diff: diff(now, after),
 		said: `Changed ${path}${places > 1 ? ` in ${places} places` : ""}.${fitted}`,
 	};
+}
+
+/** The whole lines that say the same as `text` when no space, tab or line break counts, if they are there once. */
+function looseLines(body: string, text: string): string | null {
+	const bare = text.replace(/\s/g, "");
+	const lines = body.split("\n").map((line) => line.replace(/\s/g, ""));
+	const all = lines.join("");
+	const at = all.indexOf(bare);
+	if (bare.length < 10 || at < 0 || all.indexOf(bare, at + 1) >= 0) return null;
+	let [from, seen] = [0, 0];
+	while (seen < at || !lines[from]) seen += lines[from++]!.length;
+	if (seen !== at) return null;
+	let to = from;
+	while (seen < at + bare.length) seen += lines[to++]!.length;
+	if (seen !== at + bare.length) return null;
+	const found = body.split("\n").slice(from, to).join("\n");
+	return to < lines.length ? `${found}\n` : found;
 }
 
 /**
@@ -287,32 +368,58 @@ function reindent(body: string, old: string, next: string): [string, string] | n
 	return [there.join("\n") + end, text.split("\n").map(fit).join("\n")];
 }
 
-function notThere(body: string, old: string, path: string): string {
+/** Where these lines are, whatever their indent. Blank ones around them don't count. -1 when they aren't there. */
+function placeOf(body: string, text: string): number {
+	const lines = body.split("\n").map((line) => line.trim());
+	const wanted = text.trim().split("\n");
+	return lines.findIndex((_, i) => wanted.every((line, j) => lines[i + j] === line.trim()));
+}
+
+function notThere(body: string, old: string, next: string, path: string): string {
 	const lines = body.split("\n");
+	const bare = lines.map((line) => line.trim());
 	const wanted = old
 		.replace(/^\n+|\n+$/g, "")
 		.split("\n")
 		.map((line) => line.trim());
-	const at = lines.findIndex((_, i) => wanted.every((line, j) => lines[i + j]?.trim() === line));
+	const done = next.trim().length > 5 ? placeOf(body, next) : -1;
+	if (done >= 0)
+		return `Nothing to change: ${path} has \`new\` already, from line ${done + 1}, and \`old\` is gone. This part is done. Next, run the checks, or call finish if they passed.`;
+	const at = lines.findIndex((_, i) => wanted.every((line, j) => bare[i + j] === line));
 	if (at >= 0)
 		return `\`old\` is not in ${path} exactly: the spaces or tabs differ. The lines there are:\n${lines.slice(at, at + wanted.length).join("\n")}\nCopy them as they are.`;
-	const anchor = wanted.find((line) => line.length > 5 && lines.some((one) => one.trim() === line));
-	const near = anchor ? lines.findIndex((line) => line.trim() === anchor) : -1;
-	if (near >= 0) {
-		const from = Math.max(0, near - 2);
-		const part = lines.slice(from, near + wanted.length + 2).map((line, i) => `${from + i + 1}\t${line}`);
-		return `\`old\` is not in ${path}. This part is closest:\n${part.join("\n")}\nCopy the text exactly, without the line numbers.`;
+	// The place where most lines are the same. Short ones, such as a brace, are the same everywhere.
+	const telling = wanted.slice(0, 100).flatMap((line, j) => (line.length > 5 ? [[line, j] as const] : []));
+	let [near, most] = [-1, 0];
+	for (let i = 1 - wanted.length; i < lines.length; i++) {
+		const same = telling.filter(([line, j]) => bare[i + j] === line).length;
+		if (same > most) [near, most] = [i, same];
 	}
-	const start = numbered(body, 1, 40, 1500, path);
-	return `\`old\` is not in ${path}. Copy lines that are in the file. To add something, put the line before it in \`old\`, and the same line with the new ones after it in \`new\`. The file starts like this:\n${start}`;
+	if (near >= 0 || most > 0) {
+		const from = Math.max(0, near - 2);
+		const part = lines.slice(from, near + wanted.length + 2);
+		const other = wanted.findIndex((line, j) => line && bare[near + j] !== line);
+		const differs =
+			other >= 0 && near + other >= 0 && near + other < lines.length
+				? `Line ${near + other + 1} is not what you wrote, which was: ${wanted[other]!.slice(0, 200)}\n`
+				: "";
+		return `\`old\` is not in ${path}. This part is closest, from line ${from + 1}:\n${part.join("\n")}\n\n${differs}Copy the text exactly as it is there.`;
+	}
+	const start = numbered(body, 1, 40, 1500, path, true);
+	const last = lines.findLast((line) => line.trim())?.slice(0, 200);
+	const how = last
+		? `To add something at the end, send this last line as \`old\`, and the same line followed by yours as \`new\`:\n${last}`
+		: "Use write_file.";
+	return `Nothing in \`old\` is in ${path}. \`old\` has to be text that is in the file now, not text you want to add. ${how}\n\nThe file starts like this:\n${start}`;
 }
 
-export async function write(root: string, path: string, body: string): Promise<Change> {
+export async function write(root: string, path: string, body: string, look?: Look): Promise<Change> {
 	const full = confine(root, path);
 	const there = statSync(full, { throwIfNoEntry: false });
 	if (there && !there.isFile()) throw new Problem(`${path} is a folder. Give the path of a file.`);
 	const before = there ? readFileSync(full, "utf8") : "";
 	if (there && before === body) throw new Problem(`${path} has exactly this content already.`);
+	look?.(before, body);
 	try {
 		mkdirSync(dirname(full), { recursive: true });
 	} catch {

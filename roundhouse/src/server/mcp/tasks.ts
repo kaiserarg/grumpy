@@ -52,7 +52,8 @@ const line = (task: Task, byId: Map<number, Task>) => {
 };
 
 function whole({ task, runs, landings, messages }: TaskDetail, byId: Map<number, Task>): string {
-	const landing = landings.at(-1);
+	// Runs and landings come with the newest first, messages with the oldest.
+	const landing = landings[0];
 	return [
 		line(task, byId),
 		`Added by ${task.madeBy}, ${task.createdAt.slice(0, 10)}.${task.branch ? ` Branch ${task.branch}.` : ""}${
@@ -60,7 +61,8 @@ function whole({ task, runs, landings, messages }: TaskDetail, byId: Map<number,
 		}`,
 		task.doneWhen && `Done when:\n${cut(task.doneWhen, 8000)}`,
 		...runs
-			.slice(-5)
+			.slice(0, 5)
+			.reverse()
 			.map((run) => `${run.agent}: ${run.result ?? "working"}${run.note ? `. ${cut(run.note, 1500)}` : ""}`),
 		landing && `Checks: ${landing.state}${landing.note ? `. ${cut(landing.note, 500)}` : ""}`,
 		...messages.slice(-10).map((message) => `Message from ${message.from}: ${cut(message.text, 1000)}`),
