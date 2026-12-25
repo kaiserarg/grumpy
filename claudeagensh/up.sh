@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts the team's services on this machine: Gitea, Mattermost, MySQL and Agensh's shared board.
 # Usage: up.sh REPOSITORY [AGENTS]    seeds Gitea with REPOSITORY's current commit, for 16 agents by default.
+# After a restart of the machine: RESUME=1 up.sh REPOSITORY [AGENTS] starts the services and leaves the team's main alone.
 # Everything it writes, passwords included, stays in TEAM_HOME (~/swarm). Running it again reuses what is there.
 set -euo pipefail
 
@@ -48,9 +49,11 @@ if ! curl -fs localhost:3302/healthz > /dev/null; then
 	for _ in $(seq 30); do curl -fs localhost:3302/healthz > /dev/null && break; sleep 1; done
 fi
 
-admin="$(cat ids/tokens/admin.token)"
-git -C "$source_repo" -c "http.extraHeader=Authorization: token $admin" \
-	push -q http://localhost:3300/saas/app.git HEAD:refs/heads/main
+if [ -z "${RESUME:-}" ]; then
+	admin="$(cat ids/tokens/admin.token)"
+	git -C "$source_repo" -c "http.extraHeader=Authorization: token $admin" \
+		push -q http://localhost:3300/saas/app.git HEAD:refs/heads/main
+fi
 cat > team <<END
 #!/bin/sh
 TEAM_HOME="$TEAM_HOME" exec python3 "$here/team.py" "\$@"

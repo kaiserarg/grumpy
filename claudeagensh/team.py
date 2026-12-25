@@ -11,6 +11,7 @@ Set TEAM_WORKER to your number, or put it first:  team.py 3 sync
   new "title" "what done means"      open an issue
   claim ISSUE "scope"                take an issue: assigns it to you and posts a CLAIM. Refused if a peer has it
   drop ISSUE                         give an issue back
+  comment ISSUE "text"               write under an issue, for results that should last
   note TYPE "text" [--detail TEXT]   FACT, OBSERVED, FAIL (100 characters), PATCH_SUMMARY, SUGGESTION (300)
   grep "a&b|c"    unfold G12         search all notes; read the detail behind one
   dm WORKER "text"    say "text"     message one peer now; post to the channel
@@ -37,6 +38,9 @@ CHECK = "team / check"
 # What must pass before anything is merged.
 CHECK_COMMAND = os.environ.get(
     "TEAM_CHECK", "pnpm install --frozen-lockfile --prefer-offline --silent && pnpm check")
+# Slower checks, run as well when a branch changes something under these paths.
+SCREEN_CHECK = os.environ.get("TEAM_SCREEN_CHECK", "")
+SCREEN_PATHS = os.environ.get("TEAM_SCREEN_PATHS", "src/web/ test/browser/").split()
 
 args = sys.argv[1:]
 number = args.pop(0) if args and args[0].isdigit() else os.environ.get("TEAM_WORKER", "")
@@ -171,6 +175,9 @@ def claim(issue, scope):
 
 
 def land(issue, title):
+    folder = HOME / "agents" / number
+    if Path(git("rev-parse", "--show-toplevel")).resolve() != folder.resolve():
+        raise SystemExit(f"Run this in your own checkout: cd {folder}")
     branch = git("branch", "--show-current")
     if branch in ("", "main"):
         raise SystemExit("Work on a branch of your own, not main.")
@@ -183,10 +190,15 @@ def land(issue, title):
         if merged.returncode:
             raise SystemExit("CONFLICT with main. Resolve it keeping both sides' intent, commit, and land again.\n"
                              + merged.stdout)
-        checked = run("sh", "-c", CHECK_COMMAND)
-        if checked.returncode:
-            raise SystemExit("CHECKS FAILED on your branch with main merged in. Nothing was merged.\n"
-                             + (checked.stdout + checked.stderr)[-5000:])
+        commands = [CHECK_COMMAND]
+        changed = git("diff", "--name-only", "origin/main...HEAD").splitlines()
+        if SCREEN_CHECK and any(path.startswith(tuple(SCREEN_PATHS)) for path in changed):
+            commands.append(SCREEN_CHECK)
+        for command in commands:
+            checked = run("sh", "-c", command)
+            if checked.returncode:
+                raise SystemExit(f"CHECKS FAILED on your branch with main merged in. Nothing was merged.\n{command}\n"
+                                 + (checked.stdout + checked.stderr)[-5000:])
         if git("status", "--porcelain"):
             raise SystemExit("The checks changed files. Commit them and land again.")
         git("push", "-q", "origin", f"HEAD:refs/heads/{branch}")
@@ -235,6 +247,8 @@ def main():
     elif command == "show":
         issue = gitea("GET", f"/issues/{rest[0]}")
         print(f"#{issue['number']} {issue['title']}\n\n{issue['body']}")
+        for comment in gitea("GET", f"/issues/{rest[0]}/comments"):
+            print(f"\n--- {comment['user']['login']}\n{comment['body']}")
     elif command == "run":
         sys.exit(in_a_slot(rest))
     elif command == "new":
@@ -243,6 +257,8 @@ def main():
         claim(rest[0], rest[1])
     elif command == "drop":
         gitea("PATCH", f"/issues/{rest[0]}", {"assignees": []})
+    elif command == "comment":
+        gitea("POST", f"/issues/{rest[0]}/comments", {"body": rest[1]})
     elif command == "note":
         detail = rest[rest.index("--detail") + 1] if "--detail" in rest else None
         note(rest[0], rest[1], detail)

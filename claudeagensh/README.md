@@ -11,6 +11,7 @@ You need Docker, Python 3.11 or later, git, curl, jq and openssl.
 ```sh
 ./up.sh PATH_TO_REPOSITORY 16     # starts the services and seeds them with the repository
 ~/swarm/team 1 new "Title" "What done means"
+RESUME=1 ./up.sh PATH_TO_REPOSITORY 16   # after the machine restarted: services only, the team's work stays
 ./down.sh                         # stops them; the data stays in ~/swarm
 ```
 
@@ -24,6 +25,10 @@ git -C ~/swarm/agents/1 fetch origin main
 | ------------ | -------------------------------- | ---------------------------------------- |
 | `TEAM_HOME`  | `~/swarm`                        | Data, accounts and the agents' checkouts |
 | `TEAM_CHECK` | `pnpm install ... && pnpm check` | What must pass before a merge            |
+| `TEAM_SCREEN_CHECK` | none | A slower check that also runs when a branch changes something under `TEAM_SCREEN_PATHS` |
+| `TEAM_SCREEN_PATHS` | `src/web/ test/browser/` | Those paths, separated by spaces |
+
+Starting subagents holds the session that starts them until the last one is done. To keep their work safe meanwhile, let a small loop push the team's `main` somewhere every few minutes.
 
 Gitea is at http://localhost:3300 and Mattermost at http://localhost:3301. The administrators are `chairman` and `mmadmin`, with their passwords in `~/swarm/secrets.env`.
 
