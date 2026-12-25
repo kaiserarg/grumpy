@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { NavLink, Outlet } from "react-router";
+import { api, read, useLive } from "./lib/data.ts";
 import { routes } from "./routes.tsx";
 import { Toasts } from "./ui/index.tsx";
 import "./shell.css";
@@ -15,7 +16,10 @@ export function Shell() {
 					<ul>
 						{routes.map((route) => (
 							<li key={route.path}>
-								<NavLink to={`/${route.path}`}>{route.name}</NavLink>
+								<NavLink to={`/${route.path}`}>
+									{route.name}
+									{route.path === "board" && <NeedsYou />}
+								</NavLink>
 							</li>
 						))}
 					</ul>
@@ -27,5 +31,19 @@ export function Shell() {
 			</Suspense>
 			<Toasts />
 		</div>
+	);
+}
+
+/** Tasks that wait for a person, on every page. */
+function NeedsYou() {
+	const { data } = useLive(["board"], ["projects", "tasks", "landings", "approvals"], () =>
+		read(api.board.$get()),
+	);
+	if (!data?.needsYou) return null;
+	return (
+		<span className="count">
+			{data.needsYou}
+			<span className="sr"> waiting for you</span>
+		</span>
 	);
 }

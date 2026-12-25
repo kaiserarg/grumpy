@@ -1,0 +1,60 @@
+import type { Project } from "../../../shared/board.ts";
+import { workerNames } from "../../../shared/board.ts";
+import { Button, Dialog } from "../../ui/index.tsx";
+
+/** What starting agents means, said once per project, before the first of them runs. */
+export function FirstStart(props: {
+	agents: number | null;
+	project: Project;
+	ready: number;
+	onClose: () => void;
+	onStart: (agents: number) => void;
+}) {
+	const { project, ready } = props;
+	const agents = props.agents ?? 1;
+	const who = agents === 1 ? "One agent" : `Up to ${agents} agents`;
+	const tasks =
+		ready === 0 ? "tasks as you add them" : ready === 1 ? "the task in Ready" : `the ${ready} tasks in Ready`;
+	return (
+		<Dialog
+			open={props.agents !== null}
+			onClose={props.onClose}
+			title={agents === 1 ? "Start an agent" : `Start ${agents} agents`}
+			actions={
+				<>
+					<Button onPress={props.onClose}>Not now</Button>
+					<Button look="main" onPress={() => props.onStart(agents)}>
+						{agents === 1 ? "Start it" : "Start them"}
+					</Button>
+				</>
+			}
+		>
+			<p>
+				{who} will work through {tasks} in {project.name}, one task each, until you set this back to 0.
+			</p>
+			<dl className="board-facts">
+				<dt>What it costs</dt>
+				<dd>
+					{project.worker === "hub"
+						? project.model === "auto"
+							? "The models it uses, chosen for each step. Local ones cost nothing. A limit on the Usage page stops it when it is reached."
+							: `What ${project.model} charges. A limit on the Usage page stops it when it is reached.`
+						: `Use from your own ${workerNames[project.worker]} plan.`}
+				</dd>
+				<dt>Where it works</dt>
+				<dd>In folders and branches of its own. Your files stay as they are, and nothing is pushed.</dd>
+				<dt>Before it lands</dt>
+				<dd>
+					{project.checks ? (
+						<>
+							<code>{project.checks}</code> has to pass
+						</>
+					) : (
+						"Nothing is checked, because this project has no checks yet"
+					)}
+					{project.review ? ", and you look at it." : ". It lands without you."}
+				</dd>
+			</dl>
+		</Dialog>
+	);
+}
