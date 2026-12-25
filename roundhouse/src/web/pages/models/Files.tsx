@@ -1,7 +1,7 @@
 import { DotsThree } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useState } from "react";
-import type { Engine } from "../../../shared/engine.ts";
+import type { Engine, Machine as EngineMachine, RecipeInfo } from "../../../shared/engine.ts";
 import type { Fit, LocalFile, Machine } from "../../../shared/local.ts";
 import { api, read, useLive } from "../../lib/data.ts";
 import { ago, bytes, count, short } from "../../lib/words.ts";
@@ -21,6 +21,7 @@ import {
 } from "../../ui/index.tsx";
 import { act } from "./data.ts";
 import { Ask } from "./dialogs.tsx";
+import { FirstEngine } from "./FirstEngine.tsx";
 
 export const useFiles = () => useLive(["files"], ["files", "models"], () => read(api.files.$get()));
 
@@ -61,12 +62,17 @@ export function Files({
 	machine,
 	files,
 	engines,
+	recipes,
+	machines,
 	onGet,
 	onOwn,
 }: {
 	machine: Machine;
 	files: LocalFile[];
-	engines: Engine[];
+	/** Undefined until they are read. */
+	engines: (Engine & { canRelease?: boolean })[] | undefined;
+	recipes: RecipeInfo[];
+	machines: Record<string, EngineMachine>;
 	onGet: () => void;
 	onOwn: () => void;
 }) {
@@ -110,15 +116,9 @@ export function Files({
 					</tbody>
 				</table>
 			)}
-			{files.length > 0 && !engines.some((engine) => engine.current) && (
-				<p>
-					<Lamp state="look">
-						Nothing can run these yet. Add an engine below, then build it or get the ready-made one.
-					</Lamp>
-				</p>
-			)}
+			{files.length > 0 && engines && <FirstEngine engines={engines} recipes={recipes} machines={machines} />}
 			{opened && open?.what === "settings" && (
-				<FileSettings file={opened} engines={engines} onClose={close} />
+				<FileSettings file={opened} engines={engines ?? []} onClose={close} />
 			)}
 			{opened && open?.what === "log" && <FileLog file={opened} onClose={close} />}
 			{opened && open?.what === "remove" && <RemoveFile file={opened} onClose={close} />}

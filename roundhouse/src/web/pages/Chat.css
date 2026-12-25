@@ -241,6 +241,10 @@
 	white-space: normal;
 	color: var(--ink-2);
 }
+.chat-answer .since {
+	margin-left: 12px;
+	font-stretch: 88%;
+}
 .chat-answer .under {
 	flex-wrap: nowrap;
 	gap: 2px;
