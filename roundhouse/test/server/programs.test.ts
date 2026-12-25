@@ -17,7 +17,9 @@ import { claudeArgs, claudeCode } from "../../src/server/agents/claude-code.ts";
 import { codex, codexArgs, resetIn } from "../../src/server/agents/codex.ts";
 import { atLeast, environment, patience } from "../../src/server/agents/program.ts";
 import type { Assignment, Ended, Worker } from "../../src/server/board/worker.ts";
+import { addQuota, changeQuota } from "../../src/server/quota/quotas.ts";
 import type { Project, Step, Task } from "../../src/shared/board.ts";
+import { NewQuota } from "../../src/shared/quota.ts";
 import { testHub } from "./helpers.ts";
 
 const folder = () => {
@@ -398,6 +400,39 @@ test.each<[string, string, Partial<Ended>]>([
 	const { hub, run } = assigned();
 	hub.now = () => new Date("2026-07-14T10:00:00Z");
 	expect(await codex.start(hub, run).done).toMatchObject(expected);
+});
+
+test("a used-up limit on the plan keeps them from starting; a soft one doesn't", async () => {
+	const { hub, run } = assigned();
+	program("claude", "2.1.358", "");
+	program("codex", "99.0.0", "");
+	hub.db.set("time_zone", "UTC");
+	const { id } = addQuota(
+		hub,
+		NewQuota.parse({
+			label: "Claude, week",
+			scope: { type: "source", id: "claude-code" },
+			unit: "tokens",
+			amount: 100,
+			span: "week",
+		}),
+	);
+	const add = (input: number, ref: string) =>
+		hub.db.run(
+			"INSERT INTO ledger (at, source, source_ref, model, provider, who_type, who_id, input, paid, status) VALUES (?, 'claude-code', ?, 'm', 'anthropic', 'system', 'x', ?, 0, 'ok')",
+			hub.now().toISOString(),
+			ref,
+			input,
+		);
+	add(99, "1");
+	expect(await claudeCode.missing(hub, run.project)).toBeNull();
+	add(1, "2");
+	expect(await claudeCode.missing(hub, run.project)).toMatch(
+		/^“Claude, week” \(100 tokens a week\) is used up\. It resets .+\.$/,
+	);
+	expect(await codex.missing(hub, run.project)).toBeNull();
+	changeQuota(hub, id, { hard: false });
+	expect(await claudeCode.missing(hub, run.project)).toBeNull();
 });
 
 test("what is missing is said", async () => {

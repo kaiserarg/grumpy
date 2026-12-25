@@ -81,24 +81,21 @@ export function overTime(hub: Hub, range: Range, by: By, measure: Measure): Usag
 	const edges = edgesOf(hub, range);
 	const starts = edges.slice(0, -1);
 	const sums = new Map<string, number[]>();
-	const rows = hub.db.all<{ hour: string; key: string; n: number }>(
-		`SELECT hour, ${keys[by]} AS key, total(${measures[measure]}) AS n FROM usage_hours
-		WHERE hour >= ? AND hour < ? GROUP BY hour, key HAVING n > 0 ORDER BY hour`,
-		hourOf(starts[0]!),
-		hourOf(edges.at(-1)! + HOUR - 1),
-	);
-	let column = 0;
-	for (const { hour, key, n } of rows) {
-		// In a zone that is half an hour off, the hour around midnight goes to the day it starts in.
-		const at = Date.parse(`${hour}:00:00.000Z`);
-		while (column < starts.length - 1 && at >= starts[column + 1]!) column++;
-		let values = sums.get(key);
-		if (!values) {
-			values = starts.map(() => 0);
-			sums.set(key, values);
+	// One sum for each column. In a zone that is half an hour off, the hour around midnight goes to the later day.
+	for (const [column, start] of starts.entries())
+		for (const { key, n } of hub.db.all<{ key: string; n: number }>(
+			`SELECT ${keys[by]} AS key, total(${measures[measure]}) AS n FROM usage_hours
+			WHERE hour >= ? AND hour < ? GROUP BY key HAVING n > 0`,
+			hourOf(start),
+			hourOf(edges[column + 1]!),
+		)) {
+			let values = sums.get(key);
+			if (!values) {
+				values = starts.map(() => 0);
+				sums.set(key, values);
+			}
+			values[column]! += n;
 		}
-		values[column]! += n;
-	}
 	const add = (values: number[]) => values.reduce((sum, n) => sum + n, 0);
 	const all = [...sums]
 		.map(([key, values]) => ({ key: key as string | null, values, total: add(values) }))
