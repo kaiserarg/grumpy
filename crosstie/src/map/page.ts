@@ -4,6 +4,7 @@
 
 import type { Picture, Standing } from "../types.ts";
 import { CARD, type Card, type Drawing, draw, reach, successor } from "./layout.ts";
+import { Pages } from "./pages.ts";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const picker = byId<HTMLSelectElement>("project");
@@ -21,7 +22,17 @@ const lines = document.getElementById("lines") as unknown as SVGSVGElement;
 
 let picture: Picture | null = null;
 let drawing: Drawing = { cards: [], lanes: [], links: [], width: 0, height: 0 };
-let chosen: string | null = location.hash.slice(1) || null;
+/** "#pages" is the list, "#page=…" one of them, and any other a card of the map. */
+const place = () => {
+	const [, page] = /^#page=([a-z0-9-]+)$/.exec(location.hash) ?? [];
+	const pages = page !== undefined || location.hash === "#pages";
+	return {
+		pages,
+		page: page ?? null,
+		card: pages || location.hash === "#map" ? null : location.hash.slice(1) || null,
+	};
+};
+let chosen: string | null = place().card;
 let zoom = 1;
 /** The moments at which something happened, oldest first. The slider stops there. */
 let moments: string[] = [];
@@ -65,6 +76,16 @@ async function get<T>(path: string, more: Record<string, string> = {}): Promise<
 	const body = await answer.json();
 	if (!answer.ok) throw new Error(body.error);
 	return body as T;
+}
+
+const pages = new Pages({ list: byId("list"), sheet: byId("page") }, { get, el, day });
+/** Shows the map or the pages, as the address says. */
+async function arrive() {
+	const { pages: reading, page } = place();
+	document.body.classList.toggle("reading", reading);
+	byId("to-map").toggleAttribute("aria-current", !reading);
+	byId("to-pages").toggleAttribute("aria-current", reading);
+	if (reading && picker.value) await pages.show(picker.value, page);
 }
 
 async function load() {
@@ -194,7 +215,7 @@ function light() {
 
 function choose(id: string | null) {
 	chosen = id;
-	history.replaceState(null, "", id ? `#${id}` : location.pathname);
+	history.replaceState(null, "", `${location.pathname}${location.search}${id ? `#${id}` : ""}`);
 	light();
 	tell();
 	if (!id) return;
@@ -367,6 +388,7 @@ function follow() {
 	changes = new EventSource(`/api/changes?${new URLSearchParams({ project: picker.value })}`);
 	changes.addEventListener("message", () => {
 		if (when.value === when.max) void load();
+		if (place().pages) void pages.show(picker.value, place().page);
 	});
 }
 
@@ -396,6 +418,7 @@ search.addEventListener("keydown", (event) => {
 	if (event.key === "Enter" && search.value.trim() && first) choose(first.dataset.id!);
 });
 document.addEventListener("keydown", (event) => {
+	if (place().pages) return;
 	if (event.key === "Escape") choose(null);
 	if (event.key === "/" && document.activeElement !== search) {
 		event.preventDefault();
@@ -407,9 +430,23 @@ picker.addEventListener("change", async () => {
 	moments = [];
 	when.max = when.value = "0";
 	localStorage.setItem("project", picker.value);
-	history.replaceState(null, "", `?${new URLSearchParams({ project: picker.value })}`);
+	const hash = place().pages ? "#pages" : "";
+	history.replaceState(null, "", `?${new URLSearchParams({ project: picker.value })}${hash}`);
 	await load();
+	await arrive();
 	follow();
+});
+window.addEventListener("hashchange", async () => {
+	const { card } = place();
+	await arrive();
+	if (!card || card === chosen) return;
+	// A page may name what isn't on the map as it is drawn now.
+	const one = picture?.pieces.find(({ piece }) => piece.id === card);
+	if (one && !one.piece.scope && !everything.checked) {
+		everything.checked = true;
+		show();
+	}
+	choose(card);
 });
 
 const all = await get<{ name: string; pieces: number }[]>("/api/projects").catch(() => []);
@@ -419,6 +456,7 @@ if (all.some(({ name }) => name === wanted)) picker.value = wanted!;
 if (all.length) {
 	await load();
 	if (chosen) choose(chosen);
+	await arrive();
 	follow();
 } else
 	empty.textContent =

@@ -8,21 +8,18 @@ import { join } from "node:path";
 import { open } from "../index.ts";
 import { projects } from "../ledger.ts";
 import type { Crosstie } from "../types.ts";
+import { answerMap } from "./api.ts";
+import { HEADERS } from "./headers.ts";
 
 const file = (name: string) => readFileSync(join(import.meta.dirname, name), "utf8");
 const script = (name: string) => () => stripTypeScriptTypes(file(name));
-const FILES: Record<string, [string, () => string]> = {
+export const FILES: Record<string, [string, () => string]> = {
 	"/": ["text/html; charset=utf-8", () => file("page.html")],
 	"/page.css": ["text/css; charset=utf-8", () => file("page.css")],
 	"/page.ts": ["text/javascript; charset=utf-8", script("page.ts")],
 	"/layout.ts": ["text/javascript; charset=utf-8", script("layout.ts")],
-};
-const HEADERS = {
-	"content-security-policy":
-		"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
-	"x-content-type-options": "nosniff",
-	"referrer-policy": "no-referrer",
-	"cache-control": "no-store",
+	"/pages.ts": ["text/javascript; charset=utf-8", script("pages.ts")],
+	"/blocks.ts": ["text/javascript; charset=utf-8", script("../blocks.ts")],
 };
 
 /** `port` 0 takes any that is free. */
@@ -52,17 +49,15 @@ export async function serveMap(port = 0): Promise<{ url: string; close(): Promis
 		const url = new URL(request.url ?? "/", "http://127.0.0.1");
 		const page = Object.hasOwn(FILES, url.pathname) ? FILES[url.pathname] : undefined;
 		if (page) return say(200, page[1](), page[0]);
-		if (url.pathname === "/api/projects")
-			return say(
-				200,
-				projects().map(({ name, pieces }) => ({ name, pieces })),
-			);
-		const found = memory(url.searchParams.get("project") ?? "");
-		if (!found) return say(404, { error: "There is no such project." });
-		if (url.pathname === "/api/picture")
-			return say(200, await (await found).picture(url.searchParams.get("on") ?? undefined));
+		const answered = await answerMap(url.pathname, url.searchParams, {
+			all: async () => projects(),
+			open: async (name) => memory(name),
+		});
+		if (answered) return say(answered.status, answered.body);
 		if (url.pathname === "/api/changes") {
-			const stop = (await found).watch(() => response.write("data: changed\n\n"));
+			const found = await memory(url.searchParams.get("project") ?? "");
+			if (!found) return say(404, { error: "There is no such project." });
+			const stop = found.watch(() => response.write("data: changed\n\n"));
 			response.writeHead(200, { ...HEADERS, "content-type": "text/event-stream" });
 			response.write(": hello\n\n");
 			streams.add(response);

@@ -40,14 +40,17 @@ export const unsourced = (body: string) =>
 export const cited = (body: string) => citesIn(body);
 
 /** How facts that stood some way when they were used stand now. */
-export function factsNow<T extends { id: Id; state: State }>(kept: T[], now: Map<Id, Standing>) {
-	return kept.map((one) => {
+type Now = Pick<PageFact, "now" | "because" | "newer">;
+export function factsNow<T extends { id: Id; state: State }>(kept: T[], now: Map<Id, Standing>): (T & Now)[] {
+	return kept.map((one): T & Now => {
 		const stand = now.get(one.id);
+		// Nobody can tell from here, so there is nothing to tell.
+		if (stand?.cause?.away) return { ...one, now: one.state };
 		const newer = stand?.state === "replaced" ? last(stand, now) : undefined;
 		return {
 			...one,
 			// Gone from the memory altogether, as after a restored backup.
-			now: stand?.state ?? ("withdrawn" as const),
+			now: stand?.state ?? "withdrawn",
 			...(stand?.because && { because: stand.because }),
 			...(newer && { newer: { id: newer.piece.id, claim: newer.piece.claim } }),
 		};
@@ -66,7 +69,9 @@ function last(from: Standing, all: Map<Id, Standing>): Standing | undefined {
 	}
 	return at;
 }
-export const hasChanged = ({ state, now }: Pick<PageFact, "state" | "now">) => state !== now;
+/** That a fact in doubt holds after all is no news for who reads what was made of it. */
+export const hasChanged = ({ state, now }: Pick<PageFact, "state" | "now">) =>
+	state !== now && now !== "holds";
 
 export function listed(page: Written & { versions: number }, now: Map<Id, Standing>): ListedPage {
 	return {

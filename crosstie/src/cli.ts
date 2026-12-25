@@ -2,8 +2,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { hostname } from "node:os";
 import { join, posix, relative, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
 import { parseArgs, styleText } from "node:util";
 import type { By, Crosstie, Exec, Kind, Piece, Standing, State } from "./types.ts";
 
@@ -24,8 +26,16 @@ const HELP = `Crosstie: one place that says what is true for a project
   question SUBJECT TEXT [--why TEXT] [--from ID]...
                           ask for a decision, or object to one
   map [--port PORT]       see it all in a browser
+  pages, page ID [--delete]
+                          what was written up from it for people, and what changed since
   projects                every project on this machine
   join PROJECT            put this repository in a project, with what is known about it
+
+  host ADDRESS            connect this computer to your host, where chats and other computers find
+                          what you share; asks for your key. --forget: disconnect it
+  share [NAME]            keep this project there too, from now on in step. With a name: as the
+                          project of that name there, also one that another computer shared
+  unshare                 go on without it. What is there stays there
 
   init [claude] [codex] [cursor] [--write]
                           what your coding tools need to use it; --write adds it
@@ -89,6 +99,8 @@ const options = {
 	port: { type: "string" },
 	wide: { type: "boolean" },
 	to: { type: "string" },
+	delete: { type: "boolean" },
+	forget: { type: "boolean" },
 } as const;
 type Options = ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>["values"];
 
@@ -99,6 +111,11 @@ const takes: Record<string, (keyof Options)[]> = {
 	decide: ["why", "value", "against", "source", "from", "replaces", "task", "run"],
 	question: ["why", "from", "task", "run"],
 	map: ["port"],
+	pages: [],
+	page: ["delete"],
+	host: ["forget"],
+	share: [],
+	unshare: [],
 	projects: [],
 	join: [],
 	export: [],
@@ -199,6 +216,11 @@ async function main(): Promise<number> {
 		landed: 1,
 		graph: 1,
 		map: 0,
+		pages: 0,
+		page: 1,
+		host: 1,
+		share: 1,
+		unshare: 0,
 		projects: 0,
 		join: 1,
 		export: 0,
@@ -217,19 +239,21 @@ async function main(): Promise<number> {
 
 	const { open } = await import("./index.ts");
 	const { Git } = await import("./git.ts");
-	const { details, lineOf, short, changeOf } = await import("./tools.ts");
+	const { details, lineOf, short, changeOf, pageLine, pageText } = await import("./tools.ts");
 	const folder = values.repo ?? (name === "mcp" ? rest[0] : undefined) ?? process.cwd();
 	const { home, Ledger, projectOf, projects } = await import("./ledger.ts");
 	if (name === "projects") {
 		const all = projects();
 		if (values.json) console.log(JSON.stringify(all, null, 2));
 		else if (!all.length) console.log("There is no project yet.");
-		for (const { name, pieces, repos } of values.json ? [] : all) {
-			console.log(`${paint("bold", name)}  ${plural(pieces, "piece")}`);
+		for (const { name, pieces, repos, shared } of values.json ? [] : all) {
+			const where = shared && `, shared${shared === name ? "" : ` as ${shared}`}`;
+			console.log(`${paint("bold", name)}  ${plural(pieces, "piece")}${where ?? ""}`);
 			for (const repo of repos) console.log(paint("dim", `  ${repo.name}  ${repo.path}`));
 		}
 		return 0;
 	}
+	if (name === "host") return await connectHost(home(), rest[0], values);
 	let here = await Git.open(folder).catch((error: Error) => {
 		if (values.project || name === "map") return null;
 		if (!/not a git repository/.test(error.message)) throw error;
@@ -368,6 +392,60 @@ async function main(): Promise<number> {
 				} finally {
 					ledger.close();
 				}
+			}
+			case "share":
+			case "unshare": {
+				const { Host, hostOf } = await import("./host.ts");
+				const ledger = await Ledger.open(git, values.project);
+				try {
+					if (name === "unshare") {
+						const was = ledger.shared;
+						ledger.unshare();
+						console.log(
+							was
+								? `${ledger.project} is only on this computer from now on. What is on the host stays there.`
+								: `${ledger.project} isn't shared.`,
+						);
+						return was ? 0 : 1;
+					}
+					const kept = hostOf(home());
+					if (!kept)
+						throw new Refused("This computer isn't connected to a host yet. First: crosstie host ADDRESS");
+					const wanted = rest[0]?.trim() || ledger.project;
+					const there = (await new Host(kept).projects()).find(
+						({ name }) => name.toLowerCase() === wanted.toLowerCase(),
+					);
+					// Two projects that happen to have one name mustn't run together, and can't be taken apart again.
+					if (there && !rest[0] && !ledger.shared)
+						throw new Refused(
+							`The host has a project ${there.name} already, with ${plural(there.pieces, "piece")}. If it is the same one: crosstie share ${JSON.stringify(there.name)}. If not, give this one another name.`,
+						);
+					await ledger.share(there?.name ?? wanted);
+					console.log(
+						`${ledger.project} is shared${there ? `, together with what was there` : ""}. Chats and computers that are connected to ${kept.url} see it.`,
+					);
+					return 0;
+				} finally {
+					ledger.close();
+				}
+			}
+			case "pages": {
+				const all = await (await memory()).pages();
+				if (values.json) json(all);
+				else console.log(visible(all.map(pageLine).join("\n")) || "There are no pages yet.");
+				return 0;
+			}
+			case "page": {
+				const id = need(0, "the id of a page. crosstie pages lists them");
+				const open = await memory();
+				const found = await open.page(id);
+				if (!found) throw new Refused(`There is no page "${id}". crosstie pages lists them.`);
+				if (values.delete) {
+					await open.dropPage(id, await signature());
+					console.log(`Deleted ${visible(found.title)}. Its facts stay.`);
+				} else if (values.json) json(found);
+				else console.log(visible(pageText(found)));
+				return 0;
 			}
 			case "init": {
 				const { command, hosts, setups, write } = await import("./init.ts");
@@ -656,8 +734,55 @@ async function main(): Promise<number> {
 		}
 		return 2;
 	} finally {
-		(crosstie as Crosstie | null)?.close();
+		const open = crosstie as Crosstie | null;
+		if (open?.notice) console.error(paint("yellow", open.notice));
+		open?.close();
 		git?.close();
+	}
+}
+
+/** Connects this computer. The key is only used once: what is kept is a token that the host can take back. */
+async function connectHost(home: string, address: string | undefined, values: Options): Promise<number> {
+	const { addressOf, Away, connectTo, disconnect, hostOf } = await import("./host.ts");
+	if (values.forget) {
+		disconnect(home);
+		console.log(
+			"This computer isn't connected any more. Its copies stay. On the host, take it off the list too.",
+		);
+		return 0;
+	}
+	if (!address) {
+		const kept = hostOf(home);
+		console.log(kept ? `Connected to ${kept.url}` : "Not connected. See crosstie --help.");
+		return kept ? 0 : 1;
+	}
+	let url: string;
+	try {
+		url = addressOf(address);
+	} catch (error) {
+		throw new Refused((error as Error).message);
+	}
+	const key = process.env.CROSSTIE_KEY ?? (interactive ? await hidden(`Your key for ${url}: `) : "");
+	if (!key.trim()) throw new Refused("It needs your key: type it here, or put it in CROSSTIE_KEY.");
+	try {
+		await connectTo(home, url, key.trim(), hostname());
+	} catch (error) {
+		if (error instanceof Away) throw new Refused(`${url} wasn't connected. ${error.message}`);
+		throw error;
+	}
+	console.log(`This computer is connected to ${url}. To share a project, go to its folder: crosstie share`);
+	return 0;
+}
+/** Asks for something that shouldn't stay on the screen. */
+async function hidden(question: string): Promise<string> {
+	const quiet = new Writable({ write: (_text, _encoding, done) => done() });
+	const reader = createInterface({ input: process.stdin, output: quiet, terminal: true });
+	process.stdout.write(question);
+	try {
+		return await reader.question("");
+	} finally {
+		reader.close();
+		process.stdout.write("\n");
 	}
 }
 

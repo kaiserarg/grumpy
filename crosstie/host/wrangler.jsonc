@@ -1,0 +1,15 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "crosstie",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-15",
+	// global_fetch_strictly_public: the sign-in reads the page on which Claude or ChatGPT says who it is, from a public address only.
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": { "directory": "dist/page", "binding": "PAGE", "run_worker_first": true },
+	"durable_objects": { "bindings": [{ "name": "KEEPER", "class_name": "Keeper" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Keeper"] }],
+	"kv_namespaces": [{ "binding": "OAUTH_KV" }],
+	"secrets": { "required": ["KEY"] },
+	// Addresses only. What is asked and answered is never logged.
+	"observability": { "enabled": true }
+}

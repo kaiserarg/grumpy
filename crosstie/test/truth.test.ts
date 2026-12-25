@@ -235,6 +235,7 @@ test("one project, two repositories: each is looked at where it is, and one that
 	const { text } = await web.code.recall({ files: ["port.ts"], budget: 400 });
 	expect(text).toContain("The port is 1. (port.ts#port)");
 	expect(text).not.toContain("The port is 2. (port.ts#port");
+	const decided = await decide(memory, "ports.api", "The API keeps its port.", { from: [b.piece.id] });
 	const { renameSync } = await import("node:fs");
 	renameSync(api.root, `${api.root}-away`);
 	try {
@@ -243,6 +244,14 @@ test("one project, two repositories: each is looked at where it is, and one that
 			state: "check",
 			because: expect.stringContaining("isn't on this machine"),
 		});
+		// Not being able to look is no reason to doubt a decision, or a page.
+		expect(await stateOf(later, decided.piece.id)).toBe("holds");
+		const page = await later.savePage({
+			title: "Ports",
+			body: `The API has port 2 [${b.piece.id.slice(0, 8)}].`,
+			by: product,
+		});
+		expect(page.changed).toBe(0);
 		await expect(later.confirm(b.piece.id, coding)).rejects.toThrow(/isn't on this machine/);
 	} finally {
 		renameSync(`${api.root}-away`, api.root);

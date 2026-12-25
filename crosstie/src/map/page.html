@@ -11,8 +11,13 @@
 	<body>
 		<header>
 			<h1>Crosstie</h1>
+			<nav aria-label="Show">
+				<a id="to-map" href="#map">Map</a>
+				<a id="to-pages" href="#pages">Pages</a>
+			</nav>
 			<select id="project" aria-label="Project"></select>
 			<input id="search" type="search" placeholder="Search subjects and answers" aria-label="Search" />
+			<a id="connected" href="/connected" hidden>Connected</a>
 			<label class="check"><input id="everything" type="checkbox" /> All code notes</label>
 		</header>
 		<main>
@@ -27,6 +32,8 @@
 				</div>
 			</div>
 			<aside id="panel" aria-live="polite"></aside>
+			<nav id="list" aria-label="Pages" hidden></nav>
+			<article id="page" tabindex="-1"></article>
 		</main>
 		<footer>
 			<label for="when">As it was</label>

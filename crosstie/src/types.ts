@@ -81,7 +81,13 @@ export type Standing = {
 	/** One plain sentence: "src/server.ts#port changed since a1b2c3d." */
 	because?: string;
 	/** For shaken: the premise that fell. For replaced: the newer piece. For check: the ties that differ. */
-	cause?: { pieces?: Id[]; ties?: Tie[]; commit?: string };
+	cause?: {
+		pieces?: Id[];
+		ties?: Tie[];
+		commit?: string;
+		/** The repository it is about, when that isn't on this machine: its code may well be as it was. */
+		away?: string;
+	};
 	/** Where code it is tied to went, when it isn't where the piece says: "src/b.ts#name". */
 	now?: string[];
 	/** Last time someone or something confirmed it on this commit's history. */

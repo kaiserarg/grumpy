@@ -790,7 +790,9 @@ export class Memory implements Crosstie {
 		if (page !== undefined && !(await this.#page(page)))
 			throw new Error(`There is no page "${oneLine(page)}".`);
 		const pieces = await this.#pieces();
-		const states = new Map((await this.standing()).map(({ piece, state }) => [piece.id, state]));
+		const states = new Map(
+			(await this.standing()).map(({ piece, state, cause }) => [piece.id, cause?.away ? "holds" : state]),
+		);
 		const cites = new Map<Id, State>();
 		for (const named of cited(text)) {
 			const id = this.#resolve(named, pieces);

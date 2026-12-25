@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { NewEvent } from "./events.ts";
 import type { Git } from "./git.ts";
-import { Away, Host, hostOf, type News } from "./host.ts";
+import { Away, Host, hostOf } from "./host.ts";
 import {
 	checked,
 	Log,
@@ -23,6 +23,7 @@ import {
 } from "./log.ts";
 import { type Sql, sqlite } from "./sql.ts";
 import type { Event } from "./types.ts";
+import type { News } from "./wire.ts";
 
 export type { Repo } from "./log.ts";
 

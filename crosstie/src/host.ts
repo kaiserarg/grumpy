@@ -3,32 +3,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-
-const Asked = z.object({
-	/** The project's name there. */
-	project: z.string().min(1).max(80),
-	/** What of it the asker has: everything up to this number, as long as the epoch is the same. */
-	epoch: z.number().int(),
-	seq: z.number().int().min(0),
-	lines: z.array(z.string()).max(1000),
-	repos: z.array(z.object({ id: z.string().min(1).max(1000), name: z.string().min(1).max(200) })).max(200),
-	/** Keep the lines only if nobody settled this subject after event number `since`. */
-	settles: z.object({ slot: z.string().min(1).max(200), since: z.number().int().min(0) }).optional(),
-});
-const News = z.object({
-	/** False when `settles` said not to keep the lines. */
-	kept: z.boolean(),
-	epoch: z.number().int(),
-	seq: z.number().int(),
-	lines: z.array(z.string()),
-	repos: z.array(z.object({ id: z.string(), name: z.string() })),
-	more: z.boolean(),
-});
-
-export { Asked as SyncAsked };
-export type SyncAsked = z.infer<typeof Asked>;
-export type News = z.infer<typeof News>;
-const There = z.array(z.object({ name: z.string(), pieces: z.number() }));
+import { News, type SyncAsked, There } from "./wire.ts";
 
 /** The host can't be reached or doesn't want us. The message is for the person. */
 export class Away extends Error {}

@@ -105,7 +105,8 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 		if ((event.t === "piece" ? event : pieces.get(event.piece))?.scope) return { on: event.on };
 		const where = place(event);
 		if (where.is === "here") return { commit: where.commit, on: event.on };
-		if (where.is === "unknown" && where.repo !== undefined) return null;
+		// Its code can't be seen from here, but what people said about it is known, and in which order.
+		if (where.is === "unknown" && where.repo !== undefined) return { on: event.on };
 		if (event.t === "refute" || event.ties.length === 0 || broken(event).length > 0) return null;
 		const last = event.ties
 			.map((tie) => tieFact(tie, event).changed?.commit)
@@ -189,7 +190,15 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 			continue;
 		}
 
-		const own = code(piece, counted, last?.event);
+		const where = place(piece);
+		const own: Own =
+			!piece.scope && where.is === "unknown" && where.repo !== undefined
+				? {
+						state: "check",
+						because: `It is about code in ${where.repo}, which isn't on this machine.`,
+						cause: { away: where.repo },
+					}
+				: code(piece, counted, last?.event);
 		if (own.state !== "undone" && own.state !== "elsewhere") present.set(piece.id, when);
 		states.set(piece.id, { ...own, confirmed });
 	}
@@ -222,9 +231,7 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 		if (where.is === "unknown") {
 			return {
 				state: "check",
-				because: where.repo
-					? `It is about code in ${where.repo}, which isn't on this machine.`
-					: `This clone is shallow, so git can't tell whether commit ${short(piece.at)}, where it was learned, is part of this history.`,
+				because: `This clone is shallow, so git can't tell whether commit ${short(piece.at)}, where it was learned, is part of this history.`,
 				fell: { on: "" },
 			};
 		}
@@ -355,7 +362,10 @@ export function decide(events: readonly Event[], facts: Facts): Standing[] {
 	function shake() {
 		const resting = new Map<Id, Id[]>();
 		for (const piece of pieces.values()) for (const id of new Set(piece.from)) push(resting, id, piece.id);
-		const queue = [...states].filter(([, own]) => own.state !== "holds").map(([id]) => id);
+		// That we can't look is no reason to doubt what rests on it.
+		const queue = [...states]
+			.filter(([, own]) => own.state !== "holds" && !own.cause?.away)
+			.map(([id]) => id);
 		// Grows while we walk it. Each piece enters once, so a circle ends.
 		for (const id of queue) {
 			const { fell, state } = states.get(id)!;
