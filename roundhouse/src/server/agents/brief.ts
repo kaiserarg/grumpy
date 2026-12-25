@@ -2,7 +2,7 @@
 import type { Crosstie } from "crosstie";
 import type { Assignment } from "../board/worker.ts";
 import type { Hub } from "../hub.ts";
-import { git, list, Problem, read } from "./files.ts";
+import { allFiles, git, list, Problem, read } from "./files.ts";
 
 /** The same for every task, so providers can keep it in their prompt cache. */
 export const rules = `You are a software engineer working alone on one task in a git repository. You work by calling tools. Nobody reads along or answers while you work, so decide small things yourself.
@@ -96,6 +96,8 @@ export async function brief(
 			.join("\n"),
 	);
 	add("Files", await list(worktree, ".", Math.min(4000, Math.floor(cap * 0.1))));
+	for (const [name, text] of await named(run, cap * 0.15))
+		add(`${name}, which the task names`, `Each line starts with its number and a tab.\n\n${block(text)}`);
 	const work = await soFar(run);
 	if (work)
 		add(
@@ -107,6 +109,25 @@ export async function brief(
 		handover && `Your own last words before your history was cleared:\n\n${block(handover)}`,
 	);
 	return parts.join("\n\n");
+}
+
+/** Files the task speaks of by name, so that the first step isn't always to read them. As many as fit. */
+async function named(run: Assignment, cap: number): Promise<[string, string][]> {
+	const words = new Set(`${run.task.title} ${run.task.doneWhen}`.match(/[\w@./-]*\w\.\w+/g) ?? []);
+	const files = words.size ? await allFiles(run.worktree) : [];
+	const found: [string, string][] = [];
+	let left = cap;
+	for (const word of words) {
+		const path = word.replace(/^\.\//, "");
+		const same = files.filter((file) => file === path || file.endsWith(`/${path}`));
+		// Several with that name: which one is meant is for the agent to find out.
+		if (same.length !== 1 || found.some(([name]) => name === same[0])) continue;
+		const text = await read(run.worktree, same[0]!, 1, 10_000, 1e6).catch(() => "");
+		if (!text || text.length > left) continue;
+		left -= text.length;
+		found.push([same[0]!, text]);
+	}
+	return found;
 }
 
 /** Everything that differs from where the branch started, new files included. */

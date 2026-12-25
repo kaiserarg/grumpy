@@ -142,6 +142,8 @@ describe("the loop", () => {
 		});
 		expect(steps).toContainEqual({ type: "said", text: "I'll look." });
 		expect(steps.filter((step) => step.type === "usage")).toHaveLength(3);
+		// The task names a.txt, so what is in it came along.
+		expect(seen(calls[0])).toContain("1\\tone\\n2\\ttwo");
 		// The history only grows: what was sent before is sent again, unchanged, so a prompt cache keeps working.
 		expect(calls[2]!.messages.slice(0, calls[1]!.messages.length)).toEqual(calls[1]!.messages);
 	});
