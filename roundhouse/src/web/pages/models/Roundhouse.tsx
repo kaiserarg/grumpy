@@ -117,9 +117,14 @@ export function Roundhouse(props: {
 		places[0];
 	const lit = places.find((place) => place.model.id === last?.model);
 
-	const height = narrow ? radius + radius * 0.3 + 8 : radius * 2 * 0.86 + 60;
-	const middle = narrow ? radius + 4 : height / 2;
 	const table = radius * 0.27;
+	// No taller than what is in it: a few models leave the ends of the circle empty.
+	const reach = Math.max(
+		table,
+		...places.flatMap((place) => [place.from, place.to]).map((one) => Math.abs(Math.sin(one)) * radius),
+	);
+	const height = narrow ? radius + radius * 0.3 + 8 : reach * 2 + 60;
+	const middle = narrow ? radius + 4 : height / 2;
 	const inner = radius * (narrow ? 0.62 : 0.64);
 
 	const step = (by: number) => {

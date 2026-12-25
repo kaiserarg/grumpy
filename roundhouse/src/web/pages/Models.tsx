@@ -7,15 +7,24 @@ import { ago, count } from "../lib/words.ts";
 import { Button, Empty, IconButton, Lamp, Menu, Page, Problem, Section } from "../ui/index.tsx";
 import { act, patchProvider, stateOf, useModels, useWork } from "./models/data.ts";
 import { AddressDialog, EditDialog, KeyDialog, sendKey } from "./models/dialogs.tsx";
+import { Engines, useEngines } from "./models/Engines.tsx";
+import { Files, GetModel, OwnFile, useFiles } from "./models/Files.tsx";
 import { OneProvider } from "./models/OneProvider.tsx";
 import { Roundhouse } from "./models/Roundhouse.tsx";
 import "./Models.css";
 
-type Open = { type: "key"; provider: Provider } | { type: "address" } | { type: "edit"; model: Model };
+type Open =
+	| { type: "key"; provider: Provider }
+	| { type: "address" }
+	| { type: "edit"; model: Model }
+	| { type: "get" }
+	| { type: "own" };
 
 export default function Models() {
 	const { data, error, refetch } = useModels();
 	const work = useWork();
+	const files = useFiles();
+	const engines = useEngines();
 	const [open, setOpen] = useState<Open>();
 	const only = useParams()["*"];
 	const close = () => setOpen(undefined);
@@ -55,6 +64,8 @@ export default function Models() {
 				onKey={() => setOpen({ type: "key", provider })}
 			/>
 		));
+	const later = (one: { error: unknown; refetch: () => unknown }) =>
+		one.error ? <Problem error={one.error} retry={() => void one.refetch()} /> : null;
 	return (
 		<Page title="Models">
 			{anyOn ? (
@@ -105,7 +116,20 @@ export default function Models() {
 						minute of starting.
 					</p>
 				)}
+				{files.data ? (
+					<Files
+						{...files.data}
+						engines={engines.data?.engines ?? []}
+						onGet={() => setOpen({ type: "get" })}
+						onOwn={() => setOpen({ type: "own" })}
+					/>
+				) : (
+					later(files)
+				)}
 			</Section>
+			{engines.data ? <Engines {...engines.data} /> : later(engines)}
+			{open?.type === "get" && files.data && <GetModel machine={files.data.machine} onClose={close} />}
+			{open?.type === "own" && <OwnFile onClose={close} />}
 			{dialogs}
 		</Page>
 	);
