@@ -36,6 +36,12 @@ test("a slow page says that it is reading", async ({ page }) => {
 
 test.describe("on a phone", () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+	test("every section of Settings is in view", async ({ page }) => {
+		await page.goto("/settings/data");
+		const sections = page.getByRole("navigation", { name: "Settings" }).getByRole("link");
+		await expect(sections.first()).toBeVisible();
+		for (const one of await sections.all()) await expect(one).toBeInViewport({ ratio: 1 });
+	});
 	test("Escape closes the model menu, also with something typed", async ({ page }) => {
 		await page.goto("/chat");
 		const button = page.getByRole("button", { name: "Model: Auto" });

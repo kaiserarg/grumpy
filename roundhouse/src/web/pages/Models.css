@@ -269,6 +269,10 @@
 	align-items: center;
 	gap: 6px 12px;
 }
+.models-builds .answers {
+	display: flex;
+	margin: 0 0 -6px -10px;
+}
 .models-builds th:first-child {
 	width: 20%;
 }
