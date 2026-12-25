@@ -15,7 +15,6 @@ const server = spawn(process.execPath, ["test/browser/server.ts"], {
 try {
 	for (let i = 0; i < 50 && !(await fetch(`http://127.0.0.1:${port}/`).catch(() => null)); i++)
 		await wait(100);
-	if (paths.some((path) => path.startsWith("memory"))) await fetch(`http://127.0.0.1:${port}/test-ready`);
 	const browser = await chromium.launch();
 	for (const [name, width, height, colorScheme] of [
 		["wide", 1440, 900, "light"],
@@ -24,6 +23,8 @@ try {
 	] as const) {
 		const page = await browser.newPage({ viewport: { width, height }, colorScheme });
 		await page.goto(`http://127.0.0.1:${port}/test-sign-in`);
+		if (paths.some((path) => path.startsWith("memory")))
+			await page.request.get(`http://127.0.0.1:${port}/test-memory`);
 		for (const path of paths) {
 			await page.goto(`http://127.0.0.1:${port}/${path}`);
 			await wait(700);

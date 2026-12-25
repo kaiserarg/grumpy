@@ -6,36 +6,54 @@ import { serve } from "@hono/node-server";
 import { app } from "../../src/server/app.ts";
 import { signInPath } from "../../src/server/guard.ts";
 import { openHub } from "../../src/server/hub.ts";
+import { hash } from "../../src/server/secrets.ts";
 import { fake } from "../server/fake.ts";
 import { seedMemory } from "./memory.ts";
 import { seed } from "./seed.ts";
 
 const port = Number(process.env.PORT ?? 4190);
-const { adapter } = fake();
-const hub = openHub({
-	memory: true,
-	home: mkdtempSync(join(tmpdir(), "roundhouse-browser-")),
-	adapters: { openai: adapter, anthropic: adapter },
-});
-seed(hub);
-const root = app(hub);
+
+/** A hub of its own, so tests that run side by side don't see what the others did. */
+function open() {
+	const { adapter } = fake();
+	const hub = openHub({
+		memory: true,
+		home: mkdtempSync(join(tmpdir(), "roundhouse-browser-")),
+		adapters: { openai: adapter, anthropic: adapter },
+	});
+	seed(hub);
+	return { hub, fetch: app(hub).fetch };
+}
+const hubs = [open()];
+
 serve({
 	port,
 	hostname: "127.0.0.1",
-	fetch: async (request) => {
-		const { pathname } = new URL(request.url);
-		// Each visit to /test-sign-in is a browser of its own. Signed in right here: only the newest link works,
-		// so two browsers starting at once would spoil each other's.
-		if (pathname === "/test-sign-in") {
-			const link = `http://127.0.0.1:${port}${signInPath(hub)}`;
-			return root.fetch(new Request(link, { headers: request.headers }));
+	// Each visit to /test-sign-in is a browser of its own, with a hub of its own.
+	async fetch(request) {
+		if (new URL(request.url).pathname === "/test-sign-in") {
+			const { hub } = hubs[hubs.push(open()) - 1]!;
+			return new Response(null, {
+				status: 302,
+				headers: {
+					location: `http://127.0.0.1:${port}${signInPath(hub)}`,
+					"set-cookie": `test-hub=${hubs.length - 1}; Path=/`,
+				},
+			});
 		}
-		// Answers when the sample project for the Memory page is there. Making it takes seconds.
-		if (pathname === "/test-ready") {
-			await remembered;
+		const key = /^Bearer (.+)/.exec(request.headers.get("authorization") ?? "")?.[1];
+		if (key) {
+			// An app has no cookie. Its key says which hub it is for.
+			const its = hubs.find(({ hub }) => hub.db.get("SELECT 1 FROM apps WHERE key_hash = ?", hash(key)));
+			return (its ?? hubs[0]!).fetch(request);
+		}
+		const index = /test-hub=(\d+)/.exec(request.headers.get("cookie") ?? "")?.[1] ?? 0;
+		const mine = hubs[Number(index)] ?? hubs[0]!;
+		// A project with a past, for who asks. The first one takes seconds to make.
+		if (new URL(request.url).pathname === "/test-memory") {
+			await seedMemory(mine.hub);
 			return new Response("ready");
 		}
-		return root.fetch(request);
+		return mine.fetch(request);
 	},
 });
-const remembered = seedMemory(hub);

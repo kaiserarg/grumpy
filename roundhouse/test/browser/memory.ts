@@ -66,7 +66,7 @@ export async function seedMemory(hub: Hub): Promise<void> {
 	const root = join(mkdtempSync(join(tmpdir(), "ferry-copy-")), "ferry");
 	cpSync(await sample, root, { recursive: true });
 	hub.db.run(
-		"INSERT INTO projects (id, name, path, created_at) VALUES ('ferry', 'Ferry', ?, ?)",
+		"INSERT OR IGNORE INTO projects (id, name, path, created_at) VALUES ('ferry', 'Ferry', ?, ?)",
 		root,
 		new Date().toISOString(),
 	);
