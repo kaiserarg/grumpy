@@ -17,7 +17,7 @@ export type Facts = {
 		stats: { good: number; bad: number };
 		speed: { firstMs: number | null; perSecond: number | null };
 		/** 0 plenty left, 1 about to run out. `out`: a hard quota is used up. */
-		quota: { pressure: number; spare: boolean; out: string | null };
+		quota: { pressure: number; spare: boolean; out: string | null; resetsAt?: string | null };
 		/** Not worth trying before this time, after failures. */
 		restUntil: string | null;
 	})[];
@@ -35,7 +35,7 @@ export function choose(facts: Facts): { considered: Considered[]; why: string } 
 				? "Another model was asked for."
 				: off
 					? "Turned off."
-					: undefined;
+					: (model.quota.out ?? undefined);
 		return { model: model.id, score: out ? 0 : model.tier / 3, out };
 	});
 	considered.sort((a, b) => +!!a.out - +!!b.out || b.score - a.score);
