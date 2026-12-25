@@ -13,6 +13,7 @@ export const said = (message: Message | undefined) =>
 
 /**
  * "fail:CODE" throws, but only for models named *flaky*. "call:NAME {json}" calls a tool. "slow" writes until stopped.
+ * "write:N" writes about N words of markdown, quickly.
  * Anything else comes back as "MODEL heard: TEXT". `calls` keeps what it was sent.
  */
 export function fake(script?: (call: Call, name: string) => AdapterEvent[] | undefined) {
@@ -47,6 +48,23 @@ export function fake(script?: (call: Call, name: string) => AdapterEvent[] | und
 					yield { type: "text", text: "and " };
 					await wait(20, undefined, { signal: call.signal });
 				}
+			}
+			const many = Number(/write:(\d+)/.exec(text)?.[1] ?? 0);
+			if (many) {
+				const part =
+					"## A part\n\nSome **bold** words and `code` in a paragraph that goes on for a while.\n\n- one\n- two\n\n```js\nlet a = 1;\n```\n\n";
+				const whole = part.repeat(Math.ceil(many / 25));
+				for (let at = 0; at < whole.length; at += 40) {
+					yield { type: "text", text: whole.slice(at, at + 40) };
+					if (at % 2000 === 0) await wait(5, undefined, { signal: call.signal });
+				}
+				yield {
+					type: "done",
+					stop: "end",
+					usage,
+					message: { role: "assistant", content: [{ type: "text", text: whole }] },
+				};
+				return;
 			}
 			const answer = `${target.name} heard: ${text}`;
 			for (const word of answer.split(/(?<= )/)) yield { type: "text", text: word };
