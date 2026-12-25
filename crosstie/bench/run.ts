@@ -37,7 +37,7 @@ export type Score = Record<Result, number> & { asked: number; alsoWrong: number;
 
 /** The same choice on every run with the same seed, without favouring anything. */
 const dice = (...parts: string[]) =>
-	createHash("sha256").update(parts.join(" ")).digest().readUInt32BE(0) / 2 ** 32;
+	createHash("sha256").update(parts.filter(Boolean).join(" ")).digest().readUInt32BE(0) / 2 ** 32;
 const some = <T>(list: T[], most: number, seed: string, key: (item: T) => string) =>
 	[...list].sort((a, b) => dice(seed, key(a)) - dice(seed, key(b))).slice(0, most);
 

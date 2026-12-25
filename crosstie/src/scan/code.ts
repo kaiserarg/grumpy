@@ -14,7 +14,19 @@ const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
 
 /** What a tie covers in a file, wherever the file is. */
 export type Part = { symbol?: string; lines?: [number, number]; signature?: boolean };
-export type Spot = { hash: string; symbol?: string; lines?: [number, number] };
+export type Spot = {
+	hash: string;
+	/** The hash when 'a' and "a" still counted as different. Older ties have that one. */
+	was?: string;
+	symbol?: string;
+	lines?: [number, number];
+};
+export const isAt = (tie: { hash: string }, spot: Spot | null | undefined) =>
+	spot?.hash === tie.hash || (spot?.was !== undefined && spot.was === tie.hash);
+const hashes = (text: (quotes: boolean) => string) => {
+	const [hash, was] = [sha(text(true)), sha(text(false))];
+	return hash === was ? { hash } : { hash, was };
+};
 
 /** The content of one file, taken apart as far as somebody asks. */
 export class Code {
@@ -67,7 +79,7 @@ export class Code {
 
 	whole(): Spot {
 		if (this.#data) return { hash: sha(this.#data) };
-		return { hash: sha(fold(this.#cut, 0, this.#text.length)) };
+		return hashes((quotes) => fold(this.#cut, 0, this.#text.length, quotes));
 	}
 	symbol(name: string): Spot | null {
 		const spans = this.symbols.get(name);
@@ -75,7 +87,7 @@ export class Code {
 		const from = Math.min(...spans.map((s) => s.from));
 		const to = Math.max(...spans.map((s) => s.to));
 		return {
-			hash: sha(definition(this.#cut, spans)),
+			...hashes((quotes) => definition(this.#cut, spans, quotes)),
 			symbol: name,
 			lines: [this.#line(from), this.#line(to - 1)],
 		};
@@ -83,7 +95,9 @@ export class Code {
 	/** Only what stands before the body, in every definition of the name. Null for what has no signature. */
 	signature(name: string): Spot | null {
 		const text = this.signatureText(name);
-		return text === null ? null : { ...this.symbol(name)!, hash: sha(`signature\n${text}`) };
+		if (text === null) return null;
+		const { was: _, ...spot } = this.symbol(name)!;
+		return { ...spot, hash: sha(`signature\n${text}`) };
 	}
 	signatureText(name: string): string | null {
 		const own = name.split(".").at(-1);
@@ -92,7 +106,7 @@ export class Code {
 			.get(name)
 			?.filter((span) => span.head || this.#text.slice(span.from, span.to) !== own);
 		if (!spans?.length || !spans.every((span) => span.head)) return null;
-		return spans.map((span) => fold(this.#cut, span.from, span.head!)).join("\n");
+		return spans.map((span) => fold(this.#cut, span.from, span.head!, true)).join("\n");
 	}
 	/** The one definition with this name, at any depth, that is short, has this value, and is set nowhere else. */
 	constant(name: string, value: string): string | null {

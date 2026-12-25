@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
@@ -164,6 +165,29 @@ describe("checking a tie", () => {
 		expect((await state(whole)).state).toBe("same");
 		write("src/server.ts", SERVER.replace("when it is up", "nothing"));
 		expect((await state(start)).state).toBe("changed");
+	});
+
+	test("other quotes are a formatter's work, unless something in them differs", async () => {
+		const { ties, write, state } = project({
+			"a.js": "const a = 'x';\nconst b = 'it';\n",
+			"b.py": "def f():\n    return b'x'\n",
+			"c.c": "int f() { return 'a'; }",
+		});
+		const names = ["a.js#a", "a.js", "b.py#f", "c.c#f"];
+		const [a, whole, f, c] = await Promise.all(names.map((name) => ties.tie(name)));
+		write("a.js", 'const a = "x";\nconst b = "it";\n');
+		write("b.py", 'def f():\n    return b"x"\n');
+		write("c.c", 'int f() { return "a"; }');
+		for (const tie of [a!, whole!, f!]) expect(await state(tie), tie.path).toMatchObject({ state: "same" });
+		expect((await state(c!)).state).toBe("changed");
+		write("a.js", 'const a = "x ";\nconst b = "it";\n');
+		expect((await state(a!)).state).toBe("changed");
+		// As it was hashed before quotes stopped to count: port = '1'.
+		write("d.js", "const port = '1'\n");
+		const hash = createHash("sha256").update("const port='1'").digest("hex");
+		expect((await state({ path: "d.js", symbol: "port", hash })).state).toBe("same");
+		write("d.js", "const port = '2'\n");
+		expect((await state({ path: "d.js", symbol: "port", hash })).state).toBe("changed");
 	});
 
 	test("moving within a file, renaming the file, and both with an edit elsewhere in it", async () => {

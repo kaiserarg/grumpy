@@ -3,7 +3,7 @@ import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { isAbsolute, join, posix, relative, sep } from "node:path";
 import { nameAndValue, onlySignature } from "./aim.ts";
 import { Git, GitError } from "./git.ts";
-import { Code, type Part, type Spot } from "./scan/code.ts";
+import { Code, isAt, type Part, type Spot } from "./scan/code.ts";
 import { Shelf } from "./scan/shelf.ts";
 import { near, resolve } from "./scan/symbols.ts";
 import type { Tie, TieInput } from "./types.ts";
@@ -58,8 +58,8 @@ type Files = {
 	id(path: string): string | undefined;
 	/** The tree to compare with an older commit, to find renames. */
 	tree: string | null;
-	/** Nothing here that isn't in the commit. */
-	clean: boolean;
+	/** Files that aren't as the commit has them. */
+	edited: Set<string>;
 	/** Renames and new content that aren't in a commit yet. */
 	renamed: Map<string, string>;
 	fresh: string[];
@@ -183,7 +183,7 @@ export function openTies(where: string | Git): Ties {
 		return {
 			id: (path) => files.get(path),
 			tree,
-			clean: true,
+			edited: new Set(),
 			renamed: new Map(),
 			fresh: [],
 			data: new Map(),
@@ -232,7 +232,7 @@ export function openTies(where: string | Git): Ties {
 		return {
 			id,
 			tree,
-			clean: edited.size === 0,
+			edited,
 			renamed,
 			fresh: [...edited].filter((path) => id(path) !== undefined),
 			data,
@@ -329,7 +329,7 @@ export function openTies(where: string | Git): Ties {
 				if (symbol !== name && !symbol.endsWith(`.${name}`)) continue;
 				const spot = file.symbol(symbol)!;
 				// "id: string" stands in many classes. Finding it in another one says nothing.
-				if (spot.hash === tie.hash && (symbol === tie.symbol || file.length(symbol) > SMALL))
+				if (isAt(tie, spot) && (symbol === tie.symbol || file.length(symbol) > SMALL))
 					return { state: "moved", path, ...spot };
 			}
 		}
@@ -345,7 +345,7 @@ export function openTies(where: string | Git): Ties {
 			const spot = id && (await look(git, id, path, tie, tie.hash, now.data));
 			if (spot)
 				found.push({
-					state: spot.hash === tie.hash && !tie.signature ? "same" : "changed",
+					state: isAt(tie, spot) && !tie.signature ? "same" : "changed",
 					path,
 					alike,
 					...spot,
@@ -377,14 +377,14 @@ export function openTies(where: string | Git): Ties {
 			if (!id) return undefined;
 			let spot = await look(git, id, path, tie, tie.hash, now.data);
 			if (!spot && !tie.lines) return undefined;
-			if (spot?.hash === tie.hash) return { state: "same", path, ...spot };
+			if (spot && isAt(tie, spot)) return { state: "same", path, ...spot };
 			if (tie.lines && from) {
 				// With the text as it was we can also find it in another shape.
 				const then = await git.read(`${from}:${tie.path}`);
 				const old = then?.type === "blob" ? new Code(tie.path, then.data) : null;
 				if (old && old.lines(...tie.lines)?.hash === tie.hash)
 					spot = (await code(git, id, path, now.data))?.reformatted(old.folded(...tie.lines)) ?? spot;
-				if (spot?.hash === tie.hash) return { state: "same", path, ...spot };
+				if (spot && isAt(tie, spot)) return { state: "same", path, ...spot };
 			}
 			return { state: "changed", path, ...spot };
 		};
@@ -407,17 +407,24 @@ export function openTies(where: string | Git): Ties {
 				}),
 			);
 		// What became of code that isn't where it was takes long to find out, and between two commits never changes.
-		const here = follow && now.clean && lost.length ? (await git.info(`${at ?? "HEAD"}^{commit}`))?.oid : "";
+		const here = follow && lost.length ? (await git.info(`${at ?? "HEAD"}^{commit}`))?.oid : "";
 		const keyOf = ({ tie, from }: (typeof items)[number]) =>
 			here && from
 				? `lost ${here} ${from} ${JSON.stringify([tie.path, tie.symbol, tie.lines, tie.signature, tie.hash])}`
 				: "";
+		const extensions = new Set(now.fresh.map(extension));
+		/** Whether the commit alone gives this answer: nothing that was edited since plays a part. */
+		const settled = ({ tie }: (typeof items)[number], { state, path }: Checked) =>
+			!now.edited.has(tie.path) &&
+			!(path && now.edited.has(path)) &&
+			(state === "same" || state === "moved" || !extensions.has(extension(tie.path)));
 		if (here)
 			lost = lost.filter((i) => {
 				const key = keyOf(items[i]!);
 				const known = key && onShelf(git).get<Checked>(key);
-				if (known) out[i] = known;
-				return !known;
+				if (!known || !settled(items[i]!, known)) return true;
+				out[i] = known;
+				return false;
 			});
 		if (!lost.length) {
 			shelf?.flush();
@@ -453,7 +460,7 @@ export function openTies(where: string | Git): Ties {
 				for (const p of new Set(places.filter((p) => extension(p) === extension(tie.path)).slice(0, LOOK))) {
 					const id = now.id(p);
 					const spot = id && (await look(git, id, p, {}, "", now.data));
-					if (spot && spot.hash === tie.hash) {
+					if (spot && isAt(tie, spot)) {
 						out[i] = { state: "same", path: p, ...spot };
 						break;
 					}
@@ -461,7 +468,7 @@ export function openTies(where: string | Git): Ties {
 			if (!out[i] && !now.id(tie.path)) out[i] = await rewritten(git, now, tie, places);
 			out[i] ??= { state: "gone" };
 			const key = change && keyOf(items[i]!);
-			if (key) onShelf(git).set(key, out[i]);
+			if (key && settled(items[i]!, out[i]!)) onShelf(git).set(key, out[i]);
 		}
 		shelf?.flush();
 		return out as Checked[];
@@ -566,16 +573,16 @@ export function openTies(where: string | Git): Ties {
 			const known = recalled(git, blob, key);
 			if (known !== undefined) return known !== null;
 			let spot = await look(git, blob, tie.path, tie, tie.hash);
-			if (spot?.hash !== tie.hash && tie.symbol && !tie.signature) {
+			if (!isAt(tie, spot) && tie.symbol && !tie.signature) {
 				const file = await code(git, blob, tie.path);
 				const name = tie.symbol.split(".").at(-1)!;
 				for (const symbol of file && !file.isData ? file.symbols.keys() : [])
-					if ((symbol === name || symbol.endsWith(`.${name}`)) && file!.symbol(symbol)!.hash === tie.hash) {
+					if ((symbol === name || symbol.endsWith(`.${name}`)) && isAt(tie, file!.symbol(symbol))) {
 						spot = { hash: tie.hash };
 						break;
 					}
 			}
-			return keep(git, blob, key, spot?.hash === tie.hash ? spot : null) !== null;
+			return keep(git, blob, key, isAt(tie, spot) ? spot : null) !== null;
 		},
 		async symbols(path, at) {
 			const git = await opened;

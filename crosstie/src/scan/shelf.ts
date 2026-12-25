@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 
 /** Raise it when the scanner reads something differently: what was worked out before is then forgotten. */
-const VERSION = 4;
+const VERSION = 5;
 const MOST = 500_000;
 
 /**

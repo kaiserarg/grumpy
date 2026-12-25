@@ -130,3 +130,28 @@ test("a file is followed through every name it had, and what was found out is as
 	sh(root, "rm", "-q", "four.ts");
 	expect((await state(steady)).state).toBe("check");
 });
+
+test("work that isn't committed counts, also where the commit's answer is known", async () => {
+	const long = "export function price(count: number) {\n\tconst base = 100;\n\treturn base * count + 7;\n}\n";
+	const root = repo({ "a.ts": `export const x = 1;\n${long}` });
+	const memory = await open(root);
+	onTestFinished(() => memory.close());
+	const { piece } = await memory.remember({
+		...{ kind: "decision", claim: "The price has a fixed part", ties: ["a.ts#price"], by },
+	});
+	const state = async () => (await memory.show(piece.id))!.state;
+	writeFileSync(join(root, "a.ts"), "export const x = 1;\n");
+	sh(root, "commit", "-qam", "No price");
+	expect(await state()).toBe("check");
+	writeFileSync(join(root, "notes.md"), "Something else\n");
+	expect(await state()).toBe("check");
+	writeFileSync(join(root, "b.ts"), long);
+	expect(await state()).toBe("holds");
+	sh(root, "add", "-A");
+	sh(root, "commit", "-qm", "Price is back");
+	expect(await state()).toBe("holds");
+	writeFileSync(join(root, "b.ts"), long.replace("100", "200"));
+	expect(await state()).toBe("check");
+	sh(root, "checkout", "-q", "b.ts");
+	expect(await state()).toBe("holds");
+});

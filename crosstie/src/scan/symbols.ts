@@ -127,8 +127,8 @@ export function symbols(lang: Lang | "json", tokens: Tokens): Map<string, Span[]
 }
 
 /** What is hashed for a symbol: all its definitions, in the order they stand. */
-export const definition = (tokens: Tokens, spans: Span[]) =>
-	spans.map((s) => fold(tokens, s.from, s.to)).join("\n");
+export const definition = (tokens: Tokens, spans: Span[], quotes: boolean) =>
+	spans.map((s) => fold(tokens, s.from, s.to, quotes)).join("\n");
 
 /** "Foo::bar()", "Foo#bar" and "Foo->bar" are how other languages write Foo.bar. */
 const plain = (name: string) =>
