@@ -46,7 +46,10 @@ export class Looks {
 
 	write(run: string, look: Look) {
 		const states: Partial<Record<State, Id[]>> = {};
-		for (const [id, state] of look.states) (states[state] ??= []).push(id);
+		for (const [id, state] of look.states) {
+			states[state] ??= [];
+			states[state].push(id);
+		}
 		mkdirSync(this.#dir, { recursive: true });
 		const file = this.#file(run);
 		const next = `${file}.${process.pid}`;

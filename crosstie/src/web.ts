@@ -14,8 +14,8 @@ export function changePairs(commits: string[][], { least = 3, lift = 1.5, perFil
 		const sorted = [...new Set(files)].sort();
 		for (const [i, a] of sorted.entries()) {
 			alone.set(a, (alone.get(a) ?? 0) + 1);
-			let row = together.get(a);
-			if (!row) together.set(a, (row = new Map()));
+			const row = together.get(a) ?? new Map<string, number>();
+			together.set(a, row);
 			for (let j = i + 1; j < sorted.length; j++) row.set(sorted[j]!, (row.get(sorted[j]!) ?? 0) + 1);
 		}
 	}

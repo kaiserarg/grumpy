@@ -1,7 +1,7 @@
 export type * from "./types.ts";
 
 import { Git } from "./git.ts";
-import { Log } from "./log.ts";
+import { Log, type NewEvent } from "./log.ts";
 import { Looks } from "./looks.ts";
 import {
 	type Asked,
@@ -17,7 +17,19 @@ import {
 import { openStanding } from "./standing.ts";
 import { clashes, oneLine, problem, repeats, said } from "./text.ts";
 import { openTies } from "./ties.ts";
-import type { By, Crosstie, Event, Exec, Id, Piece, RememberInput, Standing, State, Tie } from "./types.ts";
+import type {
+	By,
+	Crosstie,
+	Event,
+	Exec,
+	Id,
+	Piece,
+	Remembered,
+	RememberInput,
+	Standing,
+	State,
+	Tie,
+} from "./types.ts";
 import {
 	around,
 	changePairs,
@@ -29,9 +41,6 @@ import {
 	taskNode,
 	weave,
 } from "./web.ts";
-
-/** An event before the log gives it its id. */
-type Fresh = Event extends infer E ? (E extends Event ? Omit<E, "id"> : never) : never;
 
 const PROOF_TIME = 120_000;
 const PROOF_OUTPUT = 4000;
@@ -120,7 +129,7 @@ class Memory implements Crosstie {
 		return this.#stand(await this.#log.events(), await this.#commit(at));
 	}
 	async #stand(events: readonly Event[], at?: string): Promise<Standing[]> {
-		const standings = await this.#standing.at([...events], at);
+		const standings = await this.#standing.at(events, at);
 		const outside = new Set<Id>();
 		for (const { piece } of standings) if (piece.by.trust === "outside") outside.add(piece.id);
 		if (!outside.size) return standings;
@@ -136,7 +145,7 @@ class Memory implements Crosstie {
 		return (await this.standing()).find(({ piece }) => piece.id === id)!;
 	}
 
-	remember(input: RememberInput) {
+	remember(input: RememberInput): Promise<Remembered> {
 		return this.#alone(async () => {
 			const wrong = problem(input);
 			if (wrong) throw new Error(wrong);
@@ -228,8 +237,8 @@ class Memory implements Crosstie {
 			return { status: "kept", piece, conflicts };
 		});
 	}
-	async #append<T extends Event = Event>(event: Fresh): Promise<T> {
-		const [written] = await this.#log.append([event as never]);
+	async #append<T extends Event = Event>(event: NewEvent): Promise<T> {
+		const [written] = await this.#log.append([event]);
 		return written as T;
 	}
 

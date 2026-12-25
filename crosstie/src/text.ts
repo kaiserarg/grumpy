@@ -117,7 +117,8 @@ export const said = (piece: Pick<Piece, "claim" | "kind" | "slot"> & { ties: { p
 
 // "Using jsdom" as a failure and as a how-to are opposites, and a question claims nothing.
 const voice = (kind: Kind) => (kind === "failed" || kind === "question" ? kind : "says");
-const apart = (a: Said, b: Said) => a.paths.size > 0 && b.paths.size > 0 && a.paths.isDisjointFrom(b.paths);
+const meet = (a: Said, b: Said) => [...a.paths].some((path) => b.paths.has(path));
+const apart = (a: Said, b: Said) => a.paths.size > 0 && b.paths.size > 0 && !meet(a, b);
 
 /**
  * Whether `fresh` says nothing that `old` doesn't. Losing something new is worse than keeping something twice, so
@@ -148,7 +149,7 @@ export function clashes(fresh: Said, old: Said): boolean {
 	const extraA = onlyA.filter((i) => !turns(a[i]!));
 	const extraB = onlyB.filter((i) => !turns(b[i]!));
 	const alike = (plainA + plainB - extraA.length - extraB.length) / Math.max(1, plainA + plainB);
-	const near = !fresh.paths.isDisjointFrom(old.paths) ? 0.6 : 0.7;
+	const near = meet(fresh, old) ? 0.6 : 0.7;
 	const denies = (list: string[]) => list.filter((w) => w === "not").length % 2;
 	const flipped = denies(a) !== denies(b);
 	if (voice(fresh.kind) !== voice(old.kind)) return alike >= near && !flipped;
