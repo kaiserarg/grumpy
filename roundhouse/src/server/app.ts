@@ -21,6 +21,10 @@ export function app(hub: Hub) {
 					imgSrc: ["'self'", "data:", "blob:"],
 					styleSrc: ["'self'", "'unsafe-inline'"],
 					frameAncestors: ["'none'"],
+					// The default doesn't stand in for these.
+					baseUri: ["'none'"],
+					formAction: ["'self'"],
+					objectSrc: ["'none'"],
 				},
 			}),
 		)

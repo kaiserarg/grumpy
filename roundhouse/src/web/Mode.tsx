@@ -14,7 +14,7 @@ const notes: Record<Mode, string> = {
 	local: "Never leaves this machine",
 	off: "Uses exactly the model you choose",
 };
-const options = (Object.keys(modeNames) as Mode[]).map(
+export const modeOptions = (Object.keys(modeNames) as Mode[]).map(
 	(id): Option<Mode> => ({ id, label: modeNames[id], note: notes[id] }),
 );
 
@@ -27,7 +27,7 @@ export function ModePicker() {
 	const share = tightest ? (tightest.used + tightest.held) / tightest.amount : 0;
 	return (
 		<div className="mode">
-			<Select label="Mode" options={options} value={mode} onChange={change} />
+			<Select label="Mode" options={modeOptions} value={mode} onChange={change} />
 			<p aria-live="polite">{line}</p>
 			{tightest && (
 				<Link to="/usage">

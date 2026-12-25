@@ -43,7 +43,14 @@ export type Blocks = { text: string; blocks: Block[]; whole: boolean };
 
 const lex = (text: string, at: number): Block[] => {
 	const blocks: Block[] = [];
-	for (const token of markdown.lexer(text)) {
+	let tokens: Token[];
+	try {
+		tokens = markdown.lexer(text);
+	} catch {
+		// Thousands of quotes in each other are too deep for marked. As it was written, the rest can still be read.
+		tokens = [{ type: "code", raw: text, text }];
+	}
+	for (const token of tokens) {
 		blocks.push({ at, raw: token.raw, token });
 		at += token.raw.length;
 	}
@@ -72,4 +79,10 @@ export function split(text: string, before: Blocks | null, whole: boolean): Bloc
 }
 
 /** Not safe to show before DOMPurify had it. */
-export const html = (block: Block) => markdown.parser([block.token]);
+export const html = (block: Block) => {
+	try {
+		return markdown.parser([block.token]);
+	} catch {
+		return `<p>${plain(block.raw)}</p>`;
+	}
+};

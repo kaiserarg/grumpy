@@ -72,7 +72,7 @@
 	left: calc(var(--line) - 8.5px);
 	width: 17px;
 	height: 17px;
-	background: var(--look);
+	background: var(--on-blue);
 }
 .rail nav a:focus-visible {
 	outline-color: var(--on-blue);
@@ -146,7 +146,8 @@
 	}
 	.rail .count {
 		position: absolute;
-		top: 4px;
-		right: calc(50% - 26px);
+		top: 5px;
+		left: calc(50% + 12px);
+		margin: 0;
 	}
 }

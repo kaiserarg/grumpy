@@ -67,7 +67,12 @@
 	width: 220px;
 	max-width: 100%;
 }
+.settings-apart summary {
+	cursor: pointer;
+	font-weight: 560;
+}
 .settings-own {
+	margin-top: 12px;
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, auto));
 	align-items: center;

@@ -5,6 +5,7 @@ import { api, read } from "../../lib/data.ts";
 import { Button, Lamp, Meter } from "../../ui/index.tsx";
 import { act } from "./data.ts";
 import { Ask } from "./dialogs.tsx";
+import { noEngines } from "./Engines.tsx";
 
 const quiet = { autoBuild: false, autoPromote: false };
 
@@ -73,7 +74,9 @@ export function FirstEngine(props: {
 					? `The engine didn't work: ${failed.build.error}`
 					: canGet
 						? "These need an engine to run on."
-						: "These need an engine to run on. There is no ready-made one for this machine, so add and build one below."}
+						: machine && !machine.canBuild && machine.tools.every((tool) => tool.found)
+							? noEngines
+							: "These need an engine to run on. There is no ready-made one for this machine, so add and build one below."}
 			</Lamp>
 			{canGet && (
 				<Button
@@ -111,7 +114,7 @@ export function FirstEngine(props: {
 					<p>
 						The hub downloads the newest ready-made program from the project's own releases on GitHub,{" "}
 						<code>{recipe.repo.replace(/^https:\/\/|\.git$/g, "")}</code>, and runs it on this machine to
-						answer you. {recipe.about}
+						answer you. {recipe.about} This one uses: {machine.releaseWords}.
 					</p>
 					<p className="quiet">
 						New versions are shown and never used without you. To build it yourself or use a fork, choose Add
