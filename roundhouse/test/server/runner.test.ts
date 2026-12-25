@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
@@ -85,6 +85,18 @@ it("gives a server no keys from the environment", async () => {
 	expect(env).not.toHaveProperty("LLAMA_ARG_TOOLS");
 });
 
+it("stops an engine that answers without the key, as a fork may, and leaves no key behind", async () => {
+	const { hub, runner, starts, order } = await setup(["one", "two"]);
+	(await runner.borrow("one", never)).release();
+	const { args } = starts("one")[0]!;
+	expect(args.join(" ")).toContain("--cache-ram 256");
+	expect(readdirSync(runFolder(hub.home)).filter((name) => name.endsWith(".key"))).toEqual([]);
+	order("two", "open");
+	await expect(runner.borrow("two", never)).rejects.toThrow("answers without a key");
+	expect(starts("two").some(({ pid }) => alive(pid))).toBe(false);
+	expect(runner.state("two")).toMatchObject({ state: "failed" });
+});
+
 it("answers through dispatch, saying that it loads first", async () => {
 	const { hub, calls, runner, starts } = await setup();
 	const { all, last, text } = await chat(hub, "engine/one");
@@ -129,7 +141,7 @@ it("moves on to another model when this one can't start, and says why when there
 });
 
 it("starts again after one crash, and gives up after two with the reason", async () => {
-	const { runner, starts } = await setup();
+	const { hub, runner, starts } = await setup();
 	const first = await runner.borrow("one", never);
 	await ask(first, "/die").catch(() => {});
 	first.release();
@@ -142,7 +154,11 @@ it("starts again after one crash, and gives up after two with the reason", async
 	expect(runner.log("one").join("\n")).toContain("something broke");
 	await expect(runner.borrow("one", never)).rejects.toThrow("something broke");
 	expect(starts("one")).toHaveLength(2);
-	// A person can still insist.
+	// Another build is another chance, without waiting.
+	addBuild(hub, "b2");
+	hub.bus.tell("engines", "llama");
+	await until(() => runner.state("one").state === "off");
+	// A person can insist, too.
 	await runner.start("one");
 	expect(runner.state("one").state).toBe("on");
 });

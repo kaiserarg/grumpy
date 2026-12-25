@@ -8,7 +8,7 @@ import { buildFor, holdBuild } from "./builds.ts";
 import { budget, estimate, size } from "./fit.ts";
 import type { Shape } from "./gguf.ts";
 import { machine } from "./machine.ts";
-import { type LocalServer, reason, runFolder, startServer, sweep } from "./server.ts";
+import { help, type LocalServer, reason, runFolder, startServer, sweep } from "./server.ts";
 
 /** What the runner needs to know about a file. files.ts reads it from the database. */
 export type Runnable = {
@@ -48,6 +48,9 @@ type Options = {
 	tickMs?: number;
 };
 
+/** After how long without use a model leaves the memory. 0: never. */
+export const idleMinutes = (hub: Hub) => hub.db.setting("local_idle_minutes", 15);
+
 /** A second crash within this time marks the model as failed. */
 const crashWindow = 10 * 60_000;
 
@@ -59,7 +62,7 @@ export class Runner {
 	/** Every process we have, with the ones that are finishing their last answers. */
 	#all = new Set<One>();
 	#starting = new Map<string, Promise<void>>();
-	#failed = new Map<string, { why: string; at: number }>();
+	#failed = new Map<string, { why: string; at: number; build: string }>();
 	#crashed = new Map<string, number>();
 	#waiting = new Map<string, string>();
 	/** Starts happen one after another, so two can't both take the last of the memory. */
@@ -204,7 +207,7 @@ export class Runner {
 				const { signal } = await one.server.exited;
 				if (signal && this.#mayRetry(id)) continue;
 				const why = error instanceof Error ? error.message : String(error);
-				this.#failed.set(id, { why, at: Date.now() });
+				this.#failed.set(id, { why, at: Date.now(), build: one.build });
 				throw new ProviderError("unreachable", why);
 			}
 		}
@@ -237,7 +240,11 @@ export class Runner {
 				server: build.server,
 				env: { ...settings(file), ...build.env },
 				model: file.path,
-				args: ["--ctx-size", String(file.context), "--alias", file.id, ...file.args],
+				args: [
+					...["--ctx-size", String(file.context), "--alias", file.id],
+					...(await cache(file, build)),
+					...file.args,
+				],
 				folder: runFolder(this.#hub.home),
 				signal: this.#hub.closing,
 			});
@@ -266,7 +273,7 @@ export class Runner {
 			// One that ends while it loads is #load's to handle.
 			if (one.state === "on" && !this.#hub.closing.aborted) {
 				if (this.#mayRetry(id)) void this.#start(id);
-				else this.#failed.set(id, { why: reason(server.log(), ended), at: Date.now() });
+				else this.#failed.set(id, { why: reason(server.log(), ended), at: Date.now(), build: build.id });
 			}
 			this.#tell(id);
 		});
@@ -338,7 +345,7 @@ export class Runner {
 
 	/** Stops what nobody used for a while. */
 	#rest() {
-		const minutes = this.#hub.db.setting("local_idle_minutes", 15);
+		const minutes = idleMinutes(this.#hub);
 		if (!minutes) return;
 		for (const one of this.#now.values()) {
 			if (one.state === "on" && !one.uses && Date.now() - one.usedAt > minutes * 60_000) this.#retire(one);
@@ -347,6 +354,14 @@ export class Runner {
 
 	/** An engine got another build. Models that follow it move over. */
 	async #follow() {
+		for (const [id, failed] of [...this.#failed]) {
+			const file = this.#options.find(id);
+			const build = file && (await buildFor(this.#hub, file.engine, file.pinnedBuild));
+			// What went wrong was the other build's fault, or may have been.
+			if (!build || build.id === failed.build) continue;
+			this.#forgive(id);
+			this.#tell(id);
+		}
 		for (const one of [...this.#now.values()]) {
 			const build = await buildFor(this.#hub, one.file.engine, one.file.pinnedBuild);
 			if (!build || build.id === one.build || this.#now.get(one.file.id) !== one) continue;
@@ -366,12 +381,17 @@ export class Runner {
 function settings(file: Runnable): Record<string, string> {
 	const more: Record<string, string> = {};
 	const has = (flag: string) => file.args.includes(flag);
-	// Its own default keeps up to 8 GB of old prompts, and splits the context between four answers at once.
-	if (!has("--cache-ram")) more.LLAMA_ARG_CACHE_RAM = "256";
+	// Its own default splits the context between four answers at once.
 	if (!has("--parallel")) more.LLAMA_ARG_N_PARALLEL = "1";
 	else more.LLAMA_ARG_KV_UNIFIED = "1";
 	return more;
 }
+
+/** The default keeps up to 8 GB of old prompts. An argument, because forks have it without the setting's variable. */
+const cache = async (file: Runnable, build: { server: string; env: Record<string, string> }) =>
+	!file.args.includes("--cache-ram") && (await help(build.server, build.env)).includes("--cache-ram")
+		? ["--cache-ram", "256"]
+		: [];
 
 function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 	return new Promise((resolve, reject) => {

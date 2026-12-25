@@ -14,7 +14,7 @@ import { fit, goodContext, size } from "./fit.ts";
 import { BadFile, readShapeOf, type Shape } from "./gguf.ts";
 import * as hf from "./hf.ts";
 import { machine } from "./machine.ts";
-import { type Runnable, Runner } from "./runner.ts";
+import { idleMinutes, type Runnable, Runner } from "./runner.ts";
 
 export const provider = "engine";
 
@@ -105,7 +105,7 @@ export class Files {
 		};
 	}
 
-	async all(): Promise<{ machine: Machine; files: LocalFile[] }> {
+	async all(): Promise<{ machine: Machine; files: LocalFile[]; idleMinutes: number }> {
 		const on = await this.#machine();
 		const labels = new Map(
 			this.#hub.db
@@ -115,7 +115,7 @@ export class Files {
 		const files = this.#hub.db
 			.all<Row>("SELECT * FROM local_files ORDER BY created_at DESC")
 			.map((row) => this.#show(row, on, labels.get(`${provider}/${row.id}`)));
-		return { machine: on, files };
+		return { machine: on, files, idleMinutes: idleMinutes(this.#hub) };
 	}
 
 	async one(id: string): Promise<LocalFile> {
