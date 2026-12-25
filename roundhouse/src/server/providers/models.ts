@@ -121,5 +121,6 @@ export function target(hub: Hub, model: Model): Target & { protocol: "anthropic"
 		key: row.key_sealed ? hub.secrets.open(row.key_sealed, `provider:${row.id}`) : null,
 		name: model.name,
 		local: !!row.local,
+		maxOutput: model.maxOutput,
 	};
 }
