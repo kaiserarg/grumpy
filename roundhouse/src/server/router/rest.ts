@@ -29,7 +29,8 @@ const longest = 15 * 60_000;
 /** Call when a model failed: it rests until the provider said to come back, or twice as long as the last time. */
 export function failed(hub: Hub, model: { id: string; provider: string }, problem: unknown) {
 	const code = problem instanceof ProviderError ? problem.code : "unknown";
-	const whose = blame[code];
+	// Each model on our own engines has a server of its own, so one that is down says nothing about the others.
+	const whose = blame[code] && model.provider === "engine" ? "model" : blame[code];
 	if (!whose) return;
 	const key = whose === "provider" ? `provider:${model.provider}` : model.id;
 	const now = hub.now().getTime();

@@ -1,11 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { transformJSONSchema } from "@anthropic-ai/sdk/lib/transform-json-schema";
-import type { Effort, Message, Part, Stop, Usage } from "../../shared/llm.ts";
+import { Stream } from "@anthropic-ai/sdk/streaming";
+import type { Effort, Message, Part, Raw, Stop, Usage } from "../../shared/llm.ts";
 import {
 	type Adapter,
 	type AdapterEvent,
 	type Billed,
 	type Call,
+	hubMark,
 	type Limit,
 	ProviderError,
 	type Target,
@@ -430,6 +432,113 @@ function toMessage(answer: Beta, stop: Stop, target: Target): Message {
 	return { role: "assistant", content };
 }
 
+/** The body as it came, but for the model's name, and for thinking that the hub wrote itself, which has no real signature. */
+function rawBody(target: Target, { body }: Raw): Record<string, unknown> {
+	const ours = (block: unknown) => {
+		const { type, signature } = (block ?? {}) as { type?: unknown; signature?: unknown };
+		return type === "thinking" && typeof signature === "string" && signature.startsWith(hubMark);
+	};
+	const messages = Array.isArray(body.messages)
+		? body.messages.flatMap((message) => {
+				if (!Array.isArray(message?.content) || !message.content.some(ours)) return [message];
+				const content = message.content.filter((block: unknown) => !ours(block));
+				return content.length ? [{ ...message, content }] : [];
+			})
+		: body.messages;
+	return { ...body, model: target.name, messages };
+}
+
+/** What a refusal in the provider's own words has to say for itself. */
+function withRaw(problem: ProviderError, status: number, body: unknown, headers?: Headers) {
+	const kept = ["retry-after", "x-should-retry", "request-id"].flatMap((name) => {
+		const value = headers?.get(name);
+		return value ? [[name, value]] : [];
+	});
+	problem.raw = { status, body: JSON.stringify(body), headers: Object.fromEntries(kept) };
+	return problem;
+}
+
+/** Passes a request and its answer on untouched, and only reads along to know what it cost. */
+async function* passOn(target: Target, { signal }: Call, raw: Raw): AsyncGenerator<AdapterEvent> {
+	const client = clientFor(target);
+	let answer: Beta | undefined;
+	try {
+		const response = await client
+			.post("/v1/messages?beta=true", { body: rawBody(target, raw), headers: raw.headers, signal })
+			.asResponse();
+		const limits = limitsOf(response.headers);
+		if (limits.length) yield { type: "limits", limits };
+		if (response.headers.get("content-type")?.includes("json")) {
+			const data = await response.text();
+			answer = JSON.parse(data) as Beta;
+			yield { type: "raw", data };
+		} else
+			for await (const { event, data } of Stream.rawEvents(response)) {
+				const told = JSON.parse(data) as
+					| Anthropic.Beta.BetaRawMessageStreamEvent
+					| { type: "ping" }
+					| { type: "error"; error: { type: string; message: string } };
+				if (told.type === "error") {
+					const { type, message } = told.error;
+					const code = type === "overloaded_error" || type === "rate_limit_error" ? type : null;
+					throw withRaw(
+						new ProviderError(
+							code === "overloaded_error" ? "overloaded" : code ? "rate_limit" : "unknown",
+							message,
+						),
+						code === "overloaded_error" ? 529 : code ? 429 : 500,
+						told,
+					);
+				}
+				if (told.type === "message_start") answer = { ...told.message, content: [] };
+				else if (told.type === "content_block_start") answer?.content.push(told.content_block);
+				else if (told.type === "message_delta" && answer) {
+					answer.stop_reason = told.delta.stop_reason;
+					answer.stop_details = told.delta.stop_details;
+					const counted = Object.entries(told.usage).filter(([, value]) => value !== null);
+					answer.usage = { ...answer.usage, ...Object.fromEntries(counted) };
+				}
+				yield { type: "raw", event, data };
+			}
+		signal.throwIfAborted();
+		if (!answer?.stop_reason)
+			throw new ProviderError("unknown", "The provider hung up before the answer was finished.");
+		const billed = billedOf(answer, target.name);
+		yield {
+			type: "done",
+			stop: stops[answer.stop_reason] ?? "end",
+			message: { role: "assistant", content: [] },
+			usage: billed.at(-1)!.usage,
+			billed,
+		};
+	} catch (error) {
+		const refused = error instanceof Anthropic.APIError && error.status && error.headers ? error : undefined;
+		if (refused) {
+			const limits = limitsOf(refused.headers!);
+			if (limits.length) yield { type: "limits", limits };
+		}
+		const problem = signal.aborted ? new ProviderError("stopped", "Stopped.") : toProblem(error);
+		if (refused?.error) withRaw(problem, refused.status!, refused.error, refused.headers);
+		if (answer) problem.billed = [{ name: target.name, usage: toUsage(answer.usage) }];
+		throw problem;
+	}
+}
+
+async function count(target: Target, raw: Raw, signal: AbortSignal): Promise<number> {
+	try {
+		const counted = await clientFor(target).post<{ input_tokens: number }>(
+			"/v1/messages/count_tokens?beta=true",
+			{ body: rawBody(target, raw), headers: raw.headers, signal },
+		);
+		return counted.input_tokens;
+	} catch (error) {
+		const problem = toProblem(error);
+		if (error instanceof Anthropic.APIError && error.status && error.error)
+			withRaw(problem, error.status, error.error, error.headers);
+		throw problem;
+	}
+}
+
 async function* stream(target: Target, call: Call, official: boolean): AsyncGenerator<AdapterEvent> {
 	const client = clientFor(target);
 	const body = toBody(target, call, official);
@@ -519,8 +628,11 @@ async function list(target: Omit<Target, "name">, signal: AbortSignal) {
 export const anthropicAdapter = (
 	official = (baseUrl: string) => new URL(baseUrl).hostname === "api.anthropic.com",
 ): Adapter => ({
-	stream: (target, call) => stream(target, call, official(target.baseUrl)),
+	stream: (target, call) =>
+		call.raw ? passOn(target, call, call.raw) : stream(target, call, official(target.baseUrl)),
 	list,
+	takes: (_target, raw) => raw.protocol === "anthropic" && raw.path === "/messages",
+	count,
 });
 
 export const anthropic = anthropicAdapter();

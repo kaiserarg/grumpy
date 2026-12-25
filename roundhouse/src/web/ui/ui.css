@@ -80,6 +80,7 @@
 	align-content: start;
 }
 .field > label,
+.field > .react-aria-Label,
 .field > .label {
 	font-size: 13px;
 	font-weight: 600;
