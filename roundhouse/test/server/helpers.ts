@@ -22,6 +22,7 @@ export function testHub(
 		adapters: { openai: adapter, anthropic: adapter },
 		workers: options.workers,
 		now: options.now,
+		random: () => 0.5,
 	});
 	onTestFinished(async () => {
 		await hub.close();
