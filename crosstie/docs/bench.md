@@ -46,7 +46,7 @@ The rules were made on fastify and flask with the first questions. hono and clic
 | First recall in a new process                |     5107 (4066) |    580 (338) |   3025 (2307) |   442 (364) |
 | The same, after a new commit                 |     3857 (2881) |   1192 (678) |   3040 (2404) |  1091 (781) |
 | Again                                        |       364 (231) |    266 (119) |     227 (143) |    205 (63) |
-| On another commit, the middle one of five    |     3015 (2243) |    404 (237) |   2579 (1852) |   376 (188) |
+| On another commit, the median of five        |     3015 (2243) |    404 (224) |   2579 (1852) |   376 (188) |
 
 We aimed at 100 ms for the first recall and 300 ms for another commit. The first is missed by far, the second narrowly on this machine. We haven't measured on a quiet one.
 
