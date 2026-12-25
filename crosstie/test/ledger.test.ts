@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import { canonical, idOf, type NewEvent } from "../src/events.ts";
@@ -125,6 +125,21 @@ test("clones and worktrees are one repository, folders of the same name are two 
 	expect(await other.events()).toEqual([]);
 	await other.append([fact("elsewhere")]);
 	expect([second.project, other.project]).toEqual(["shop", "shop-2"]);
+});
+
+test("two folders of one name that are opened before either writes stay two projects", async () => {
+	const roots = [join(temp(), "web"), join(temp(), "web")];
+	for (const root of roots) {
+		mkdirSync(root);
+		sh(root, "init", "-q");
+	}
+	const [one, two] = [await open(roots[0]!), await open(roots[1]!)];
+	await one!.append([fact("The first is blue.")]);
+	await two!.append([fact("The second is red.")]);
+	expect(claims(await one!.events())).toEqual(["The first is blue."]);
+	expect(claims(await two!.events())).toEqual(["The second is red."]);
+	expect(two!.repos()).toHaveLength(1);
+	expect(two!.project).not.toBe(one!.project);
 });
 
 test("a repository keeps its memory when it gets a remote, and clones made after that share it", async () => {

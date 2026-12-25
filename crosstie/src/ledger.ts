@@ -177,6 +177,8 @@ export class Ledger {
 	#ensure(): number {
 		const there = this.#project();
 		if (there) return there.id;
+		// Another folder of that name may have become a project since we were opened, and isn't ours.
+		if (this.repo) this.#name = free(this.#db, this.repo.name);
 		this.#db.prepare("INSERT OR IGNORE INTO projects (name) VALUES (?)").run(this.#name);
 		const { id } = this.#db.prepare("SELECT id FROM projects WHERE name = ?").get(this.#name) as {
 			id: number;
