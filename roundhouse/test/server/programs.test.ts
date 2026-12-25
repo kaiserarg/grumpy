@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
@@ -370,6 +371,31 @@ test("Codex: items become steps, with real diffs, and a message is heard in the 
 	expect(calls()[1]!.args.slice(-3)).toEqual(["resume", "th1", "-"]);
 	expect(readFileSync(`${run.worktree}-p2`, "utf8").trim()).toBe("Also the door.");
 	for (const n of [1, 2]) rmSync(`${run.worktree}-p${n}`);
+});
+
+test("Codex: what it chose by itself gets its price from its log, when that may be read", async () => {
+	const home = folder();
+	vi.stubEnv("CODEX_HOME", home);
+	mkdirSync(join(home, "sessions"));
+	program(
+		"codex",
+		"0.150.0",
+		`await rest();
+		const line = (type, payload) => JSON.stringify({ timestamp: new Date(Date.now() + 1000).toISOString(), type, payload }) + "\\n";
+		const used = { input_tokens: 1000000, cached_input_tokens: 0, output_tokens: 0 };
+		fs.writeFileSync(join(process.env.CODEX_HOME, "sessions", "rollout-1.jsonl"),
+			line("session_meta", { id: "th9", cwd: process.cwd() }) + line("turn_context", { model: "gpt-6.1-sol" })
+			+ line("event_msg", { type: "token_count", info: { total_token_usage: used, last_token_usage: used } }));
+		print({ type: "thread.started", thread_id: "th9" });
+		print({ type: "item.completed", item: { id: "i1", type: "agent_message", text: "Done" } });
+		print({ type: "turn.completed", usage: used });`,
+	);
+	const { hub, work, of } = assigned();
+	hub.db.set("logs", { codex: true });
+	expect(await work(codex).done).toEqual({ result: "done", summary: "Done" });
+	// A million tokens in one prompt, at the price for long ones.
+	expect(of("usage")).toEqual([{ type: "usage", tokens: 1_000_000, cost: 4, unpriced: false }]);
+	expect(of("model")).toEqual([{ type: "model", model: "openai/gpt-6.1-sol" }]);
 });
 
 test("Codex: stays in its sandbox, and has the network only when the project does", () => {

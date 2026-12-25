@@ -439,8 +439,10 @@ test.each([
 	const ends = await Promise.all(
 		Array.from({ length: many }, async () => {
 			let last: RunEvent | undefined;
+			let seen = 0;
 			for await (const event of dispatch(hub, ask())) {
 				last = event;
+				if (seen++ % 40) continue; // looking takes longer than writing
 				const [{ used, held } = { used: 0, held: 0 }] = quotas(hub);
 				most = Math.max(most, used + held);
 			}

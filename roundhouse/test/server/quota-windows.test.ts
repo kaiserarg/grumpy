@@ -196,3 +196,46 @@ test("says when on the person's clock", () => {
 	expect(say("2026-12-28T08:00Z")).toBe("Monday at 09:00");
 	expect(say("2027-01-31T23:00Z")).toBe("1 February at 00:00");
 });
+
+test("in every kind of zone, windows follow each other without a gap or an overlap", () => {
+	// Half-hour changes, quarter hours, a day that never was (Apia, 30 December 2011), changes at midnight.
+	const zones = [
+		"UTC",
+		"Europe/Stockholm",
+		"America/New_York",
+		"America/St_Johns",
+		"America/Havana",
+		"America/Santiago",
+		"Asia/Kolkata",
+		"Asia/Kathmandu",
+		"Asia/Tehran",
+		"Australia/Lord_Howe",
+		"Pacific/Chatham",
+		"Pacific/Apia",
+		"Pacific/Kiritimati",
+	];
+	const hours = { day: [22, 49], week: [143, 170], month: [27 * 24, 31 * 24 + 25] } as const;
+	let seed = 11;
+	const next = (below: number) => {
+		seed = (seed * 48_271) % 2_147_483_647;
+		return Math.floor((seed / 2_147_483_647) * below);
+	};
+	const from = at("2011-01-01T00:00Z");
+	const moment = () => from + next(20 * 365 * 24 * 60) * 60_000;
+	for (let round = 0; round < 3000; round++) {
+		const zone = zones[next(zones.length)]!;
+		const span = (["day", "week", "month"] as const)[next(3)]!;
+		const now = moment();
+		const anchor = next(2) ? moment() : null;
+		const why = `${span} at ${iso(now)} in ${zone}, reset ${iso(anchor)}`;
+		const { start, end } = windowAt(span, anchor, now, zone);
+		expect(start, why).toBeLessThanOrEqual(now);
+		expect(end!, why).toBeGreaterThan(now);
+		expect(windowAt(span, anchor, start, zone), why).toEqual({ start, end });
+		expect(windowAt(span, anchor, end! - 1, zone), why).toEqual({ start, end });
+		expect(windowAt(span, anchor, end!, zone).start, why).toBe(end);
+		const long = (end! - start) / 3_600_000;
+		expect(long, why).toBeGreaterThanOrEqual(hours[span][0]);
+		expect(long, why).toBeLessThanOrEqual(hours[span][1]);
+	}
+});

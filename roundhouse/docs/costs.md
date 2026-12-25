@@ -23,3 +23,11 @@ It can still be passed by:
 - thinking that a provider doesn't show while it happens. Such an answer is never allowed more than all that was left when it started, so this takes several at once;
 - requests an app sends through `/v1` for a model by name. They go on as they came, with the length the app asked for, and only what is visible in them is counted on the way;
 - web searches the provider runs.
+
+## What counts once
+
+- **Claude Code pointed at the hub**, while its logs are read too: the hub keeps the id each answer had, and the same id in a log isn't added again, whichever comes first.
+- **Codex pointed at the hub**: its logs hold no such ids, so a session whose provider is called `roundhouse`, the name Settings gives it, is left out. Under another name it counts twice.
+- **A task that Codex works on** has the model and price from Codex's log when the hub may read it. Otherwise, with the model left to Codex, its cost shows as unknown.
+
+A day, week or month follows the clock of the time zone in Settings, also when clocks change. A day on the chart is the same day a limit counts.

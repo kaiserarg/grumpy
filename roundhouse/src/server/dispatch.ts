@@ -58,6 +58,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 		let wrote = false;
 		let written = 0;
 		let sent = false;
+		let answer = request.answer;
 		let finished = false;
 		const held = hold(hub, request, model, decision);
 		if ("out" in held) {
@@ -94,6 +95,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 					totalMs: Math.round(performance.now() - started),
 					status,
 					error,
+					answer,
 				}),
 			);
 		};
@@ -183,7 +185,10 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 					return;
 				}
 				wrote = true;
-				if (event.type === "raw") written += event.wrote ?? 0;
+				if (event.type === "raw") {
+					written += event.wrote ?? 0;
+					answer = event.id ?? answer;
+				}
 				if (event.type === "text" || event.type === "thinking") written += sizeOf(event.text);
 				else if (event.type === "tool_call") written += JSON.stringify(event.args ?? null).length;
 				// A tool call, or an answer in a format, comes whole when it is finished. Stopping then saves nothing.

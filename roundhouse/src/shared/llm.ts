@@ -101,6 +101,8 @@ export type RunRequest = {
 	 */
 	thread?: string;
 	who: Who;
+	/** The id the answer gets, when the app that asked is told one. A `raw` answer brings its own. */
+	answer?: string;
 	/** `messages` and the rest still say the same, for the choice, the limits and other models. */
 	raw?: Raw;
 	signal?: AbortSignal;

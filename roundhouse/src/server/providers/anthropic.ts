@@ -518,7 +518,7 @@ async function* passOn(target: Target, { signal }: Call, raw: Raw): AsyncGenerat
 		if (response.headers.get("content-type")?.includes("json")) {
 			const data = await response.text();
 			answer = JSON.parse(data) as Beta;
-			yield { type: "raw", data };
+			yield { type: "raw", data, id: answer.id };
 		} else
 			for await (const { event, data } of Stream.rawEvents(response)) {
 				const told = JSON.parse(data) as
@@ -545,7 +545,8 @@ async function* passOn(target: Target, { signal }: Call, raw: Raw): AsyncGenerat
 					const counted = Object.entries(told.usage).filter(([, value]) => value !== null);
 					answer.usage = { ...answer.usage, ...Object.fromEntries(counted) };
 				}
-				yield { type: "raw", event, data, wrote: wroteIn(told) };
+				const id = told.type === "message_start" ? { id: told.message.id } : {};
+				yield { type: "raw", event, data, wrote: wroteIn(told), ...id };
 			}
 		signal.throwIfAborted();
 		if (!answer?.stop_reason)

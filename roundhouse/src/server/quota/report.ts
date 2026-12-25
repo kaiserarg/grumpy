@@ -41,7 +41,22 @@ function edgesOf(hub: Hub, range: Range): number[] {
 	while (edges.length <= count) edges.unshift(windowAt(unit, null, edges[0]! - 1, zone).start);
 	return edges;
 }
-const hourOf = (at: number) => new Date(at).toISOString().slice(0, 13);
+const iso = (at: number) => new Date(at).toISOString();
+/**
+ * What was used between two moments, in rows like those of usage_hours. Where midnight isn't on a whole hour, as in
+ * India, the pieces of an hour at both ends come from the ledger, so a day here is the same day a limit counts.
+ */
+const between = `(
+	SELECT source, provider, model, who_type, who_id, project, requests, failed, input, output, cache_read,
+		cache_write, cost, paid_cost, unpriced FROM usage_hours WHERE hour >= ? AND hour < ?
+	UNION ALL
+	SELECT source, provider, model, who_type, iif(who_type = 'app', who_id, ''), coalesce(project, ''),
+		status <> 'error', status = 'error', input, output, cache_read, cache_write, cost, cost * paid, unpriced
+	FROM ledger WHERE (at >= ? AND at < ?) OR (at >= ? AND at < ?))`;
+function ends(from: number, to: number): string[] {
+	const [first, last] = [Math.ceil(from / HOUR) * HOUR, Math.floor(to / HOUR) * HOUR];
+	return [iso(first).slice(0, 13), iso(last).slice(0, 13), iso(from), iso(first), iso(last), iso(to)];
+}
 
 const measures: Record<Measure, string> = {
 	paid: "paid_cost",
@@ -81,13 +96,11 @@ export function overTime(hub: Hub, range: Range, by: By, measure: Measure): Usag
 	const edges = edgesOf(hub, range);
 	const starts = edges.slice(0, -1);
 	const sums = new Map<string, number[]>();
-	// One sum for each column. In a zone that is half an hour off, the hour around midnight goes to the later day.
 	for (const [column, start] of starts.entries())
 		for (const { key, n } of hub.db.all<{ key: string; n: number }>(
-			`SELECT ${keys[by]} AS key, total(${measures[measure]}) AS n FROM usage_hours
-			WHERE hour >= ? AND hour < ? GROUP BY key HAVING n > 0`,
-			hourOf(start),
-			hourOf(edges[column + 1]!),
+			`SELECT ${keys[by]} AS key, total(${measures[measure]}) AS n FROM ${between}
+			GROUP BY key HAVING n > 0`,
+			...ends(start, edges[column + 1]!),
 		)) {
 			let values = sums.get(key);
 			if (!values) {
@@ -116,12 +129,13 @@ export function overTime(hub: Hub, range: Range, by: By, measure: Measure): Usag
 }
 
 export function totals(hub: Hub, range: Range): Totals {
+	const edges = edgesOf(hub, range);
 	return hub.db.get<Totals>(
 		`SELECT total(paid_cost) AS paid, total(cost - paid_cost) AS covered, total(input + cache_write) AS input,
 			total(output) AS output, total(cache_read) AS cached, total(requests) AS requests, total(failed) AS failed,
 			total(unpriced) AS unpriced
-		FROM usage_hours WHERE hour >= ?`,
-		hourOf(edgesOf(hub, range)[0]!),
+		FROM ${between}`,
+		...ends(edges[0]!, edges.at(-1)!),
 	)!;
 }
 

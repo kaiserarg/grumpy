@@ -44,8 +44,8 @@ export type AdapterEvent =
 	| { type: "text"; text: string }
 	| { type: "thinking"; text: string }
 	| { type: "tool_call"; id: string; name: string; args: unknown }
-	/** `wrote`: how many characters of the answer are in it, as far as they can be seen. */
-	| { type: "raw"; event?: string | null; data: string; wrote?: number }
+	/** `wrote`: how many characters of the answer are in it, as far as they can be seen. `id`: the answer's, once. */
+	| { type: "raw"; event?: string | null; data: string; wrote?: number; id?: string }
 	| { type: "limits"; limits: Limit[] }
 	/** Exactly one, last. Failures are thrown as ProviderError instead. */
 	| {

@@ -187,9 +187,18 @@ async function logsIn(folder: string): Promise<string[]> {
 	return out.sort();
 }
 
-type Row = { ref: string; at: string; model: string; session: string; folder: string; used: Usage };
+/** `answer`: the id it came under, when the log says it. */
+type Row = {
+	ref: string;
+	answer?: string;
+	at: string;
+	model: string;
+	session: string;
+	folder: string;
+	used: Usage;
+};
 type Priced = (model: string, used: Usage) => Cost;
-type State = { model?: string; folder?: string; totals?: Usage };
+type State = { model?: string; folder?: string; totals?: Usage; ours?: boolean };
 type Where = { state: State; thread: string | null; root: string | null };
 
 async function readFile(
@@ -320,6 +329,8 @@ function add(hub: Hub, source: LogSource, row: Row, price: Priced, project: stri
 		);
 		return;
 	}
+	// It went through the hub, so it is in the ledger already, and with what was really paid.
+	if (row.answer && hub.db.get("SELECT 1 FROM ledger WHERE answer = ? LIMIT 1", row.answer)) return;
 	const { cost, unpriced } = price(row.model, used);
 	hub.db.run(
 		`INSERT INTO ledger (at, source, source_ref, model, provider, who_type, who_id, project,
@@ -398,6 +409,7 @@ function claudeLine(line: Buffer): Row | null {
 	return {
 		// A session that is continued or forked copies its messages into a new file, with the same ids.
 		ref: `${id}:${text(entry.requestId)}`,
+		answer: id,
 		at,
 		model,
 		session: text(entry.sessionId),
@@ -413,6 +425,8 @@ function codexLine(line: Buffer, where: Where, hub: Hub): Row | null {
 		const meta = object(parse(line).payload);
 		where.thread = text(meta.id) || null;
 		state.folder = text(meta.cwd) || state.folder;
+		// Codex notes no ids of answers, but where it sent the session. This is the name Settings gives the hub.
+		state.ours = text(meta.model_provider) === "roundhouse";
 		const parent = text(meta.forked_from_id);
 		where.root = parent
 			? (hub.db.get<{ root: string | null }>("SELECT root FROM log_files WHERE thread = ? LIMIT 1", parent)
@@ -426,7 +440,7 @@ function codexLine(line: Buffer, where: Where, hub: Hub): Row | null {
 		state.folder = text(context.cwd) || state.folder;
 		return null;
 	}
-	if (!line.includes('"token_count"')) return null;
+	if (state.ours || !line.includes('"token_count"')) return null;
 	const entry = parse(line);
 	const payload = object(entry.payload);
 	const info = object(payload.info);
