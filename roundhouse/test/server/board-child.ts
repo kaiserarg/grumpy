@@ -17,7 +17,11 @@ const worker: Worker = {
 			return { done: new Promise(() => {}), stop: async () => {}, message: () => {} };
 		}
 		writeFileSync(join(run.worktree, "rest.txt"), "rest");
-		return { done: Promise.resolve({ result: "done", summary: "" }), stop: async () => {}, message: () => {} };
+		return {
+			done: Promise.resolve({ result: "done", summary: "" }),
+			stop: async () => {},
+			message: () => {},
+		};
 	},
 };
 const hub = openHub({ home, workers: { hub: worker } });
@@ -25,7 +29,10 @@ if (!projects(hub).length) {
 	const project = addProject(hub, path, { target: "main", agents: 1, review: false });
 	addTask(hub, project.id, { title: "Survive" });
 }
-hub.db.run("UPDATE projects SET checks = ?", mode === "check" ? "echo CHECKING; sleep 60" : "test -f half.txt");
+hub.db.run(
+	"UPDATE projects SET checks = ?",
+	mode === "check" ? "echo CHECKING; sleep 60" : "test -f half.txt",
+);
 hub.bus.listen(({ topic, data }) => {
 	if (topic === "landings" && (data as { text?: string }).text === "CHECKING\n") console.log("CHECKING");
 	if (topic === "tasks" && hub.db.get("SELECT 1 FROM tasks WHERE state = 'landed'")) console.log("LANDED");

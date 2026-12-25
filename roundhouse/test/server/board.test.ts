@@ -6,7 +6,16 @@ import { setTimeout as wait } from "node:timers/promises";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { boardOf } from "../../src/server/board/board.ts";
 import { proposed } from "../../src/server/board/split.ts";
-import type { Diff, Look, Project, ProjectPatch, Proposed, StepRow, Task, TaskDetail } from "../../src/shared/board.ts";
+import type {
+	Diff,
+	Look,
+	Project,
+	ProjectPatch,
+	Proposed,
+	StepRow,
+	Task,
+	TaskDetail,
+} from "../../src/shared/board.ts";
 import { fakeWorker, put, repo, sh, until } from "./board.ts";
 import { addModel, testApp } from "./helpers.ts";
 
@@ -33,6 +42,7 @@ async function setup(act: Act, edit: ProjectPatch = {}, files?: Record<string, s
 	const reaches = (number: number, state: string) =>
 		until(`#${number} is ${state}`, async () => {
 			const now = await task(number);
+			if (state !== "stuck" && now.stuck) throw new Error(`#${number} is stuck: ${now.stuck}`);
 			return (state === "stuck" ? now.stuck : now.state === state) ? now : null;
 		});
 	const board = boardOf(app.hub);

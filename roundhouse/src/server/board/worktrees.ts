@@ -171,12 +171,14 @@ export async function commitAll(tree: Tree, message: string, agent: string): Pro
 	if ((await conflicts(tree)).length) return false;
 	await git(["add", "--all"], { in: tree });
 	// A repository inside this one would become a link to a commit nobody else has.
-	const links = (await git(["diff", "--cached", "--raw", "--no-renames", "--ignore-submodules=none", "-z", "HEAD"], { in: tree })).split(
-		"\0",
-	);
+	const links = (
+		await git(["diff", "--cached", "--raw", "--no-renames", "--ignore-submodules=none", "-z", "HEAD"], {
+			in: tree,
+		})
+	).split("\0");
 	for (let index = 0; index + 1 < links.length; index += 2) {
 		if (links[index]!.startsWith(":000000 160000")) {
-			await git(["rm", "--cached", "--quiet", "--", `:(top,literal)${links[index + 1]}`], { in: tree });
+			await git(["update-index", "--force-remove", "--", links[index + 1]!], { in: tree });
 		}
 	}
 	const changed = (await gitCode(["diff", "--cached", "--quiet", "HEAD"], { in: tree, ok: [1] })).code === 1;
