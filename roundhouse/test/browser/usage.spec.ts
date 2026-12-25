@@ -5,18 +5,18 @@ test("a limit can be added, says what it will do, and comes back after it was re
 	await page.goto("/usage");
 	await page.getByRole("button", { name: "Add a limit" }).click();
 	await page.getByRole("menuitem", { name: /^Monthly budget/ }).click();
-	const dialog = page.getByRole("dialog");
+	const dialog = page.locator(".dialog");
 	const add = dialog.getByRole("button", { name: "Add limit" });
 	await expect(add).toBeDisabled();
 	await dialog.getByLabel(/^Amount/).fill("1,250");
 	await dialog.getByLabel("Name").fill("Test budget");
 	await expect(dialog).toContainText(
-		"When you have used $1250 in a month, requests stop, except to models that cost nothing. It starts again on the 1st.",
+		"When you have used $1,250 in a month, requests stop, except to models that cost nothing. It starts again on the 1st.",
 	);
 	await sound(page);
 	await dialog.getByLabel(/^Amount/).press("Enter");
 	const row = page.getByRole("row", { name: /Test budget/ });
-	await expect(row).toContainText("of $1250");
+	await expect(row).toContainText("of $1,250");
 	await row.getByRole("button", { name: "Change Test budget" }).click();
 	await page.getByRole("menuitem", { name: "Remove" }).click();
 	await expect(row).toHaveCount(0);

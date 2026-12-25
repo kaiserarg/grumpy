@@ -7,19 +7,19 @@ import type { LiveEvent, Topic } from "../../shared/live.ts";
 /** The server's routes, typed: `read(api.models.$get())`. */
 export const api = hc<Api>("/api");
 
-type Answer<T> = { ok: boolean; status: number; json(): Promise<T> };
-/** What a route answers when nothing is wrong. A route's answers are a union, one for each status. */
-type Good<R extends Answer<unknown>> = Exclude<Awaited<ReturnType<R["json"]>>, { error: string }>;
+type Answer = { ok: boolean; status: number; json(): Promise<unknown> };
 
 /** Waits for an answer and gives its JSON, or throws an Error with the server's own words. */
-export async function read<R extends Answer<unknown>>(answer: Promise<R>): Promise<Good<R>> {
+export async function read<A extends Answer>(
+	answer: Promise<A>,
+): Promise<Exclude<Awaited<ReturnType<A["json"]>>, { error: string }>> {
 	const got = await answer.catch(() => {
 		throw new Error("The hub isn't answering. Is it still running in its terminal?");
 	});
 	const body = await got.json().catch(() => null);
 	if (!got.ok)
 		throw new Error((body as { error?: string } | null)?.error ?? `The hub answered ${got.status}.`);
-	return body as Good<R>;
+	return body as Exclude<Awaited<ReturnType<A["json"]>>, { error: string }>;
 }
 
 export const queries = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });

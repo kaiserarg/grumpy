@@ -29,7 +29,8 @@ export function DecisionView({ decision, names }: { decision: Decision; names: R
 				</span>
 			</p>
 			{fits.length > 0 && (
-				<div className="table-wrap">
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: on a phone it scrolls sideways, and the keyboard has to as well
+				<section className="table-wrap" aria-label="Scores" tabIndex={0}>
 					<table className="table">
 						<caption className="sr">Models that could take it, best first, scored from 0 to 100</caption>
 						<thead>
@@ -68,7 +69,7 @@ export function DecisionView({ decision, names }: { decision: Decision; names: R
 							))}
 						</tbody>
 					</table>
-				</div>
+				</section>
 			)}
 			{fits.length > shown && <p className="quiet">And {fits.length - shown} more that scored lower.</p>}
 			{reasons.size > 0 && (

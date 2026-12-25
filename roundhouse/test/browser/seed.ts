@@ -1,5 +1,6 @@
 import type { Hub } from "../../src/server/hub.ts";
-import { saveModel } from "../../src/server/providers/models.ts";
+import { addKnown } from "../../src/server/providers/health.ts";
+import { editModel, saveModel } from "../../src/server/providers/models.ts";
 import { addQuota, reported } from "../../src/server/quota/quotas.ts";
 import type { Decision } from "../../src/shared/llm.ts";
 import { NewQuota } from "../../src/shared/quota.ts";
@@ -36,10 +37,52 @@ export function seed(hub: Hub) {
 	model("anthropic/claude-haiku-5-5", "Claude Haiku 5.5", 1, 0.1, 0.5, 1_000_000);
 	model("openrouter/deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash", 2, 0.1, 0.4, 1_000_000);
 	model("ollama/qwen3:1.7b", "Qwen3 1.7B", 1, 0, 0, 40_000);
+	seedModels(hub, model);
 	usage(hub);
 }
 
-/** Two months of requests, the same every time, with a plan's use beside them, and three limits. */
+/** Providers in every state, a long list with most of it off, and some answers to take speeds from. */
+function seedModels(
+	hub: Hub,
+	model: (id: string, label: string, tier: number, input: number, output: number, context: number) => void,
+) {
+	addKnown(hub);
+	hub.db.run("UPDATE providers SET enabled = 1, key_sealed = ?, health = 'bad_key' WHERE id = 'google'", "x");
+	model("google/gemini-4-neon", "Gemini 4 Neon", 3, 3, 15, 1_048_576);
+	model("anthropic/claude-sonnet-5-6", "Claude Sonnet 5.6", 2, 2, 10, 1_000_000);
+	model("openrouter/z-ai/glm-5.4", "GLM 5.4", 2, 1.4, 4.4, 1_048_576);
+	model("openrouter/x-ai/grok-4.7", "Grok 4.7", 2, 2, 6, 500_000);
+	model("ollama/qwen4:35b-a3b", "Qwen4 35B A3B", 2, 0, 0, 65_536);
+	for (let index = 1; index <= 120; index++) {
+		model(`openrouter/maker/model-${index}`, `Model ${index}`, 1, index / 100, index / 20, 128_000);
+		editModel(hub, `openrouter/maker/model-${index}`, { enabled: false });
+	}
+	const answer = (id: string, ago: number, output: number, first: number, total: number) =>
+		hub.db.run(
+			`INSERT INTO ledger (at, model, provider, who_type, who_id, kind, input, output, cost, first_ms, total_ms, status)
+			VALUES (?, ?, ?, 'chat', 'seed', 'quick', 900, ?, 0.004, ?, ?, 'ok')`,
+			new Date(hub.now().getTime() - ago * 3_600_000).toISOString(),
+			id,
+			id.split("/")[0]!,
+			output,
+			first,
+			total,
+		).id;
+	for (let index = 12; index > 0; index--)
+		answer("ollama/qwen3:1.7b", index * 7, 180, 240, 4600 + index * 20);
+	for (let index = 9; index > 0; index--) {
+		const id = answer("anthropic/claude-opus-5-6", index * 5, 640, 1100, 9800 + index * 30);
+		if (index < 8)
+			hub.db.run(
+				"INSERT INTO route_feedback (ledger, signal, weight, at) VALUES (?, ?, 1, ?)",
+				id,
+				index === 3 ? "down" : "up",
+				hub.now().toISOString(),
+			);
+	}
+}
+
+/** Two months of requests up to a few hours ago, the same whatever the day, with a plan's use beside them, and three limits. */
 function usage(hub: Hub) {
 	let last = 7;
 	const random = () => {
@@ -60,7 +103,7 @@ function usage(hub: Hub) {
 		["ollama/qwen3:1.7b", 0, 0],
 	] as const;
 	hub.db.tx(() => {
-		for (let minutes = 60 * 24 * 60; minutes > 3; minutes -= 40 + random() * 160) {
+		for (let minutes = 60 * 24 * 60; minutes > 330; minutes -= 40 + random() * 160) {
 			const at = new Date(hub.now().getTime() - minutes * 60_000).toISOString();
 			const plan = random() < 0.3;
 			const [model, dear, dearer] = models[plan ? 0 : Math.floor(random() ** 1.4 * models.length)]!;
@@ -131,8 +174,9 @@ function usage(hub: Hub) {
 		label: "Claude, week",
 		scope: { type: "source", id: "claude-code" },
 		unit: "tokens",
-		amount: 260_000,
+		amount: 180_000,
 		span: "week",
+		resetsAt: new Date(hub.now().getTime() + 60 * 3_600_000).toISOString(),
 	});
 	const reset = new Date(hub.now().getTime() + 40_000).toISOString();
 	reported(hub, "anthropic", "anthropic/claude-opus-5-6", [

@@ -209,7 +209,8 @@ export function UsageChart(props: {
 				</p>
 			</div>
 			{props.table && (
-				<div className="table-wrap">
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: on a phone it scrolls sideways, and the keyboard has to as well
+				<section className="table-wrap" aria-label="Use over time, as a table" tabIndex={0}>
 					<table className="table">
 						<thead>
 							<tr>
@@ -242,7 +243,7 @@ export function UsageChart(props: {
 								.reverse()}
 						</tbody>
 					</table>
-				</div>
+				</section>
 			)}
 		</figure>
 	);
