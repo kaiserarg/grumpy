@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect as soon, sound, test } from "./base.ts";
 import { many } from "./many.ts";
 
@@ -5,10 +6,15 @@ import { many } from "./many.ts";
 const expect = soon.configure({ timeout: 20_000 });
 
 test.describe.configure({ timeout: 90_000 });
+const picture = (page: Page) => page.locator("[data-slot=picture]");
+const pieces = (page: Page) => page.locator("[data-slot=piece]");
+const where = (page: Page) => page.locator("[data-slot=where]");
+const legend = (page: Page, state: string) => page.locator(`[data-slot=legend] [data-state=${state}]`);
+
 test.beforeEach(async ({ page }) => {
 	await page.goto("/memory/timetable");
-	await expect(page.locator(".memory-picture .light")).toHaveCount(18);
-	await expect(page.locator(".memory-legend .holds strong")).not.toHaveText("0");
+	await expect(pieces(page)).toHaveCount(18);
+	await expect(legend(page, "holds")).not.toHaveText(/^0 /);
 });
 
 for (const width of [1440, 390]) {
@@ -17,7 +23,7 @@ for (const width of [1440, 390]) {
 			await page.emulateMedia({ colorScheme });
 			await page.setViewportSize({ width, height: 900 });
 			await sound(page);
-			await page.getByRole("link", { name: "A seat is held for 10 minutes" }).click();
+			await page.getByRole("button", { name: /A seat is held for 10 minutes/ }).click();
 			await expect(page.getByText("+ export const holdMinutes = 15;")).toBeVisible();
 			await sound(page);
 		});
@@ -25,34 +31,34 @@ for (const width of [1440, 390]) {
 }
 
 test("going back along the commits brings back what was known", async ({ page }) => {
-	const undone = page.locator(".memory-legend .undone");
+	const undone = legend(page, "undone");
 	await expect(undone).toContainText("2");
-	const places = () =>
-		page.locator(".light").evaluateAll((all) => all.map((one) => one.getAttribute("style")));
+	const places = () => pieces(page).evaluateAll((all) => all.map((one) => one.getAttribute("style")));
 	const before = await places();
 	const slider = page.getByRole("slider", { name: "Commit" });
 	await slider.focus();
 	// Faster than the address can follow.
 	for (let i = 0; i < 4; i++) await slider.press("ArrowLeft");
-	await expect(page.locator(".memory-track .where")).toContainText("Move to port 9000");
+	await expect(where(page)).toContainText("Move to port 9000");
+	await expect(slider).toHaveAttribute("aria-valuetext", /Move to port 9000/);
 	await expect(undone).toHaveCount(0);
-	await expect(page.locator(".memory-track .did")).toContainText("2 learned", { timeout: 30_000 });
+	await expect(where(page)).toContainText("2 learned", { timeout: 30_000 });
 	expect(await places()).toEqual(before);
 	const changes = page.getByRole("list", { name: "What this commit changed" });
 	await expect(changes.getByRole("listitem").first()).toContainText("Learned");
-	await expect(page.locator(".light.changed")).toHaveCount(3);
+	await expect(page.locator("[data-slot=piece][data-changed]")).toHaveCount(3);
 	await page.reload();
-	await expect(page.locator(".memory-track .where")).toContainText("Move to port 9000");
+	await expect(where(page)).toContainText("Move to port 9000");
 });
 
 test("the picture by keyboard: along what rests on what, and to its reasons", async ({ page }) => {
-	const piece = (name: RegExp) => page.locator(".memory-picture").getByRole("button", { name });
+	const piece = (name: RegExp) => picture(page).getByRole("button", { name });
 	const held = piece(/^To check: A seat is held/);
 	const payment = piece(/^Shaken: The payment page/);
 	await held.focus();
 	await page.keyboard.press("ArrowRight");
 	await expect(payment).toBeFocused();
-	await expect(page.locator(".memory-note")).toContainText("It rests on");
+	await expect(page.locator("[data-slot=note]")).toContainText("It rests on");
 	await page.keyboard.press("Enter");
 	const details = page.getByRole("complementary", { name: "The chosen piece" });
 	await expect(details.getByRole("link", { name: /^A seat is held/ })).toBeVisible();
@@ -62,12 +68,12 @@ test("the picture by keyboard: along what rests on what, and to its reasons", as
 	await page.keyboard.press("Escape");
 	await expect(details).toHaveCount(0);
 	// One stop for the Tab key, however many pieces there are.
-	await expect(page.locator('.light[tabindex="0"]')).toHaveCount(1);
+	await expect(page.locator('[data-slot=piece][tabindex="0"]')).toHaveCount(1);
 });
 
 test("a chosen piece is not under what is told about it, on a phone", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	const last = page.locator(".light", { hasText: "Bookings are kept for 30 days" });
+	const last = picture(page).getByRole("button", { name: /Bookings are kept for 30 days/ });
 	await last.click();
 	const details = page.getByRole("complementary", { name: "The chosen piece" });
 	await expect(details).toBeVisible();
@@ -84,27 +90,36 @@ test("500 pieces: lamps first, a folder in words, no sideways scrolling", async 
 	for (const width of [1440, 390]) {
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto("/memory/timetable");
-		await expect(page.locator(".light")).toHaveCount(500);
-		await expect(page.locator(".light .words")).toHaveCount(0);
+		await expect(pieces(page)).toHaveCount(500);
+		await expect(picture(page).getByText(/^Piece \d+ says/)).toHaveCount(0);
 		await sound(page);
 		await page.locator('[data-id="p4"]').focus();
 		await page.keyboard.press("ArrowLeft");
-		await expect(page.locator(".memory-note")).toContainText("Piece 3 says");
+		await expect(page.locator("[data-slot=note]")).toContainText("Piece 3 says");
 		await page.getByRole("button", { name: "src/billing", exact: true }).click();
-		await expect(page.locator(".light .words").first()).toBeVisible();
-		expect(await page.locator(".light").count()).toBeLessThan(100);
+		await expect(
+			picture(page)
+				.getByText(/^Piece \d+ says/)
+				.first(),
+		).toBeVisible();
+		expect(await pieces(page).count()).toBeLessThan(100);
 		await sound(page);
 		await page.getByRole("button", { name: "Show the whole project" }).click();
-		await expect(page.locator(".light")).toHaveCount(500);
+		await expect(pieces(page)).toHaveCount(500);
 	}
 });
 
 test("search and state narrow the list", async ({ page }) => {
 	await page.getByRole("textbox", { name: "Search" }).fill("listens on port");
-	await expect(page.locator(".memory-table tbody tr")).toHaveCount(1);
+	// In the picture nothing moves: what was found stands out.
+	await expect(page.getByText("2 found")).toBeVisible();
+	await expect(page.locator("[data-slot=piece][data-near]")).toHaveCount(2);
+	await expect(pieces(page)).toHaveCount(18);
+	await page.getByRole("radio", { name: "List" }).click();
+	await expect(page.locator("tbody tr")).toHaveCount(1);
 	await page.getByRole("button", { name: /State/ }).click();
 	await page.getByRole("option", { name: /^Everything/ }).click();
-	await expect(page.locator(".memory-table tbody tr")).toHaveCount(2);
+	await expect(page.locator("tbody tr")).toHaveCount(2);
 });
 
 test("a person adds, confirms, and takes back", async ({ page }) => {
@@ -118,19 +133,19 @@ test("a person adds, confirms, and takes back", async ({ page }) => {
 	);
 	await expect(details.getByText("The same as then")).toBeVisible();
 
-	await page.getByRole("link", { name: "A seat is held for 10 minutes" }).click();
+	await page.getByRole("button", { name: /A seat is held for 10 minutes/ }).click();
 	await details.getByRole("button", { name: "Still true" }).click();
 	await expect(details.getByText("Confirmed by you")).toBeVisible();
-	await expect(page.locator(".memory-legend .check strong")).toHaveText("0");
+	await expect(legend(page, "check")).toHaveText("0 to check");
 
-	await page.getByRole("link", { name: "The database uses write-ahead" }).click();
+	await page.getByRole("button", { name: /The database uses write-ahead/ }).click();
 	await details.getByRole("button", { name: "More" }).click();
 	await page.getByRole("menuitem", { name: /^Take it back/ }).click();
 	const dialog = page.getByRole("dialog");
 	await expect(dialog.getByText("Search may read the database")).toBeVisible();
 	await dialog.getByLabel("Why?").fill("We went back to the old journal.");
 	await dialog.getByRole("button", { name: "Take back" }).click();
-	await expect(page.locator(".memory-legend .shaken strong")).toHaveText("2");
+	await expect(legend(page, "shaken")).toHaveText("2 shaken");
 });
 
 test("a project whose folder is gone says so", async ({ page }) => {
@@ -140,5 +155,5 @@ test("a project whose folder is gone says so", async ({ page }) => {
 	await sound(page);
 	// Without a name in the address, it opens on one that something is known about.
 	await page.goto("/memory");
-	await expect(page.locator(".memory-picture .light")).toHaveCount(18);
+	await expect(pieces(page)).toHaveCount(18);
 });
