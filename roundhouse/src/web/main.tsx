@@ -28,6 +28,7 @@ function Start() {
 	if (!data && !isError) return <main className="page" aria-busy="true" />;
 	return <Navigate to={data && !data.welcomed ? "/welcome" : "/chat"} replace />;
 }
+const Task = lazy(() => import("./pages/Task.tsx"));
 
 const router = createBrowserRouter([
 	{
@@ -42,6 +43,7 @@ const router = createBrowserRouter([
 						path: route.nested ? `${route.path}/*` : route.path,
 						element: <route.page />,
 					})),
+					{ path: "board/:project/:number", element: <Task /> },
 					{ path: "*", element: <Navigate to="/chat" replace /> },
 				],
 			},
