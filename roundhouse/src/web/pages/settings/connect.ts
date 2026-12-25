@@ -109,6 +109,33 @@ export const tools: Tool[] = [
 		],
 	},
 	{
+		id: "mcp",
+		label: "Board and memory (MCP)",
+		steps: (url, key) => [
+			{
+				say: "Turn on “The board and project memory” for the app above. Then, for Claude Code:",
+				code: `claude mcp add --transport http --scope user roundhouse ${url}/mcp --header "Authorization: Bearer ${key}"`,
+			},
+			{
+				say: "For Codex, add this to ~/.codex/config.toml, and set ROUNDHOUSE_KEY where you start it.",
+				code: [
+					"[mcp_servers.roundhouse]",
+					`url = "${url}/mcp"`,
+					'bearer_token_env_var = "ROUNDHOUSE_KEY"',
+				].join("\n"),
+			},
+			{
+				say: "For Cursor, add this to ~/.cursor/mcp.json.",
+				code: JSON.stringify(
+					{ mcpServers: { roundhouse: { url: `${url}/mcp`, headers: { Authorization: `Bearer ${key}` } } } },
+					null,
+					2,
+				),
+			},
+		],
+		note: "This adds tools to an agent. It doesn’t change which model the agent uses.",
+	},
+	{
 		id: "other",
 		label: "Something else",
 		steps: (url, key) => [

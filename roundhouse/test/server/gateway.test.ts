@@ -124,7 +124,7 @@ test("keys: shown once, kept as a hash, and gone when renewed or removed", async
 		private: true,
 		limit: { amount: 5, used: 0 },
 	});
-	expect(callerOf(hub, key)).toEqual({ id: made.id, name: "Editor", private: true });
+	expect(callerOf(hub, key)).toEqual({ id: made.id, name: "Editor", private: true, projects: false });
 	expect(callerOf(hub, `${key.slice(0, -1)}!`)).toBeUndefined();
 	expect(apps(hub)[0]!.usedAt).not.toBeNull();
 

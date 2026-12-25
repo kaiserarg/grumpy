@@ -8,6 +8,7 @@ import { signInPath } from "../../src/server/guard.ts";
 import { openHub } from "../../src/server/hub.ts";
 import { hash } from "../../src/server/secrets.ts";
 import { fake } from "../server/fake.ts";
+import { seedMemory } from "./memory.ts";
 import { seed } from "./seed.ts";
 
 // A key to offer on the first page. It is never used: the providers here are pretend.
@@ -31,7 +32,7 @@ serve({
 	port,
 	hostname: "127.0.0.1",
 	// Each visit to /test-sign-in is a browser of its own, with a hub of its own.
-	fetch(request) {
+	async fetch(request) {
 		if (new URL(request.url).pathname === "/test-sign-in") {
 			const { hub } = hubs[hubs.push(open()) - 1]!;
 			return new Response(null, {
@@ -49,6 +50,12 @@ serve({
 			return (its ?? hubs[0]!).fetch(request);
 		}
 		const index = /test-hub=(\d+)/.exec(request.headers.get("cookie") ?? "")?.[1] ?? 0;
-		return (hubs[Number(index)] ?? hubs[0]!).fetch(request);
+		const mine = hubs[Number(index)] ?? hubs[0]!;
+		// A project with a past, for who asks. The first one takes seconds to make.
+		if (new URL(request.url).pathname === "/test-memory") {
+			await seedMemory(mine.hub);
+			return new Response("ready");
+		}
+		return mine.fetch(request);
 	},
 });

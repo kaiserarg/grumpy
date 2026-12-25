@@ -14,6 +14,8 @@ export const NewApp = z
 		mode: Mode.nullable().default(null),
 		/** Only models on this machine, whatever the program asks for. */
 		private: z.boolean().default(false),
+		/** May read the board, add ideas to it and use the memory of projects, over /mcp. */
+		projects: z.boolean().default(false),
 		/** Dollars it may spend. Null: no limit of its own. */
 		limit: Limit.nullable().default(null),
 	})
@@ -25,6 +27,7 @@ export const AppChange = z
 		name: z.string().trim().min(1, "Give it a name.").max(60),
 		mode: Mode.nullable(),
 		private: z.boolean(),
+		projects: z.boolean(),
 		limit: Limit.nullable(),
 	})
 	.partial()
@@ -38,6 +41,7 @@ export type App = {
 	hint: string;
 	mode: Mode | null;
 	private: boolean;
+	projects: boolean;
 	limit: (z.infer<typeof Limit> & { used: number }) | null;
 	createdAt: string;
 	usedAt: string | null;
