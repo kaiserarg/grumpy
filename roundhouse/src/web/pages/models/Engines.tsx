@@ -255,9 +255,9 @@ function BuildRow({ build, engine, onOpen }: { build: Build; engine: Shown; onOp
 			<td>
 				{build.trial ? (
 					<>
-						{build.trial.words}{" "}
+						{build.trial.words}
 						{build.trial.answers.length > 0 && (
-							<Button small look="bare" onPress={() => onOpen({ what: "trial", build })}>
+							<Button small look="bare" className="answers" onPress={() => onOpen({ what: "trial", build })}>
 								See the answers
 							</Button>
 						)}
