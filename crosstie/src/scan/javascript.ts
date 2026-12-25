@@ -40,7 +40,8 @@ export function javascript(t: Tokens, found: Found): void {
 		if (!fresh(k)) return false;
 		const b = back(k - 1);
 		if (b < 0) return true;
-		const open = kind[b] !== WORD && kind[b] !== STRING && !/[)\]}>]/.test(text[start[b]!]!);
+		// A "!" that ends a line belongs to what is before it: value!
+		const open = kind[b] !== WORD && kind[b] !== STRING && !/[)\]}>!]/.test(text[start[b]!]!);
 		const unfinished =
 			(open && !(/[+-]/.test(text[start[b]!]!) && is(b - 1, text[start[b]!]!))) ||
 			(is(b, ">") && is(b - 1, "=")) ||
