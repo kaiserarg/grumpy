@@ -3,10 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
+import { Chats } from "../../src/server/chat/chat.ts";
 import { dispatch } from "../../src/server/dispatch.ts";
 import { localFiles } from "../../src/server/engines/index.ts";
 import { runFolder } from "../../src/server/engines/server.ts";
 import type { Hub } from "../../src/server/hub.ts";
+import type { Grown } from "../../src/shared/chat.ts";
 import type { Machine } from "../../src/shared/local.ts";
 import { addModel, collect, testApp, testHub, user } from "./helpers.ts";
 import { addBuild, alive, fakeServer, gguf, roomy, small, until } from "./local.ts";
@@ -95,6 +97,20 @@ it("answers through dispatch, saying that it loads first", async () => {
 	expect(again.all.some((event) => event.type === "waiting")).toBe(false);
 	expect(starts("one")).toHaveLength(1);
 	expect(calls[0]).toMatchObject({ provider: "engine" });
+});
+
+it("tells a conversation what it is waiting for, until the first words", async () => {
+	const { hub } = await setup();
+	const told: (string | null)[] = [];
+	hub.bus.listen((event) => {
+		if (event.topic === "answers") told.push((event.data as Grown).waiting);
+	});
+	const chats = new Chats(hub);
+	const { id } = chats.start({ text: "hi", images: [], model: "engine/one", private: true });
+	await until(() => !chats.thread(id).writing);
+	expect(told.some((one) => one?.startsWith("Starting one on this machine"))).toBe(true);
+	expect(told.at(-1)).toBe(null);
+	expect(chats.thread(id).messages[1]).toMatchObject({ state: "done", text: "one heard: hi", waiting: null });
 });
 
 it("moves on to another model when this one can't start, and says why when there is none", async () => {

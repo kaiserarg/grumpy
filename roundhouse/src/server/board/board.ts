@@ -329,6 +329,7 @@ export class Board {
 					session: before.find((one) => one.worker === name && one.session)?.session ?? null,
 					feedback: feedback || null,
 					signal,
+					say: (to, text) => this.say(project.id, agent, to, text, live.task),
 					emit,
 					beat: () => this.#beat(live.run),
 				});
