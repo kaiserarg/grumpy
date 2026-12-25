@@ -11,6 +11,7 @@ import {
 	TextField as AriaTextField,
 	type TextFieldProps as AriaTextFieldProps,
 	UNSTABLE_Toast as AriaToast,
+	UNSTABLE_ToastContent as AriaToastContent,
 	FieldError,
 	Heading,
 	Input,
@@ -106,7 +107,7 @@ export function Select<K extends string>(props: {
 			onChange={(key) => key !== null && props.onChange(key as K)}
 			placeholder={props.placeholder}
 		>
-			{!props.hideLabel && <Label>{props.label}</Label>}
+			{!props.hideLabel && <Label className="label">{props.label}</Label>}
 			<AriaButton className="button">
 				<SelectValue>
 					{({ selectedText, defaultChildren, isPlaceholder }) =>
@@ -352,7 +353,9 @@ export function Toasts() {
 		<ToastRegion queue={queue} className="toasts">
 			{({ toast }) => (
 				<AriaToast toast={toast} className="toast">
-					<span>{toast.content.text}</span>
+					<AriaToastContent>
+						<Text slot="title">{toast.content.text}</Text>
+					</AriaToastContent>
 					{toast.content.action && (
 						<Button
 							small

@@ -24,11 +24,13 @@ serve({
 	hostname: "127.0.0.1",
 	fetch: async (request) => {
 		const { pathname } = new URL(request.url);
-		// Each visit to /test-sign-in is a browser of its own.
+		// Each visit to /test-sign-in is a browser of its own. Signed in right here: only the newest link works,
+		// so two browsers starting at once would spoil each other's.
 		if (pathname === "/test-sign-in") {
-			return Response.redirect(`http://127.0.0.1:${port}${signInPath(hub)}`, 302);
+			const link = `http://127.0.0.1:${port}${signInPath(hub)}`;
+			return root.fetch(new Request(link, { headers: request.headers }));
 		}
-		// Answers when the sample project is there. It is a real repository, and that takes seconds to make.
+		// Answers when the sample project for the Memory page is there. Making it takes seconds.
 		if (pathname === "/test-ready") {
 			await remembered;
 			return new Response("ready");

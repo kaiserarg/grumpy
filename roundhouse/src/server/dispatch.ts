@@ -1,5 +1,6 @@
 import type { Decision, ErrorCode, RunEvent, RunRequest, Usage } from "../shared/llm.ts";
 import type { Model } from "../shared/model.ts";
+import { type Loan, localModels } from "./engines/index.ts";
 import type { Hub } from "./hub.ts";
 import { type Billed, ProviderError } from "./providers/adapter.ts";
 import { noticed } from "./providers/health.ts";
@@ -49,7 +50,8 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 	const signal = request.signal ? AbortSignal.any([request.signal, hub.closing]) : hub.closing;
 	for (const [index, { model: id }] of usable.entries()) {
 		const model = all.get(id)!;
-		const started = performance.now();
+		let started = performance.now();
+		let loan: Loan | undefined;
 		let firstMs: number | null = null;
 		let wrote = false;
 		let written = 0;
@@ -101,10 +103,23 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 		});
 		try {
 			const to = target(hub, model);
+			if (model.provider === "engine") {
+				const local = localModels(hub);
+				const why = local.wait(model.name);
+				if (why) yield { type: "waiting", model: id, why };
+				loan = await local.borrow(model.name, signal);
+				Object.assign(to, { baseUrl: `${loan.url}/v1`, key: loan.key });
+				// Loading happens once; the ledger's times are about the model.
+				started = performance.now();
+			}
+			const adapter = hub.adapters[to.protocol];
+			// Only to the model it was written for: another one would refuse what is meant for this one.
+			const raw =
+				request.raw && id === request.model && adapter.takes?.(to, request.raw) ? request.raw : undefined;
 			// Apps ask for more than some models can write, and providers refuse that.
 			const maxOutput =
 				request.maxOutput && Math.min(request.maxOutput, model.maxOutput ?? request.maxOutput);
-			for await (const event of hub.adapters[to.protocol].stream(to, { ...request, maxOutput, signal })) {
+			for await (const event of adapter.stream(to, { ...request, raw, maxOutput, signal })) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);
 					continue;
@@ -133,7 +148,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				}
 				wrote = true;
 				if (event.type === "text" || event.type === "thinking") written += event.text.length;
-				else written += JSON.stringify(event.args ?? null).length;
+				else if (event.type === "tool_call") written += JSON.stringify(event.args ?? null).length;
 				yield event;
 			}
 			throw new ProviderError("unknown", "The answer stopped before it was finished.");
@@ -158,9 +173,11 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				code: problem.code,
 				message: problem.message,
 				retryAt: problem.retryAt?.toISOString(),
+				raw: problem.raw,
 			};
 			return;
 		} finally {
+			loan?.release();
 			// Whoever was reading walked away in the middle.
 			if (!finished) finish("stopped", cutShort(), "Stopped.");
 		}

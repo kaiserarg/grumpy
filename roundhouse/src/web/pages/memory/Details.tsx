@@ -44,7 +44,7 @@ export function Details(props: {
 	const done = (text: string) => async () => {
 		setOpen(null);
 		say(text);
-		await props.changed();
+		await Promise.all([detail.refetch(), props.changed()]);
 	};
 	const { run } = piece.by;
 

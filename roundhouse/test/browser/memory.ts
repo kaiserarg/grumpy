@@ -1,6 +1,6 @@
 // A small project with a past, for the Memory page: branches, a merge, a revert, and what agents learned on the way.
 import { execFile, execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -53,10 +53,18 @@ export function search(day: string, limit = ${limit}) {
 export const crossings: { day: string; at: string }[] = [];
 `;
 
-/** In a process of its own, because it turns the clock back. */
-export async function seedMemory(hub: Hub): Promise<void> {
+let sample: Promise<string> | undefined;
+/** Made once, in a process of its own, because it turns the clock back. */
+async function makeSample(): Promise<string> {
 	const root = mkdtempSync(join(tmpdir(), "ferry-"));
 	await promisify(execFile)(process.execPath, [import.meta.filename, root]);
+	return root;
+}
+/** Gives a hub its own copy of the sample project. */
+export async function seedMemory(hub: Hub): Promise<void> {
+	sample ??= makeSample();
+	const root = join(mkdtempSync(join(tmpdir(), "ferry-copy-")), "ferry");
+	cpSync(await sample, root, { recursive: true });
 	hub.db.run(
 		"INSERT INTO projects (id, name, path, created_at) VALUES ('ferry', 'Ferry', ?, ?)",
 		root,

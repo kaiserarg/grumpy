@@ -71,6 +71,9 @@ export class History {
 		return history;
 	}
 
+	get size() {
+		return this.#ids.length;
+	}
 	has(commit: string) {
 		return this.#index.has(commit);
 	}

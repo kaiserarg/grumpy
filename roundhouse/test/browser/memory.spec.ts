@@ -1,8 +1,11 @@
 import { expect, sound, test } from "./base.ts";
 
 test.describe.configure({ mode: "serial", timeout: 90_000 });
-test.beforeEach(async ({ page, request }) => {
+// Before a browser signs in: only the ten newest sign-ins count, and the other tests make more meanwhile.
+test.beforeAll(async ({ request }) => {
 	await request.get("/test-ready", { timeout: 80_000 });
+});
+test.beforeEach(async ({ page }) => {
 	await page.goto("/memory/ferry");
 	await expect(page.locator(".memory-picture .light")).toHaveCount(18);
 	await expect(page.locator(".memory-legend .holds strong")).not.toHaveText("0");
