@@ -18,6 +18,7 @@
 		"@fontsource-variable/archivo": "^5.3.1",
 		"@fontsource-variable/jetbrains-mono": "^5.3.1",
 		"@hono/node-server": "^2.2.0",
+		"@modelcontextprotocol/server": "^2.6.0",
 		"@phosphor-icons/react": "^2.1.10",
 		"@tanstack/react-query": "^5.108.9",
 		"crosstie": "workspace:*",
@@ -32,6 +33,7 @@
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.1",
+		"@modelcontextprotocol/client": "^2.6.0",
 		"@playwright/test": "1.63.0",
 		"@types/react": "^19.3.4",
 		"@types/react-dom": "^19.3.0",
