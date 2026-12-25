@@ -188,3 +188,51 @@ test("engines: what is new, a trial, using a build and going back", async ({ pag
 	await sound(page);
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 });
+
+test("the first engine: one question, then it says how far it is and when it is ready", async ({ page }) => {
+	const first = page.locator(".models-first");
+	const asked: unknown[] = [];
+	let state: "none" | "building" | "failed" | "ready" = "none";
+	const real = await (await page.request.get("/api/engines")).json();
+	const [engine] = real.engines;
+	const build = { ...engine.builds[0], origin: "release", trial: null, error: null };
+	await page.route("**/api/engines", async (route) => {
+		if (route.request().method() === "POST") {
+			asked.push(route.request().postDataJSON());
+			return route.fulfill({ status: 201, json: { id: engine.id } });
+		}
+		const builds = {
+			none: [],
+			building: [{ ...build, state: "building", progress: 0.4 }],
+			failed: [{ ...build, state: "failed", error: "The download answered 503." }],
+			ready: [{ ...build, state: "ready" }],
+		}[state];
+		const now = { ...engine, canRelease: true, builds, current: state === "ready" ? build.id : null };
+		const machines = { [engine.recipe]: { ...real.machines[engine.recipe], canRelease: true } };
+		return route.fulfill({ json: { ...real, machines, engines: state === "none" ? [] : [now] } });
+	});
+	await page.route("**/api/engines/*/release", (route) => {
+		state = "building";
+		return route.fulfill({ status: 202, json: { id: build.id } });
+	});
+	await page.goto("/models");
+	await expect(first).toContainText("These need an engine to run on.");
+	await first.getByRole("button", { name: "Get the engine" }).click();
+	const dialog = page.getByRole("dialog");
+	await expect(dialog).toContainText("github.com/ggml-org/llama.cpp");
+	await sound(page);
+	await dialog.getByRole("button", { name: "Download and use it" }).click();
+	await expect(dialog).toHaveCount(0);
+	expect(asked).toEqual([{ recipe: "llama.cpp", autoBuild: false, autoPromote: false, runsItsCode: true }]);
+	await page.goto("/models");
+	await expect(first).toContainText("Downloading llama.cpp");
+	await expect(first).toContainText("40%");
+	state = "failed";
+	await page.goto("/models");
+	await expect(first).toContainText("The download answered 503.");
+	await first.getByRole("button", { name: "Try again" }).click();
+	state = "ready";
+	await page.goto("/models");
+	await expect(page.getByRole("heading", { name: "Model files" })).toBeVisible();
+	await expect(first).toHaveCount(0);
+});

@@ -1,5 +1,6 @@
 // Adding or changing a limit. The dialog says in one sentence what will happen.
 import { type FormEvent, useId, useState } from "react";
+import { Link } from "react-router";
 import {
 	amountOf,
 	type NewQuota,
@@ -61,6 +62,8 @@ export function LimitDialog({ draft, onClose }: { draft: Draft; onClose: () => v
 		read(api.quotas.scopes.$get()),
 	);
 
+	const logs = useLive(["logs"], ["logs"], () => read(api.logs.$get())).data;
+	const unread = logs && !logs.find((log) => log.source === on)?.on;
 	const plan = on === "claude-code" || on === "codex";
 	const pick = on === "all" || plan ? null : on === "source" ? null : on;
 	const choices = pick ? (scopes.data?.[pick] ?? []).map(({ id, name }) => ({ id, label: name })) : [];
@@ -191,6 +194,12 @@ export function LimitDialog({ draft, onClose }: { draft: Draft; onClose: () => v
 				<p className="wide sentence" aria-live="polite">
 					{sentence()}
 				</p>
+				{plan && unread && (
+					<p className="wide">
+						{about}'s use isn't counted yet, because the hub doesn't read its logs.{" "}
+						<Link to="/settings">Turn that on in Settings</Link>.
+					</p>
+				)}
 				{error && (
 					<div className="wide">
 						<Problem error={error} />

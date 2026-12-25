@@ -307,6 +307,21 @@
 	margin-top: 4px;
 	font-size: 13px;
 }
+.models-first {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 14px;
+}
+.models-first .lamp {
+	white-space: normal;
+}
+.models-first .meter {
+	width: min(420px, 100%);
+}
+.models-first code {
+	overflow-wrap: anywhere;
+}
 .models-missing {
 	display: grid;
 	gap: 6px;
