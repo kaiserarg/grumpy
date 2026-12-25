@@ -17,9 +17,10 @@ const text = (words: string, isError = false): CallToolResult => ({
 });
 
 /** A refusal is an answer the model can act on. Anything else is our mistake: said without its details. */
-async function answer(work: () => string | Promise<string>): Promise<CallToolResult> {
+async function answer(work: () => string | Promise<CallToolResult>): Promise<CallToolResult> {
 	try {
-		return text(await work());
+		const done = await work();
+		return typeof done === "string" ? text(done) : done;
 	} catch (error) {
 		if (error instanceof Refused) return text(error.message, true);
 		console.error(error);
@@ -48,7 +49,7 @@ function serverFor(hub: Hub, caller: Caller) {
 				inputSchema: tool.input,
 				annotations: { readOnlyHint: tool.reads, destructiveHint: false, openWorldHint: false },
 			},
-			async (input: unknown) => answer(() => tool.run(input)),
+			(input) => answer(() => tool.run(input)),
 		);
 	}
 	return server;

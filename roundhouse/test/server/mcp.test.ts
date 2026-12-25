@@ -141,16 +141,18 @@ test("what one app learned, another recalls, until the code or a check says othe
 	const url = await running(hub);
 	const writer = await connect(url, newApp(hub).key);
 	const reader = await connect(url, newApp(hub, "Reader").key);
-	expect((await reader.call("recall", { query: "port" })).text).toBe("Nothing is known about that yet.");
 	const claim = "The server listens on port 4100 on this machine only.";
+	await reader.call("since");
 	const kept = await writer.call("remember", { kind: "fact", claim, ties: ["src/port.ts#port"] });
-	expect(kept).toMatchObject({ wrong: false, text: expect.stringMatching(/^Kept as \[\w+\]/) });
+	expect(kept).toMatchObject({ wrong: false, text: expect.stringMatching(/^Kept as \w+\./) });
+	expect((await reader.call("since")).text).toContain(claim);
 	expect((await reader.call("remember", { kind: "fact", claim })).text).toContain("Known already");
 	expect((await reader.call("recall", { files: ["src/port.ts"] })).text).toContain(claim);
+	const id = /as (\w+)/.exec(kept.text)![1]!;
+	expect((await reader.call("show_piece", { project: "shop", id })).text).toContain("by Editor");
 
 	put(path, { "src/port.ts": "export const port = 5000;\n" });
 	expect((await reader.call("recall", { query: "port" })).text).toMatch(/changed/);
-	const id = /\[(\w+)\]/.exec(kept.text)![1]!;
 	expect((await reader.call("refute", { id, reason: "It is 5000 now." })).wrong).toBe(false);
 	expect((await reader.call("recall", { query: "port" })).text).not.toContain(claim);
 
@@ -169,8 +171,14 @@ test("what one app learned, another recalls, until the code or a check says othe
 		"add_task",
 		"change_task",
 		"recall",
+		"since",
 		"remember",
+		"confirm",
 		"refute",
+		"show_piece",
 	]);
 	expect(JSON.stringify(tools)).not.toContain("proof");
+	const command = { kind: "fact", claim: "Hats come in three sizes.", proof: "touch /tmp/x" };
+	expect((await writer.call("remember", command)).wrong).toBe(true);
+	expect((await reader.call("recall", { query: "hats sizes" })).text).not.toContain("three sizes");
 });
