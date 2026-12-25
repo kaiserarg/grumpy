@@ -65,3 +65,9 @@ test("a failure says what git said, without the password in an address", async (
 	await expect(Git.open(temp())).rejects.toThrow("not a git repository");
 	await expect(Git.open("/no/such/folder")).rejects.toThrow("folder is missing");
 });
+
+test("git that was cut off while it asked a remote says as little as a remote that isn't there", () => {
+	// Seen under load: the second git ends first, and ours never gets to name the missing object.
+	expect(new GitError(["cat-file"], "SIGPIPE", "fatal: transport 'https' not allowed").isAway).toBe(true);
+	expect(new GitError(["cat-file"], 128, "fatal: not a git repository").isAway).toBe(false);
+});

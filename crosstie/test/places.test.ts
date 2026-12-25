@@ -47,7 +47,8 @@ const clone = (from: string, ...how: string[]) => {
 };
 /** Two folders that say they were cloned from one place are one repository. */
 const same = (...folders: string[]) => {
-	const url = `https://example.com/${folders[0]!.split("-").at(-1)}.git`;
+	// Nothing answers at this port, so a git that asks its remote hears no at once, without a network.
+	const url = `https://127.0.0.1:1/${folders[0]!.split("-").at(-1)}.git`;
 	for (const folder of folders) sh(folder, "config", "remote.origin.url", url);
 };
 /** Writes lines into the log the way someone with write access to it could. */

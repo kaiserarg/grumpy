@@ -19,7 +19,9 @@ export class GitError extends Error {
 		this.name = "GitError";
 		this.code = code;
 		this.stderr = said;
-		this.isAway = /from promisor remote/.test(said);
+		// Git asks the remote through a second git. When that one gives up first, writing to it ends ours by SIGPIPE,
+		// before it can say what was missing. We read all that git prints, so no other pipe of it breaks.
+		this.isAway = code === "SIGPIPE" || /from promisor remote/.test(said);
 	}
 }
 
