@@ -1,10 +1,11 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { describe, expect, onTestFinished, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { answer, approve, type Waiting, waiting } from "../../src/server/agents/approve.ts";
 import { type Command, NoSandbox, run, sandbox } from "../../src/server/agents/sandbox.ts";
 import { testApp, testHub } from "./helpers.ts";
@@ -35,6 +36,36 @@ function withoutSandbox() {
 }
 
 describe.skipIf(!works)("in the sandbox", () => {
+	test("nothing outlives a hub that is killed while commands start", async () => {
+		const { hub, root } = setUp();
+		const mark = `62.${process.pid}`;
+		const code = `
+			const { run } = await import(${JSON.stringify(join(import.meta.dirname, "../../src/server/agents/sandbox.ts"))});
+			const hub = { home: ${JSON.stringify(hub.home)}, closing: new AbortController().signal };
+			const one = (command) => run(hub, { command, root: ${JSON.stringify(root)} });
+			await one("true");
+			console.log("ready");
+			for (;;) await Promise.all([1, 2, 3, 4].map(() => one("sleep ${mark} & sleep 0.01")));`;
+		const left = () =>
+			readdirSync("/proc").filter((name) => {
+				try {
+					return readFileSync(`/proc/${name}/cmdline`, "latin1").startsWith(`sleep\0${mark}`);
+				} catch {
+					return false;
+				}
+			});
+		for (let turn = 0; turn < 12; turn++) {
+			const child = spawn(process.execPath, ["--input-type=module", "-e", code], {
+				stdio: ["ignore", "pipe", "ignore"],
+			});
+			await once(child.stdout, "data");
+			await wait(turn * 9);
+			child.kill("SIGKILL");
+			await once(child, "exit");
+			await vi.waitFor(() => expect(left()).toEqual([]), { timeout: 5000, interval: 100 });
+		}
+	}, 60_000);
+
 	const inside = async (command: string, more: Partial<Command> = {}) => {
 		const at = setUp();
 		return { ...at, ran: await run(at.hub, { command, root: at.root, ...more }) };

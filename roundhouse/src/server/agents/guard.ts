@@ -1,5 +1,5 @@
-// Programs that end with the hub, however the hub ends. bubblewrap does this by itself; without it, or for a program
-// that runs outside of it, nothing would stop them after a `kill -9`.
+// Programs that end with the hub, however the hub ends. bubblewrap does this by itself, except
+// while it starts; without it, or for a program that runs outside of it, nothing would stop them after a `kill -9`.
 import { type ChildProcess, type SpawnOptions, spawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 
@@ -13,9 +13,10 @@ export type Guarded = {
 export function spawnGuarded(
 	path: string,
 	args: string[],
-	options: Pick<SpawnOptions, "cwd" | "env"> & { stdin?: "ignore" | "pipe" },
+	/** `mark` is in the command line of all that has to go, also of what left the group. For Linux. */
+	options: Pick<SpawnOptions, "cwd" | "env"> & { stdin?: "ignore" | "pipe"; mark?: string },
 ): Guarded {
-	const { stdin = "ignore", ...rest } = options;
+	const { stdin = "ignore", mark, ...rest } = options;
 	if (process.platform === "win32")
 		return {
 			child: spawn(path, args, { ...rest, stdio: [stdin, "pipe", "pipe"] }) as Guarded["child"],
@@ -29,16 +30,26 @@ export function spawnGuarded(
 	}) as Guarded["child"];
 	const word = child.stdio[3] as Writable;
 	word.on("error", () => {});
-	const release = guardGroup(child.pid);
+	const release = guardGroup(child.pid, mark);
 	word.end("go\n");
 	return { child, release };
 }
 
+/** More than once, because one that is being killed may just have started another. */
+const sweep = `for turn in 1 2 3; do
+	for file in $(grep -lsF -e "$2" /proc/[0-9]*/cmdline); do
+		pid=\${file#/proc/}; pid=\${pid%/cmdline}
+		[ "$pid" = "$$" ] || kill -9 "$pid"
+	done
+	sleep 0.1
+done`;
+
 /** Its input closes when the hub is gone, and `read` returns. */
-function guardGroup(pid: number | undefined): () => void {
+function guardGroup(pid: number | undefined, mark?: string): () => void {
 	if (!pid) return () => {};
 	// Without a "--" before the number: dash takes that for a number too, and fails.
-	const child = spawn("/bin/sh", ["-c", 'read _; kill -9 "-$1"', "roundhouse-guard", String(pid)], {
+	const script = `read _; kill -9 "-$1"${mark ? `\n${sweep}` : ""}`;
+	const child = spawn("/bin/sh", ["-c", script, "roundhouse-guard", String(pid), mark ?? ""], {
 		detached: true,
 		stdio: ["pipe", "ignore", "ignore"],
 	});

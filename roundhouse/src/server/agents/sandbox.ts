@@ -16,7 +16,7 @@ import { StringDecoder } from "node:string_decoder";
 import type { Hub } from "../hub.ts";
 import { removeFolder } from "../remove.ts";
 import { spawnGuarded } from "./guard.ts";
-import { mark } from "./strays.ts";
+import { mark, NAME } from "./strays.ts";
 
 export type SandboxKind = "bwrap" | "seatbelt" | "none";
 /** `why` says what is missing, in words for a person, when the kind is "none". */
@@ -159,33 +159,41 @@ async function start(hub: Pick<Hub, "home">, kind: SandboxKind, input: Command):
 	// Without the private /tmp that bubblewrap makes, a command gets a folder of its own, which is also its home.
 	const scratch = kind === "bwrap" ? null : real(mkdtempSync(join(tmpdir(), "rh-run-")));
 	const undo: (() => void | Promise<void>)[] = [];
-	// Bubblewrap ends with all that is in it. Elsewhere a command can leave its process group.
-	const strays = kind === "bwrap" ? null : mark();
+	// Without bubblewrap a command can leave its process group. With it, all inside ends together, but bubblewrap is
+	// two processes, and the inner one doesn't notice when the outer one is killed in its first milliseconds.
+	const strays = mark();
 	if (scratch) undo.push(() => removeFolder(scratch));
 	try {
 		const plan: Plan = { hub: real(hub.home), root, cwd, cache, network: !!input.network, scratch, undo };
 		const shell = [existsSync("/bin/bash") ? "/bin/bash" : "/bin/sh", "-c", input.command];
 		const line =
 			kind === "bwrap"
-				? ["bwrap", ...bubblewrap(plan), ...shell]
+				? // The mark again, because arguments can be read from outside at any time.
+					["bwrap", "--setenv", NAME, strays.id, ...bubblewrap(plan), ...shell]
 				: kind === "seatbelt"
 					? ["/usr/bin/sandbox-exec", ...seatbelt(plan), ...shell]
 					: shell;
 		return {
-			...(await watch(line, cwd, { ...environment({ ...input, cache }, scratch), ...strays?.env }, input)),
+			...(await watch(
+				line,
+				cwd,
+				{ ...environment({ ...input, cache }, scratch), ...strays.env },
+				input,
+				strays.id,
+			)),
 			sandbox: kind,
 		};
 	} finally {
-		await strays?.end();
+		await strays.end();
 		for (const work of undo) await work();
 	}
 }
 
-function watch(line: string[], cwd: string, env: Record<string, string>, input: Command) {
+function watch(line: string[], cwd: string, env: Record<string, string>, input: Command, mark: string) {
 	return new Promise<Omit<Ran, "sandbox">>((done, fail) => {
 		const began = performance.now();
 		// Its own process group, so that everything it starts can be ended together.
-		const { child, release } = spawnGuarded(line[0]!, line.slice(1), { cwd, env });
+		const { child, release } = spawnGuarded(line[0]!, line.slice(1), { cwd, env, mark });
 		const kill = (name: NodeJS.Signals) => {
 			try {
 				if (child.pid) process.kill(-child.pid, name);
