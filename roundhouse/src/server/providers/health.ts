@@ -59,7 +59,7 @@ async function openRouterKey(baseUrl: string, key: string, signal: AbortSignal) 
 	const answer = await fetch(`${baseUrl}/key`, { headers: { authorization: `Bearer ${key}` }, signal });
 	await answer.body?.cancel();
 	if (answer.status === 401 || answer.status === 403)
-		throw new ProviderError("auth", "Check that all of it was copied and that it wasn't removed.");
+		throw new ProviderError("auth", "This key isn't accepted.");
 	if (!answer.ok) throw new ProviderError("overloaded", `It answered ${answer.status}.`);
 }
 

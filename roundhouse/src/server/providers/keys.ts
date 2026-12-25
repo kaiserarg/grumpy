@@ -43,6 +43,8 @@ export async function setKey(hub: Hub, id: string, given: NewKey): Promise<Provi
 	if (!/^[\x21-\x7e]+$/.test(key)) throw new Problem(400, "A key has no spaces or special characters in it.");
 	safeWithKey(row.base_url);
 	const listed = await tryIt(row.name, () => ask(hub, { ...address(hub, row), key }));
+	if (!listed.length && !row.local)
+		throw new Problem(502, `${row.name} answered, but listed no models for this key.`);
 	provider(hub, id); // it could have been removed while we waited
 	hub.db.run(
 		"UPDATE providers SET key_sealed = ?, enabled = 1 WHERE id = ?",
@@ -134,7 +136,11 @@ async function tryIt<T>(name: string, work: () => Promise<T>): Promise<T> {
 		return await work();
 	} catch (error) {
 		if (!(error instanceof ProviderError)) throw error;
-		if (error.code === "auth") throw new Problem(400, `${name} didn't accept this key. ${error.message}`);
+		if (error.code === "auth")
+			throw new Problem(
+				400,
+				`${name} didn't accept this key. Check that all of it was copied, and that it wasn't removed.`,
+			);
 		throw new Problem(502, `${name} couldn't be checked. ${error.message}`);
 	}
 }

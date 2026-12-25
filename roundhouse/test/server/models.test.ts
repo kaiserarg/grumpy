@@ -206,6 +206,8 @@ test("a key is tried before it is kept, and never comes back", async () => {
 	expect(await right.json()).toMatchObject({ hasKey: true, enabled: true, health: "ok" });
 	expect(get(hub, "anthropic/claude-opus-5-6")?.enabled).toBe(true);
 	expect((await put({ key: "bad-key-1" })).status).toBe(400);
+	lists(hub, []);
+	expect((await put({ key: "sees-nothing" })).status).toBe(502);
 	expect(providers(hub).find((one) => one.id === "anthropic")).toMatchObject({ hasKey: true, health: "ok" });
 
 	const page = await (await call("/api/models")).text();
@@ -247,6 +249,7 @@ test("OpenRouter's key is tested by itself, because its list needs none", async 
 	expect((await put()).status).toBe(400);
 	expect(asked.mock.calls[0]![0]).toBe("https://openrouter.ai/api/v1/key");
 	asked.mockImplementation(async () => new Response("{}"));
+	lists(hub, [{ name: "anthropic/claude-opus-5.6" }]);
 	expect((await put()).status).toBe(200);
 });
 
