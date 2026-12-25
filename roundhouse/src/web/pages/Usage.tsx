@@ -6,7 +6,7 @@ import { amountOf, type QuotaState, type Suggestion } from "../../shared/quota.t
 import type { By, Filter, Measure, Range, Request } from "../../shared/usage.ts";
 import { DecisionOf } from "../lib/Decision.tsx";
 import { api, read, useEvents, useLive } from "../lib/data.ts";
-import { ago, count, due, duration, money, short } from "../lib/words.ts";
+import { ago, count, due, duration, money, moneyOf, short } from "../lib/words.ts";
 import { ModePicker } from "../Mode.tsx";
 import {
 	Button,
@@ -286,6 +286,15 @@ function OverTime() {
 						<dt>Paid</dt>
 						<dd>{money(sums.paid)}</dd>
 					</div>
+					{sums.unpriced > 0 && (
+						<div>
+							<dt>Price not known</dt>
+							<dd>
+								{count(sums.unpriced)}{" "}
+								<small>{sums.unpriced === 1 ? "request" : "requests"}, not in the dollars</small>
+							</dd>
+						</div>
+					)}
 					{sums.covered > 0 && (
 						<div>
 							<dt>Covered by a plan, would have cost</dt>
@@ -361,7 +370,7 @@ function RequestRow({ row }: { row: Request }) {
 				<td className="num tokens">{short(row.output)}</td>
 				<td className="num cost">
 					{row.unpriced ? (
-						<span className="quiet">no price</span>
+						<span className="quiet">{moneyOf(row)}</span>
 					) : row.paid || !row.cost ? (
 						money(row.cost)
 					) : (
@@ -391,7 +400,7 @@ function RequestRow({ row }: { row: Request }) {
 								`${count(row.output)} out`,
 								row.firstMs !== null && `first word after ${duration(row.firstMs)}`,
 								!row.paid && row.cost > 0 && `covered by a plan, would have cost ${money(row.cost)}`,
-								row.unpriced && "the price isn't known, so its cost counts as $0",
+								row.unpriced && "the price wasn't known, so the dollars leave it out",
 							]
 								.filter(Boolean)
 								.join(" · ")}

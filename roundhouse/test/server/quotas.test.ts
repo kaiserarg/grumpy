@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import { dispatch } from "../../src/server/dispatch.ts";
 import { openHub } from "../../src/server/hub.ts";
+import type { AdapterEvent, Call } from "../../src/server/providers/adapter.ts";
 import { models } from "../../src/server/providers/models.ts";
+import { estimate } from "../../src/server/quota/estimate.ts";
 import { hold, settleHolds } from "../../src/server/quota/holds.ts";
 import { modeFor, setMode } from "../../src/server/quota/mode.ts";
 import {
@@ -15,7 +17,7 @@ import {
 	quotas,
 	reported,
 } from "../../src/server/quota/quotas.ts";
-import type { RunRequest } from "../../src/shared/llm.ts";
+import type { RunEvent, RunRequest } from "../../src/shared/llm.ts";
 import { NewQuota, type QuotaList, type QuotaState, type Suggestion } from "../../src/shared/quota.ts";
 import { addModel, collect, testApp, testHub, user } from "./helpers.ts";
 
@@ -150,7 +152,7 @@ test("refuses what doesn't fit any more, and a price nobody knows", () => {
 	const big = ask({ messages: [user("x".repeat(4_000_000))] });
 	const found = quotaFor(hub, big, models(hub));
 	expect(found.get("cloud/good")!.out).toBe(
-		"The limit on everything ($1 a day) has $0.50 left, and this needs about $1.01. It resets tomorrow at 00:00.",
+		"The limit on everything ($1 a day) has $0.50 left, and this needs about $1.26. It resets tomorrow at 00:00.",
 	);
 	expect(found.get("cloud/unpriced")!.out).toMatch(/^Its price isn't known/);
 	expect(quotaFor(hub, ask(), models(hub)).get("cloud/good")!.out).toBeNull();
@@ -399,4 +401,98 @@ test("a month of heavy use is read in a few milliseconds", () => {
 	}).sort((a, b) => a - b);
 	console.log(`quotaFor, 4 quotas, 200 models, 40,000 rows: ${times[4]!.toFixed(1)} ms`);
 	expect(times[4]).toBeLessThan(100); // far above what it takes, for a busy machine
+});
+
+/** A cloud that writes `write` characters one word at a time, or thinks them without showing it, and counts exactly. */
+function writer(write: number, hidden = false) {
+	const seen = { most: 0 };
+	const script = async function* (call: Call): AsyncGenerator<AdapterEvent> {
+		const input = estimate(call).input;
+		seen.most = Math.max(seen.most, call.maxOutput ?? 0);
+		const tokens = Math.min(write / 4, call.maxOutput ?? Number.POSITIVE_INFINITY);
+		if (!hidden)
+			for (let at = 0; at < tokens; at += 10) {
+				yield { type: "text", text: "x".repeat(40) };
+				await new Promise((resolve) => setImmediate(resolve));
+			}
+		yield {
+			type: "done",
+			stop: tokens < write / 4 ? "length" : "end",
+			usage: { input, output: tokens, cacheRead: 0, cacheWrite: 0 },
+			message: { role: "assistant", content: [] },
+		};
+	};
+	return { seen, script };
+}
+
+test.each([
+	[1, 0.05],
+	[12, 0.05],
+	[12, 0.02],
+	[40, 0.3],
+])("%i long answers at once stay under a hard limit of $%d", async (many, amount) => {
+	// Each would cost 4 cents.
+	const { hub, limit } = quotaHub({ script: writer(32_000).script });
+	addModel(hub, "cloud/good", { maxOutput: 100_000 });
+	limit({ unit: "dollars", amount, span: "month" });
+	let most = 0;
+	const ends = await Promise.all(
+		Array.from({ length: many }, async () => {
+			let last: RunEvent | undefined;
+			let seen = 0;
+			for await (const event of dispatch(hub, ask())) {
+				last = event;
+				if (seen++ % 40) continue; // looking takes longer than writing
+				const [{ used, held } = { used: 0, held: 0 }] = quotas(hub);
+				most = Math.max(most, used + held);
+			}
+			return last!;
+		}),
+	);
+	const [quota] = quotas(hub);
+	expect(quota!.held).toBe(0);
+	expect(most).toBeLessThanOrEqual(amount + 1e-9);
+	expect(quota!.used).toBeLessThanOrEqual(amount + 1e-9);
+	// And the room there was got used, not left over by caution.
+	expect(quota!.used).toBeGreaterThan(Math.min(amount, many * 0.04) * 0.75);
+	for (const end of ends) if (end.type === "error") expect(end).toMatchObject({ code: "quota" });
+});
+
+test("an answer that reaches a hard limit stops there and says so; a soft one lets it go on", async () => {
+	const { hub, limit } = quotaHub({ script: writer(40_000).script });
+	addModel(hub, "cloud/good", { maxOutput: 5000 });
+	limit({ label: "Budget", unit: "tokens", amount: 3000, span: "day" });
+	const { last } = await collect(dispatch(hub, ask()));
+	expect(last).toMatchObject({
+		type: "error",
+		code: "quota",
+		message:
+			"“Budget” (3,000 tokens a day) is used up. It resets tomorrow at 00:00. This answer was stopped there.",
+		retryAt: "2026-12-23T23:00:00.000Z",
+	});
+	expect(quotas(hub)[0]!.used).toBeGreaterThan(2900);
+	hub.db.run("UPDATE quotas SET hard = 0");
+	expect((await collect(dispatch(hub, ask()))).last).toMatchObject({ type: "done", stop: "end" });
+});
+
+test("thinking that nobody sees gets no more room than there is", async () => {
+	const { seen, script } = writer(400_000, true);
+	const { hub, limit } = quotaHub({ script });
+	addModel(hub, "cloud/good", { maxOutput: 100_000 });
+	limit({ unit: "dollars", amount: 0.1, span: "month" });
+	const { last } = await collect(dispatch(hub, ask()));
+	expect(last).toMatchObject({ type: "done", stop: "length", note: expect.stringContaining("cut short") });
+	expect(seen.most).toBeLessThanOrEqual(20_000);
+	expect(quotas(hub)[0]!.used).toBeLessThanOrEqual(0.1);
+});
+
+test("a long prompt is held at its higher price", () => {
+	const { hub, limit } = quotaHub();
+	const longPrice = [{ over: 1000, input: 100, output: 500, cacheRead: 10, cacheWrite: 125 }];
+	addModel(hub, "cloud/good", { longPrice });
+	limit({ unit: "dollars", amount: 0.5, span: "month" });
+	const out = (text: string) =>
+		quotaFor(hub, ask({ messages: [user(text)], maxOutput: 10 }), models(hub)).get("cloud/good")!.out;
+	expect(out("x".repeat(4000))).toBeNull();
+	expect(out("x".repeat(16_004))).toMatch("this needs about $0.51");
 });

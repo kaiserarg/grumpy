@@ -7,7 +7,7 @@ import { modeNames } from "../../shared/llm.ts";
 import type { Model } from "../../shared/model.ts";
 import { api, read } from "../lib/data.ts";
 import { KindOf } from "../lib/KindOf.tsx";
-import { count, duration, money } from "../lib/words.ts";
+import { count, duration, moneyOf } from "../lib/words.ts";
 import { Button, IconButton, Lamp, Loading, Problem, say } from "../ui/index.tsx";
 import { roomFor } from "./Composer.tsx";
 import type { Usable } from "./data.ts";
@@ -23,9 +23,9 @@ const costOf = (message: ChatMessage, model: Model | undefined) =>
 			? "in your plan"
 			: message.cost === null
 				? null
-				: message.cost === 0 && model?.price.input == null
+				: message.unpriced && !message.cost
 					? "cost unknown"
-					: money(message.cost);
+					: moneyOf({ cost: message.cost, unpriced: message.unpriced });
 
 export const Answer = memo(function Answer(props: {
 	conversation: string;

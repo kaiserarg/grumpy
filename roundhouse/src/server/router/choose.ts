@@ -1,5 +1,6 @@
 import type { Considered, ErrorCode, Kind, Mode } from "../../shared/llm.ts";
 import type { Model, Provider } from "../../shared/model.ts";
+import { ratesFor } from "../../shared/price.ts";
 
 /** Everything the choice depends on. choose() reads nothing else, so any choice can be replayed in a test. */
 export type Facts = {
@@ -108,7 +109,7 @@ const verySmall = (model: Model) => {
 
 /** The dollars this request is expected to cost, with what is still cached for this conversation priced as cached. */
 export function expectedCost(facts: Pick<Facts, "needs" | "last">, model: Model): number {
-	const { input, output, cacheRead } = model.price;
+	const { input, output, cacheRead } = ratesFor(model, facts.needs.context);
 	const [guessIn, guessOut] = model.local ? [0, 0] : guess[model.tier - 1]!;
 	const cached = facts.last?.model === model.id ? Math.min(facts.last.cached, facts.needs.context) : 0;
 	const full = input ?? guessIn;

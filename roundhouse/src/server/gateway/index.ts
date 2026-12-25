@@ -80,9 +80,12 @@ export function gateway(hub: Hub, { quiet = 15_000 }: GatewayOptions = {}) {
 
 		const gone = new AbortController();
 		c.req.raw.signal.addEventListener("abort", () => gone.abort(), { once: true });
-		const events = dispatch(hub, { ...request, signal: gone.signal });
-
 		const about = { model: request.model, at: hub.now(), id: token(), input: estimate(request).input };
+		const events = dispatch(hub, {
+			...request,
+			signal: gone.signal,
+			answer: protocol.speaks === "anthropic" ? `msg_${about.id}` : undefined,
+		});
 		const headers: Record<string, string> = {};
 		const ignored = () => {
 			if (asked.ignored.size) headers["x-roundhouse-ignored"] = plain([...asked.ignored].join(", "));

@@ -11,6 +11,10 @@ const trim = (n: number) => (n < 10 ? n.toFixed(1).replace(/\.0$/, "") : String(
 export const money = (n: number) =>
 	n === 0 ? "$0" : n < 0.01 ? "<$0.01" : n < 100 ? `$${n.toFixed(2)}` : `$${whole.format(Math.round(n))}`;
 
+/** Not all of it is known: "$0.42+", or "unknown" when none of it is. */
+export const moneyOf = ({ cost, unpriced }: { cost: number; unpriced: boolean }) =>
+	unpriced ? (cost > 0 ? `${money(cost)}+` : "unknown") : money(cost);
+
 export const bytes = (n: number) => (n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`);
 
 export const duration = (ms: number) =>

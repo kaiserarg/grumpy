@@ -1,7 +1,14 @@
 // A request in OpenAI's own format, sent on as it came. We only read along to know what it cost.
 import type { Raw, Usage } from "../../shared/llm.ts";
 import { type AdapterEvent, type Call, hubMark, ProviderError, type Target } from "./adapter.ts";
-import { type ChatUsage, chatUsage, guessUsage, type ResponsesUsage, responsesUsage } from "./calls.ts";
+import {
+	type Answered,
+	type ChatUsage,
+	chatUsage,
+	guessUsage,
+	type ResponsesUsage,
+	responsesUsage,
+} from "./calls.ts";
 import { address, type Caller, type Dialect, parse } from "./wire.ts";
 
 /** Only OpenAI itself has /responses for certain, and there its current models only call tools. */
@@ -21,7 +28,9 @@ type Told = {
 	}[];
 	delta?: unknown;
 	status?: string;
-	response?: { usage?: ResponsesUsage | null; error?: unknown };
+	response?: Answered & { error?: unknown };
+	service_tier?: string | null;
+	output?: Answered["output"];
 };
 
 /** Items that the hub made up for another program have ids that OpenAI doesn't know. */
@@ -77,11 +86,20 @@ export async function* passOn(
 			problem.raw = { status: 0, body: data, headers: {} };
 			throw problem;
 		}
-		if (chat && told?.usage) usage = chatUsage(told.usage as ChatUsage);
+		if (chat && told?.usage) {
+			const about = { dialect: caller.dialect, model: target.name, tier: told.service_tier };
+			usage = chatUsage(told.usage as ChatUsage, about);
+		}
 		const counted = chat ? null : (told?.response?.usage ?? told?.usage);
-		if (counted) usage = responsesUsage(counted as ResponsesUsage);
+		if (counted)
+			usage = responsesUsage(counted as ResponsesUsage, told!.response ?? (told as Answered), target.name);
 		const piece = choice?.delta?.content ?? choice?.delta?.reasoning_content ?? told?.delta;
-		if (typeof piece === "string") written += piece.length;
+		// Pieces of a tool call count too, or a long file being written looks like silence.
+		const called = Array.isArray(choice?.delta?.tool_calls)
+			? JSON.stringify(choice.delta.tool_calls).length
+			: 0;
+		const wrote = typeof piece === "string" ? piece.length : called;
+		written += wrote;
 		sent.pace.writing ||= !!(piece || choice?.delta?.tool_calls);
 		ended ||=
 			!body.stream ||
@@ -90,7 +108,7 @@ export async function* passOn(
 			/^response\.(completed|incomplete)$/.test(told.type ?? "");
 		sent.pace.finished = ended;
 		if (!asked && told?.usage && !told.choices?.length) continue;
-		yield { type: "raw", event: chat ? null : told?.type, data };
+		yield { type: "raw", event: chat ? null : told?.type, data, wrote };
 		if (!told || (!chat && ended)) break;
 	}
 	if (!ended) throw new ProviderError("unknown", `${caller.name} hung up before the answer was finished.`);

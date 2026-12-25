@@ -342,25 +342,46 @@ async function tooLong(client: Anthropic, body: Body, signal: AbortSignal): Prom
 	}
 }
 
-type Counted = {
-	input_tokens: number;
-	output_tokens: number;
-	cache_read_input_tokens: number | null;
-	cache_creation_input_tokens: number | null;
-};
-const toUsage = (usage: Counted): Usage => ({
-	input: usage.input_tokens ?? 0,
-	output: usage.output_tokens ?? 0,
-	cacheRead: usage.cache_read_input_tokens ?? 0,
-	cacheWrite: usage.cache_creation_input_tokens ?? 0,
-});
+type Counted = Pick<
+	Anthropic.Beta.BetaUsage,
+	| "input_tokens"
+	| "output_tokens"
+	| "cache_read_input_tokens"
+	| "cache_creation_input_tokens"
+	| "cache_creation"
+> &
+	Partial<Pick<Anthropic.Beta.BetaUsage, "speed" | "inference_geo" | "server_tool_use">>;
+
+const amount = (value: unknown) =>
+	typeof value === "number" && value > 0 && Number.isFinite(value) ? Math.round(value) : 0;
+/**
+ * Counts, and what changes their price: https://platform.claude.com/docs/en/about-claude/pricing
+ * Also reads what Claude Code wrote in its logs, so nothing in it is taken for granted.
+ */
+export function anthropicUsage(usage: { [field in keyof Counted]?: unknown }): Usage {
+	const under = (field: "cache_creation" | "server_tool_use", name: string) =>
+		amount((usage[field] as Record<string, unknown> | null | undefined)?.[name]);
+	const hour = under("cache_creation", "ephemeral_1h_input_tokens");
+	const cacheWrite = Math.max(amount(usage.cache_creation_input_tokens), hour);
+	const searches = under("server_tool_use", "web_search_requests");
+	const times = (usage.speed === "fast" ? 2 : 1) * (usage.inference_geo === "us" ? 1.1 : 1);
+	return {
+		input: amount(usage.input_tokens),
+		output: amount(usage.output_tokens),
+		cacheRead: amount(usage.cache_read_input_tokens),
+		cacheWrite,
+		...(hour ? { longWrite: { tokens: hour, times: 2 } } : {}),
+		...(times === 1 ? {} : { times }),
+		...(searches ? { fees: searches * 0.01 } : {}),
+	};
+}
 
 /** Declined before writing anything, these kinds cost nothing, although their tokens are reported. */
 const freeKinds = new Set<string | null>(["cyber", "cryptanalysis", "general_harms", null]);
 const charged = (usage: Counted, declined: string | null | undefined): Usage =>
 	declined !== undefined && !usage.output_tokens && freeKinds.has(declined)
 		? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
-		: toUsage(usage);
+		: anthropicUsage(usage);
 
 const declineOf = (answer: Beta) =>
 	answer.stop_details?.type === "refusal" ? answer.stop_details : undefined;
@@ -371,16 +392,35 @@ function billedOf(answer: Beta, asked: string): Billed[] {
 	const ran = (answer.usage.iterations ?? []).filter(
 		(one) => one.type === "message" || one.type === "fallback_message",
 	);
+	// These hold for all of it, and only the sum of it says them.
+	const { speed, inference_geo } = answer.usage;
+	// Charged for, but not in the sum: https://platform.claude.com/docs/en/build-with-claude/compaction
+	const beside = (answer.usage.iterations ?? []).flatMap((one): Billed[] =>
+		one.type === "compaction" || one.type === "advisor_message"
+			? [
+					{
+						name: one.type === "advisor_message" ? one.model : asked,
+						usage: anthropicUsage({ ...one, speed, inference_geo }),
+						beside: true,
+					},
+				]
+			: [],
+	);
 	if (!ran.some((one) => one.type === "fallback_message"))
-		return [{ name: asked, usage: charged(answer.usage, refused) }];
+		return [...beside, { name: asked, usage: charged(answer.usage, refused) }];
 	const handed = answer.content.filter((block) => block.type === "fallback");
-	return ran.map((one, index) => {
+	const hops = ran.map((one, index) => {
 		const last = index === ran.length - 1;
 		return {
 			name: one.type === "message" ? asked : one.model,
-			usage: charged(one, last ? refused : (handed[index]?.trigger?.category ?? null)),
+			usage: charged(
+				// Searches are counted once for the whole request.
+				{ ...one, speed, inference_geo, ...(last ? { server_tool_use: answer.usage.server_tool_use } : {}) },
+				last ? refused : (handed[index]?.trigger?.category ?? null),
+			),
 		};
 	});
+	return [...beside, ...hops];
 }
 
 const stops: Record<string, Stop> = {
@@ -458,6 +498,13 @@ function withRaw(problem: ProviderError, status: number, body: unknown, headers?
 	return problem;
 }
 
+const wroteIn = (told: { type: string; delta?: unknown }) => {
+	if (told.type !== "content_block_delta") return 0;
+	const { text, thinking, partial_json } = told.delta as Record<string, unknown>;
+	const piece = text ?? thinking ?? partial_json;
+	return typeof piece === "string" ? piece.length : 0;
+};
+
 /** Passes a request and its answer on untouched, and only reads along to know what it cost. */
 async function* passOn(target: Target, { signal }: Call, raw: Raw): AsyncGenerator<AdapterEvent> {
 	const client = clientFor(target);
@@ -471,7 +518,7 @@ async function* passOn(target: Target, { signal }: Call, raw: Raw): AsyncGenerat
 		if (response.headers.get("content-type")?.includes("json")) {
 			const data = await response.text();
 			answer = JSON.parse(data) as Beta;
-			yield { type: "raw", data };
+			yield { type: "raw", data, id: answer.id };
 		} else
 			for await (const { event, data } of Stream.rawEvents(response)) {
 				const told = JSON.parse(data) as
@@ -498,7 +545,8 @@ async function* passOn(target: Target, { signal }: Call, raw: Raw): AsyncGenerat
 					const counted = Object.entries(told.usage).filter(([, value]) => value !== null);
 					answer.usage = { ...answer.usage, ...Object.fromEntries(counted) };
 				}
-				yield { type: "raw", event, data };
+				const id = told.type === "message_start" ? { id: told.message.id } : {};
+				yield { type: "raw", event, data, wrote: wroteIn(told), ...id };
 			}
 		signal.throwIfAborted();
 		if (!answer?.stop_reason)
@@ -519,7 +567,7 @@ async function* passOn(target: Target, { signal }: Call, raw: Raw): AsyncGenerat
 		}
 		const problem = signal.aborted ? new ProviderError("stopped", "Stopped.") : toProblem(error);
 		if (refused?.error) withRaw(problem, refused.status!, refused.error, refused.headers);
-		if (answer) problem.billed = [{ name: target.name, usage: toUsage(answer.usage) }];
+		if (answer) problem.billed = [{ name: target.name, usage: anthropicUsage(answer.usage) }];
 		throw problem;
 	}
 }
@@ -592,7 +640,8 @@ async function* stream(target: Target, call: Call, official: boolean): AsyncGene
 			problem = new ProviderError("too_long", "This is longer than the model can read at once.");
 		// What was read and written until then is charged all the same.
 		const begun = running.currentMessage;
-		if (!problem.billed && begun) problem.billed = [{ name: target.name, usage: toUsage(begun.usage) }];
+		if (!problem.billed && begun)
+			problem.billed = [{ name: target.name, usage: anthropicUsage(begun.usage) }];
 		throw problem;
 	} finally {
 		running.abort();

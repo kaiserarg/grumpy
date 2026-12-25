@@ -33,13 +33,19 @@ export type Limit = {
 };
 
 /** One model's part of a call, by the name the provider gives that model. */
-export type Billed = { name: string; usage: Usage };
+export type Billed = {
+	name: string;
+	usage: Usage;
+	/** It helped with the answer, such as by summing up the history. Otherwise it declined, or gave the answer. */
+	beside?: boolean;
+};
 
 export type AdapterEvent =
 	| { type: "text"; text: string }
 	| { type: "thinking"; text: string }
 	| { type: "tool_call"; id: string; name: string; args: unknown }
-	| { type: "raw"; event?: string | null; data: string }
+	/** `wrote`: how many characters of the answer are in it, as far as they can be seen. `id`: the answer's, once. */
+	| { type: "raw"; event?: string | null; data: string; wrote?: number; id?: string }
 	| { type: "limits"; limits: Limit[] }
 	/** Exactly one, last. Failures are thrown as ProviderError instead. */
 	| {

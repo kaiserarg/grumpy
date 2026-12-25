@@ -296,7 +296,7 @@ async function turns(
 		used = Math.max(total, 1);
 		spent.tokens += total;
 		spent.dollars += answer.cost;
-		run.emit({ type: "usage", tokens: total, cost: answer.cost });
+		run.emit({ type: "usage", tokens: total, cost: answer.cost, unpriced: answer.unpriced });
 
 		const words = textOf(answer.message);
 		for (const part of answer.message.content)

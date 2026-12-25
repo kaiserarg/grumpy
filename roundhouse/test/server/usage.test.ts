@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { dispatch } from "../../src/server/dispatch.ts";
-import { addQuota } from "../../src/server/quota/quotas.ts";
-import { overTime, requests, rightNow } from "../../src/server/quota/report.ts";
+import { addQuota, quotas } from "../../src/server/quota/quotas.ts";
+import { overTime, requests, rightNow, totals } from "../../src/server/quota/report.ts";
 import { NewQuota } from "../../src/shared/quota.ts";
 import type { RequestDetail, Requests, Totals, UsageOverTime } from "../../src/shared/usage.ts";
 import { addModel, collect, testApp, user } from "./helpers.ts";
@@ -158,3 +158,21 @@ test("200,000 requests: every question the page asks is answered quickly", { tim
 	console.log(times);
 	for (const [name, ms] of Object.entries(times)) expect(ms, name).toBeLessThan(500);
 });
+
+test.each(["Asia/Kolkata", "Asia/Kathmandu", "Australia/Lord_Howe", "Europe/Stockholm"])(
+	"today on the chart is the today a limit counts, in %s",
+	async (zone) => {
+		const { hub } = await testApp({ now });
+		hub.db.set("time_zone", zone);
+		const limit = { scope: { type: "all" }, unit: "requests", amount: 9999, span: "day" } as const;
+		addQuota(hub, NewQuota.parse(limit));
+		for (let minutes = 0; minutes < 60 * 24 * 8; minutes += 10)
+			row(hub, new Date(now().getTime() - minutes * 60_000).toISOString(), { who_type: "app", who_id: "a" });
+		const [quota] = quotas(hub);
+		const { groups, edges } = overTime(hub, "week", "who", "requests");
+		expect(edges.at(-2)).toBe(quota!.window.start);
+		expect(groups[0]!.values.at(-1)).toBe(quota!.used);
+		expect(groups[0]!.values.slice(0, -1)).toEqual(Array(6).fill(144));
+		expect(totals(hub, "week").requests).toBe(6 * 144 + quota!.used);
+	},
+);

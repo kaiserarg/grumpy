@@ -101,6 +101,8 @@ export type RunRequest = {
 	 */
 	thread?: string;
 	who: Who;
+	/** The id the answer gets, when the app that asked is told one. A `raw` answer brings its own. */
+	answer?: string;
 	/** `messages` and the rest still say the same, for the choice, the limits and other models. */
 	raw?: Raw;
 	signal?: AbortSignal;
@@ -112,6 +114,14 @@ export type Usage = {
 	output: number;
 	cacheRead: number;
 	cacheWrite: number;
+	/** The part of `cacheWrite` that is kept for hours, and how many times the input price it costs. */
+	longWrite?: { tokens: number; times: number };
+	/** Times the model's list price: a faster tier, or a place it has to run. */
+	times?: number;
+	/** Dollars beside the tokens, such as for web searches. */
+	fees?: number;
+	/** Dollars the provider says it charged. Counts instead of our own sum. */
+	charged?: number;
 };
 
 export type Stop = "end" | "length" | "tool" | "refusal" | "stopped";
@@ -161,6 +171,8 @@ export type RunEvent =
 			message: Message;
 			usage: Usage;
 			cost: number;
+			/** Its price isn't known, or not all of it, so `cost` is too low. */
+			unpriced: boolean;
 			/** The model that answered. Not always the one chosen: a provider may hand a declined request to another. */
 			model: string;
 			ledger: number;

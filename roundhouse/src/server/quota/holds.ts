@@ -3,27 +3,42 @@ import type { Decision, RunRequest } from "../../shared/llm.ts";
 import type { Model } from "../../shared/model.ts";
 import type { Hub } from "../hub.ts";
 import { estimate } from "./estimate.ts";
-import { costOf } from "./ledger.ts";
-import { checkQuotas, quotaFor } from "./quotas.ts";
+import { checkQuotas, needOf, quotaFor, type Room, roomFor } from "./quotas.ts";
+
+export type Hold = {
+	id: number;
+	/** The most tokens this answer may have, with all that is left. Infinite when no hard limit applies. */
+	most: number;
+	/**
+	 * Call as the answer gets longer, with its tokens so far. Sets more aside, so that others see it, and says which
+	 * limit is used up when there is no room for that much.
+	 */
+	grow(written: number): Room["full"] | null;
+};
+const step = 1000;
+/** What the provider has written by the time we say stop is paid for as well, so stop this many tokens early. */
+const margin = 64;
 
 /**
  * Sets aside what this request will probably use, or says which limit has no room for it. Nothing awaits between
- * looking and holding. An answer much longer than the estimate can still end a little over the limit.
+ * looking and holding. A limit can still be passed by what only the provider knows: when it counts more tokens in the
+ * prompt than we guess, and by thinking that it doesn't show, up to `most` for each request that runs at that moment.
  */
 export function hold(
 	hub: Hub,
 	request: RunRequest,
 	model: Model,
 	{ kind, mode }: Pick<Decision, "kind" | "mode">,
-): { id: number } | { out: string; resetsAt: string | null } {
+): Hold | { out: string; resetsAt: string | null } {
 	return hub.db.tx(() => {
 		const limit = quotaFor(hub, request, [model], true).get(model.id);
 		if (limit?.out) return { out: limit.out, resetsAt: limit.resetsAt };
 		const { who } = request;
 		const size = estimate(request);
+		const { cost, unpriced } = needOf(model, size);
 		const { id } = hub.db.run(
-			`INSERT INTO quota_holds (at, provider, model, who_type, who_id, project, kind, mode, input, output, cost, paid)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO quota_holds (at, provider, model, who_type, who_id, project, kind, mode, input, output, cost, paid, unpriced)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			hub.now().toISOString(),
 			model.provider,
 			model.id,
@@ -34,10 +49,36 @@ export function hold(
 			mode,
 			size.input,
 			size.output,
-			costOf(model, { ...size, cacheRead: 0, cacheWrite: 0 }),
+			cost,
 			+!model.local,
+			+unpriced,
 		);
-		return { id };
+		let held = size.output;
+		const more = (output: number) => {
+			held += output;
+			hub.db.run(
+				"UPDATE quota_holds SET output = ?, cost = ? WHERE id = ?",
+				held,
+				needOf(model, { input: size.input, output: held }).cost,
+				id,
+			);
+		};
+		return {
+			id,
+			most: size.output + roomFor(hub, request, model, size.input).tokens,
+			grow: (written) => {
+				const output = written + margin;
+				if (output <= held) return null;
+				return hub.db.tx(() => {
+					const { tokens, full } = roomFor(hub, request, model, size.input);
+					// The last bit of room is given out as it is, so an answer isn't cut while there is some.
+					const next = Math.min(tokens, Math.max(step, output - held));
+					if (held + next < output) return full;
+					more(next === Number.POSITIVE_INFINITY ? step : next);
+					return null;
+				});
+			},
+		};
 	});
 }
 
@@ -58,9 +99,10 @@ export function release<T>(hub: Hub, id: number, write: () => T): T {
 export function settleHolds(hub: Hub) {
 	hub.db.tx(() => {
 		hub.db.run(
-			`INSERT INTO ledger (at, model, provider, who_type, who_id, project, kind, mode, input, output, cost, paid, status, error)
-			SELECT at, model, provider, who_type, who_id, project, kind, mode, input, output, cost, paid, 'stopped',
-				'The hub stopped during this request. What it used is an estimate.' FROM quota_holds`,
+			`INSERT INTO ledger (at, model, provider, who_type, who_id, project, kind, mode, input, output, cost, paid, unpriced,
+				status, error)
+			SELECT at, model, provider, who_type, who_id, project, kind, mode, input, output, cost, paid, unpriced,
+				'stopped', 'The hub stopped during this request. What it used is an estimate.' FROM quota_holds`,
 		);
 		hub.db.run("DELETE FROM quota_holds");
 	});

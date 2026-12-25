@@ -45,6 +45,7 @@ type MessageRow = {
 	note: string | null;
 	rating: ChatMessage["rating"];
 	cost: number | null;
+	unpriced: number | null;
 	paid: number | null;
 };
 
@@ -136,6 +137,7 @@ export class Chats {
 				at: row.created_at,
 				model: now?.model ?? row.model,
 				cost: row.cost,
+				unpriced: !!row.unpriced,
 				paid: row.paid !== 0,
 				ms: row.ms,
 				rating: row.rating,
@@ -343,7 +345,7 @@ export class Chats {
 	}
 	#rows(id: string): MessageRow[] {
 		return this.#hub.db.all<MessageRow>(
-			`SELECT m.*, l.cost, l.paid FROM messages m LEFT JOIN ledger l ON l.id = m.ledger
+			`SELECT m.*, l.cost, l.paid, l.unpriced FROM messages m LEFT JOIN ledger l ON l.id = m.ledger
 			WHERE m.conversation = ? AND m.cut IS NULL ORDER BY m.id`,
 			id,
 		);

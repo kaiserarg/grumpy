@@ -65,6 +65,16 @@ export function usedSince(hub: Hub, { scope, unit }: Counted, start: number): nu
 	);
 }
 
+/** Requests since then whose cost isn't known, so a sum of dollars is too low. To the hour. */
+export function unpricedSince(hub: Hub, scope: Scope, start: number): number {
+	const { where, values } = rows(scope);
+	return hub.db.get<{ n: number }>(
+		`SELECT total(unpriced) AS n FROM usage_hours WHERE hour >= ? AND ${where}`,
+		iso(start).slice(0, 13),
+		...values,
+	)!.n;
+}
+
 /** Held for requests that are running. */
 export function heldFor(hub: Hub, { scope, unit }: Counted, since = 0): number {
 	const { where, values } = rows(scope);

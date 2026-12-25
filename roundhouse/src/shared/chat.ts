@@ -26,6 +26,8 @@ export type ChatMessage = {
 	/** The rest is about answers. */
 	model: string | null;
 	cost: number | null;
+	/** A price wasn't known, so `cost` is too low. */
+	unpriced: boolean;
 	/** False when a subscription or this machine covered it. */
 	paid: boolean;
 	ms: number | null;

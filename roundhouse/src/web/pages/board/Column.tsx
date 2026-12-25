@@ -12,7 +12,7 @@ import { useNavigate } from "react-router";
 import type { Project, Task, TaskState } from "../../../shared/board.ts";
 import { stateNames, whyNot } from "../../../shared/task.ts";
 import { api, read } from "../../lib/data.ts";
-import { ago, duration, money } from "../../lib/words.ts";
+import { ago, duration, moneyOf } from "../../lib/words.ts";
 import { Button, IconButton, Lamp, Menu, say } from "../../ui/index.tsx";
 import { beforeOf } from "./order.ts";
 import { QuickAdd } from "./QuickAdd.tsx";
@@ -236,7 +236,7 @@ const time = (iso: string) =>
 /** The one or two lines under the title: who, how long, checks, cost. */
 function Status({ task, byId }: { task: Task; byId: Map<number, Task> }) {
 	const now = useNow(task.state === "working" || task.state === "landed");
-	const cost = task.cost > 0 && <span className="cost">{money(task.cost)}</span>;
+	const cost = (task.cost > 0 || task.unpriced) && <span className="cost">{moneyOf(task)}</span>;
 	const line = (lamp: ReactNode, more?: ReactNode) => (
 		<>
 			<span className="line">

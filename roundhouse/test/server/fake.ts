@@ -16,7 +16,9 @@ export const said = (message: Message | undefined) =>
  * "write:N" writes about N words of markdown, some 3,000 a second.
  * Anything else comes back as "MODEL heard: TEXT". `calls` keeps what it was sent.
  */
-export function fake(script?: (call: Call, name: string) => AdapterEvent[] | undefined) {
+export function fake(
+	script?: (call: Call, name: string) => AdapterEvent[] | AsyncIterable<AdapterEvent> | undefined,
+) {
 	const calls: (Call & { name: string; provider: string })[] = [];
 	const adapter: Adapter = {
 		async *stream(target, call) {

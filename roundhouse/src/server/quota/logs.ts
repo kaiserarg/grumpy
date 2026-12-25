@@ -6,8 +6,12 @@ import { open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import { setImmediate as breathe } from "node:timers/promises";
+import type { Usage } from "../../shared/llm.ts";
 import type { LogChoice, LogSource, LogState } from "../../shared/logs.ts";
+import { type Cost, costOf } from "../../shared/price.ts";
 import type { Hub } from "../hub.ts";
+
+import { anthropicUsage } from "../providers/anthropic.ts";
 import { catalog, matcher } from "../providers/catalog.ts";
 import { checkQuotas } from "./quotas.ts";
 
@@ -183,10 +187,18 @@ async function logsIn(folder: string): Promise<string[]> {
 	return out.sort();
 }
 
-type Used = { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWriteHour: number };
-type Row = { ref: string; at: string; model: string; session: string; folder: string } & Used;
-type Priced = (row: Row) => number;
-type State = { model?: string; folder?: string; totals?: Used };
+/** `answer`: the id it came under, when the log says it. */
+type Row = {
+	ref: string;
+	answer?: string;
+	at: string;
+	model: string;
+	session: string;
+	folder: string;
+	used: Usage;
+};
+type Priced = (model: string, used: Usage) => Cost;
+type State = { model?: string; folder?: string; totals?: Usage; ours?: boolean };
 type Where = { state: State; thread: string | null; root: string | null };
 
 async function readFile(
@@ -246,7 +258,7 @@ async function readFile(
 			}
 			// The rows and the place they were read up to, together: after a crash neither is missing.
 			hub.db.tx(() => {
-				for (const row of rows) add(hub, source, row, cost(row), project(row.folder));
+				for (const row of rows) add(hub, source, row, cost, project(row.folder));
 				hub.db.run(
 					`INSERT INTO log_files (path, source, inode, size, offset, state, thread, root, read_at)
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET inode = excluded.inode,
@@ -274,9 +286,9 @@ async function readFile(
 }
 
 /** Adds a request, or raises the counts of one: a message is written several times while it streams. */
-function add(hub: Hub, source: LogSource, row: Row, cost: number, project: string) {
+function add(hub: Hub, source: LogSource, row: Row, price: Priced, project: string) {
+	const { used } = row;
 	const provider = source === "codex" ? "openai" : "anthropic";
-	const write = row.cacheWrite + row.cacheWriteHour;
 	const known = hub.db.get<{
 		id: number;
 		input: number;
@@ -291,27 +303,39 @@ function add(hub: Hub, source: LogSource, row: Row, cost: number, project: strin
 	);
 	if (known) {
 		if (
-			row.output <= known.output &&
-			row.input <= known.input &&
-			row.cacheRead <= known.cache_read &&
-			write <= known.cache_write
+			used.output <= known.output &&
+			used.input <= known.input &&
+			used.cacheRead <= known.cache_read &&
+			used.cacheWrite <= known.cache_write
 		)
 			return;
+		const most: Usage = {
+			...used,
+			input: Math.max(used.input, known.input),
+			output: Math.max(used.output, known.output),
+			cacheRead: Math.max(used.cacheRead, known.cache_read),
+			cacheWrite: Math.max(used.cacheWrite, known.cache_write),
+		};
+		const { cost, unpriced } = price(row.model, most);
 		hub.db.run(
-			"UPDATE ledger SET input = ?, output = ?, cache_read = ?, cache_write = ?, cost = ? WHERE id = ?",
-			Math.max(row.input, known.input),
-			Math.max(row.output, known.output),
-			Math.max(row.cacheRead, known.cache_read),
-			Math.max(write, known.cache_write),
+			"UPDATE ledger SET input = ?, output = ?, cache_read = ?, cache_write = ?, cost = ?, unpriced = ? WHERE id = ?",
+			most.input,
+			most.output,
+			most.cacheRead,
+			most.cacheWrite,
 			Math.max(cost, known.cost),
+			+unpriced,
 			known.id,
 		);
 		return;
 	}
+	// It went through the hub, so it is in the ledger already, and with what was really paid.
+	if (row.answer && hub.db.get("SELECT 1 FROM ledger WHERE answer = ? LIMIT 1", row.answer)) return;
+	const { cost, unpriced } = price(row.model, used);
 	hub.db.run(
 		`INSERT INTO ledger (at, source, source_ref, model, provider, who_type, who_id, project,
-			input, output, cache_read, cache_write, cost, paid, status)
-		VALUES (?, ?, ?, ?, ?, 'system', ?, ?, ?, ?, ?, ?, ?, 0, 'ok')`,
+			input, output, cache_read, cache_write, cost, unpriced, paid, status)
+		VALUES (?, ?, ?, ?, ?, 'system', ?, ?, ?, ?, ?, ?, ?, ?, 0, 'ok')`,
 		row.at,
 		source,
 		row.ref,
@@ -319,11 +343,12 @@ function add(hub: Hub, source: LogSource, row: Row, cost: number, project: strin
 		provider,
 		row.session,
 		project || null,
-		row.input,
-		row.output,
-		row.cacheRead,
-		write,
+		used.input,
+		used.output,
+		used.cacheRead,
+		used.cacheWrite,
 		cost,
+		+unpriced,
 	);
 }
 
@@ -342,24 +367,14 @@ function projects(hub: Hub): (folder: string) => string {
 	};
 }
 
-/** What it would have cost at the price of the API. 0 for a model without a known price. */
+const unknown = { price: { input: null, output: null, cacheRead: null, cacheWrite: null } };
+/** What it would have cost at the price of the API. */
 function prices(hub: Hub, provider: string): Priced {
 	const match = matcher(catalog(hub).entries, provider);
 	const found = new Map<string, ReturnType<typeof match>>();
-	return (row) => {
-		if (!found.has(row.model)) found.set(row.model, match(row.model));
-		const price = found.get(row.model)?.price;
-		if (!price) return 0;
-		const input = price.input ?? 0;
-		return (
-			(row.input * input +
-				row.output * (price.output ?? 0) +
-				row.cacheRead * (price.cacheRead ?? input) +
-				row.cacheWrite * (price.cacheWrite ?? input) +
-				// Kept for an hour instead of five minutes: twice the input price at Anthropic.
-				row.cacheWriteHour * input * 2) /
-			1e6
-		);
+	return (model, used) => {
+		if (!found.has(model)) found.set(model, match(model));
+		return costOf(found.get(model) ?? unknown, used);
 	};
 }
 
@@ -391,20 +406,15 @@ function claudeLine(line: Buffer): Row | null {
 	const model = text(message.model);
 	const id = text(message.id);
 	if (entry.type !== "assistant" || !at || !id || !model || model === "<synthetic>") return null;
-	const wrote = object(usage.cache_creation);
-	const hour = count(wrote.ephemeral_1h_input_tokens);
 	return {
 		// A session that is continued or forked copies its messages into a new file, with the same ids.
 		ref: `${id}:${text(entry.requestId)}`,
+		answer: id,
 		at,
 		model,
 		session: text(entry.sessionId),
 		folder: text(entry.cwd),
-		input: count(usage.input_tokens),
-		output: count(usage.output_tokens),
-		cacheRead: count(usage.cache_read_input_tokens),
-		cacheWrite: Math.max(0, count(usage.cache_creation_input_tokens) - hour),
-		cacheWriteHour: hour,
+		used: anthropicUsage(usage),
 	};
 }
 
@@ -415,6 +425,8 @@ function codexLine(line: Buffer, where: Where, hub: Hub): Row | null {
 		const meta = object(parse(line).payload);
 		where.thread = text(meta.id) || null;
 		state.folder = text(meta.cwd) || state.folder;
+		// Codex notes no ids of answers, but where it sent the session. This is the name Settings gives the hub.
+		state.ours = text(meta.model_provider) === "roundhouse";
 		const parent = text(meta.forked_from_id);
 		where.root = parent
 			? (hub.db.get<{ root: string | null }>("SELECT root FROM log_files WHERE thread = ? LIMIT 1", parent)
@@ -428,7 +440,7 @@ function codexLine(line: Buffer, where: Where, hub: Hub): Row | null {
 		state.folder = text(context.cwd) || state.folder;
 		return null;
 	}
-	if (!line.includes('"token_count"')) return null;
+	if (state.ours || !line.includes('"token_count"')) return null;
 	const entry = parse(line);
 	const payload = object(entry.payload);
 	const info = object(payload.info);
@@ -444,7 +456,6 @@ function codexLine(line: Buffer, where: Where, hub: Hub): Row | null {
 		output: now.output - before.output,
 		cacheRead: now.cacheRead - before.cacheRead,
 		cacheWrite: now.cacheWrite - before.cacheWrite,
-		cacheWriteHour: 0,
 	};
 	state.totals = now;
 	const fell = grown && Object.values(grown).some((value) => value < 0);
@@ -458,11 +469,11 @@ function codexLine(line: Buffer, where: Where, hub: Hub): Row | null {
 		model: state.model ?? "unknown",
 		session: where.thread ?? "",
 		folder: state.folder ?? "",
-		...more,
+		used: more,
 	};
 }
 /** Codex counts cached tokens as part of the input. Thinking is part of the output. */
-function used(usage: Record<string, unknown>): Used {
+function used(usage: Record<string, unknown>): Usage {
 	const cacheRead = count(usage.cached_input_tokens);
 	const cacheWrite = count(usage.cache_write_input_tokens);
 	return {
@@ -470,6 +481,5 @@ function used(usage: Record<string, unknown>): Used {
 		output: count(usage.output_tokens),
 		cacheRead,
 		cacheWrite,
-		cacheWriteHour: 0,
 	};
 }

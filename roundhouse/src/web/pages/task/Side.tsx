@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import type { Priority, Project, Task, TaskDetail, TaskPatch, WorkerName } from "../../../shared/board.ts";
 import type { Model } from "../../../shared/model.ts";
 import { Markdown } from "../../chat/Markdown.tsx";
-import { count, money, short } from "../../lib/words.ts";
+import { count, moneyOf, short } from "../../lib/words.ts";
 import { Button, Dialog, Field, IconButton, Lamp, Select, type State } from "../../ui/index.tsx";
 import { act, change, resume, stop, useLearned } from "./data.ts";
 
@@ -103,7 +103,7 @@ export function Side(props: {
 										</td>
 										{detail.calls.length > 0 && <td className="num">{count(callsIn(run.id))}</td>}
 										<td className="num">{short(run.tokens)}</td>
-										<td className="num">{money(run.cost).replace("$", "")}</td>
+										<td className="num">{moneyOf(run).replace("$", "")}</td>
 									</tr>
 								))}
 						</tbody>
@@ -122,7 +122,7 @@ export function Side(props: {
 										<strong>{short(task.tokens)}</strong>
 									</td>
 									<td className="num">
-										<strong>{money(task.cost).replace("$", "")}</strong>
+										<strong>{moneyOf(task).replace("$", "")}</strong>
 									</td>
 								</tr>
 							</tfoot>

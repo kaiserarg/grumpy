@@ -507,6 +507,9 @@ test("a named Claude gets the request untouched, and its answer comes back untou
 	expect(ledger()).toMatchObject([
 		{ who_id: id, status: "ok", input: 5, output: 12, cache_read: 40, cache_write: 3 },
 	]);
+	// The id its log will have, so that it isn't counted again from there.
+	const sent = events.find((one) => one.type === "message_start") as Json;
+	expect(hub.db.get("SELECT answer FROM ledger")).toEqual({ answer: sent.message.id });
 	// The same request to a model that isn't Claude would lose the document, so it is refused, not quietly cut.
 	const lost = await claude.beta.messages
 		.create({ ...(body as Json), tools: [], stream: false, model: "big" })

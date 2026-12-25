@@ -1,6 +1,6 @@
 // What both OpenAI protocols share: tool calls and options, which models and servers get wrong in their own ways.
 import type { Message, Usage } from "../../shared/llm.ts";
-import { parse } from "./wire.ts";
+import { type Dialect, parse } from "./wire.ts";
 
 type Body = Record<string, unknown>;
 
@@ -80,14 +80,34 @@ export function guessUsage(messages: Message[], answer: Message): Usage {
 	};
 }
 
+/** What is known beside the usage itself, and changes what it costs. */
+export type Billing = { dialect: Dialect; model: string; tier?: string | null };
+
+/** OpenAI's service tiers, against its standard prices: https://developers.openai.com/api/docs/pricing */
+function tierTimes({ dialect, model, tier }: Billing): number | undefined {
+	if (dialect !== "openai") return;
+	if (tier === "flex") return 0.5;
+	if (tier === "priority" || tier === "fast") {
+		if (/^gpt-5\.5/.test(model)) return 2.5;
+		if (/^gpt-4\.1/.test(model)) return 1.75;
+		return /^gpt-4o-mini/.test(model) ? 5 / 3 : /^gpt-4o/.test(model) ? 1.7 : 2;
+	}
+	// 3 for these two is a promotion until the end of February 2027. Too high is the safer mistake.
+	if (tier === "ultrafast") return /^gpt-6\.2-/.test(model) && Date.now() < Date.UTC(2027, 2, 1, 8) ? 3 : 6;
+}
+
 export type ChatUsage = {
 	prompt_tokens?: number;
 	completion_tokens?: number;
 	total_tokens?: number;
 	prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } | null;
 	prompt_cache_hit_tokens?: number;
+	/** OpenRouter: dollars taken from the account. With the person's own key there, `cost` is only the fee. */
+	cost?: number;
+	is_byok?: boolean;
+	cost_details?: { upstream_inference_cost?: number | null } | null;
 };
-export function chatUsage(usage: ChatUsage): Usage {
+export function chatUsage(usage: ChatUsage, about: Billing): Usage {
 	const input = usage.prompt_tokens ?? 0;
 	const cacheRead = usage.prompt_tokens_details?.cached_tokens ?? usage.prompt_cache_hit_tokens ?? 0;
 	const cacheWrite = usage.prompt_tokens_details?.cache_write_tokens ?? 0;
@@ -97,21 +117,46 @@ export function chatUsage(usage: ChatUsage): Usage {
 		output: Math.max(usage.completion_tokens ?? 0, (usage.total_tokens ?? 0) - input),
 		cacheRead,
 		cacheWrite,
+		times: tierTimes(about),
+		...(about.dialect === "openrouter" && typeof usage.cost === "number" && usage.cost >= 0
+			? { charged: usage.cost + (usage.is_byok ? (usage.cost_details?.upstream_inference_cost ?? 0) : 0) }
+			: {}),
 	};
 }
 
 export type ResponsesUsage = {
 	input_tokens?: number;
 	output_tokens?: number;
-	input_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
+	input_tokens_details?: {
+		cached_tokens?: number;
+		cache_write_tokens?: number;
+		cache_write_tokens_details?: { ttl_12h_tokens?: number } | null;
+	};
 };
-export function responsesUsage(usage: ResponsesUsage): Usage {
+/** The whole answer: its tier and its web searches are charged for beside the tokens. */
+export type Answered = {
+	usage?: ResponsesUsage | null;
+	service_tier?: string | null;
+	output?: { type?: string; action?: { type?: string } }[] | null;
+};
+export function responsesUsage(
+	usage: ResponsesUsage,
+	{ service_tier: tier, output }: Answered,
+	model: string,
+): Usage {
 	const cacheRead = usage.input_tokens_details?.cached_tokens ?? 0;
 	const cacheWrite = usage.input_tokens_details?.cache_write_tokens ?? 0;
+	const long = usage.input_tokens_details?.cache_write_tokens_details?.ttl_12h_tokens ?? 0;
+	const searches = Array.isArray(output)
+		? output.filter((item) => item?.type === "web_search_call" && item.action?.type === "search").length
+		: 0;
 	return {
 		input: Math.max(0, (usage.input_tokens ?? 0) - cacheRead - cacheWrite),
 		output: usage.output_tokens ?? 0,
 		cacheRead,
 		cacheWrite,
+		times: tierTimes({ dialect: "openai", model, tier }),
+		...(long ? { longWrite: { tokens: Math.min(long, cacheWrite), times: 2.5 } } : {}),
+		...(searches ? { fees: searches * 0.01 } : {}),
 	};
 }

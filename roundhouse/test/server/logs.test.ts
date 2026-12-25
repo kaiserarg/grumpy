@@ -3,10 +3,11 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { dispatch } from "../../src/server/dispatch.ts";
 import { chooseLogs, logStates, readLogs } from "../../src/server/quota/logs.ts";
 import { addQuota, quotas } from "../../src/server/quota/quotas.ts";
 import { NewQuota } from "../../src/shared/quota.ts";
-import { testApp } from "./helpers.ts";
+import { addModel, collect, testApp, user } from "./helpers.ts";
 
 async function setup() {
 	const home = mkdtempSync(join(tmpdir(), "roundhouse-logs-"));
@@ -257,3 +258,60 @@ test("a lot of log is read in pieces, and the hub answers in between", async () 
 	await reading;
 	expect(totals()).toEqual({ requests: 2000, output: 2000 });
 }, 60_000);
+
+test("Claude Code through the hub counts once, whichever is written first", async () => {
+	const { hub, path, rows, totals } = await setup();
+	addModel(hub, "cloud/good");
+	const ask = (answer: string) =>
+		collect(dispatch(hub, { model: "auto", messages: [user("hi")], who: { type: "app", id: "a" }, answer }));
+	const file = path(FILE);
+	chooseLogs(hub, { "claude-code": true });
+	await ask("msg_1");
+	writeFileSync(file, claude("msg_1", 5) + claude("msg_10", 5));
+	await readLogs(hub);
+	expect(rows()).toHaveLength(1); // msg_10 went straight to its provider
+	appendFileSync(file, claude("msg_2", 1));
+	await readLogs(hub);
+	expect(rows()).toHaveLength(2);
+	await ask("msg_2");
+	appendFileSync(file, claude("msg_2", 9));
+	await readLogs(hub);
+	expect(rows()).toHaveLength(1);
+	expect(totals()).toEqual({ requests: 1, output: 5 });
+	expect(hub.db.get("SELECT total(requests) AS n FROM usage_hours")).toEqual({ n: 3 });
+});
+
+test("a Codex session that Codex sent to the hub isn't counted again from its log", async () => {
+	const { hub, path, rows } = await setup();
+	const session = (id: string, model_provider: string) =>
+		codexLine("session_meta", { id, cwd: "/work/shop", model_provider }) +
+		codexLine("turn_context", { cwd: "/work/shop", model: "gpt-6.1-sol" }) +
+		counted(tokens(1000, 0, 50), tokens(1000, 0, 50));
+	writeFileSync(path("codex/sessions/2026/07/14/rollout-1.jsonl"), session("a", "roundhouse"));
+	writeFileSync(path("codex/sessions/2026/07/14/rollout-2.jsonl"), session("b", "openai"));
+	chooseLogs(hub, { codex: true });
+	await readLogs(hub);
+	expect(rows()).toHaveLength(1);
+});
+
+test("a long request in a log has the long price, and a model nobody knows has none", async () => {
+	const { hub, path, rows } = await setup();
+	const one = (thread: string, model: string, input: number) =>
+		codexLine("session_meta", { id: thread, cwd: "/work/shop" }) +
+		codexLine("turn_context", { cwd: "/work/shop", model }) +
+		counted(tokens(input, 0, 0), tokens(input, 0, 0));
+	const file = (n: number) => path(`codex/sessions/2026/07/14/rollout-${n}.jsonl`);
+	writeFileSync(file(1), one("a", "gpt-6.1-sol", 272_000));
+	writeFileSync(file(2), one("b", "gpt-6.1-sol", 272_001));
+	writeFileSync(file(3), one("c", "gpt-99-comet", 1000));
+	chooseLogs(hub, { codex: true });
+	await readLogs(hub);
+	const costs = rows().map((row) => Number(row.cost));
+	expect(costs[0]).toBeCloseTo(0.544, 6);
+	expect(costs[1]).toBeCloseTo(1.088004, 6);
+	expect(hub.db.all("SELECT unpriced FROM ledger ORDER BY id")).toEqual([
+		{ unpriced: 0 },
+		{ unpriced: 0 },
+		{ unpriced: 1 },
+	]);
+});

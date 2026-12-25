@@ -30,6 +30,7 @@ type Chunk = {
 	error?: unknown;
 	choices?: { delta?: Delta; message?: Delta; finish_reason?: string | null; error?: unknown }[];
 	usage?: ChatUsage | null;
+	service_tier?: string | null;
 };
 
 /** Tests say which provider their server plays, and don't wait two minutes. */
@@ -90,7 +91,12 @@ async function* chat(caller: Caller, target: Target, call: Call): AsyncGenerator
 		const choice = chunk.choices?.[0];
 		const error = chunk.error ?? choice?.error;
 		if (error) throw caller.problem(error);
-		if (chunk.usage) usage = chatUsage(chunk.usage);
+		if (chunk.usage)
+			usage = chatUsage(chunk.usage, {
+				dialect: caller.dialect,
+				model: target.name,
+				tier: chunk.service_tier,
+			});
 		if (!choice) continue;
 		const delta = choice.delta ?? choice.message ?? {};
 

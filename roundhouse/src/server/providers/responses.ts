@@ -1,15 +1,7 @@
 // OpenAI's Responses API, without its memory: nothing is stored there, and the whole conversation goes along each time.
 import type { Message, Part, Stop, Usage } from "../../shared/llm.ts";
 import { type AdapterEvent, type Call, ProviderError, type Target } from "./adapter.ts";
-import {
-	guessUsage,
-	type ResponsesUsage,
-	readArgs,
-	responsesUsage,
-	soften,
-	strict,
-	writeArgs,
-} from "./calls.ts";
+import { type Answered, guessUsage, readArgs, responsesUsage, soften, strict, writeArgs } from "./calls.ts";
 import { address, type Caller, parse } from "./wire.ts";
 
 type Item = Record<string, unknown> & {
@@ -27,10 +19,9 @@ type Event = {
 	summary_index?: number;
 	item?: Item;
 	error?: unknown;
-	response?: {
+	response?: Answered & {
 		error?: unknown;
 		incomplete_details?: { reason?: string } | null;
-		usage?: ResponsesUsage | null;
 	};
 };
 
@@ -89,7 +80,7 @@ export async function* responses(caller: Caller, target: Target, call: Call): As
 			case "response.completed":
 			case "response.incomplete": {
 				const counted = event.response?.usage;
-				if (counted) usage = responsesUsage(counted);
+				if (counted) usage = responsesUsage(counted, event.response!, target.name);
 				const why = event.response?.incomplete_details?.reason;
 				stop =
 					refused || why === "content_filter"
