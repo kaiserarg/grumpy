@@ -99,7 +99,7 @@ class Walk {
 	}
 }
 
-type Value = number | boolean | string | (number | boolean)[] | { length: number };
+export type Value = number | boolean | string | (number | boolean)[] | { length: number };
 
 async function value(walk: Walk, type: number): Promise<Value> {
 	if (type === 8) return walk.text(limits.text);
@@ -173,6 +173,20 @@ export async function readShape(read: Read, size: number | null, piece = 1 << 20
 		throw new BadFile("The file is shorter than its header says. It may not have been copied completely.");
 	}
 
+	const later = starts.filter((start) => start > embeddingAt);
+	const embeddingEnd = later.length ? later.reduce((a, b) => Math.min(a, b)) : (size ?? 0) - walk.at;
+	return shapeFrom(all, {
+		params,
+		embeddingBytes: embeddingAt < 0 ? 0 : Math.max(0, embeddingEnd - embeddingAt),
+		tied: embeddingAt >= 0 && !output,
+	});
+}
+
+/** The shape from a header's settings. Other formats bring theirs under GGUF's names. */
+export function shapeFrom(
+	all: Map<string, Value>,
+	weights: Pick<Shape, "params" | "embeddingBytes" | "tied">,
+): Shape {
 	const architecture = all.get("general.architecture");
 	if (typeof architecture !== "string")
 		throw new BadFile("Its header doesn't say which kind of model it is.");
@@ -191,8 +205,6 @@ export async function readShape(read: Read, size: number | null, piece = 1 << 20
 	const template = all.get("tokenizer.chat_template");
 	const chat = typeof template === "string" ? template : "";
 	const name = all.get("general.name");
-	const later = starts.filter((start) => start > embeddingAt);
-	const embeddingEnd = later.length ? later.reduce((a, b) => Math.min(a, b)) : (size ?? 0) - walk.at;
 	const heads = number("attention.head_count");
 	return {
 		architecture: architecture.slice(0, 100),
@@ -203,9 +215,7 @@ export async function readShape(read: Read, size: number | null, piece = 1 << 20
 		heads,
 		context: Math.floor(number("context_length")),
 		vocab: words && typeof words === "object" ? words.length : number("vocab_size"),
-		params,
-		embeddingBytes: embeddingAt < 0 ? 0 : Math.max(0, embeddingEnd - embeddingAt),
-		tied: embeddingAt >= 0 && !output,
+		...weights,
 		cache: cacheShape(),
 		template: !!chat,
 		tools: /\btools\b/.test(chat),

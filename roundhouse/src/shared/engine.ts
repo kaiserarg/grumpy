@@ -132,4 +132,38 @@ export type Machine = {
 	releaseWords: string | null;
 };
 
-export type RecipeInfo = { id: string; name: string; repo: string; follow: string; about: string };
+/** What a model on this machine is stored as. "strata" is a run configuration that Strata's own setup wrote. */
+export const Format = z.enum(["gguf", "safetensors", "mlx", "basalt", "strata"]);
+export type Format = z.infer<typeof Format>;
+
+/** One engine of the catalogue. */
+export type RecipeInfo = {
+	id: string;
+	name: string;
+	repo: string;
+	follow: string;
+	/** One line: what it is good at. */
+	about: string;
+	/** Built from source here, a ready-made program, or a Python package in an environment of its own. */
+	make: "source" | "program" | "python";
+	formats: Format[];
+	license: string;
+	site: string;
+	/** The machine it is for, in words. */
+	needs: string;
+	/** What the hub can't do with it yet, in words. */
+	notYet: string | null;
+	/** Whether a fork of it can be followed too. */
+	forks: boolean;
+	/** Whether the hub's makers have run it with the hub, for real. */
+	tried: boolean;
+	fits: Fits;
+};
+/** Whether this machine can run an engine. `note` says why not, or what the hub couldn't find out. */
+export type Fits = { ok: boolean; note: string | null };
+
+/** Engines that install and update themselves. The hub doesn't build them, and finds them while they run (health.ts). */
+export const selfInstalled = [
+	{ name: "Ollama", site: "https://ollama.com" },
+	{ name: "LM Studio", site: "https://lmstudio.ai" },
+];

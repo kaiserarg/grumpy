@@ -5,7 +5,8 @@ import type { Hub } from "../hub.ts";
 import { token } from "../secrets.ts";
 import { requestBuild, resume } from "./build.ts";
 import { EngineProblem, type EngineRow, engineFolder, engineRow, engines, memory } from "./builds.ts";
-import { recipes } from "./recipe.ts";
+import { recipes } from "./catalogue.ts";
+import { facts } from "./facts.ts";
 import { mayHaveRelease } from "./release.ts";
 import { check } from "./upstream.ts";
 
@@ -14,15 +15,13 @@ const often = 6 * 60 * 60_000;
 export async function overview(hub: Hub) {
 	const machines: Record<string, Machine> = {};
 	const known: RecipeInfo[] = [];
+	const on = await facts();
 	for (const recipe of recipes.values()) {
 		machines[recipe.id] = await recipe.machine();
-		known.push({
-			id: recipe.id,
-			name: recipe.name,
-			repo: recipe.repo,
-			follow: recipe.follow,
-			about: recipe.about,
-		});
+		const { id, name, repo, follow, about, make, formats, license, site, needs, notYet, forks, tried } =
+			recipe;
+		const words = { id, name, repo, follow, about, make, formats, license, site, needs, notYet };
+		known.push({ ...words, forks, tried, fits: recipe.suits(on) });
 	}
 	const list = engines(hub).map((engine) => {
 		const recipe = recipes.get(engine.recipe);
@@ -36,6 +35,10 @@ export async function addEngine(hub: Hub, wanted: NewEngine): Promise<string> {
 	if (!recipe) throw new EngineProblem("There is no such recipe.", 400);
 	const repo = wanted.repo ?? recipe.repo;
 	const follow = wanted.follow ?? recipe.follow;
+	if (!recipe.forks && repo.replace(/\.git$/, "") !== recipe.repo)
+		throw new EngineProblem(`The hub can only get ${recipe.name} from its own repository, not a fork.`, 400);
+	const { ok, note } = recipe.suits(await facts());
+	if (!ok) throw new EngineProblem(`${recipe.name} doesn't run on this machine. ${note}.`);
 	if (hub.db.get("SELECT 1 FROM engines WHERE repo = ? AND follow = ?", repo, follow))
 		throw new EngineProblem("There is already an engine that follows this.");
 	const id = token();

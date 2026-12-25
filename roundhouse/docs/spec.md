@@ -27,13 +27,16 @@ Plain. A list of conversations, a message box, streaming answers, stop, copy, tr
 
 ### Engines, connected to git
 
-"Local models can choose git connected upstream engines", read as: a local model runs on an **engine** (llama.cpp or a fork of it, whisper.cpp later), and an engine is a git repository the hub follows.
+"Local models can choose git connected upstream engines", read as: a local model runs on an **engine**, and an engine is a git repository the hub follows.
 
+- There is a catalogue to pick from: llama.cpp, ik_llama.cpp, KoboldCpp, vLLM, Splash, Basalt and Strata, and forks of the first two. It shows which ones this machine can run, and why not the others. Only llama.cpp has been run with the hub by its makers, and the page says so. Ollama and LM Studio install themselves and are only found. [local-models.md](local-models.md) has the table.
+- An engine is built from source, or taken from the project's own release after its checksum was compared, or installed from that release into a Python environment of its own.
 - An engine has a repository, a branch or tag to follow, a build recipe, and any number of **builds**, each from one commit.
 - The hub checks upstream, shows what is new, and builds in the background, next to the one in use.
 - A new build has to earn its place: it runs the same prompts as the current build (does it start, are answers sane, tokens per second). Better or equal can be promoted, by hand or by itself. Going back is one click, because the old build is still there.
+- Each engine runs certain formats: GGUF files, folders of safetensors, MLX folders, or its own. A model only goes to an engine that runs its format, llama.cpp first unless a person chose another.
 - Each model picks an engine and may pin a build: a model that needs a fork stays on the fork.
-- Building runs that repository's code on your machine. Adding an engine says so and asks. Built-in recipe: `ggml-org/llama.cpp`.
+- Building runs that repository's code on your machine. Adding an engine says so and asks.
 
 ### Routing
 

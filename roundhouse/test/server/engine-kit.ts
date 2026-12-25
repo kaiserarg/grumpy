@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished } from "vitest";
-import { type Recipe, recipes } from "../../src/server/engines/recipe.ts";
+import { recipes } from "../../src/server/engines/catalogue.ts";
+import type { Recipe } from "../../src/server/engines/recipe.ts";
 import { transports } from "../../src/server/engines/upstream.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { token } from "../../src/server/secrets.ts";
@@ -71,6 +72,16 @@ export function fakeUpstream() {
 		repo: `file://${folder}`,
 		follow: "tag:b#",
 		about: "For tests.",
+		make: "source",
+		formats: ["gguf"],
+		license: "MIT",
+		site: "https://example.com",
+		needs: "Nothing.",
+		notYet: null,
+		forks: true,
+		tried: false,
+		suits: () => ({ ok: true, note: null }),
+		release: /^llama-/,
 		server: "fake-server",
 		programs: ["fake-server"],
 		roomBytes: () => 1,

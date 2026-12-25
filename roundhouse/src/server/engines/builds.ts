@@ -1,9 +1,10 @@
 // Which builds there are, which one is in use, and which can go. Making them is build.ts.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import type { Build, BuildState, Engine, Trial } from "../../shared/engine.ts";
+import type { Build, BuildState, Engine, Format, Trial } from "../../shared/engine.ts";
 import type { Hub } from "../hub.ts";
-import { recipes } from "./recipe.ts";
+import { recipes } from "./catalogue.ts";
+import type { Recipe } from "./recipe.ts";
 
 export type EngineRow = {
 	id: string;
@@ -82,7 +83,15 @@ export const logPath = (hub: Hub, build: Pick<BuildRow, "id" | "engine">) =>
 	join(engineFolder(hub, build.engine), "logs", `${build.id}.log`);
 
 /** Where a build's programs are, and what they need around them. */
-export type Runnable = { id: string; engine: string; server: string; env: Record<string, string> };
+export type Runnable = {
+	id: string;
+	engine: string;
+	/** The build's folder. */
+	path: string;
+	server: string;
+	env: Record<string, string>;
+	recipe: Recipe;
+};
 
 export function runnable(hub: Hub, build: BuildRow): Runnable | undefined {
 	const recipe = recipes.get(engineRow(hub, build.engine).recipe);
@@ -90,26 +99,52 @@ export function runnable(hub: Hub, build: BuildRow): Runnable | undefined {
 	return {
 		id: build.id,
 		engine: build.engine,
+		path: build.path,
 		server: join(build.path, recipe.server),
-		// A ready-made release keeps its libraries next to the program.
-		env: build.origin === "release" && process.platform === "linux" ? { LD_LIBRARY_PATH: build.path } : {},
+		recipe,
+		env: recipe.env
+			? recipe.env(build.path)
+			: // A ready-made release keeps its libraries next to the program.
+				build.origin === "release" && process.platform === "linux"
+				? { LD_LIBRARY_PATH: build.path }
+				: {},
 	};
 }
 
-/** The build a model should run on: the pinned one, or its engine's current one, or that of the first engine that has one. */
+/**
+ * The build a model should run on: the pinned one, or its engine's current one. With neither chosen, the current one of
+ * an engine that runs this format: llama.cpp before the others, one that knows only some models last, then the oldest.
+ */
 export function buildFor(
 	hub: Hub,
 	engine: string | null | undefined,
 	pinned?: string | null,
+	format: Format = "gguf",
 ): Runnable | undefined {
 	const row = pinned
 		? hub.db.get<BuildRow>("SELECT * FROM builds WHERE id = ?", pinned)
-		: hub.db.get<BuildRow>(
-				`SELECT builds.* FROM engines JOIN builds ON builds.id = engines.current_build
-				WHERE ?1 IS NULL OR engines.id = ?1 ORDER BY engines.created_at LIMIT 1`,
-				engine ?? null,
-			);
+		: engine
+			? hub.db.get<BuildRow>(
+					"SELECT builds.* FROM engines JOIN builds ON builds.id = engines.current_build WHERE engines.id = ?",
+					engine,
+				)
+			: automatic(hub, format);
 	if (row && ["ready", "trying"].includes(row.state)) return runnable(hub, row);
+}
+
+function automatic(hub: Hub, format: Format): BuildRow | undefined {
+	const rank = (recipe: Recipe) => (recipe.id === "llama.cpp" ? 0 : recipe.picky ? 2 : 1);
+	const [first] = hub.db
+		.all<BuildRow & { recipe: string }>(
+			`SELECT builds.*, engines.recipe FROM engines JOIN builds ON builds.id = engines.current_build
+			ORDER BY engines.created_at, engines.rowid`,
+		)
+		.flatMap((row) => {
+			const recipe = recipes.get(row.recipe);
+			return recipe?.formats.includes(format) ? [{ row, rank: rank(recipe) }] : [];
+		})
+		.sort((a, b) => a.rank - b.rank);
+	return first?.row;
 }
 
 /** While something runs from a build it isn't removed. Call what comes back when it has stopped. */

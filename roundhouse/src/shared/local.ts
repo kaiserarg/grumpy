@@ -1,5 +1,6 @@
 // Model files on this machine, whether they fit, and the servers that run them.
 import { z } from "zod";
+import { Format } from "./engine.ts";
 
 export const Machine = z.object({
 	/** Bytes this machine may use: the smaller of what it has and what a container allows. */
@@ -46,6 +47,8 @@ export const LocalFile = z.object({
 	state: z.enum(["downloading", "ready", "failed"]),
 	error: z.string().nullable(),
 	quant: z.string().nullable(),
+	/** Which engines can run it. */
+	format: Format,
 	architecture: z.string().nullable(),
 	/** The longest context the model was made for. */
 	maxContext: z.number().int().nullable(),

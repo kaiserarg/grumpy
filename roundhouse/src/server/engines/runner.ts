@@ -1,13 +1,17 @@
 // Runs local models: one server per model, started when it is first needed and stopped after a while without use.
 // Never two that don't fit into memory together: an idle one makes room, a busy one finishes its answer first.
+
+import type { Format } from "../../shared/engine.ts";
 import type { Machine, RunState } from "../../shared/local.ts";
 import type { Hub } from "../hub.ts";
 import { ProviderError } from "../providers/adapter.ts";
 import { recovered } from "../router/rest.ts";
-import { buildFor, holdBuild } from "./builds.ts";
+import { type Runnable as Build, buildFor, holdBuild } from "./builds.ts";
+import { facts } from "./facts.ts";
 import { budget, estimate, size } from "./fit.ts";
 import type { Shape } from "./gguf.ts";
 import { machine } from "./machine.ts";
+import type { Want } from "./recipe.ts";
 import { help, type LocalServer, reason, runFolder, startServer, sweep } from "./server.ts";
 
 /** What the runner needs to know about a file. files.ts reads it from the database. */
@@ -21,6 +25,7 @@ export type Runnable = {
 	args: string[];
 	engine: string | null;
 	pinnedBuild: string | null;
+	format: Format;
 };
 
 type One = {
@@ -37,7 +42,8 @@ type One = {
 	meant: null | "stop" | "replace";
 };
 
-export type Loan = { url: string; key: string; release: () => void };
+/** `model`: what to call it in the request, when that isn't its id. */
+export type Loan = { url: string; key: string; model?: string; release: () => void };
 
 type Options = {
 	/** Reads a file, or undefined when it isn't ready to run. */
@@ -126,6 +132,7 @@ export class Runner {
 				return {
 					url: one.server.url,
 					key: one.server.key,
+					model: one.server.model,
 					release: () => {
 						if (over) return;
 						over = true;
@@ -223,28 +230,23 @@ export class Runner {
 	async #launch(id: string): Promise<One> {
 		const file = this.#options.find(id);
 		if (!file) throw new ProviderError("unreachable", "This model's file isn't on this machine any more.");
-		const build = await buildFor(this.#hub, file.engine, file.pinnedBuild);
+		const build = await buildFor(this.#hub, file.engine, file.pinnedBuild, file.format);
 		if (!build) {
 			throw new ProviderError(
 				"unreachable",
-				"There is no engine to run it yet. Build or download one under Engines on the Models page.",
+				file.format === "gguf"
+					? "There is no engine to run it yet. Build or download one under Engines on the Models page."
+					: "None of the engines here runs this kind of model. Add one that does under Engines on the Models page.",
 			);
 		}
 		const need = estimate(file.shape, file.bytes, file.context, file.args).total;
-		await this.#makeRoom(file, need);
+		await this.#makeRoom(file, need, build.recipe.spills);
 		if (this.#hub.closing.aborted) throw new ProviderError("stopped", "The hub is closing.");
 		const release = holdBuild(this.#hub, build.id);
 		let server: LocalServer;
 		try {
 			server = await startServer({
-				server: build.server,
-				env: { ...settings(file), ...build.env },
-				model: file.path,
-				args: [
-					...["--ctx-size", String(file.context), "--alias", file.id],
-					...(await cache(file, build)),
-					...file.args,
-				],
+				...(await startOf(build, file)),
 				folder: runFolder(this.#hub.home),
 				signal: this.#hub.closing,
 			});
@@ -280,11 +282,14 @@ export class Runner {
 		return one;
 	}
 
-	async #makeRoom(file: Runnable, need: number) {
+	/** `spills`: the engine makes do with the memory that is free, once nothing else here takes any. */
+	async #makeRoom(file: Runnable, whole: number, spills = false) {
 		for (;;) {
 			if (this.#hub.closing.aborted) throw new ProviderError("stopped", "The hub is closing.");
 			const on = await (this.#options.machine ?? machine)();
 			const { most, free } = budget(on);
+			const held = [...this.#all].reduce((sum, one) => sum + one.need, 0);
+			const need = spills ? Math.min(whole, most, free + held) : whole;
 			if (need > most) {
 				throw new ProviderError(
 					"unreachable",
@@ -356,14 +361,14 @@ export class Runner {
 	async #follow() {
 		for (const [id, failed] of [...this.#failed]) {
 			const file = this.#options.find(id);
-			const build = file && (await buildFor(this.#hub, file.engine, file.pinnedBuild));
+			const build = file && (await buildFor(this.#hub, file.engine, file.pinnedBuild, file.format));
 			// What went wrong was the other build's fault, or may have been.
 			if (!build || build.id === failed.build) continue;
 			this.#forgive(id);
 			this.#tell(id);
 		}
 		for (const one of [...this.#now.values()]) {
-			const build = await buildFor(this.#hub, one.file.engine, one.file.pinnedBuild);
+			const build = await buildFor(this.#hub, one.file.engine, one.file.pinnedBuild, one.file.format);
 			if (!build || build.id === one.build || this.#now.get(one.file.id) !== one) continue;
 			this.#crashed.delete(one.file.id);
 			this.#retire(one);
@@ -377,8 +382,30 @@ export class Runner {
 	}
 }
 
+/** How this build is started for this model. */
+export async function startOf(
+	build: Build,
+	file: Pick<Runnable, "id" | "path" | "context" | "args">,
+	more: string[] = [],
+) {
+	const { recipe, server, env, path } = build;
+	const at = { server, model: file.path };
+	if (!recipe.start) {
+		const args = ["--ctx-size", String(file.context), "--alias", file.id, ...(await cache(file, build))];
+		return { ...at, env: { ...settings(file), ...env }, args: [...args, ...more, ...file.args] };
+	}
+	const known = { path, model: file.path, context: file.context, alias: file.id, facts: await facts() };
+	const { start } = recipe;
+	return {
+		...at,
+		env,
+		socket: recipe.socket,
+		launch: (rest: Pick<Want, "port" | "key" | "keyFile" | "socket">) => start({ ...known, ...rest }),
+	};
+}
+
 /** Settings the person didn't choose, that llama-server's own defaults don't suit a shared computer in. */
-function settings(file: Runnable): Record<string, string> {
+function settings(file: Pick<Runnable, "args">): Record<string, string> {
 	const more: Record<string, string> = {};
 	const has = (flag: string) => file.args.includes(flag);
 	// Its own default splits the context between four answers at once.
@@ -388,7 +415,7 @@ function settings(file: Runnable): Record<string, string> {
 }
 
 /** The default keeps up to 8 GB of old prompts. An argument, because forks have it without the setting's variable. */
-const cache = async (file: Runnable, build: { server: string; env: Record<string, string> }) =>
+const cache = async (file: Pick<Runnable, "args">, build: { server: string; env: Record<string, string> }) =>
 	!file.args.includes("--cache-ram") && (await help(build.server, build.env)).includes("--cache-ram")
 		? ["--cache-ram", "256"]
 		: [];

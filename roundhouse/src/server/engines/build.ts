@@ -19,9 +19,11 @@ import {
 	runnable,
 	tidy,
 } from "./builds.ts";
+import { recipes } from "./catalogue.ts";
+import { facts } from "./facts.ts";
 import { BuildLog, progressOf, whatWentWrong } from "./log.ts";
 import { cleanEnv, endLeftover, Failed, run } from "./process.ts";
-import { jobs, type Recipe, recipes } from "./recipe.ts";
+import { jobs, type Recipe, type Step } from "./recipe.ts";
 import { findRelease, releaseCommit, unpackRelease } from "./release.ts";
 import { tryBuild } from "./trial.ts";
 import { check, fetchSource } from "./upstream.ts";
@@ -96,7 +98,10 @@ function enqueue(hub: Hub, engine: EngineRow, sha: string, label: string, origin
 
 /** Builds the newest upstream commit, from its source. */
 export async function requestBuild(hub: Hub, engineId: string): Promise<string> {
-	const machine = await recipeOf(engineRow(hub, engineId)).machine();
+	const recipe = recipeOf(engineRow(hub, engineId));
+	// Nothing to compile: what the project publishes is the build.
+	if (!recipe.steps) return requestRelease(hub, engineId);
+	const machine = await recipe.machine();
 	if (!machine.canBuild) {
 		const missing = machine.tools.filter((tool) => !tool.found);
 		if (!missing.length) throw new EngineProblem("The hub can't build engines on this kind of machine yet.");
@@ -122,7 +127,17 @@ export async function requestBuild(hub: Hub, engineId: string): Promise<string> 
 /** Uses the project's own release instead of building. */
 export async function requestRelease(hub: Hub, engineId: string): Promise<string> {
 	const engine = engineRow(hub, engineId);
-	const release = await findRelease(engine, recipeOf(engine), hub.closing);
+	const recipe = recipeOf(engine);
+	const { ok, note } = recipe.suits(await facts());
+	if (!ok) throw new EngineProblem(`${recipe.name} doesn't run on this machine. ${note}.`);
+	if (recipe.finish) {
+		const missing = (await recipe.machine()).tools.filter((tool) => !tool.found);
+		if (missing.length)
+			throw new EngineProblem(
+				`${recipe.name} needs more on this machine first: ${missing.map((tool) => `${tool.name} (${tool.get})`).join(", ")}.`,
+			);
+	}
+	const release = await findRelease(engine, recipe, hub.closing);
 	let sha: string;
 	try {
 		sha = await releaseCommit(engine, release.tag, hub.closing);
@@ -224,6 +239,28 @@ async function make(hub: Hub, build: BuildRow, signal: AbortSignal) {
 			hub.bus.tell("builds", build.id, { progress: part });
 		}
 	};
+	const doing = async (steps: Step[], cwd: string, env: Record<string, string>) => {
+		for (const step of steps) {
+			log.line(`\n${step.words}: ${[step.command, ...step.args].join(" ")}`);
+			const lines: string[] = [];
+			await run(step.command, step.args, {
+				cwd,
+				env,
+				signal,
+				gentle: true,
+				pidFile,
+				line: (text) => {
+					log.line(text);
+					at(progressOf(text));
+					// Progress says nothing about a failure, and a big build has tens of thousands of lines.
+					if (progressOf(text) === null && lines.length < 20_000) lines.push(text);
+				},
+			}).catch((error: Failed) => {
+				const why = signal.aborted ? null : whatWentWrong(lines);
+				throw why ? new Failed(`${step.words} stopped. ${why}`, error.output) : error;
+			});
+		}
+	};
 	hub.db.run("UPDATE builds SET started_at = ? WHERE id = ?", hub.now().toISOString(), build.id);
 	setState(hub, build.id, "building");
 	try {
@@ -238,30 +275,17 @@ async function make(hub: Hub, build: BuildRow, signal: AbortSignal) {
 		const bin = join(folder, "bin");
 		if (build.origin === "release") {
 			const release = await findRelease(engine, recipe, signal, build.label);
-			await unpackRelease(release, recipe, folder, { signal, line: log.line, progress: at });
+			const { file } = await unpackRelease(release, recipe, folder, { signal, line: log.line, progress: at });
+			// How far the download was says nothing about what follows.
+			progress.delete(build.id);
+			await doing(recipe.finish?.({ path: bin, file }) ?? [], bin, cleanEnv(recipe.env?.(bin)));
+			if (recipe.releaseIs === "file") rmSync(file, { force: true });
 		} else {
 			const source = join(folder, "source");
 			log.line(`Fetching ${build.label} (${build.sha.slice(0, 9)}) from ${engine.repo}`);
 			await fetchSource(engine, build, source, { signal, line: log.line });
-			for (const step of recipe.steps({ source, backend, jobs: jobs() })) {
-				log.line(`\n${step.words}: ${[step.command, ...step.args].join(" ")}`);
-				const lines: string[] = [];
-				await run(step.command, step.args, {
-					cwd: source,
-					signal,
-					gentle: true,
-					pidFile,
-					line: (text) => {
-						log.line(text);
-						at(progressOf(text));
-						// Progress says nothing about a failure, and a big build has tens of thousands of lines.
-						if (progressOf(text) === null && lines.length < 20_000) lines.push(text);
-					},
-				}).catch((error: Failed) => {
-					const why = signal.aborted ? null : whatWentWrong(lines);
-					throw why ? new Failed(`${step.words} stopped. ${why}`, error.output) : error;
-				});
-			}
+			if (!recipe.steps || !recipe.built) throw new Failed("This engine isn't built from source.");
+			await doing(recipe.steps({ source, backend, jobs: jobs() }), source, cleanEnv());
 			mkdirSync(bin, { recursive: true });
 			for (const program of recipe.programs) {
 				const from = join(source, recipe.built, program);
@@ -274,7 +298,7 @@ async function make(hub: Hub, build: BuildRow, signal: AbortSignal) {
 		hub.db.run("UPDATE builds SET path = ?, bytes = ? WHERE id = ?", bin, await sizeOf(folder), build.id);
 		const { server, env } = runnable(hub, buildRow(hub, build.id))!;
 		await run(server, recipe.version, {
-			signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+			signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
 			env: cleanEnv(env),
 			line: log.line,
 		}).catch((error: Failed) => {

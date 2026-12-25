@@ -4,26 +4,71 @@ import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
 import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
-import type { Machine, RecipeInfo, Tool } from "../../shared/engine.ts";
+import type { Fits, Machine, RecipeInfo, Tool } from "../../shared/engine.ts";
+import type { Facts } from "./facts.ts";
 import { Failed } from "./process.ts";
 
 export type Backend = Machine["backend"];
 export type Step = { words: string; command: string; args: string[] };
-export type Recipe = RecipeInfo & {
-	/** The program that answers, and all programs to keep once built. */
+
+/** What a server is started for. */
+export type Want = {
+	/** The build's folder. */
+	path: string;
+	model: string;
+	port: number;
+	key: string;
+	/** Holds the key, until the model has loaded. */
+	keyFile: string;
+	/** For an engine that can listen on a socket file: one in a folder only we can open. */
+	socket: string;
+	context: number;
+	/** The name requests use. */
+	alias: string;
+	facts: Facts;
+};
+export type Launch = {
+	args: string[];
+	env?: Record<string, string>;
+	/** Answers 200 once the model has loaded. Left out: /health. */
+	ready?: string;
+	/** The name of the model in requests, where the engine insists on one of its own. */
+	model?: string;
+};
+
+export type Recipe = Omit<RecipeInfo, "fits"> & {
+	/** Whether this machine can run it, from facts alone. */
+	suits(on: Facts): Fits;
+	/** The program that answers, from the build's folder, and all programs to keep once built. */
 	server: string;
 	programs: string[];
 	/** Free disk a build needs while it runs. */
 	roomBytes(backend: Backend): number;
 	machine(): Promise<Machine>;
 	/** Commands that build `source`. Children get no shell, so nothing here is ever parsed by one. */
-	steps(at: { source: string; backend: Backend; jobs: number }): Step[];
+	steps?(at: { source: string; backend: Backend; jobs: number }): Step[];
 	/** Where the built programs are, from `source`. */
-	built: string;
+	built?: string;
 	/** The end of the name of the project's own release file for this machine, best first. */
 	releases(): string[];
+	/** The whole name of a release file, so that another program's file is never taken for this one. */
+	release: RegExp;
+	/** A release that is the program itself, or a file for `finish`, instead of an archive. */
+	releaseIs?: "program" | "file";
+	/** Commands that make an unpacked release ready, run in its folder. `file` is the release, where it was kept. */
+	finish?(at: { path: string; file: string }): Step[];
 	/** Arguments that make the program say its version and stop. */
 	version: string[];
+	/** What its programs need around them. `path` is the build's folder. */
+	env?(path: string): Record<string, string>;
+	/** How to start it. Left out: as llama-server is started. */
+	start?(want: Want): Launch;
+	/** It listens on a socket file, and the hub asks for the key in front of it. */
+	socket?: true;
+	/** Runs only some models, so it is never picked for one by itself while another engine can. */
+	picky?: true;
+	/** Puts what doesn't fit into memory elsewhere, so a model larger than the memory is no reason to refuse it. */
+	spills?: true;
 };
 
 /** The folders programs are looked for in: PATH, and where CUDA puts its own without telling PATH. */
@@ -51,7 +96,7 @@ const works = async (command: string, args: string[]) => {
 };
 
 /** How to install something, in the words of this machine's own package manager. */
-function install(packages: { apt: string; dnf: string; pacman: string; brew: string }): string {
+export function install(packages: { apt: string; dnf: string; pacman: string; brew: string }): string {
 	if (process.platform === "darwin") return `brew install ${packages.brew}`;
 	if (which("apt-get")) return `sudo apt install ${packages.apt}`;
 	if (which("dnf")) return `sudo dnf install ${packages.dnf}`;
@@ -60,16 +105,22 @@ function install(packages: { apt: string; dnf: string; pacman: string; brew: str
 }
 
 /** Where Linux keeps its libraries. */
-const libraries = ["/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib"];
+export const libraries = [
+	"/usr/lib/x86_64-linux-gnu",
+	"/usr/lib/aarch64-linux-gnu",
+	"/usr/lib64",
+	"/usr/lib",
+];
 
-const backendWords: Record<Backend, string> = {
+export const backendWords: Record<Backend, string> = {
 	cuda: "NVIDIA graphics card, through CUDA",
 	metal: "Apple graphics, through Metal",
 	vulkan: "graphics card, through Vulkan",
 	cpu: "processor only",
 };
 
-async function llamaMachine(): Promise<Machine> {
+/** `only`: what the engine can compute on besides the processor. */
+export async function cmakeMachine(only: Backend[], releases: string[]): Promise<Machine> {
 	if (process.platform === "win32")
 		return {
 			backend: "cpu",
@@ -93,8 +144,15 @@ async function llamaMachine(): Promise<Machine> {
 			(folder) => folder && existsSync(join(folder, "libvulkan.so")),
 		) &&
 		which("python3") !== null;
-	const backend: Backend =
-		mac && process.arch === "arm64" ? "metal" : nvidia && nvcc ? "cuda" : vulkan ? "vulkan" : "cpu";
+	const could: Backend =
+		mac && process.arch === "arm64"
+			? "metal"
+			: nvidia && nvcc
+				? "cuda"
+				: vulkan && only.includes("vulkan")
+					? "vulkan"
+					: "cpu";
+	const backend = only.includes(could) ? could : "cpu";
 	const compiler = mac
 		? await works("xcode-select", ["-p"])
 		: ["c++", "g++", "clang++"].some((name) => which(name));
@@ -122,11 +180,11 @@ async function llamaMachine(): Promise<Machine> {
 			name: "CUDA toolkit",
 			found: false,
 			why: `There is an NVIDIA card, but without the toolkit a build uses ${
-				vulkan ? "Vulkan instead" : "the processor only, which is much slower"
+				vulkan && only.includes("vulkan") ? "Vulkan instead" : "the processor only, which is much slower"
 			}.`,
 			get: "https://developer.nvidia.com/cuda-downloads",
 		});
-	} else if (backend === "cpu" && !mac && existsSync("/dev/dri/renderD128")) {
+	} else if (only.includes("vulkan") && backend === "cpu" && !mac && existsSync("/dev/dri/renderD128")) {
 		tools.push({
 			name: "Vulkan",
 			found: false,
@@ -139,7 +197,7 @@ async function llamaMachine(): Promise<Machine> {
 			}),
 		});
 	}
-	const ready = llama.releases()[0];
+	const ready = releases[0];
 	return {
 		backend,
 		backendWords: backendWords[backend],
@@ -152,6 +210,8 @@ async function llamaMachine(): Promise<Machine> {
 	};
 }
 
+export const noWindows: Fits = { ok: false, note: "The hub can't build or download engines on Windows yet" };
+
 /** Older versions compile their shaders with the system's glslc. Newer ones build their own compiler. */
 const needsGlslc = (source: string) =>
 	["ggml/src/ggml-vulkan/CMakeLists.txt", "ggml/src/CMakeLists.txt"].some((name) => {
@@ -159,21 +219,32 @@ const needsGlslc = (source: string) =>
 		return existsSync(path) && /find_package\(Vulkan[^)]*glslc[^)]*REQUIRED/.test(readFileSync(path, "utf8"));
 	});
 
-export const llama: Recipe = {
+export const llama = {
 	id: "llama.cpp",
 	name: "llama.cpp",
 	repo: "https://github.com/ggml-org/llama.cpp",
 	// The project tags a commit on master after each change to its code.
 	follow: "tag:b#",
 	about: "Runs GGUF models on nearly any processor or graphics card.",
+	make: "source",
+	formats: ["gguf"],
+	license: "MIT",
+	site: "https://github.com/ggml-org/llama.cpp",
+	needs: "Linux or a Mac. A graphics card helps.",
+	notYet:
+		"NVIDIA cards need a build from source: the hub doesn't use the project's ready-made CUDA files yet.",
+	forks: true,
+	tried: true,
+	suits: (on) => (on.platform === "win32" ? noWindows : { ok: true, note: null }),
+	release: /^llama-[\w.-]+\.tar\.gz$/,
 	server: "llama-server",
 	programs: ["llama-server", "llama-bench"],
 	// Measured for the processor: 0.4 GB. Kernels for graphics cards are far larger, and that is a guess.
 	roomBytes: (backend) => (backend === "cpu" || backend === "metal" ? 2e9 : 6e9),
 	version: ["--version"],
 	built: "build/bin",
-	machine: llamaMachine,
-	steps({ source, backend, jobs }) {
+	machine: (): Promise<Machine> => cmakeMachine(["cuda", "metal", "vulkan"], llama.releases()),
+	steps({ source, backend, jobs }): Step[] {
 		const on = { cuda: "GGML_CUDA", metal: "GGML_METAL", vulkan: "GGML_VULKAN", cpu: null }[backend];
 		const build = join(source, "build");
 		// Forks from before 2025 keep the server among the examples.
@@ -214,7 +285,7 @@ export const llama: Recipe = {
 			},
 		];
 	},
-	releases() {
+	releases(): string[] {
 		if (process.platform === "darwin") return process.arch === "arm64" ? ["-bin-macos-arm64.tar.gz"] : [];
 		if (process.platform !== "linux" || !["x64", "arm64"].includes(process.arch)) return [];
 		const plain = `-bin-ubuntu-${process.arch}.tar.gz`;
@@ -222,9 +293,7 @@ export const llama: Recipe = {
 		const card = existsSync("/dev/nvidia0") || existsSync("/dev/dri/renderD128");
 		return loader && card ? [`-bin-ubuntu-vulkan-${process.arch}.tar.gz`, plain] : [plain];
 	},
-};
-
-export const recipes = new Map<string, Recipe>([[llama.id, llama]]);
+} satisfies Recipe;
 
 /** Leaves the person's machine usable: not every core, and about 2 GB of memory for each compiler. */
 export const jobs = () =>

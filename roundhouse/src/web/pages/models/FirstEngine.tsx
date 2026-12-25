@@ -7,6 +7,7 @@ import { noEngines } from "./AddEngine.tsx";
 import { act } from "./data.ts";
 import { Ask } from "./dialogs.tsx";
 
+const row = "flex flex-wrap items-center gap-x-4 gap-y-2 text-sm";
 const quiet = { autoBuild: false, autoPromote: false };
 
 /**
@@ -30,7 +31,7 @@ export function FirstEngine(props: {
 	if (ready) {
 		if (!waited.current) return null;
 		return (
-			<div className="models-first">
+			<div data-slot="first-engine" className={row}>
 				<Lamp state="go">The engine is ready. A model starts by itself when you use it.</Lamp>
 				<Button small onPress={() => navigate("/chat")}>
 					Open Chat
@@ -39,7 +40,7 @@ export function FirstEngine(props: {
 		);
 	}
 
-	const recipe = props.recipes[0];
+	const recipe = props.recipes.find((one) => one.id === "llama.cpp");
 	const machine = recipe && props.machines[recipe.id];
 	const builds = engines.flatMap((engine) => engine.builds.map((build) => ({ engine, build })));
 	const busy = builds.find(({ build }) => ["queued", "building", "trying"].includes(build.state));
@@ -54,9 +55,11 @@ export function FirstEngine(props: {
 						? `Downloading ${engine.name}`
 						: `Building ${engine.name}, which takes a while`;
 		return (
-			<div className="models-first">
+			<div data-slot="first-engine" className={row}>
 				{build.progress !== null && build.state === "building" ? (
-					<Meter label={doing} words={`${Math.floor(build.progress * 100)}%`} used={build.progress} />
+					<div className="w-full max-w-md">
+						<Meter label={doing} words={`${Math.floor(build.progress * 100)}%`} used={build.progress} />
+					</div>
 				) : (
 					<Lamp state="work">{doing}</Lamp>
 				)}
@@ -68,7 +71,7 @@ export function FirstEngine(props: {
 	const failed = builds.find(({ build }) => build.state === "failed" && build.error);
 	const canGet = releasable ?? (engines.length === 0 && machine?.canRelease);
 	return (
-		<div className="models-first">
+		<div data-slot="first-engine" className={row}>
 			<Lamp state={failed ? "halt" : "look"}>
 				{failed
 					? `The engine didn't work: ${failed.build.error}`
@@ -111,14 +114,17 @@ export function FirstEngine(props: {
 					}}
 					onClose={() => setAsking(false)}
 				>
-					<p>
+					<p className="text-sm">
 						The hub downloads the newest ready-made program from the project's own releases on GitHub,{" "}
-						<code>{recipe.repo.replace(/^https:\/\/|\.git$/g, "")}</code>, and runs it on this machine to
-						answer you. {recipe.about} This one uses: {machine.releaseWords}.
+						<code className="font-mono text-[0.93em] wrap-anywhere">
+							{recipe.repo.replace(/^https:\/\/|\.git$/g, "")}
+						</code>
+						, and runs it on this machine to answer you. It runs GGUF models on nearly any processor or
+						graphics card. This one uses: {machine.releaseWords}.
 					</p>
-					<p className="quiet">
-						New versions are shown and never used without you. To build it yourself or use a fork, choose Add
-						an engine below instead.
+					<p className="text-sm text-muted-foreground">
+						New versions are shown and never used without you. To build it yourself or use another engine,
+						choose Add an engine below instead.
 					</p>
 				</Ask>
 			)}
