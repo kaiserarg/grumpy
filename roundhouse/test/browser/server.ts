@@ -30,7 +30,7 @@ function open() {
 }
 const hubs = [open()];
 
-serve({
+const server = serve({
 	port,
 	hostname: "127.0.0.1",
 	// Each visit to /test-sign-in is a browser of its own, with a hub of its own.
@@ -62,3 +62,5 @@ serve({
 		return mine.fetch(request);
 	},
 });
+// Node closes a quiet connection after 5 seconds, sometimes just as a test asks for something on it: ECONNRESET.
+if ("keepAliveTimeout" in server) server.keepAliveTimeout = 10 * 60_000;
