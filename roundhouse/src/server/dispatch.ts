@@ -1,6 +1,8 @@
 import type { Decision, ErrorCode, RunEvent, RunRequest, Usage } from "../shared/llm.ts";
+import type { Model } from "../shared/model.ts";
 import type { Hub } from "./hub.ts";
-import { ProviderError } from "./providers/adapter.ts";
+import { type Billed, ProviderError } from "./providers/adapter.ts";
+import { noticed } from "./providers/health.ts";
 import { models, target } from "./providers/models.ts";
 import { estimate, tokensIn } from "./quota/estimate.ts";
 import { hold, release } from "./quota/holds.ts";
@@ -82,13 +84,24 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			yield { type: "error", code: "quota", message: held.out, retryAt: held.resetsAt ?? undefined };
 			return;
 		}
-		const finish = (status: "ok" | "error" | "stopped", usage: Usage, error?: string) => {
+		// The provider may have handed the request to a model of its own choice. Its name and price go in the ledger.
+		const ran = (name: string): Model =>
+			name === model.name
+				? model
+				: (all.get(`${model.provider}/${name}`) ?? {
+						...model,
+						id: `${model.provider}/${name}`,
+						name,
+						label: name,
+						price: { input: null, output: null, cacheRead: null, cacheWrite: null },
+					});
+		const finish = (status: "ok" | "error" | "stopped", { name, usage }: Billed, error?: string) => {
 			finished = true;
 			return release(hub, held.id, () =>
 				record(hub, {
 					request,
-					decision: { ...decision, chosen: id },
-					model,
+					decision: { ...decision, chosen: ran(name).id },
+					model: ran(name),
 					usage,
 					firstMs,
 					totalMs: Math.round(performance.now() - started),
@@ -98,8 +111,13 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			);
 		};
 		// An answer cut short is charged for, but nobody says how much, so it is estimated.
-		const cutShort = (): Usage =>
-			firstMs === null ? nothing : { ...nothing, input: estimate(request).input, output: tokensIn(written) };
+		const cutShort = (): Billed => ({
+			name: model.name,
+			usage:
+				firstMs === null
+					? nothing
+					: { ...nothing, input: estimate(request).input, output: tokensIn(written) },
+		});
 		try {
 			const to = target(hub, model);
 			for await (const event of hub.adapters[to.protocol].stream(to, { ...request, signal })) {
@@ -109,8 +127,23 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				}
 				firstMs ??= Math.round(performance.now() - started);
 				if (event.type === "done") {
-					const row = finish("ok", event.usage);
-					yield { ...event, cost: row.cost, model: id, ledger: row.id };
+					const { billed = [{ name: model.name, usage: event.usage }], ...rest } = event;
+					const answered = billed.at(-1)!;
+					const by = ran(answered.name);
+					const before = billed
+						.slice(0, -1)
+						.map((one) => finish("error", one, `Declined. ${by.label} took over.`));
+					const row = finish("ok", answered);
+					noticed(hub, model.provider);
+					yield {
+						...rest,
+						cost: before.reduce((sum, one) => sum + one.cost, row.cost),
+						model: by.id,
+						ledger: row.id,
+						note:
+							event.note ??
+							(by === model ? undefined : `${model.label} declined this, so ${by.label} answered.`),
+					};
 					return;
 				}
 				wrote = true;
@@ -125,7 +158,10 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				: error instanceof ProviderError
 					? error
 					: new ProviderError("unknown", error instanceof Error ? error.message : String(error));
-			finish(problem.code === "stopped" ? "stopped" : "error", cutShort(), problem.message);
+			const billed = (error instanceof ProviderError && error.billed) || [cutShort()];
+			for (const one of billed)
+				finish(problem.code === "stopped" ? "stopped" : "error", one, problem.message);
+			noticed(hub, model.provider, problem.code);
 			const next = usable[index + 1];
 			if (!wrote && next && worthAnother.has(problem.code)) {
 				yield { type: "switched", from: id, to: next.model, why: problem.message };
