@@ -18,11 +18,11 @@ From the file's header: its size, plus the word table once more when the model h
 
 Compared with what llama.cpp (commit 5090ef2, processor only) reports, by `LAB=1 pnpm vitest run test/server/fit.test.ts`:
 
-| Model | Context | Estimate | Reported | Off by |
-| --- | --- | --- | --- | --- |
-| Qwen3 0.6B Q8_0 | 4,096 | 1305 MB | 1305 MB | 0% |
-| Qwen3 0.6B Q8_0 | 16,384 | 2661 MB | 2661 MB | 0% |
-| Qwen3 1.7B Q4_K_M | 4,096 | 1860 MB | 1806 MB | +3% |
-| Qwen3 1.7B Q4_K_M | 16,384 | 3216 MB | 3162 MB | +2% |
+| Model             | Context | Estimate | Reported | Off by |
+| ----------------- | ------- | -------- | -------- | ------ |
+| Qwen3 0.6B Q8_0   | 4,096   | 1305 MB  | 1305 MB  | 0%     |
+| Qwen3 0.6B Q8_0   | 16,384  | 2661 MB  | 2661 MB  | 0%     |
+| Qwen3 1.7B Q4_K_M | 4,096   | 1860 MB  | 1806 MB  | +3%    |
+| Qwen3 1.7B Q4_K_M | 16,384  | 3216 MB  | 3162 MB  | +2%    |
 
 Not checked against a real server: graphics cards, macOS, mixture-of-experts models, and models with sliding windows or a fixed state. For an architecture we don't know, the cache is counted in full, which is too much rather than too little.
