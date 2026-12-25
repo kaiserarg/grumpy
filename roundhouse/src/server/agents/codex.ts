@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import type { Assignment, Ended, Worker } from "../board/worker.ts";
 import type { Hub } from "../hub.ts";
 import { catalog, matcher } from "../providers/catalog.ts";
+import { quotaOfSource } from "../quota/quotas.ts";
 import {
 	assignment,
 	atLeast,
@@ -35,7 +36,8 @@ export async function missing(): Promise<string | null> {
 
 export const codex: Worker = {
 	name: "codex",
-	missing,
+	// A used-up limit on the plan counts as missing, so the board waits for the reset and says so.
+	missing: async (hub) => (await missing()) ?? quotaOfSource(hub, "codex").out,
 	start(hub, run) {
 		const stop = new AbortController();
 		const inbox: string[] = [];

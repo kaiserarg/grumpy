@@ -23,7 +23,7 @@ export function put(folder: string, files: Record<string, string>) {
 }
 export function repo(files: Record<string, string> = { "README.md": "# A project\n" }): string {
 	const path = mkdtempSync(join(tmpdir(), "board-repo-"));
-	onTestFinished(() => rmSync(path, { recursive: true, force: true }));
+	onTestFinished(() => rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 	sh(path, "git init -q -b main && git config user.name Person && git config user.email person@example.com");
 	put(path, files);
 	sh(path, "git add -A && git commit -q -m Start");

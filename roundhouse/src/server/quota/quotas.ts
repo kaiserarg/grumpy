@@ -2,6 +2,7 @@
 
 import type { z } from "zod";
 import type { RunRequest } from "../../shared/llm.ts";
+import type { LogChoice } from "../../shared/logs.ts";
 import type { Model } from "../../shared/model.ts";
 import {
 	amountOf,
@@ -257,6 +258,8 @@ function words(hub: Hub, one: Standing, ahead: Forecast, spare: boolean, now: nu
 	const { row, window, used, held } = one;
 	const say = (at: number) => sayWhen(at, now, timeZone(hub));
 	if (!row.enabled) return "Turned off.";
+	if (one.scope.type === "source" && !hub.db.setting<LogChoice>("logs", {})[one.scope.id])
+		return `Nothing new is counted: ${sources[one.scope.id]}'s logs aren't read. Turn that on in Settings.`;
 	const resets = window.end === null ? "" : `, and it resets ${say(window.end)}`;
 	if (used + held >= row.amount) {
 		const at = roomAt(hub, one, now, 0);
