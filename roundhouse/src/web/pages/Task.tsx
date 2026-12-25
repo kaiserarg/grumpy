@@ -370,6 +370,7 @@ function Needs(props: {
 			>
 				<Field
 					label="What should change"
+					autoFocus
 					help="The next agent reads this first, and goes on from the work as it is."
 					rows={5}
 					value={note}
