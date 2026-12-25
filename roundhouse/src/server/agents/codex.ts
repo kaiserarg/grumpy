@@ -24,16 +24,18 @@ import {
 
 const LEAST = "0.50.0";
 
+export async function missing(): Promise<string | null> {
+	const path = find("codex");
+	if (!path) return "Codex isn't installed, or `codex` is not on the hub's PATH.";
+	const version = await versionOf(path);
+	if (!version) return "`codex --version` fails. Run it in a terminal to see why.";
+	if (!atLeast(version, LEAST)) return `Codex ${version} is too old. Update it to ${LEAST} or newer.`;
+	return null;
+}
+
 export const codex: Worker = {
 	name: "codex",
-	async missing() {
-		const path = find("codex");
-		if (!path) return "Codex isn't installed, or `codex` is not on the hub's PATH.";
-		const version = await versionOf(path);
-		if (!version) return "`codex --version` fails. Run it in a terminal to see why.";
-		if (!atLeast(version, LEAST)) return `Codex ${version} is too old. Update it to ${LEAST} or newer.`;
-		return null;
-	},
+	missing,
 	start(hub, run) {
 		const stop = new AbortController();
 		const inbox: string[] = [];

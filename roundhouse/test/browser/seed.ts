@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { addApp } from "../../src/server/gateway/keys.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { addKnown } from "../../src/server/providers/health.ts";
@@ -39,6 +41,7 @@ export function seed(hub: Hub) {
 	const notes = addApp(hub, { name: "Notes", mode: "thrifty", private: true, limit: null });
 	hub.db.run("UPDATE apps SET used_at = ? WHERE id = ?", hub.now().toISOString(), notes.app.id);
 	seedModels(hub, model);
+	seedLogs(hub);
 }
 
 /** Providers in every state, a long list with most of it off, and some answers to take speeds from. */
@@ -80,4 +83,29 @@ function seedModels(
 				hub.now().toISOString(),
 			);
 	}
+}
+
+/** Logs of the hub's own, so no test ever reads those of whoever runs it. */
+function seedLogs(hub: Hub) {
+	process.env.CLAUDE_CONFIG_DIR = join(hub.home, "claude");
+	process.env.CODEX_HOME = join(hub.home, "codex");
+	const folder = join(hub.home, "claude", "projects", "-work-shop");
+	mkdirSync(folder, { recursive: true });
+	const line = (index: number) => ({
+		type: "assistant",
+		timestamp: new Date(hub.now().getTime() - index * 3_600_000).toISOString(),
+		cwd: "/work/shop",
+		sessionId: "seed",
+		requestId: `req_seed_${index}`,
+		message: {
+			id: `msg_seed_${index}`,
+			role: "assistant",
+			model: "claude-opus-5-6",
+			usage: { input_tokens: 1200, output_tokens: 300 },
+		},
+	});
+	writeFileSync(
+		join(folder, "seed.jsonl"),
+		[1, 2, 3].map((index) => `${JSON.stringify(line(index))}\n`).join(""),
+	);
 }

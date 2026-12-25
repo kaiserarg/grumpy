@@ -24,17 +24,19 @@ import {
 
 const LEAST = "2.1.0";
 
+export async function missing(): Promise<string | null> {
+	const path = find("claude");
+	if (!path) return "Claude Code isn't installed, or `claude` is not on the hub's PATH.";
+	const version = await versionOf(path);
+	if (!version) return "`claude --version` fails. Run it in a terminal to see why.";
+	if (!atLeast(version, LEAST))
+		return `Claude Code ${version} is too old. Run \`claude update\` for ${LEAST} or newer.`;
+	return null;
+}
+
 export const claudeCode: Worker = {
 	name: "claude-code",
-	async missing() {
-		const path = find("claude");
-		if (!path) return "Claude Code isn't installed, or `claude` is not on the hub's PATH.";
-		const version = await versionOf(path);
-		if (!version) return "`claude --version` fails. Run it in a terminal to see why.";
-		if (!atLeast(version, LEAST))
-			return `Claude Code ${version} is too old. Run \`claude update\` for ${LEAST} or newer.`;
-		return null;
-	},
+	missing,
 	start(hub, run) {
 		const stop = new AbortController();
 		const signal = AbortSignal.any([run.signal, stop.signal]);
@@ -102,8 +104,7 @@ async function work(
 ): Promise<Ended> {
 	const path = find("claude");
 	const version = path && (await versionOf(path));
-	if (!path || !version)
-		return { result: "stuck", why: (await claudeCode.missing(hub, run.project)) ?? "Claude Code is gone." };
+	if (!path || !version) return { result: "stuck", why: (await missing()) ?? "Claude Code is gone." };
 	if (run.model.includes("/") && !run.model.startsWith("anthropic/"))
 		run.emit({ type: "note", text: `Claude Code can't run ${run.model}, so it uses its own default model.` });
 	const first = await assignment(hub, run);

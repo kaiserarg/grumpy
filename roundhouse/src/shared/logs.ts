@@ -22,3 +22,6 @@ export type LogState = {
 	readAt: string | null;
 	problem: string | null;
 };
+
+/** The program itself, too: null when it can work on tasks, else what is missing. */
+export type Tool = LogState & { missing: string | null };
