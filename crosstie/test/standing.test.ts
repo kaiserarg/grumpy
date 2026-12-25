@@ -1,12 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { sh, temp } from "./repo.ts";
 import { World } from "./world.ts";
-
-// Each test runs git dozens of times, on a machine that may be busy.
-vi.setConfig({ testTimeout: 60_000 });
 
 test("switching branch switches memory, and merging merges it", async () => {
 	const w = new World();
