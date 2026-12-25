@@ -1,10 +1,11 @@
-import { ArrowDown } from "@phosphor-icons/react";
+import { cn } from "cn";
+import { ArrowDownIcon, ChevronRightIcon } from "lucide-react";
 import { memo, type ReactNode, useState } from "react";
 import type { Run, Task } from "../../../shared/board.ts";
 import { Markdown, onProseClick, wraps } from "../../chat/Markdown.tsx";
 import { ago, count, duration } from "../../lib/words.ts";
 import { Button, Empty, Field, Lamp, Problem, Select } from "../../ui/index.tsx";
-import { Patch } from "./Diff.tsx";
+import { Counts, Patch } from "./Diff.tsx";
 import { act, useApprovals, useEnd, useSteps, write } from "./data.ts";
 import type { Item, Tool } from "./steps.ts";
 
@@ -23,13 +24,57 @@ function Output({ text }: { text: string }) {
 					Show all {count(text.length)} characters
 				</Button>
 			)}
-			{/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to reach it */}
-			<pre className="out" tabIndex={0}>
+			<pre
+				className="wrap-anywhere max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-[0.78125rem]/[1.55] [font-variant-ligatures:none]"
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to reach it
+				tabIndex={0}
+			>
 				{(cut ? text.slice(-longest) : text).trimEnd() || "No output."}
 			</pre>
 		</>
 	);
 }
+
+/** Everything starts at the same edge. The arrow of what opens hangs in front of it. */
+const edge = "pl-9.5 pr-4";
+const row = "flex min-h-7 items-start gap-3 py-1 pr-4 leading-5 pointer-coarse:py-2.5";
+const quiet = "shrink-0 text-muted-foreground text-xs/5";
+
+/** One line, that opens to the rest of it. */
+function Fold(props: { head: ReactNode; open?: boolean; className?: string; children: ReactNode }) {
+	return (
+		<details open={props.open || undefined}>
+			<summary
+				className={cn(
+					row,
+					"list-none pl-4 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden",
+					props.className,
+				)}
+			>
+				<ChevronRightIcon
+					className="-mr-1 mt-[3px] size-3.5 shrink-0 text-muted-foreground [details[open]>summary>&]:rotate-90"
+					aria-hidden
+				/>
+				{props.head}
+			</summary>
+			{props.children}
+		</details>
+	);
+}
+
+/** Lines that came and went, without the headers of a patch. */
+const sizeOf = (diffs: string[]) => {
+	const lines = diffs.flatMap((diff) => diff.split("\n"));
+	return {
+		added: lines.filter((line) => /^\+(?!\+\+ )/.test(line)).length,
+		removed: lines.filter((line) => /^-(?!-- )/.test(line)).length,
+	};
+};
+const Edited = ({ diff }: { diff: string }) => (
+	<div className="overflow-hidden rounded-lg border">
+		<Patch patch={diff} />
+	</div>
+);
 
 function OneTool({ tool, going, writing }: { tool: Tool; going: boolean; writing?: string }) {
 	const running = tool.ok === null && going;
@@ -37,58 +82,80 @@ function OneTool({ tool, going, writing }: { tool: Tool; going: boolean; writing
 	const held = running && tool.asked && waiting.some((one) => one.command.startsWith(tool.title));
 	const took = tool.endedAt ? new Date(tool.endedAt).getTime() - new Date(tool.at).getTime() : 0;
 	const failed = tool.ok === false;
-	const output = tool.output ?? writing ?? null;
+	const said = tool.output ?? writing ?? null;
+	// After an edit that worked, the tool only says that it did.
+	const output = tool.kind === "edit" && tool.ok && tool.edits.length ? null : said;
 	const head = (
 		<>
-			<span className={`title ${tool.kind === "command" ? "mono" : ""}`}>{tool.title}</span>
+			<span
+				className={cn(
+					"min-w-0 flex-1 truncate [details[open]>summary>&]:wrap-anywhere [details[open]>summary>&]:whitespace-pre-wrap",
+					tool.kind === "command" && "font-mono text-[0.8125rem]/5",
+				)}
+			>
+				{tool.title}
+			</span>
+			{tool.edits.length > 0 && <Counts file={sizeOf(tool.edits.map((edit) => edit.diff))} />}
 			{held ? (
-				<Lamp state="look">Waits for your yes</Lamp>
+				<Lamp state="look" className="shrink-0">
+					Waits for your yes
+				</Lamp>
 			) : running ? (
-				<Lamp state="work">Running</Lamp>
+				<Lamp state="work" className="shrink-0">
+					Running
+				</Lamp>
 			) : failed ? (
-				<Lamp state="halt">{tool.code ? `Failed (${tool.code})` : "Failed"}</Lamp>
+				<Lamp state="halt" className="shrink-0">
+					{tool.code ? `Failed (${tool.code})` : "Failed"}
+				</Lamp>
 			) : tool.ok === null ? (
-				<span className="quiet">Cut off</span>
+				<span className={quiet}>Cut off</span>
 			) : (
-				took >= 1000 && !tool.asked && <span className="quiet dense">{duration(took)}</span>
+				took >= 1000 && !tool.asked && <span className={quiet}>{duration(took)}</span>
 			)}
 		</>
 	);
+	if (output === null && !tool.edits.length) return <div className={cn(row, "pl-9.5")}>{head}</div>;
 	return (
-		<div className="tool">
-			{output === null ? (
-				<div className="head">{head}</div>
-			) : (
-				<details open={failed || running || undefined}>
-					<summary className="head">{head}</summary>
-					<Output text={output} />
-				</details>
-			)}
-			{tool.edits.map((edit) => (
-				<Edit key={edit.path + edit.diff.length} {...edit} />
-			))}
-		</div>
+		<Fold head={head} open={failed || running}>
+			<div className={cn("grid grid-cols-[minmax(0,1fr)] justify-items-stretch gap-2 pt-0.5 pb-2", edge)}>
+				{tool.edits.map((edit) => (
+					<div key={edit.path + edit.diff.length} className="grid grid-cols-[minmax(0,1fr)] gap-1">
+						{!tool.title.includes(edit.path) && (
+							<span className="wrap-anywhere font-mono text-muted-foreground text-xs">{edit.path}</span>
+						)}
+						<Edited diff={edit.diff} />
+					</div>
+				))}
+				{output !== null && <Output text={output} />}
+			</div>
+		</Fold>
 	);
 }
 
-function Edit({ path, diff }: { path: string; diff: string }) {
-	const lines = diff.split("\n").filter((line) => /^[+-](?![+-]{2} )/.test(line)).length;
-	return (
-		<details className="edit" open={lines <= 24 || undefined}>
-			<summary className="head">
-				<span className="mono">{path}</span>
-				<span className="quiet dense">{lines === 1 ? "1 line" : `${count(lines)} lines`}</span>
-			</summary>
-			<Patch patch={diff} />
-		</details>
-	);
-}
+const Edit = ({ path, diff }: { path: string; diff: string }) => (
+	<Fold
+		head={
+			<>
+				<span className="min-w-0 flex-1 truncate font-mono text-[0.8125rem]/5">{path}</span>
+				<Counts file={sizeOf([diff])} />
+			</>
+		}
+	>
+		<div className={cn("pt-0.5 pb-2", edge)}>
+			<Edited diff={diff} />
+		</div>
+	</Fold>
+);
 
 const Said = ({ text, whole }: { text: string; whole: boolean }) => (
-	<div className="said">
+	<div className={cn("max-w-[86ch] py-1.5 [&_.chat-prose]:text-sm!", edge)}>
 		<Markdown text={text} whole={whole} />
 	</div>
 );
+
+const noteLook = cn("wrap-anywhere py-1 text-muted-foreground", edge);
+const thought = cn("wrap-anywhere max-w-[86ch] whitespace-pre-wrap text-muted-foreground", edge);
 
 type OneProps = { item: Item; going: boolean; writing?: string; label: (model: string) => string };
 const One = memo(
@@ -98,48 +165,48 @@ const One = memo(
 				return <Said text={item.text} whole />;
 			case "thinking":
 				return (
-					<details className="thinking">
-						<summary>Thought about it</summary>
-						<p>{item.text}</p>
-					</details>
+					<Fold head="Thought about it" className="text-muted-foreground">
+						<p className={cn(thought, "pt-0.5 pb-2")}>{item.text}</p>
+					</Fold>
 				);
 			case "tool":
 				return <OneTool tool={item} going={going} writing={writing} />;
 			case "looked":
 				return (
-					<details className="tool looked">
-						<summary className="head">
-							<span className="title">Looked at {item.tools.length} things</span>
-						</summary>
-						{item.tools.map((tool) => (
-							<OneTool key={tool.id} tool={tool} going={going} />
-						))}
-					</details>
+					<Fold head={`Looked at ${item.tools.length} things`}>
+						<div className="pl-5.5">
+							{item.tools.map((tool) => (
+								<OneTool key={tool.id} tool={tool} going={going} />
+							))}
+						</div>
+					</Fold>
 				);
 			case "edit":
 				return <Edit path={item.path} diff={item.diff} />;
 			case "message":
 				return (
-					<div className="message">
-						<strong>{item.from === "person" ? "You" : item.from}</strong>
-						<p>{item.text}</p>
+					<div className={cn("py-1.5", edge)}>
+						<div className="w-fit max-w-[80ch] rounded-lg bg-muted px-3 py-2">
+							<strong className="font-medium text-xs">{item.from === "person" ? "You" : item.from}</strong>
+							<p className="wrap-anywhere whitespace-pre-wrap">{item.text}</p>
+						</div>
 					</div>
 				);
 			case "model":
 				return (
-					<p className="note">
+					<p className={noteLook}>
 						{label(item.model)}
 						{item.why && `. ${item.why}`}
 					</p>
 				);
 			case "asked":
 				return (
-					<p className="note">
+					<p className={noteLook}>
 						Asked to run <code>{item.command}</code>
 					</p>
 				);
 			case "note":
-				return <p className="note">{item.text}</p>;
+				return <p className={noteLook}>{item.text}</p>;
 		}
 	},
 	// Items are made anew each time; one with as many rows as before is the same one.
@@ -179,24 +246,28 @@ export function Transcript(props: {
 
 	if (!run) {
 		return (
-			<div className="task-run">
-				<Empty>
-					{task.state === "idea"
-						? "This is an idea. Move it to Ready, and an agent takes it when one is free."
-						: "No agent has taken this yet. What it says and does shows up here."}
-				</Empty>
+			<div className="flex flex-col @4xl:h-full">
+				<div className="flex-1 p-4">
+					<Empty>
+						{task.state === "idea"
+							? "This is an idea. Move it to Ready, and an agent takes it when one is free."
+							: "No agent has taken this yet. What it says and does shows up here."}
+					</Empty>
+				</div>
 				<Write task={task} />
 			</div>
 		);
 	}
 	const hidden = Math.max(0, items.length - shown);
 	return (
-		<div className="task-run">
+		<div className="flex flex-col @4xl:h-full">
 			{runs.length > 1 && (
-				<div className="tries">
+				<div className="flex min-h-11 shrink-0 items-center border-b px-4 py-1.5">
 					<Select
 						label="Try"
 						hideLabel
+						small
+						className="w-auto min-w-0"
 						value={run.id}
 						onChange={(id) => {
 							stick.current = true;
@@ -211,62 +282,79 @@ export function Transcript(props: {
 					/>
 				</div>
 			)}
-			{/* biome-ignore lint/a11y/useKeyWithClickEvents: only for the buttons inside code, which the keyboard clicks as well */}
-			<div
-				className={`pane ${wraps() ? "wrap" : ""}`}
-				onClick={onProseClick}
-				ref={pane}
-				// biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to reach it
-				tabIndex={0}
-				role="log"
-				aria-live="off"
-				aria-label="What the agent did"
-				onScroll={() => setAway(!scrolled())}
-			>
-				{hidden > 0 && (
-					<Button
-						small
-						onPress={() => {
-							stick.current = false;
-							setShown(shown + page * 4);
-						}}
-					>
-						Show {count(Math.min(hidden, page * 4))} earlier steps of {count(hidden)}
-					</Button>
-				)}
-				{state instanceof Error && <Problem error={state} />}
-				{items.slice(hidden).map((item) => (
-					<One
-						key={item.key}
-						item={item}
-						going={going}
-						label={label}
-						writing={item.type === "tool" ? writing[item.id] : undefined}
-					/>
-				))}
-				{writing.thinking && <p className="thinking now">{writing.thinking.slice(-600)}</p>}
-				{writing.said && <Said text={writing.said} whole={false} />}
-				{state === "ready" && going && !items.length && <p className="note">Getting ready</p>}
-				{!going && run.result && (
-					<div className="end">
-						<Lamp state={ended[run.result][0]}>{ended[run.result][1]}</Lamp>
-						{run.note && <Said text={run.note} whole />}
+			<div className="relative min-h-0 flex-1">
+				{/* biome-ignore lint/a11y/useKeyWithClickEvents: only for the buttons inside code, which the keyboard clicks as well */}
+				<div
+					className={cn(
+						// A log of its own on a phone too: it can have thousands of lines, and what comes after it must stay near.
+						"relative overflow-y-auto overscroll-contain py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @4xl:h-full @max-4xl:max-h-[65dvh]",
+						wraps() && "wrap",
+					)}
+					onClick={onProseClick}
+					ref={pane}
+					// biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to reach it
+					tabIndex={0}
+					role="log"
+					aria-live="off"
+					aria-label="What the agent did"
+					onScroll={() => setAway(!scrolled())}
+				>
+					{hidden > 0 && (
+						<Button
+							small
+							className="mx-4 my-1"
+							onPress={() => {
+								stick.current = false;
+								setShown(shown + page * 4);
+							}}
+						>
+							Show {count(Math.min(hidden, page * 4))} earlier steps of {count(hidden)}
+						</Button>
+					)}
+					{state instanceof Error && (
+						<div className="p-4">
+							<Problem error={state} />
+						</div>
+					)}
+					{items.slice(hidden).map((item) => (
+						<One
+							key={item.key}
+							item={item}
+							going={going}
+							label={label}
+							writing={item.type === "tool" ? writing[item.id] : undefined}
+						/>
+					))}
+					{writing.thinking && <p className={cn(thought, "py-1")}>{writing.thinking.slice(-600)}</p>}
+					{writing.said && <Said text={writing.said} whole={false} />}
+					{state === "ready" && going && !items.length && <p className={noteLook}>Getting ready</p>}
+					{!going && run.result && (
+						<div className="mt-2 border-t pt-2.5">
+							<p className="px-4">
+								<Lamp state={ended[run.result][0]} className="gap-2 font-medium">
+									{ended[run.result][1]}
+								</Lamp>
+							</p>
+							{run.note && <Said text={run.note} whole />}
+						</div>
+					)}
+				</div>
+				{away && going && (
+					<div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+						<Button
+							small
+							className="pointer-events-auto shadow-md dark:bg-background"
+							onPress={() => {
+								stick.current = true;
+								setAway(false);
+								if (pane.current) pane.current.scrollTop = pane.current.scrollHeight;
+							}}
+						>
+							<ArrowDownIcon aria-hidden /> Latest
+						</Button>
 					</div>
 				)}
 			</div>
-			{away && going && (
-				<Button
-					small
-					className="latest"
-					onPress={() => {
-						stick.current = true;
-						setAway(false);
-						if (pane.current) pane.current.scrollTop = pane.current.scrollHeight;
-					}}
-				>
-					<ArrowDown size={14} aria-hidden /> Latest
-				</Button>
-			)}
 			<Write task={task} />
 		</div>
 	);
@@ -285,7 +373,7 @@ function Write({ task }: { task: Task }) {
 	};
 	return (
 		<form
-			className="compose"
+			className="flex shrink-0 items-end gap-2 border-t px-4 py-3"
 			onSubmit={(event) => {
 				event.preventDefault();
 				void send();
@@ -296,12 +384,18 @@ function Write({ task }: { task: Task }) {
 		>
 			<Field
 				label={task.run ? `Write to ${task.run.agent}` : "Write to the next agent"}
-				rows={2}
+				hideLabel
+				rows={1}
+				className="[&_textarea]:max-h-40 [&_textarea]:resize-none"
 				value={text}
 				onChange={setText}
-				placeholder={task.run ? "It reads this before its next step" : "It reads this first"}
+				placeholder={
+					task.run
+						? `Write to ${task.run.agent}. It reads this before its next step.`
+						: "Write to the next agent. It reads this first."
+				}
 			/>
-			<Button type="submit" isDisabled={!text.trim() || busy}>
+			<Button type="submit" className="h-10" isDisabled={!text.trim() || busy}>
 				Send
 			</Button>
 		</form>

@@ -496,10 +496,13 @@ export function Meter(props: { label: string; words: string; used: number; ahead
 
 /** The line at the top of every page: the way to the other pages, what this is, and what can be done with all of it. */
 export function Bar({
+	trail,
 	title,
 	tools,
 	children,
 }: {
+	/** The way back, in front of the name. The name may be long then, so it breaks instead of the bar. */
+	trail?: ReactNode;
 	title: ReactNode;
 	tools?: ReactNode;
 	children?: ReactNode;
@@ -507,9 +510,15 @@ export function Bar({
 	return (
 		<header
 			data-slot="bar"
-			className="flex min-h-13 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-3 py-2 md:px-4"
+			className={cn(
+				"flex min-h-13 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-3 py-2 md:px-4",
+				trail &&
+					// On a phone the name has a line of its own, under the way back and the buttons.
+					"max-md:[&>h1]:order-1 max-md:[&>h1]:basis-full max-md:[&>[data-slot=lamp]]:order-1 md:flex-nowrap md:[&>div]:shrink-0",
+			)}
 		>
 			<SidebarTrigger aria-label="Menu" className="pointer-coarse:size-10 -ml-1 text-muted-foreground" />
+			{trail}
 			<h1 className="min-w-0 font-semibold text-[0.9375rem]">{title}</h1>
 			{children}
 			{tools && (
