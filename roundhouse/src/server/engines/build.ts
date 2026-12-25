@@ -138,7 +138,8 @@ export async function requestRelease(hub: Hub, engineId: string): Promise<string
 export function requestTrial(hub: Hub, id: string) {
 	const build = buildRow(hub, id);
 	if (build.state !== "ready") throw new EngineProblem("Only a finished build can be tried.");
-	if (engineRow(hub, build.engine).current_build === id)
+	const untried = build.trial && (JSON.parse(build.trial) as Trial).verdict === "untried";
+	if (engineRow(hub, build.engine).current_build === id && !untried)
 		throw new EngineProblem("This build is the one in use, so there is nothing to compare it with.");
 	setState(hub, id, "trying");
 	workOf(hub).again.push(id);
