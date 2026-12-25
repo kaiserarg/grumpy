@@ -122,7 +122,8 @@ test("signatures, and what has none", async () => {
 			"const count = 3",
 			"module.exports = { plain, count }",
 		].join("\n"),
-		"b.py": "@cached\ndef get(\n    key: str = 'a',\n) -> dict[str, int]:\n    return {key: 1}\n\nclass A(B):\n    def go(self): return 1\n",
+		"b.py":
+			"@cached\ndef get(\n    key: str = 'a',\n) -> dict[str, int]:\n    return {key: 1}\n\nclass A(B):\n    def go(self): return 1\n",
 	};
 	const { save, learn } = await project(files);
 	const signed = async (name: string, path: string, old: string) =>

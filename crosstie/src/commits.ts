@@ -310,7 +310,8 @@ function openCache(folder: string): DatabaseSync {
 			db.exec("BEGIN IMMEDIATE");
 			const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
 			if (user_version !== VERSION) {
-				for (const table of ["did", "patch", "touch", "moved", "renamed", "graph"]) db.exec(`DROP TABLE IF EXISTS ${table}`);
+				for (const table of ["did", "patch", "touch", "moved", "renamed", "graph"])
+					db.exec(`DROP TABLE IF EXISTS ${table}`);
 				db.exec(SCHEMA);
 			}
 			db.exec("COMMIT");

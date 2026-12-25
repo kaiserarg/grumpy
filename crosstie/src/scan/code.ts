@@ -105,7 +105,9 @@ export class Code {
 		if (spans.length !== 1 || spans[0]!.head || this.length(names[0]!) > SHORT) return null;
 		const text = fold(this.#cut, spans[0]!.from, spans[0]!.to);
 		const has = new RegExp(`(?<![\\w$.-])["'\`]?${escaped(value)}["'\`]?[;,]?$`).test(text);
-		const sets = this.#text.match(new RegExp(`(?<![\\w$])${escaped(name)}\\s*(?:[-+*/|&?]{0,2}=(?![=>])|:|\\+\\+|--)`, "g"));
+		const sets = this.#text.match(
+			new RegExp(`(?<![\\w$])${escaped(name)}\\s*(?:[-+*/|&?]{0,2}=(?![=>])|:|\\+\\+|--)`, "g"),
+		);
 		return has && (sets?.length ?? 0) <= 1 ? names[0]! : null;
 	}
 	/** Characters in all definitions of a name. */

@@ -7,6 +7,7 @@ import { decide, type Facts, type Place, type TieFact, tieKey } from "./decide.t
 import type { Git } from "./git.ts";
 import { History, type Landing } from "./history.ts";
 import { traces } from "./reflog.ts";
+import type { How } from "./ties.ts";
 import type { Event, Standing, Tie } from "./types.ts";
 
 export { decide } from "./decide.ts";
@@ -17,9 +18,10 @@ export type TieReader = {
 	check(
 		items: { tie: Tie; from?: string }[],
 		at?: string,
-		/** What files that are gone are called now. */
-		follow?: (paths: string[]) => Promise<Map<string, string>>,
+		how?: How,
 	): Promise<{ state: TieFact["state"]; path?: string }[]>;
+	/** Starts to look at what is on disk, to give to the check that comes right after. */
+	look?(): NonNullable<How["looked"]>;
 	/** Is the tied code in this version of the file? */
 	has(tie: Tie, blob: string): Promise<boolean>;
 };
@@ -59,7 +61,9 @@ export function openStanding(git: Git, ties: TieReader): Standings {
 		const shallow = statSync(join(git.common, "shallow"), { throwIfNoEntry: false });
 		const isShallow = shallow !== undefined && shallow.size > 0;
 		const key = `${here} ${isShallow ? shallow.mtimeMs : ""}`;
-		const history = histories.get(key) ?? (await History.read(git, commits, commits.graph(changing(git, shallow)), here, isShallow));
+		const history =
+			histories.get(key) ??
+			(await History.read(git, commits, commits.graph(changing(git, shallow)), here, isShallow));
 		histories.delete(key);
 		histories.set(key, history);
 		let held = 0;
@@ -73,8 +77,14 @@ export function openStanding(git: Git, ties: TieReader): Standings {
 	return {
 		at: (events, commit) =>
 			inTurn(async () => {
+				// Git can look at the files while we look at the history.
+				const tied = events.some((event) => "ties" in event && event.ties.length > 0);
+				const looked = commit === undefined && tied ? ties.look?.() : undefined;
 				const history = await read(commit);
-				return decide(events, await gather(git, ties, commits, history, events, commit === undefined));
+				return decide(
+					events,
+					await gather(git, ties, commits, history, events, commit === undefined, looked),
+				);
 			}),
 		ancestors: (commit) => inTurn(async () => (await read(commit)).ancestors()),
 		changes: (most, commit) => inTurn(async () => (await read(commit)).changes(most)),
@@ -102,6 +112,7 @@ async function gather(
 	history: History,
 	events: readonly Event[],
 	onDisk: boolean,
+	looked: How["looked"],
 ): Promise<Facts> {
 	const wanted = new Set<string>();
 	const landings: Landing[] = [];
@@ -137,10 +148,12 @@ async function gather(
 	const checked = await ties.check(
 		items.map(({ tie, at }) => (at ? { tie, from: at } : { tie })),
 		onDisk ? undefined : (history.here ?? undefined),
-		follow,
+		{ follow, ...(looked && { looked }) },
 	);
 
 	const undone = history.undone();
+	/** By file, the changes that were taken back. A manifest has thousands of others. */
+	const reverted = new Map<string, Touch[]>();
 	const facts = new Map<string, TieFact>();
 	const stale: { key: string; tie: Tie; at: string; path?: string }[] = [];
 	items.forEach(({ tie, at }, i) => {
@@ -192,9 +205,11 @@ async function gather(
 	}
 
 	async function cameWithReverted(tie: Tie, place: Place | undefined): Promise<TieFact["undone"]> {
-		for (const { commit, old, new: now } of touches(tie.path)) {
-			const by = undone.get(commit);
-			if (!by || !now) continue;
+		let back = reverted.get(tie.path);
+		if (!back) reverted.set(tie.path, (back = touches(tie.path).filter(({ commit }) => undone.has(commit))));
+		for (const { commit, old, new: now } of back) {
+			const by = undone.get(commit)!;
+			if (!now) continue;
 			// Whoever wrote this after the revert was looking at other code.
 			if (place?.is === "here" && (by === place.commit || history.isAncestor(by, place.commit))) continue;
 			if ((await ties.has(tie, now)) && !(old && (await ties.has(tie, old)))) return { commit, by };

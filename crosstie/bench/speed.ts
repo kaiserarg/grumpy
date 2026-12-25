@@ -2,7 +2,7 @@
 // How long a recall takes: in a new process, again in the same one, and on commits it hasn't seen. See docs/bench.md.
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Git } from "../src/git.ts";
@@ -15,21 +15,35 @@ import { pieces } from "./stores.ts";
 const ask = { query: "What is the timeout of the server?", budget: 300 };
 const round = (ms: number) => Math.round(ms);
 
+/** Milliseconds of processor time, git's included: on a busy machine the clock says more about the others. Linux only. */
+function busy(): number {
+	const { user, system } = process.cpuUsage();
+	let children = 0;
+	try {
+		// Fields 16 and 17: user and system time of children that ended, in hundredths of a second.
+		const fields = readFileSync("/proc/self/stat", "utf8")
+			.replace(/^.*\) /, "")
+			.split(" ");
+		children = (Number(fields[13]) + Number(fields[14])) * 10;
+	} catch {}
+	return (user + system) / 1000 + children;
+}
+
 /** In a process of its own: what someone waits for who types a command. */
 async function first(root: string, at: string[]) {
 	const timed = async (commit?: string) => {
-		const start = performance.now();
+		const [start, work] = [performance.now(), busy()];
 		await memory.recall({ ...ask, ...(commit && { at: commit }) });
-		return round(performance.now() - start);
+		return `${round(performance.now() - start)} (${round(busy() - work)})`;
 	};
 	const start = performance.now();
 	const memory = await open(root);
 	const opened = round(performance.now() - start);
 	const [now, again] = [await timed(), await timed()];
-	const others: number[] = [];
+	const others: string[] = [];
 	for (const commit of at) others.push(await timed(commit));
 	memory.close();
-	console.log(JSON.stringify({ opened, first: opened + now, again, others }));
+	console.log(`opened ${opened}, first ${now}, again ${again}, other commits ${others.join(", ")}`);
 }
 
 async function main(source: string, most: number, keep: boolean) {
@@ -41,7 +55,9 @@ async function main(source: string, most: number, keep: boolean) {
 		const { commits, changes } = await replay(git, "HEAD");
 		const { notes } = write(changes, new Map(commits.map(({ sha }, i) => [sha, i])));
 		// Spread over the whole history, as notes are.
-		const some = notes.filter((_, i) => i % Math.max(1, Math.floor(notes.length / most)) === 0).slice(0, most);
+		const some = notes
+			.filter((_, i) => i % Math.max(1, Math.floor(notes.length / most)) === 0)
+			.slice(0, most);
 		const { events } = await pieces(git, some);
 		const log = await Log.open(git);
 		await log.append(events);
@@ -56,7 +72,11 @@ async function main(source: string, most: number, keep: boolean) {
 		};
 		run("nothing kept yet  ", older);
 		run("a new process     ", older);
-		execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "--allow-empty", "-m", "x"], { cwd: root });
+		execFileSync(
+			"git",
+			["-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "--allow-empty", "-m", "x"],
+			{ cwd: root },
+		);
 		run("after a new commit", []);
 		git.close();
 	} finally {

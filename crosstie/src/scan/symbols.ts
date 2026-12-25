@@ -90,7 +90,8 @@ export function symbols(lang: Lang | "json", tokens: Tokens): Map<string, Span[]
 		if (!same) {
 			if (found.size < MOST) found.set(name, [{ name, from, to, ...(head && { head }) }]);
 			// The same definition can be reached twice, or lie inside one of the same name. Those come right after.
-		} else if (!same.slice(-4).some((s) => s.from <= from && s.to >= to)) same.push({ name, from, to, ...(head && { head }) });
+		} else if (!same.slice(-4).some((s) => s.from <= from && s.to >= to))
+			same.push({ name, from, to, ...(head && { head }) });
 	};
 	switch (lang) {
 		case "js":
