@@ -5,14 +5,15 @@ import type { Found } from "./symbols.ts";
 export function python(t: Tokens, found: Found): void {
 	const { text, kind, start, end } = t;
 	const { count, skip, is, word, after, before, jump, fresh } = reader(t);
-	type Open = { indent: number; name: string; from: number; does: boolean };
+	/** `head` is the last token before the ":". */
+	type Open = { indent: number; name: string; from: number; does: boolean; head: number };
 	const open: Open[] = [];
 	let last = -1;
 	let decorated = -1;
 	const close = (indent: number) => {
 		while (open.length && open.at(-1)!.indent >= indent) {
 			const o = open.pop()!;
-			if (o.name) found(o.name, start[o.from]!, end[last]!);
+			if (o.name) found(o.name, start[o.from]!, end[last]!, end[o.head]!);
 		}
 	};
 	const width = (k: number) => {
@@ -54,9 +55,12 @@ export function python(t: Tokens, found: Found): void {
 				if (decorated < 0) decorated = k;
 			} else {
 				decorated = -1;
-				if (/^(def|class)$/.test(word(def)) && word(after(def)))
-					open.push({ indent, name: under(scope, word(after(def))), from, does: word(def) === "def" });
-				else if (w && !open.some((o) => o.does)) {
+				if (/^(def|class)$/.test(word(def)) && word(after(def))) {
+					let colon = after(def);
+					while (colon < next && !is(colon, ":")) colon = after(jump(colon));
+					const name = under(scope, word(after(def)));
+					open.push({ indent, name, from, does: word(def) === "def", head: before(colon) });
+				} else if (w && !open.some((o) => o.does)) {
 					let m = after(k);
 					const names = [w];
 					for (; is(m, ",") && word(after(m)); m = after(after(m))) names.push(word(after(m)));

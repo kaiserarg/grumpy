@@ -36,6 +36,9 @@ How the harder cases are decided:
 - **A confirmation clears `shaken`** when it was made after the premise fell. Until something else falls, the piece stands on its own.
 - **`outside` pieces and events** never replace, refute, confirm or withdraw what a person or an agent wrote.
 - **A shallow clone** can't answer for commits before its edge. Untied pieces from there are in `check`, not `elsewhere`.
+- **A partial clone** is read without asking the remote for the log. Code that isn't there, and can't be fetched, never makes a piece `holds`.
+- **Clocks** differ between machines. Whoever writes about a piece knows what was said about it before, so the new event's time is at least a millisecond later than all of that, even if another machine wrote it with a clock a year ahead.
+- **Before the first commit** there is no commit to name, so an untied piece from then counts everywhere. The same goes for one written on an orphan branch before its first commit.
 
 What follows from this:
 
@@ -74,9 +77,10 @@ type Event =
 - `claim`: one sentence, at most 240 characters, that makes sense on its own. `why`: the reason or the detail, at most 2000.
 - `slot` and `value`: `server.port` and `8787`. A later piece with the same slot replaces the earlier one on every commit where both are present.
 - `ties`: what in the code it is about. `{ path, symbol?, lines?, hash }`. The hash covers the symbol's text (or the lines, or the whole file) with whitespace folded, so reformatting doesn't disturb it, and a function that only moved is found again by its name or by its hash.
+- **A tie covers no more than the claim needs, where the claim leaves no doubt.** "open in src/a.ts takes a path" can only be made false by the signature of `open`, so such a tie gets `signature: true`, and an edit in the body doesn't put it in `check`. "port in src/a.ts is 8787", tied to the whole file, is tied to `port`. `aim.ts` decides, by a small grammar that has to account for every word: what something is called, where it is, which parameters it takes, or a name and its value. Anything else, a piece that isn't a `fact`, and one with a `why`, stays tied to all that its writer named. Signatures are known for JavaScript, TypeScript and Python. A Crosstie from before this compares such a tie with the whole symbol, so there it is in `check`.
 - `from`: ids of the pieces it rests on. `at`: the commit it was learned on, empty in a repository without commits. `on`: time, ISO 8601. `by`: `{ agent, model?, run?, task?, trust }`, where trust is `person`, `agent` or `outside` (it came from a web page or an issue). `outside` pieces are never served as instructions.
 
-**Where it lives.** In git, on the ref `refs/crosstie/log`, never in the working tree: no file to update, no merge conflicts, no noise in diffs. `crosstie sync` fetches and pushes that ref and merges by union. The SQLite index under `.git/crosstie/` is derived, and can be deleted.
+**Where it lives.** In git, on the ref `refs/crosstie/log`, never in the working tree: no file to update, no merge conflicts, no noise in diffs. `crosstie sync` fetches and pushes that ref and merges by union. What is under `.git/crosstie/` is derived, and can be deleted: the index of the log, what each commit did and was built on, and what each version of a file has in it. All of that never changes once it is known, but for the history of a shallow clone or of replaced commits, which is read again.
 
 Inside the ref, an event is a line in `2026-07/14/k.jsonl`: its day, then the first character of its id. Lines are sorted, so the tree depends on the set of events and nothing else. Two clones with the same events have the same tree, joining two logs is a union of lines, and an append writes one small file. Lines that can't be used (cut off, forged, from a newer version) stay where they are, and are reported. An append moves the ref only if it is still where it was, and tries again otherwise, so processes that write at once lose nothing.
 
@@ -103,7 +107,7 @@ What `recall` writes for an agent: rules and dead ends of the files first, then 
 ## Surfaces
 
 - Library: `import { open } from "crosstie"`.
-- CLI: `crosstie init | remember | recall | show | why | check | prove | sync | graph | withdraw | log`.
+- CLI: `crosstie init | remember | recall | since | show | why | log | check | confirm | refute | withdraw | landed | prove | graph | sync`.
 - MCP server: `crosstie mcp`, so Claude Code, Codex, Cursor and others share one memory.
 
 ## Does it work?

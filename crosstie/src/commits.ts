@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Git } from "./git.ts";
+import { type Git, GitError } from "./git.ts";
+import { Graph } from "./graph.ts";
 
 /** A commit, and what to compare it with: its first parent, or for a whole branch the commit it left from. */
 export type Step = { commit: string; base?: string };
@@ -34,7 +35,7 @@ export type Said = {
 export type Patch = { patch: string; unpatch: string };
 export type Touch = { commit: string; old: string | null; new: string | null };
 
-const VERSION = 2;
+const VERSION = 3;
 const SCHEMA = `
 	CREATE TABLE did (step TEXT PRIMARY KEY, paths TEXT NOT NULL, exact TEXT NOT NULL, unexact TEXT NOT NULL,
 		said TEXT NOT NULL) WITHOUT ROWID;
@@ -42,11 +43,16 @@ const SCHEMA = `
 	CREATE TABLE touch (path TEXT NOT NULL, commit_id TEXT NOT NULL, old TEXT, new TEXT,
 		PRIMARY KEY (path, commit_id)) WITHOUT ROWID;
 	CREATE TABLE moved (rebase TEXT PRIMARY KEY, commits TEXT NOT NULL) WITHOUT ROWID;
+	CREATE INDEX touched ON touch (commit_id);
+	CREATE TABLE renamed (commit_id TEXT PRIMARY KEY, files TEXT NOT NULL) WITHOUT ROWID;
+	CREATE TABLE graph (part INTEGER PRIMARY KEY, commits TEXT NOT NULL);
 	PRAGMA user_version = ${VERSION};
 `;
 /** Settings of the person or the repository must not change what we read. */
 const PLAIN = ["--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short"];
 const BATCH = 500;
+/** For a change that we couldn't read. It is like no other. */
+const unread = (step: Step): Patch => ({ patch: `?${stepKey(step)}`, unpatch: `!${stepKey(step)}` });
 
 export const stepKey = (step: Step) => (step.base ? `${step.base}..${step.commit}` : step.commit);
 const digest = (text: string) => createHash("sha256").update(text).digest("base64url").slice(0, 22);
@@ -171,7 +177,56 @@ export class Commits {
 			.all(path) as Touch[];
 	}
 
-	/** The files that each of these commits changed. */
+	/** The files that each of these commits changed, for commits that did() has read. */
+	changed(commits: string[]): string[][] {
+		const find = this.#db.prepare("SELECT path FROM touch WHERE commit_id = ?");
+		return commits.map((commit) => find.all(commit).map((row) => row.path as string));
+	}
+
+	/** What a commit gave another name: from the old one to the new one. */
+	async renamed(commits: string[], parent: (commit: string) => string | null) {
+		const out = new Map<string, Map<string, string>>();
+		const find = this.#db.prepare("SELECT files FROM renamed WHERE commit_id = ?");
+		const fresh = [...new Set(commits)].filter((commit) => {
+			const row = find.get(commit);
+			if (row) out.set(commit, new Map(JSON.parse(row.files as string)));
+			return !row;
+		});
+		if (!fresh.length) return out;
+		const args = ["diff-tree", "--stdin", "--always", "-r", "-z", "-M", "-l2000", "--name-status"];
+		const plain = PLAIN.filter((arg) => arg !== "--no-renames");
+		const input = fresh.map((commit) => `${stepLine({ commit }, parent)}\n`).join("");
+		let words: string[];
+		try {
+			words = (await this.#git.run([...args, ...plain], { input })).split("\0");
+		} catch (error) {
+			// A partial clone without its remote can't compare files. Without a new name they count as gone.
+			if (!(error instanceof GitError)) throw error;
+			return out;
+		}
+		let files: Map<string, string> | undefined;
+		for (let i = 0; i < words.length; i++) {
+			const word = words[i]!;
+			if (/^[0-9a-f]{40,64}$/.test(word)) {
+				files = new Map();
+				out.set(word, files);
+			} else if (word.startsWith("R")) files!.set(words[++i]!, words[++i]!);
+			else if (word) i++;
+		}
+		const keep = this.#db.prepare("INSERT OR IGNORE INTO renamed VALUES (?, ?)");
+		for (const commit of fresh) keep.run(commit, JSON.stringify([...(out.get(commit) ?? [])]));
+		return out;
+	}
+
+	#graph: { key: string; graph: Graph } | undefined;
+	/** `changing`: names the state of a repository in which what comes before a commit isn't fixed. */
+	graph(changing: string): Graph {
+		if (this.#graph?.key !== changing)
+			this.#graph = { key: changing, graph: new Graph(this.#git, changing ? null : this.#db) };
+		return this.#graph.graph;
+	}
+
+	/** The files that each of these commits changed, asked from git. */
 	async files(commits: Iterable<string>): Promise<Map<string, Set<string>>> {
 		const found = new Map<string, Set<string>>();
 		const input = [...new Set(commits)].map((commit) => `${commit}\n`).join("");
@@ -192,29 +247,29 @@ export class Commits {
 
 	async patches(steps: Step[], parent: (commit: string) => string | null): Promise<Map<string, Patch>> {
 		const find = this.#db.prepare("SELECT * FROM patch WHERE step = ?");
-		const unread = unique(steps).filter((step) => {
+		const missing = unique(steps).filter((step) => {
 			const key = stepKey(step);
 			if (this.#patches.has(key)) return false;
 			const row = find.get(key) as (Patch & { step: string }) | undefined;
 			if (row) this.#patches.set(key, row);
 			return !row;
 		});
-		for (let i = 0; i < unread.length; i += BATCH) {
-			const batch = unread.slice(i, i + BATCH);
+		for (let i = 0; i < missing.length; i += BATCH) {
+			const batch = missing.slice(i, i + BATCH);
 			const patches = await this.#patchesOf(batch, parent);
 			const keep = this.#db.prepare("INSERT OR IGNORE INTO patch VALUES (?, ?, ?)");
 			this.#db.exec("BEGIN IMMEDIATE");
 			batch.forEach((step, n) => {
-				const { patch, unpatch } = patches[n]!;
+				const { patch, unpatch } = patches[n] ?? unread(step);
 				this.#patches.set(stepKey(step), { patch, unpatch });
-				keep.run(stepKey(step), patch, unpatch);
+				if (patches[n]) keep.run(stepKey(step), patch, unpatch);
 			});
 			this.#db.exec("COMMIT");
 		}
 		return this.#patches;
 	}
 
-	async #patchesOf(batch: Step[], parent: (commit: string) => string | null): Promise<Patch[]> {
+	async #patchesOf(batch: Step[], parent: (commit: string) => string | null): Promise<(Patch | null)[]> {
 		try {
 			const text = await this.#git.bytes(
 				[
@@ -230,10 +285,12 @@ export class Commits {
 			if (patches.length !== batch.length) throw new Error("Git's patches couldn't be read.");
 			return patches;
 		} catch (error) {
+			// A partial clone without its remote. The commit messages and the ids of the files have to do.
+			if (error instanceof GitError && error.isAway) return batch.map(() => null);
 			// Too much text for one string. Half of it may fit.
 			const { code } = error as { code?: string };
 			if (code !== "ERR_STRING_TOO_LONG" && code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") throw error;
-			if (batch.length === 1) return [{ patch: "", unpatch: "" }];
+			if (batch.length === 1) return [unread(batch[0]!)];
 			const middle = batch.length >> 1;
 			const first = await this.#patchesOf(batch.slice(0, middle), parent);
 			return [...first, ...(await this.#patchesOf(batch.slice(middle), parent))];
@@ -264,7 +321,8 @@ function openCache(folder: string): DatabaseSync {
 			db.exec("BEGIN IMMEDIATE");
 			const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
 			if (user_version !== VERSION) {
-				for (const table of ["did", "patch", "touch", "moved"]) db.exec(`DROP TABLE IF EXISTS ${table}`);
+				for (const table of ["did", "patch", "touch", "moved", "renamed", "graph"])
+					db.exec(`DROP TABLE IF EXISTS ${table}`);
 				db.exec(SCHEMA);
 			}
 			db.exec("COMMIT");

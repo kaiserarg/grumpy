@@ -65,8 +65,10 @@ export function javascript(t: Tokens, found: Found): void {
 		}
 		return back(to - 1);
 	};
-	const add = (name: string, from: number, last: number) => {
-		if (last >= from && last < count) found(name, start[from]!, end[last]!);
+	/** `open` is where the body starts: what is before it is the signature. */
+	const add = (name: string, from: number, last: number, open = -1) => {
+		if (last >= from && last < count)
+			found(name, start[from]!, end[last]!, open > from ? end[back(open - 1)]! : undefined);
 	};
 
 	/**
@@ -183,7 +185,7 @@ export function javascript(t: Tokens, found: Found): void {
 			const open = body(after(args), to);
 			if (open > 0) {
 				last = jump(open);
-				if (full) add(full, first, last);
+				if (full) add(full, first, last, open);
 				statements(open + 1, last, full || scope, false, depth + 1);
 				return last;
 			}
@@ -238,17 +240,27 @@ export function javascript(t: Tokens, found: Found): void {
 			const v = skip(begins);
 			const callable = /^(async|function|class)$/.test(word(v)) || arrow(v, part.to);
 			if (top || callable) {
-				add(name, whole.from, whole.to);
+				add(name, whole.from, whole.to, callable ? opens(v, part.to) : -1);
 				value(begins, part.to + 1, name, depth + 1);
 			} else value(begins, part.to + 1, scope, depth + 1, false);
 		}
 		return stop;
 	};
-	const arrow = (k: number, last: number) => {
+	/** Where the signature of a function that is a value ends: before its body, or at the "=>". */
+	const opens = (value: number, last: number) => {
+		const k = word(value) === "async" ? after(value) : value;
+		if (word(k) === "class") return -1;
+		if (word(k) !== "function") return arrowAt(k, last);
+		let args = after(k);
+		while (args < last && !is(args, "(")) args = after(args);
+		return body(after(jump(args)), last);
+	};
+	const arrow = (k: number, last: number) => arrowAt(k, last) > 0;
+	const arrowAt = (k: number, last: number) => {
 		const args = types(k, last);
 		let m = after(is(args, "(") ? jump(args) : args);
 		if (is(args, "(") && is(m, ":")) while (m < last && !(is(m, "=") && is(m + 1, ">"))) m = jump(m) + 1;
-		return is(m, "=") && is(m + 1, ">");
+		return is(m, "=") && is(m + 1, ">") ? m : -1;
 	};
 
 	/** Statements between two tokens. At the top of a file every variable counts, inside a function only functions. */
@@ -288,7 +300,8 @@ export function javascript(t: Tokens, found: Found): void {
 			const open = body(after(jump(args)), to);
 			const last = open > 0 ? jump(open) : finish(args, to);
 			const full = name ? under(scope, name) : scope;
-			if (name) add(full, first, last);
+			// An overload has no body: all of it is signature.
+			if (name) add(full, first, last, open > 0 ? open : last + 1);
 			if (open > 0) statements(open + 1, last, full, false, depth + 1);
 			return last;
 		}
@@ -306,7 +319,7 @@ export function javascript(t: Tokens, found: Found): void {
 				for (let m = after(next); is(m, ".") && m < open; m = after(after(m))) name += `.${word(after(m))}`;
 				const full = under(scope, name);
 				const last = jump(open);
-				add(full, first, last);
+				add(full, first, last, kinds === "class" ? open : -1);
 				if (kinds === "enum") properties(open + 1, last, full, depth + 1);
 				else if (kinds === "namespace" || kinds === "module")
 					statements(open + 1, last, full, true, depth + 1);
