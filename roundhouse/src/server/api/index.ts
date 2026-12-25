@@ -12,7 +12,10 @@ import { files } from "./files.ts";
 import { logRoutes } from "./logs.ts";
 import { memoryRoutes } from "./memory.ts";
 import { modelRoutes } from "./models.ts";
+import { noticeRoutes } from "./notices.ts";
+import { overviewRoutes } from "./overview.ts";
 import { quotaRoutes } from "./quotas.ts";
+import { repeatRoutes } from "./repeats.ts";
 import { routing } from "./routing.ts";
 import { settingsRoutes } from "./settings.ts";
 import { usageRoutes } from "./usage.ts";
@@ -35,12 +38,15 @@ export const api = (hub: Hub) =>
 		.route("/apps", appRoutes(hub))
 		.route("/routing", routing(hub))
 		.route("/memory", memoryRoutes(hub))
+		.route("/notices", noticeRoutes(hub))
 		.route("/quotas", quotaRoutes(hub))
 		.route("/settings", settingsRoutes(hub))
 		.route("/usage", usageRoutes(hub))
 		.route("/approvals", approvals(hub))
 		.route("/logs", logRoutes(hub))
 		.route("/board", boardRoutes(hub))
+		.route("/overview", overviewRoutes(hub))
+		.route("/repeats", repeatRoutes(hub))
 		.route("/engines", engineRoutes(hub));
 
 export type Api = ReturnType<typeof api>;

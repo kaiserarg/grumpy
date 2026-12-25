@@ -1,6 +1,7 @@
 // The project that people see first: a board with something in every column, on a real repository with a memory.
 import { cpSync } from "node:fs";
 import { join } from "node:path";
+import { addRepeat, editRepeat } from "../../src/server/board/repeats.ts";
 import { addProject, addTask, commandsOf } from "../../src/server/board/store.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import type { Step } from "../../src/shared/board.ts";
@@ -189,6 +190,13 @@ export function seedBoard(hub: Hub, sample: Sample) {
 	add("A quiet mode for the notifications at night", "idea");
 	add("Map view", "idea");
 
+	addRepeat(hub, project, { title: "Update the dependencies, and fix what breaks", days: "1", at: "02:00" });
+	const { id: links } = addRepeat(hub, project, {
+		title: "Look for dead links in the docs",
+		days: "12345",
+		at: "05:30",
+	});
+	editRepeat(hub, links, { enabled: false });
 	addProject(hub, "/home/ada/code/website", { target: "main" });
 	const site = addProject(hub, "/home/ada/code/yard-signs", {
 		target: "main",

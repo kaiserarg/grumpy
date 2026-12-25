@@ -3,9 +3,11 @@ import { serve } from "@hono/node-server";
 import { app } from "./app.ts";
 import { applyRestore } from "./backup.ts";
 import { boardOf } from "./board/board.ts";
+import { startRepeats } from "./board/repeats.ts";
 import { startEngines } from "./engines/follow.ts";
 import { signInPath } from "./guard.ts";
 import { homeFolder, openHub } from "./hub.ts";
+import { startNotices } from "./notices/notices.ts";
 import { startProviders } from "./providers/health.ts";
 import { settleHolds } from "./quota/holds.ts";
 import { startLogs } from "./quota/logs.ts";
@@ -31,7 +33,9 @@ startProviders(hub);
 startLogs(hub);
 const server = serve({ fetch: app(hub).fetch, port, hostname: "127.0.0.1" }, () => {
 	settleHolds(hub); // once we have the port, no other hub is using this database
+	startNotices(hub); // before the board, so that nothing it does is missed
 	boardOf(hub).start();
+	startRepeats(hub);
 	void startEngines(hub).catch((error) => console.error(error)); // the same: it stops builds left behind
 	const link = `${developing ?? `http://127.0.0.1:${port}`}${signInPath(hub)}`;
 	const opened = !developing && openBrowser(link);

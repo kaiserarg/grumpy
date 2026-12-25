@@ -24,11 +24,13 @@ import {
 	type RunRow,
 	reorder,
 	set,
+	stoppedByPerson,
 	type TaskRow,
 	taskBy,
 	taskRow,
 	told,
 } from "./store.ts";
+import { notNow } from "./when.ts";
 import type { Ended, Working } from "./worker.ts";
 import {
 	branchName,
@@ -287,11 +289,12 @@ export class Board {
 				const worker = hub.workers[name];
 				missing.set(
 					name,
-					!worker
+					// What never works comes first: at night nobody is there to read it.
+					(!worker
 						? "This worker isn't part of this version yet."
 						: name !== "hub" && staysHere(hub, project.id)
 							? `${workerNames[name]} works in the cloud, and the mode is Local only. Let the hub's own agent work here, or change the mode.`
-							: await worker.missing(hub, project),
+							: await worker.missing(hub, project)) ?? notNow(hub, project, name),
 				);
 			}
 			const no = missing.get(name);
@@ -455,8 +458,7 @@ export class Board {
 			}
 			const left = merging(tree) ? await conflicts(tree) : [];
 			if (left.length) {
-				conflict = `${project.target} was merged into your branch, and these files have conflicts. Edit each one so that both sides' intent is kept and no <<<<<<< or >>>>>>> lines are left. The merge is committed for you at the end:\n${left.join("\n")}`;
-			}
+				conflict = `${project.target} was merged into your branch, and these files have conflicts. Edit each one so that both sides' intent is kept and no 			}
 			set(hub, live.task, { base_sha: await git(["merge-base", now.tip, branch], { in: project.path }) });
 		}
 		if (project.setup.trim() && setUpWith(tree) !== project.setup && !signal.aborted) {
@@ -545,6 +547,7 @@ export class Board {
 				const note =
 					why === "silent"
 						? "Nothing was heard from it for 5 minutes."
+<<<<<<< HEAD
 						: why === "long"
 							? "It worked for 6 hours without finishing."
 							: why === "local"
@@ -556,7 +559,7 @@ export class Board {
 				const failures = row.failures + Number(why === "silent");
 				const stuck =
 					why === "person"
-						? "You stopped it. Let it go on when you're ready."
+						? stoppedByPerson
 						: why === "long"
 							? `${note} Its work is kept.`
 							: why === "silent" && failures >= maxFailures

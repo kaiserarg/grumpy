@@ -12,6 +12,15 @@ export type Priority = z.infer<typeof Priority>;
 const command = z.string().max(2000);
 const title = z.string().trim().min(1, "Say what the task is.").max(200);
 
+/** When agents may start: any time, only on use of a plan that would be lost otherwise, or between two times. */
+export const Starts = z.union([
+	z.enum(["any", "spare"]),
+	z
+		.string()
+		.regex(/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/, "Give two times, such as 22:00-07:00.")
+		.refine((times) => times.slice(0, 5) !== times.slice(6), "Give two different times."),
+]);
+
 export const ProjectEdit = z.object({
 	name: z.string().trim().min(1).max(80),
 	target: z.string().trim().min(1).max(200),
@@ -23,6 +32,7 @@ export const ProjectEdit = z.object({
 	brief: z.string().max(20_000),
 	/** How many may work at once. 0: paused. */
 	agents: z.number().int().min(0).max(8),
+	starts: Starts,
 	worker: WorkerName,
 	model: z.string().max(200),
 	/** A person looks before anything lands. */

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { api, read, useLive } from "../lib/data.ts";
 import { Button, Empty, Page, Problem } from "../ui/index.tsx";
 import { AddProject } from "./board/AddProject.tsx";
+import { Overview } from "./board/Overview.tsx";
 import { ProjectBoard } from "./board/ProjectBoard.tsx";
 import "./Board.css";
 
@@ -10,6 +11,7 @@ export default function Board() {
 	return (
 		<Routes>
 			<Route index element={<Start />} />
+			<Route path="overview" element={<Overview />} />
 			<Route path=":project" element={<ProjectBoard />} />
 			{/* A task has a route of its own, in main.tsx. */}
 			<Route path="*" element={<Navigate to="/board" replace />} />

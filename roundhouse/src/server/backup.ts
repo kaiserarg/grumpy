@@ -177,7 +177,7 @@ export function forgetRequestsBefore(hub: Hub, at: string): number {
 }
 
 /** Settings that only mean something to this hub, or let someone in. */
-const ownSettings = new Set(["sign_in", "sessions", "ended_keys", "secrets_salt", "catalog"]);
+const ownSettings = new Set(["sign_in", "sessions", "ended_keys", "secrets_salt", "catalog", "notices_push"]);
 const skipped = /^(migrations|usage_hours|quota_holds|sqlite_.*)$/;
 const secretColumn = /(^|_)(sealed|hash|secret)$/;
 

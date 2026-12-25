@@ -5,6 +5,7 @@ One place for every language model you use: local ones, cloud ones, and the plan
 - **Chat** with the model that fits the question, or with one you choose. Each answer says which model it was, why, and what it cost.
 - **Models** from Anthropic, OpenAI, Google Gemini, OpenRouter and any address that speaks OpenAI's protocol. Ollama, LM Studio, vLLM and llama.cpp are found by themselves when they run on this computer.
 - **Usage** of every request, with limits that warn or stop, and modes that pace what is left.
+- **Notices** when a task needs you, agents run out of work, or a limit is used up: on your desktop, or sent to your phone (ntfy) or a chat (Slack, Mattermost, Discord).
 
 What is planned beyond this, and how the parts fit together, is in [docs/spec.md](docs/spec.md).
 
@@ -44,6 +45,7 @@ Settings, Data also exports everything as JSON, without keys. To remove Roundhou
 - API keys are encrypted in the database and never sent to the page again.
 - What you send to a cloud model goes to that provider, under its terms. Local models get your messages on this computer.
 - Before a request goes to a cloud model, keys and passwords in it are replaced by markers, and put back in the answer. They are found by their shape: API keys and tokens of common services, private keys, passwords in addresses, and `.env` lines. **A secret without a known shape is not found**, and pictures are not searched. Settings, General turns this down to a warning, or off, for everything or for one project.
+- Notices leave this computer only after you give an address under Settings, Notices. They hold the project's name, the task's title and what it needs. The address is encrypted like a key.
 - Without a cloud model turned on, it still fetches a public list of models and prices from openrouter.ai once a day. Nothing about you is in that request.
 
 ## What it doesn't do

@@ -46,6 +46,7 @@ type ProjectRow = {
 	setup: string;
 	brief: string;
 	agents: number;
+	starts: string;
 	worker: WorkerName;
 	model: string;
 	review: number;
@@ -120,9 +121,12 @@ const stamp = (hub: Hub) => hub.now().toISOString();
 const unlanded =
 	"SELECT 1 FROM task_needs n JOIN tasks w ON w.id = n.needs WHERE n.task = t.id AND w.state <> 'landed'";
 /** Tasks that wait for a person. A stuck one counts wherever it is, a review once its checks passed. */
-const waitsForPerson = `t.state <> 'landed' AND (t.stuck IS NOT NULL
+export const waitsForPerson = `t.state <> 'landed' AND (t.stuck IS NOT NULL
 	OR (t.state = 'review' AND (SELECT l.state FROM landings l WHERE l.task = t.id ORDER BY l.id DESC LIMIT 1) = 'passed')
 	OR EXISTS (SELECT 1 FROM approvals a JOIN runs r ON r.id = a.run WHERE r.task = t.id AND r.ended_at IS NULL AND a.state = 'waiting'))`;
+
+/** Why a task is stuck after a person stopped its agent. */
+export const stoppedByPerson = "You stopped it. Let it go on when you're ready.";
 
 export function projects(hub: Hub, idle: (id: string) => string | null = () => null): Project[] {
 	return hub.db
@@ -165,6 +169,7 @@ function project(hub: Hub, row: ProjectRow, idle: (id: string) => string | null)
 		setup: row.setup,
 		brief: row.brief,
 		agents: row.agents,
+		starts: row.starts,
 		worker: row.worker,
 		model: row.model,
 		review: row.review === 1,
@@ -206,8 +211,11 @@ export function addProject(
 			.replace(/[^a-z0-9]+/g, "-")
 			.replace(/^-+|-+$/g, "")
 			.slice(0, 40) || "project";
+	// /board/overview is a page of its own.
+	const taken = (id: string) =>
+		id === "overview" || hub.db.get("SELECT 1 FROM projects WHERE id = ?", id) !== undefined;
 	let id = slug;
-	for (let next = 2; hub.db.get("SELECT 1 FROM projects WHERE id = ?", id); next++) id = `${slug}-${next}`;
+	for (let next = 2; taken(id); next++) id = `${slug}-${next}`;
 	hub.db.tx(() => {
 		hub.db.run(
 			"INSERT INTO projects (id, name, path, target, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -229,6 +237,7 @@ const columns = {
 	setup: "setup",
 	brief: "brief",
 	agents: "agents",
+	starts: "starts",
 	worker: "worker",
 	model: "model",
 	review: "review",

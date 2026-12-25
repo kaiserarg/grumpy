@@ -17,5 +17,6 @@ export type Topic =
 	| "landings"
 	| "memory"
 	| "apps"
-	| "settings";
+	| "settings"
+	| "notices";
 export type LiveEvent = { topic: Topic; id?: string; data?: unknown };

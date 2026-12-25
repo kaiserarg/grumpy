@@ -6,6 +6,7 @@ for (const colorScheme of ["light", "dark"] as const)
 			"welcome",
 			"settings/general",
 			"settings/agents",
+			"settings/notices",
 			"settings/routing",
 			"settings/apps",
 			"settings/plans",
@@ -79,6 +80,27 @@ test("the first page finds a key, and goes on to Chat", async ({ page }) => {
 	await expect(page.getByText("OPENAI_API_KEY")).toBeVisible();
 	await page.getByRole("button", { name: "Start chatting" }).click();
 	await expect(page).toHaveURL(/\/chat/);
+});
+
+test("notices: an address is checked, kept without showing it, and can be removed", async ({ page }) => {
+	await page.goto("/settings/notices");
+	await page.getByRole("switch", { name: /limit is used up/ }).click({ force: true });
+	const address = page.getByRole("textbox", { name: "Address" });
+	const save = page.getByRole("button", { name: "Save address" });
+	await expect(save).toBeDisabled();
+	await address.fill("http://127.0.0.1:9/");
+	await save.click();
+	await expect(page.getByText("ends in a topic")).toBeVisible();
+	await address.fill("http://127.0.0.1:9/a-long-topic");
+	await save.click();
+	await expect(page.getByText("ntfy, at 127.0.0.1:9")).toBeVisible();
+	await page.getByRole("button", { name: "Send a notice" }).click();
+	await expect(page.getByText(/didn't arrive, just now: 127.0.0.1:9 didn't answer/)).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole("switch", { name: /limit is used up/ })).not.toBeChecked();
+	await expect(page.getByText("a-long-topic")).toHaveCount(0);
+	await page.getByRole("button", { name: "Remove the address" }).click();
+	await expect(address).toBeVisible();
 });
 
 test("routing: a dry run says what and why, and a corrected kind holds", async ({ page }) => {
