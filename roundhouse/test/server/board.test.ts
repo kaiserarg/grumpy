@@ -172,6 +172,40 @@ test("failed checks go back to the agent with the output, then to a person", asy
 	expect(sh(path, "git log --format=%s main")).toBe("Start");
 });
 
+test("a project's commands are tried on main when they are set, and an agent hears that main was red", async () => {
+	const { ask, url, add, reaches, runs, path } = await setup(
+		(run) => {
+			if (run.attempt) return { result: "stuck", why: "Not mine." };
+			write(run, { [run.task.number === 1 ? "x" : "tool"]: "x" });
+			return undefined;
+		},
+		{ checks: "test -f tool || { echo no such tool >&2; exit 127; }" },
+	);
+	const trial = (state: string) =>
+		until(`the trial ${state}`, async () => {
+			const { project } = await ask<{ project: Project }>(url);
+			return project.trial?.state === state ? project.trial : null;
+		});
+	const failed = await trial("failed");
+	expect((await ask<{ output: string }>(`/landings/${failed.id}`)).output).toContain("no such tool");
+	await add("Try");
+	await reaches(1, "stuck");
+	expect(runs[1]!.feedback).toContain("before your change too");
+	await add("Put the tool in");
+	await reaches(2, "landed");
+	expect((await ask<{ project: Project }>(url)).project.trial).toBeNull();
+
+	await ask(url, { checks: "sleep 60" }, "PATCH");
+	await trial("checking");
+	await ask(url, { checks: "test -f README.md" }, "PATCH"); // The one before isn't waited for.
+	await trial("passed");
+	await ask(url, { name: "Other" }, "PATCH");
+	expect((await ask<{ project: Project }>(url)).project.trial?.state).toBe("passed");
+	expect(sh(path, "git log --format=%s --first-parent main && git status --porcelain")).toBe(
+		"Put the tool in\nStart",
+	);
+});
+
 test("checks that never end are ended, and their time limit is said", async () => {
 	const { hub, add, ask, url, reaches, runs } = await setup((run) => {
 		write(run, { a: String(run.attempt) });
@@ -235,7 +269,7 @@ test("with review on, nothing lands before a person says so, and what they looke
 	await ask(`/tasks/${id}/move`, { state: "landed" });
 	await reaches(1, "landed");
 	expect(task.landing!.sha).toBe(sh(path, "git rev-parse main"));
-	expect(readFileSync(join(hub.home, "count"), "utf8")).toBe("x\nx\n");
+	expect(readFileSync(join(hub.home, "count"), "utf8")).toBe("x\nx\nx\n"); // Once on main as it was, once for each look.
 	expect((await ask<Diff>(`/tasks/${id}/diff`)).files).toHaveLength(1);
 	expect((await ask<{ needsYou: number }>("")).needsYou).toBe(0);
 });

@@ -9,6 +9,7 @@ import { split } from "../board/split.ts";
 import {
 	addProject,
 	addTask,
+	commandsOf,
 	editProject,
 	editTask,
 	type LandingRow,
@@ -59,8 +60,8 @@ export const boardRoutes = (hub: Hub) => {
 			const target = edit.target ?? found.target;
 			await checkTarget(found.path, target);
 			const project = addProject(hub, found.path, { ...edit, target });
-			board.kick();
-			return c.json(project, 201);
+			await board.tryCommands(project.id);
+			return c.json(one(project.id), 201);
 		})
 		.get("/projects/:project", (c) => {
 			const id = c.req.param("project");
@@ -69,7 +70,8 @@ export const boardRoutes = (hub: Hub) => {
 		.patch("/projects/:project", body(ProjectPatch), async (c) => {
 			const id = c.req.param("project");
 			const patch = c.req.valid("json");
-			const { path, target } = one(id);
+			const before = one(id);
+			const { path, target } = before;
 			if (patch.target !== undefined && patch.target !== target) {
 				await checkTarget(path, patch.target);
 				if (
@@ -79,12 +81,18 @@ export const boardRoutes = (hub: Hub) => {
 				}
 			}
 			editProject(hub, id, patch);
+			if (commandsOf(one(id)) !== commandsOf(before) || one(id).target !== target)
+				await board.tryCommands(id);
 			board.kick();
 			return c.json(one(id));
 		})
 		.delete("/projects/:project", async (c) => {
 			await board.removeProject(c.req.param("project"));
 			return c.json({ ok: true });
+		})
+		.post("/projects/:project/check", async (c) => {
+			await board.tryCommands(c.req.param("project"));
+			return c.json(one(c.req.param("project")));
 		})
 		.post("/projects/:project/stop", async (c) => {
 			await board.stopAll(c.req.param("project"));

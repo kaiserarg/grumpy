@@ -128,6 +128,16 @@ export function projectBy(hub: Hub, id: string, idle: (id: string) => string | n
 	if (!row) throw new Refused("There is no such project.", 404);
 	return project(hub, row, idle);
 }
+/** The commands that decide whether work passes, as landings remember them. */
+export const commandsOf = (project: Pick<ProjectEdit, "setup" | "checks" | "network">) =>
+	JSON.stringify([project.setup, project.checks, project.network]);
+export const trialOf = (hub: Hub, id: string, commands: string) =>
+	hub.db.get<LandingRow>(
+		"SELECT * FROM landings WHERE project = ? AND task IS NULL AND land = 0 AND checks = ? AND state <> 'stopped' ORDER BY id DESC LIMIT 1",
+		id,
+		commands,
+	);
+
 function project(hub: Hub, row: ProjectRow, idle: (id: string) => string | null): Project {
 	const counts: Project["counts"] = { idea: 0, ready: 0, working: 0, review: 0, landed: 0 };
 	for (const { state, n } of hub.db.all<{ state: TaskState; n: number }>(
@@ -136,6 +146,8 @@ function project(hub: Hub, row: ProjectRow, idle: (id: string) => string | null)
 	)) {
 		counts[state] = n;
 	}
+	const commands = { setup: row.setup, checks: row.checks, network: row.network === 1 };
+	const trial = trialOf(hub, row.id, commandsOf(commands));
 	return {
 		id: row.id,
 		name: row.name,
@@ -153,6 +165,7 @@ function project(hub: Hub, row: ProjectRow, idle: (id: string) => string | null)
 		createdAt: row.created_at,
 		note: row.note,
 		idle: idle(row.id),
+		trial: trial ? landing(trial) : null,
 		counts,
 		needsYou: hub.db.get<{ n: number }>(
 			`SELECT count(*) AS n FROM tasks t WHERE t.project = ? AND ${waitsForPerson}`,
