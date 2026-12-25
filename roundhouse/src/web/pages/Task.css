@@ -134,12 +134,23 @@
 	gap: 8px;
 }
 .task-needs .button {
-	color: var(--ink);
-	border-color: transparent;
+	background: none;
+	color: var(--on-look);
+	border-color: currentcolor;
+}
+.task-needs .button[data-hovered] {
+	background: color-mix(in oklab, var(--on-look) 10%, transparent);
 }
 .task-needs .button.main {
 	background: var(--on-look);
-	color: var(--on-blue);
+	border-color: var(--on-look);
+	color: var(--look);
+}
+.task-needs .button.main[data-hovered] {
+	background: color-mix(in oklab, var(--on-look) 86%, var(--look));
+}
+.task-needs .button[data-disabled] {
+	opacity: 0.6;
 }
 
 .task .body {
@@ -204,7 +215,8 @@
 	background: var(--field);
 	font-size: 13.5px;
 }
-.task summary.head::before {
+.task summary.head::before,
+.task .thinking summary::before {
 	content: "";
 	flex: none;
 	align-self: center;
@@ -213,7 +225,12 @@
 	margin-right: -8px;
 	translate: 1px 0;
 }
-.task details[open] > summary.head::before {
+.task .thinking summary {
+	display: flex;
+	align-items: baseline;
+	gap: 14px;
+}
+.task details[open] > summary::before {
 	rotate: 90deg;
 	translate: -1px 1px;
 }
@@ -555,11 +572,15 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 	.task-patch .row {
-		grid-template-columns: 0 34px minmax(0, 1fr);
+		grid-template-columns: 34px minmax(0, 1fr);
 	}
-	.task-patch:not(.split) .n:first-child {
-		visibility: hidden;
-		padding: 0;
+	.task-patch.split .row {
+		grid-template-columns: 30px minmax(0, 1fr) 30px minmax(0, 1fr);
+	}
+	/* One number: the new one, or the old one of a line that went. */
+	.task-patch:not(.split) .row:not(.cut) > .n:first-child,
+	.task-patch:not(.split) .row.cut > .n:nth-child(2) {
+		display: none;
 	}
 	.task-patch .hunk {
 		padding-left: 46px;

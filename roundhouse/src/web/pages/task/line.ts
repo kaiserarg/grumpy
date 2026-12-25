@@ -1,7 +1,6 @@
 // Where a task is: its five stops, and its state in one lamp.
 import type { Project, Task, TaskDetail } from "../../../shared/board.ts";
 import { duration } from "../../lib/words.ts";
-import type { State } from "../../ui/index.tsx";
 
 export type Stop = {
 	name: string;
@@ -85,7 +84,7 @@ export function stops({ task, runs, landings }: TaskDetail, project: Project, no
 	return [claimed, building, checks, review, end];
 }
 
-export function lampOf(task: Task, waitsFor: string): [State, string] {
+export function lampOf(task: Task, waitsFor: string): ["go" | "look" | "halt" | "work" | "idle", string] {
 	if (task.approvals) return ["look", "Asks to run a command"];
 	if (task.stuck) return ["look", "Stuck"];
 	if (task.state === "landed") return ["go", "Landed"];

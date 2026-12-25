@@ -301,6 +301,32 @@ export function seedTasks(hub: Hub) {
 		{ type: "said", text: "The two lists disagree, and nothing says which one is right." },
 	]);
 
+	const small = task(7, "Say which mirror a file came from", "review", {
+		branch: "task/3-check-a-file-before-going-on",
+		base_sha: base,
+	});
+	run("run-7", small, "Agent 1", haiku, 60, 50, "done", "It says so.", 12_000, 0.01, [
+		{ type: "said", text: "Done." },
+	]);
+	landing(small, "run-7", "passed", 49, { sha: head, onto: base, output: "Tests  2 passed (2)\n" });
+	for (const [by, model, times] of [
+		["run-3a", haiku, 14],
+		["run-3b", opus, 21],
+		["run-3b", haiku, 3],
+	] as const) {
+		for (let index = 0; index < times; index++) {
+			// Stopped ones: they count as calls, and leave the speeds other pages show alone.
+			hub.db.run(
+				`INSERT INTO ledger (at, model, provider, who_type, who_id, project, thread, kind, status)
+				VALUES (?, ?, 'anthropic', 'task', ?, 'downloads', ?, 'agent', 'stopped')`,
+				ago(230),
+				model,
+				String(review),
+				by,
+			);
+		}
+	}
+
 	const waits = task(5, "Show downloads in the menu bar", "ready", {});
 	hub.db.run("INSERT INTO task_needs (task, needs) VALUES (?, ?), (?, ?)", waits, working, waits, first);
 	task(6, "Limit the speed while a call is on", "idea", {});

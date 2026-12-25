@@ -79,12 +79,19 @@ function Edit({ path, diff }: { path: string; diff: string }) {
 	);
 }
 
+/** Words between backticks are code. The rest stays as the agent wrote it. */
+const Said = ({ text }: { text: string }) => (
+	<p className="said">
+		{text.split(/`([^`\n]+)`/).map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part))}
+	</p>
+);
+
 type OneProps = { item: Item; going: boolean; writing?: string; label: (model: string) => string };
 const One = memo(
 	function One({ item, going, writing, label }: OneProps): ReactNode {
 		switch (item.type) {
 			case "said":
-				return <p className="said">{item.text}</p>;
+				return <Said text={item.text} />;
 			case "thinking":
 				return (
 					<details className="thinking">
@@ -239,7 +246,7 @@ export function Transcript(props: {
 					/>
 				))}
 				{writing.thinking && <p className="thinking now">{writing.thinking.slice(-600)}</p>}
-				{writing.said && <p className="said">{writing.said}</p>}
+				{writing.said && <Said text={writing.said} />}
 				{state === "ready" && going && !items.length && <p className="note">Getting ready</p>}
 				{!going && run.result && (
 					<div className="end">

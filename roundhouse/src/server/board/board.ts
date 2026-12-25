@@ -442,6 +442,7 @@ export class Board {
 				this.#endRun(live.run, "done", ended.summary);
 				if (!committed) {
 					const feedback = "You said you were done, but conflict markers were still in the files.";
+					if (read) set(hub, live.task, rest);
 					this.#comesBack(live.task, feedback);
 				} else {
 					place(hub, live.task, "review", { ...rest, failures: 0, stuck: null });
@@ -490,7 +491,9 @@ export class Board {
 			returned >= maxReturned
 				? `Its work came back ${returned} times. Last: ${feedback}`.slice(0, 4000)
 				: null;
-		place(hub, id, "ready", { feedback, returned, stuck });
+		// What people wrote since the last run ended still has to reach the next one.
+		const all = [feedback, row.feedback].filter(Boolean).join("\n\n");
+		place(hub, id, "ready", { feedback: all, returned, stuck });
 	}
 
 	#endRun(id: string, result: string, note: string) {
@@ -733,10 +736,12 @@ export class Board {
 		const hub = this.#hub;
 		if (taskRow(hub, id).state !== "review") throw new Refused("It isn't in review.");
 		await this.#stopLanding(id);
-		if (taskRow(hub, id).state !== "review") throw new Refused("It landed just before.");
+		const row = taskRow(hub, id);
+		if (row.state !== "review") throw new Refused("It landed just before.");
 		const { landing } = taskBy(hub, id);
 		if (note.trim() && landing?.state === "passed" && landing.run) outcome(hub, landing.run, "failed");
-		const feedback = note.trim() ? `A person looked at your work and sent it back:\n${note.trim()}` : null;
+		const said = note.trim() && `A person looked at your work and sent it back:\n${note.trim()}`;
+		const feedback = [said, row.feedback].filter(Boolean).join("\n\n") || null;
 		place(hub, id, to, { feedback, returned: 0, failures: 0, stuck: null, retry_at: null });
 		this.kick();
 	}

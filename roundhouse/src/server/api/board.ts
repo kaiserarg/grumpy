@@ -9,6 +9,7 @@ import { split } from "../board/split.ts";
 import {
 	addProject,
 	addTask,
+	callsOf,
 	editProject,
 	editTask,
 	type LandingRow,
@@ -127,6 +128,7 @@ export const boardRoutes = (hub: Hub) => {
 			return c.json({
 				task,
 				runs: runsOf(hub, task.id),
+				calls: callsOf(hub, task.id),
 				landings: landingsOf(hub, task.id),
 				messages: messagesOf(hub, task.id),
 			});

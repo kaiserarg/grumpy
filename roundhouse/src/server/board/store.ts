@@ -13,6 +13,7 @@ import {
 	type ProjectEdit,
 	type ProjectPatch,
 	type Run,
+	type RunCalls,
 	type RunResult,
 	type Step,
 	type StepRow,
@@ -359,6 +360,12 @@ export function taskNumber(hub: Hub, project: string, number: number): Task {
 }
 export const runsOf = (hub: Hub, task: number) =>
 	hub.db.all<RunRow>("SELECT * FROM runs WHERE task = ? ORDER BY started_at DESC, rowid DESC", task).map(run);
+export const callsOf = (hub: Hub, task: number) =>
+	hub.db.all<RunCalls>(
+		`SELECT r.id AS run, l.model, count(*) AS calls FROM runs r JOIN ledger l ON l.thread = r.id
+		WHERE r.task = ? GROUP BY r.id, l.model ORDER BY calls DESC, l.model`,
+		task,
+	);
 export const landingsOf = (hub: Hub, task: number) =>
 	hub.db.all<LandingRow>("SELECT * FROM landings WHERE task = ? ORDER BY id DESC", task).map(landing);
 export const messagesOf = (hub: Hub, task: number) =>

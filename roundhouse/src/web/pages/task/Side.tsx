@@ -28,7 +28,9 @@ export function Side(props: {
 	const worker = whoWorks(task, project);
 	const model = task.model ?? project.model;
 	const needs = task.needs.flatMap((id) => tasks.find((one) => one.id === id) ?? []);
-	const used = [...new Set(runs.flatMap((run) => run.model ?? []))];
+	const used = [...new Set([...detail.calls, ...runs].flatMap((one) => one.model ?? []))];
+	const callsIn = (run?: string) =>
+		detail.calls.reduce((sum, one) => sum + (!run || one.run === run ? one.calls : 0), 0);
 	return (
 		<aside className="task-side" aria-label="About the task">
 			<section>
@@ -85,6 +87,7 @@ export function Side(props: {
 						<thead>
 							<tr>
 								<th>Try</th>
+								{detail.calls.length > 0 && <th className="num">Calls</th>}
 								<th className="num">Tokens</th>
 								<th className="num">Dollars</th>
 							</tr>
@@ -97,6 +100,7 @@ export function Side(props: {
 										<td>
 											{index + 1}, {run.agent}
 										</td>
+										{detail.calls.length > 0 && <td className="num">{count(callsIn(run.id))}</td>}
 										<td className="num">{short(run.tokens)}</td>
 										<td className="num">{money(run.cost).replace("$", "")}</td>
 									</tr>
@@ -108,6 +112,11 @@ export function Side(props: {
 									<td>
 										<strong>Together</strong>
 									</td>
+									{detail.calls.length > 0 && (
+										<td className="num">
+											<strong>{count(callsIn())}</strong>
+										</td>
+									)}
 									<td className="num">
 										<strong>{short(task.tokens)}</strong>
 									</td>
@@ -231,6 +240,15 @@ function EditTask({ task, tasks, onClose }: { task: Task; tasks: Task[]; onClose
 				]}
 			/>
 			<div className="task-needs-edit">
+				{(others.length > 0 || needs.length > 0) && (
+					<Select
+						label="Waits for"
+						value={null}
+						placeholder={others.length ? "Add a task that must land first" : "No other task to wait for"}
+						onChange={(id) => setNeeds([...needs, Number(id)])}
+						options={others.map((one) => ({ id: String(one.id), label: `#${one.number} ${one.title}` }))}
+					/>
+				)}
 				{needs.map((id) => {
 					const one = tasks.find((other) => other.id === id);
 					const name = one ? `#${one.number} ${one.title}` : `A task that is gone`;
@@ -247,15 +265,6 @@ function EditTask({ task, tasks, onClose }: { task: Task; tasks: Task[]; onClose
 						</div>
 					);
 				})}
-				{(others.length > 0 || needs.length > 0) && (
-					<Select
-						label="Waits for"
-						value={null}
-						placeholder={others.length ? "Add a task that must land first" : "No other task to wait for"}
-						onChange={(id) => setNeeds([...needs, Number(id)])}
-						options={others.map((one) => ({ id: String(one.id), label: `#${one.number} ${one.title}` }))}
-					/>
-				)}
 			</div>
 		</Dialog>
 	);
