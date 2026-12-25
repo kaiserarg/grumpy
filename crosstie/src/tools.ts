@@ -192,6 +192,7 @@ export function details(found: NonNullable<Awaited<ReturnType<Crosstie["show"]>>
 				.map((tie) => tie.path + (tie.symbol ? `#${tie.symbol}` : tie.lines ? `:${tie.lines.join("-")}` : ""))
 				.join(", "),
 		],
+		["now in", found.now?.join(", ")],
 		["rests on", piece.from.map(short).join(", ")],
 		["under it", found.restsOnThis.map(short).join(", ")],
 		["proof", piece.proof],
