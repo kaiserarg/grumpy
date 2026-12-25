@@ -312,6 +312,10 @@
 .chat-behind dd {
 	font-weight: 600;
 }
+.chat-behind dd .field {
+	width: 180px;
+	margin-top: 2px;
+}
 .chat-behind .table td {
 	padding-block: 7px;
 }

@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import type { Project, ProjectEdit, WorkerName } from "../../../shared/board.ts";
+import type { Mode } from "../../../shared/llm.ts";
 import { workerNames } from "../../../shared/task.ts";
 import { api, queries, read, useLive } from "../../lib/data.ts";
+import { modeOptions } from "../../Mode.tsx";
 import { Button, Dialog, Field, Problem, Select, Stepper, Switch, say } from "../../ui/index.tsx";
 import { Trial } from "./Trial.tsx";
 
@@ -186,6 +188,12 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 				) : (
 					<p className="help">It picks its own model, as it does when you use it yourself.</p>
 				)}
+				<Select<Mode | "hub">
+					label="Mode"
+					value={now.mode ?? "hub"}
+					options={[{ id: "hub", label: "Same as the hub" }, ...modeOptions]}
+					onChange={(mode) => edit({ mode: mode === "hub" ? null : mode })}
+				/>
 				<div className="whole">
 					<Field
 						label="What every agent is told"

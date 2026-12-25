@@ -5,6 +5,7 @@ import type { Mode } from "../../../shared/llm.ts";
 import type { Span } from "../../../shared/quota.ts";
 import { api, queries, read, useLive } from "../../lib/data.ts";
 import { ago, money } from "../../lib/words.ts";
+import { modeOptions } from "../../Mode.tsx";
 import {
 	Button,
 	Dialog,
@@ -23,11 +24,7 @@ import "./apps.css";
 
 const modes: { id: Mode | "hub"; label: string; note?: string }[] = [
 	{ id: "hub", label: "Same as the hub" },
-	{ id: "auto", label: "Auto" },
-	{ id: "best", label: "Best" },
-	{ id: "thrifty", label: "Thrifty" },
-	{ id: "local", label: "Local only" },
-	{ id: "off", label: "Off" },
+	...modeOptions,
 ];
 const spans: { id: Span; label: string }[] = [
 	{ id: "day", label: "a day" },

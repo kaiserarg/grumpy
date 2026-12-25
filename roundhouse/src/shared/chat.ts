@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Decision, ErrorCode, Stop } from "./llm.ts";
+import type { Decision, ErrorCode, Kind, Stop } from "./llm.ts";
 
 export type Conversation = {
 	id: string;
@@ -55,6 +55,9 @@ export type Grown = {
 /** What stands behind an answer, for whoever opens it. */
 export type Behind = {
 	decision: Decision | null;
+	/** The answer's row in the ledger, and the kind of work it counts as: not what it was taken for, once corrected. */
+	ledger: number | null;
+	kind: Kind | null;
 	note: string | null;
 	thinking: string;
 	tokens: { input: number; output: number; cached: number } | null;

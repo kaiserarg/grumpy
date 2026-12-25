@@ -80,6 +80,28 @@ function learn(hub: Hub, ledger: number, signal: Signal | Stored, share = 1): bo
 	});
 }
 
+/** This answer was another kind of work than it was taken for, so what was said about it moves there. */
+export function moveFeedback(hub: Hub, ledger: number, kind: Kind) {
+	hub.db.tx(() => {
+		const row = hub.db.get<{ model: string; kind: Kind | null }>(
+			"SELECT model, kind FROM ledger WHERE id = ? AND source = 'hub'",
+			ledger,
+		);
+		if (!row?.kind || row.kind === kind) return;
+		for (const given of hub.db.all<{ signal: Stored; weight: number; at: string }>(
+			"SELECT signal, weight, at FROM route_feedback WHERE ledger = ?",
+			ledger,
+		)) {
+			const left = given.weight * fade(given.at, hub.now());
+			const { good, bad } = worth[given.signal];
+			add(hub, { model: row.model, kind: row.kind }, -good * left, -bad * left);
+			add(hub, { model: row.model, kind }, good * left, bad * left);
+		}
+		hub.db.run("UPDATE ledger SET kind = ? WHERE id = ?", kind, ledger);
+	});
+	hub.bus.tell("usage");
+}
+
 /** What a person thought of the answer in this ledger row. False when there is no such answer. */
 export function feedback(hub: Hub, ledger: number, signal: Signal): boolean {
 	return learn(hub, ledger, signal);

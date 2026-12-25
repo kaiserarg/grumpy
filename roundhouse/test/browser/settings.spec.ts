@@ -6,6 +6,7 @@ for (const colorScheme of ["light", "dark"] as const)
 			"welcome",
 			"settings/general",
 			"settings/agents",
+			"settings/routing",
 			"settings/apps",
 			"settings/plans",
 			"settings/data",
@@ -78,4 +79,42 @@ test("the first page finds a key, and goes on to Chat", async ({ page }) => {
 	await expect(page.getByText("OPENAI_API_KEY")).toBeVisible();
 	await page.getByRole("button", { name: "Start chatting" }).click();
 	await expect(page).toHaveURL(/\/chat/);
+});
+
+test("routing: a dry run says what and why, and a corrected kind holds", async ({ page }) => {
+	await page.goto("/settings/routing");
+	const ask = page.getByRole("textbox", { name: "What would you ask?" });
+	await ask.fill("Tell me about our quarterly churn numbers");
+	await page.getByRole("button", { name: "Show the pick" }).click();
+	const kind = page.getByRole("button", { name: /Kind of work/ });
+	await expect(kind).not.toHaveText(/Hard reasoning/);
+	await expect(page.getByText(/^Read as/)).toBeVisible();
+	await sound(page);
+	await kind.click();
+	await page.getByRole("option", { name: "Hard reasoning" }).click();
+	await expect(page.getByText(/^You said that/)).toBeVisible();
+	await expect(kind).toHaveText(/Hard reasoning/);
+	const row = page.getByRole("row", { name: /tell me about our quarterly churn numbers/ });
+	await expect(row).toContainText("Hard reasoning");
+	await row.getByRole("button", { name: /^Remove/ }).click();
+	await expect(row).toHaveCount(0);
+});
+
+test("routing: a project's mode and a model for a kind are kept", async ({ page }) => {
+	await page.goto("/settings/routing");
+	await page.getByRole("button", { name: /Mode of Atlas/ }).click();
+	await page.getByRole("option", { name: /^Local only/ }).click();
+	await expect(page.getByRole("button", { name: /Mode of Atlas/ })).toHaveText(/Local only/);
+	await page.getByRole("button", { name: /Model for code/ }).click();
+	await page.getByRole("option", { name: "Claude Haiku 5.5" }).click();
+	const code = page.getByRole("row", { name: /^Code/ });
+	await expect(code).toContainText("You chose it for code.");
+	await page.reload();
+	await expect(code).toContainText("You chose it for code.");
+	await code.getByRole("button").click();
+	await page.getByRole("option", { name: "The hub picks" }).click();
+	await expect(code).not.toContainText("You chose it");
+	await page.getByRole("button", { name: /Mode of Atlas/ }).click();
+	await page.getByRole("option", { name: /^Same as the hub/ }).click();
+	await expect(page.getByRole("button", { name: /Mode of Atlas/ })).toHaveText(/Same as the hub/);
 });
