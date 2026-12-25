@@ -41,7 +41,9 @@ const extension = (path: string) => /\.([^.]+)$/.exec(base(path))?.[1]?.toLowerC
 export function language(path: string, text = ""): Lang | "json" {
 	const known = NAMES[base(path)] ?? LANGS[extension(path)];
 	if (known) return known;
-	const shebang = /^#!.*?\b(python|ruby|node|deno|bun|php|bash|zsh|ksh|dash|sh)[\d.]*\b/.exec(text.slice(0, 200));
+	const shebang = /^#!.*?\b(python|ruby|node|deno|bun|php|bash|zsh|ksh|dash|sh)[\d.]*\b/.exec(
+		text.slice(0, 200),
+	);
 	if (!shebang) return "text";
 	const program = shebang[1]!;
 	if (program === "python" || program === "ruby" || program === "php") return program;
@@ -54,23 +56,38 @@ export const isData = (lang: Lang | "json") => /^(json|toml|yaml|markdown|text)$
 export function scan(path: string, text: string): { lang: Lang | "json"; tokens: Tokens } {
 	const lang = language(path, text);
 	const suffix = extension(path);
+	// These are read line by line.
+	if (lang === "markdown" || lang === "yaml" || lang === "text") return { lang, tokens: uncut(lang, text) };
 	const typed = /^(ts|mts|cts)$/.test(suffix);
-	return { lang, tokens: lex(text, lang === "json" ? "js" : lang, lang === "js" && !typed, suffix === "tsx") };
+	return {
+		lang,
+		tokens: lex(text, lang === "json" ? "js" : lang, lang === "js" && !typed, suffix === "tsx"),
+	};
 }
+
+const uncut = (lang: Lang, text: string): Tokens => ({
+	text,
+	lang,
+	kind: [],
+	start: [],
+	end: [],
+	pair: [],
+	breaks: [],
+	inTag: new Set(),
+});
 
 /** Beyond this a file is generated, and nobody will name what is in it. */
 const MOST = 20_000;
 
 export function symbols(lang: Lang | "json", tokens: Tokens): Map<string, Span[]> {
 	const found = new Map<string, Span[]>();
-	let count = 0;
 	const add: Found = (name, from, to) => {
-		if (!name || name.length > 300 || to <= from || count >= MOST) return;
-		count++;
+		if (!name || name.length > 300 || to <= from) return;
 		const same = found.get(name);
-		if (!same) found.set(name, [{ name, from, to }]);
-		// The same definition can be reached twice, or lie inside one of the same name.
-		else if (!same.some((s) => s.from <= from && s.to >= to)) same.push({ name, from, to });
+		if (!same) {
+			if (found.size < MOST) found.set(name, [{ name, from, to }]);
+			// The same definition can be reached twice, or lie inside one of the same name. Those come right after.
+		} else if (!same.slice(-4).some((s) => s.from <= from && s.to >= to)) same.push({ name, from, to });
 	};
 	switch (lang) {
 		case "js":
@@ -150,7 +167,11 @@ export function near(names: Iterable<string>, asked: string): string[] {
 	const last = wanted.split(".").at(-1)!.slice(0, 60);
 	const scored: [number, string][] = [];
 	for (const name of names) {
-		const tail = name.toLowerCase().split(/\.| > /).at(-1)!.slice(0, 60);
+		const tail = name
+			.toLowerCase()
+			.split(/\.| > /)
+			.at(-1)!
+			.slice(0, 60);
 		const far = Math.min(
 			distance(tail, last),
 			last.length > 2 && (tail.includes(last) || (tail.length > 2 && last.includes(tail))) ? 1.5 : 99,
@@ -163,13 +184,18 @@ export function near(names: Iterable<string>, asked: string): string[] {
 		.map(([, name]) => name);
 }
 
+/** Letters to add, drop, change or swap to get from one word to the other. */
 function distance(a: string, b: string): number {
-	let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+	const rows = [Array.from({ length: b.length + 1 }, (_, i) => i)];
 	for (let i = 1; i <= a.length; i++) {
-		const next = [i];
-		for (let j = 1; j <= b.length; j++)
-			next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
-		row = next;
+		const row = [i];
+		const last = rows[i - 1]!;
+		for (let j = 1; j <= b.length; j++) {
+			row[j] = Math.min(last[j]! + 1, row[j - 1]! + 1, last[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+			if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+				row[j] = Math.min(row[j]!, rows[i - 2]![j - 2]! + 1);
+		}
+		rows.push(row);
 	}
-	return row[b.length]!;
+	return rows[a.length]![b.length]!;
 }

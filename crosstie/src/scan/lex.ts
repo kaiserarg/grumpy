@@ -42,12 +42,22 @@ export type Tokens = {
 	inTag: Set<number>;
 };
 
-type Mode = { type: "code" | "text" | "tag" | "prose"; close?: string; open?: string; raw?: boolean; depth: number };
+type Mode = {
+	type: "code" | "text" | "tag" | "prose";
+	close?: string;
+	open?: string;
+	raw?: boolean;
+	depth: number;
+};
 
 const isSpace = (c: number) => c === 32 || (c >= 9 && c <= 13) || c === 160 || c === 0xfeff;
 const isDigit = (c: number) => c >= 48 && c <= 57;
 export const isWord = (c: number) =>
-	(c >= 97 && c <= 122) || (c >= 65 && c <= 90) || isDigit(c) || c === 95 || (c > 127 && c !== 160 && c !== 0xfeff);
+	(c >= 97 && c <= 122) ||
+	(c >= 65 && c <= 90) ||
+	isDigit(c) ||
+	c === 95 ||
+	(c > 127 && c !== 160 && c !== 0xfeff);
 const REGEX_AFTER = new Set(
 	"return typeof case in of do else void delete throw new instanceof yield await default extends if elsif unless when and or not while until then puts".split(
 		" ",
@@ -261,7 +271,10 @@ export function lex(text: string, lang: Lang, jsx = false, generic = false): Tok
 				for (let line = i; line < size; line = lineEnd(line) + 1) {
 					const body = text.slice(line, lineEnd(line));
 					const word = indented ? body.trimStart() : body;
-					if (word === name || (lang === "php" && word.startsWith(name) && !isWord(word.charCodeAt(name.length)))) {
+					if (
+						word === name ||
+						(lang === "php" && word.startsWith(name) && !isWord(word.charCodeAt(name.length)))
+					) {
 						to = line + (body.length - word.length) + name.length;
 						break;
 					}
@@ -348,7 +361,10 @@ export function lex(text: string, lang: Lang, jsx = false, generic = false): Tok
 		if (ch === '"' || ch === "'" || ch === "`") {
 			const triple = ch !== "`" && next === ch && text[i + 2] === ch;
 			let to = -1;
-			if (triple && (lang === "python" || lang === "toml" || (ch === '"' && /^(java|kotlin|csharp)$/.test(lang)))) {
+			if (
+				triple &&
+				(lang === "python" || lang === "toml" || (ch === '"' && /^(java|kotlin|csharp)$/.test(lang)))
+			) {
 				let quotes = 3;
 				while (lang === "csharp" && text[i + quotes] === ch) quotes++;
 				if (lang === "kotlin") {
@@ -412,7 +428,7 @@ export function lex(text: string, lang: Lang, jsx = false, generic = false): Tok
 		}
 		if (lang === "ruby") {
 			// $" and $' are variables.
-			if (ch === "$" && next && /["'`\/!@&+~=\\,;.<>:?$*]/.test(next)) {
+			if (ch === "$" && next && /["'`/!@&+~=\\,;.<>:?$*]/.test(next)) {
 				push(WORD, i, i + 2);
 				continue;
 			}
@@ -431,7 +447,13 @@ export function lex(text: string, lang: Lang, jsx = false, generic = false): Tok
 					continue;
 				}
 			}
-			if (ch === "?" && next && isWord(next.charCodeAt(0)) && !isWord(text.charCodeAt(i + 2)) && valueNext()) {
+			if (
+				ch === "?" &&
+				next &&
+				isWord(next.charCodeAt(0)) &&
+				!isWord(text.charCodeAt(i + 2)) &&
+				valueNext()
+			) {
 				push(STRING, i, i + 2);
 				continue;
 			}
@@ -441,7 +463,10 @@ export function lex(text: string, lang: Lang, jsx = false, generic = false): Tok
 			const here =
 				doc &&
 				(lang === "php" ? doc[0].startsWith("<<<") : !doc[0].startsWith("<<<")) &&
-				(lang !== "ruby" || (!/\s/.test(doc[0]) && (/[~-]/.test(doc[0]) || /^[A-Z]/.test(doc[2]!)) && !isWord(text.charCodeAt(i - 1))));
+				(lang !== "ruby" ||
+					(!/\s/.test(doc[0]) &&
+						(/[~-]/.test(doc[0]) || /^[A-Z]/.test(doc[2]!)) &&
+						!isWord(text.charCodeAt(i - 1))));
 			if (here) {
 				heredocs.push({ tag: doc[2]!, indented: lang === "php" || /[~-]/.test(doc[0]) });
 				push(STRING, i, i + doc[0].length);
@@ -451,11 +476,17 @@ export function lex(text: string, lang: Lang, jsx = false, generic = false): Tok
 		if (ch === "/" && (lang === "js" || lang === "ruby")) {
 			const k = last();
 			const argument =
-				lang === "ruby" && k >= 0 && kind[k] === WORD && isSpace(text.charCodeAt(i - 1)) && !/[\s=]/.test(next ?? " ") && text.slice(start[k]!, end[k]!) !== "def";
+				lang === "ruby" &&
+				k >= 0 &&
+				kind[k] === WORD &&
+				isSpace(text.charCodeAt(i - 1)) &&
+				!/[\s=]/.test(next ?? " ") &&
+				text.slice(start[k]!, end[k]!) !== "def";
 			if (valueNext() || argument) {
 				let set = false;
 				let to = -1;
-				for (let m = i + 1; m < size && text[m] !== "\n"; m++) {
+				// In Ruby one can go over several lines.
+				for (let m = i + 1; m < size && (text[m] !== "\n" || (lang === "ruby" && !argument)); m++) {
 					if (text[m] === "\\") m++;
 					else if (text[m] === "[") set = true;
 					else if (text[m] === "]") set = false;
@@ -534,7 +565,13 @@ export function lex(text: string, lang: Lang, jsx = false, generic = false): Tok
 			)
 				k++;
 			if (lang === "ruby" && (text[k] === "?" || text[k] === "!") && text[k + 1] !== "=") k++;
-			if (lang === "ruby" && (text[k] === "?" || text[k] === "!") && text[k + 1] === "=" && text[k + 2] === "=") k++;
+			if (
+				lang === "ruby" &&
+				(text[k] === "?" || text[k] === "!") &&
+				text[k + 1] === "=" &&
+				text[k + 2] === "="
+			)
+				k++;
 			if (lang === "rust" && (text[k] === '"' || text[k] === "#")) {
 				const raw = /^(?:b|c)?r(#*)"/.exec(text.slice(i, i + 40));
 				if (raw) {
@@ -601,7 +638,9 @@ export function fold(tokens: Tokens, from: number, to: number): string {
 	const indents: number[] = [];
 	for (let k = first; k < kind.length && start[k]! < to; k++) {
 		const cut = start[k]! < from || end[k]! > to;
-		let piece = cut ? text.slice(Math.max(from, start[k]!), Math.min(to, end[k]!)) : text.slice(start[k]!, end[k]!);
+		let piece = cut
+			? text.slice(Math.max(from, start[k]!), Math.min(to, end[k]!))
+			: text.slice(start[k]!, end[k]!);
 		const what = kind[k]!;
 		if (what === MARK && piece === ",") {
 			let after = k + 1;
@@ -610,10 +649,7 @@ export function fold(tokens: Tokens, from: number, to: number): string {
 			if (closer === "]" || closer === "}" || (closer === ")" && !TUPLES.has(lang))) continue;
 		}
 		if (what === COMMENT || what === LINE) piece = piece.replace(/\s+/g, " ").trim();
-		if (what === PROSE)
-			piece = piece
-				.replace(/^\s*\n\s*|\s*\n\s*$/g, "")
-				.replace(/\s+/g, " ");
+		if (what === PROSE) piece = piece.replace(/^\s*\n\s*|\s*\n\s*$/g, "").replace(/\s+/g, " ");
 		if (!piece) continue;
 		if (lang === "python" && inside === 0 && (breaks[k] || k === first)) {
 			if (out.length) out.push("\n");
@@ -629,7 +665,8 @@ export function fold(tokens: Tokens, from: number, to: number): string {
 		} else if (out.length && (start[k]! > end[k - 1]! || k === first)) {
 			const a = before.charCodeAt(before.length - 1);
 			const b = piece.charCodeAt(0);
-			if ((isWord(a) && isWord(b)) || (OPERATORS.has(before.at(-1)!) && OPERATORS.has(piece[0]!))) out.push(" ");
+			if ((isWord(a) && isWord(b)) || (OPERATORS.has(before.at(-1)!) && OPERATORS.has(piece[0]!)))
+				out.push(" ");
 			else if (lang === "shell") out.push(" ");
 		}
 		if (what === MARK && pair[k]! >= 0) {

@@ -107,7 +107,10 @@ export function yaml(text: string, found: Found): void {
 				// "- name: x" has its keys inside a list: they have no name of their own to go by.
 				const item = body === "-" || body.startsWith("- ");
 				close(item ? indent + 1 : indent);
-				const key = /^("(?:[^"\\]|\\.)*"|'[^']*'|[^\s#"'[\]{},&*!|>%@`-][^#]*?|-[^\s#][^#]*?|<<)\s*:(?=\s|$)/.exec(body)?.[1];
+				const key =
+					/^("(?:[^"\\]|\\.)*"|'[^']*'|[^\s#"'[\]{},&*!|>%@`-][^#]*?|-[^\s#][^#]*?|<<)\s*:(?=\s|$)/.exec(
+						body,
+					)?.[1];
 				if (item) {
 					if (!open.length || open.at(-1)!.indent < indent || open.at(-1)!.name) {
 						// A list may stand at the same depth as the key it belongs to.

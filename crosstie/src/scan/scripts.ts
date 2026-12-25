@@ -17,7 +17,8 @@ export function python(t: Tokens, found: Found): void {
 	};
 	const width = (k: number) => {
 		let n = 0;
-		for (let at = start[k]! - 1; at >= 0 && (text[at] === " " || text[at] === "\t"); at--) n += text[at] === "\t" ? 8 : 1;
+		for (let at = start[k]! - 1; at >= 0 && (text[at] === " " || text[at] === "\t"); at--)
+			n += text[at] === "\t" ? 8 : 1;
 		return n;
 	};
 	/** {"port": 1}: its keys, under the name it is given to. */
@@ -78,7 +79,7 @@ export function python(t: Tokens, found: Found): void {
 
 export function ruby(t: Tokens, found: Found): void {
 	const { text, kind, start, end } = t;
-	const { count, skip, is, word, after, before, jump, fresh } = reader(t);
+	const { count, skip, is, word, after, before, jump, two, fresh } = reader(t);
 	type Open = { name: string; from: number; does: boolean };
 	const open: Open[] = [];
 	const scope = () => open.findLast((o) => o.name)?.name ?? "";
@@ -88,7 +89,8 @@ export function ruby(t: Tokens, found: Found): void {
 			m = jump(m);
 			const n = after(m);
 			if (n >= count || is(n, ";")) return m;
-			if (fresh(n) && (kind[m] !== MARK || /[)\]}]/.test(text[start[m]!]!)) && !(is(n, ".") && word(n + 1))) return m;
+			if (fresh(n) && (kind[m] !== MARK || /[)\]}]/.test(text[start[m]!]!)) && !(is(n, ".") && word(n + 1)))
+				return m;
 			m = n;
 		}
 	};
@@ -110,8 +112,17 @@ export function ruby(t: Tokens, found: Found): void {
 		const b = before(k);
 		const n = after(k);
 		// foo.class, :end and "if: value" are not keywords.
-		if (is(b, ".") || (is(b, ":") && end[b] === start[k] && !is(b - 1, ":")) || (is(n, ":") && start[n] === end[k] && !is(n + 1, ":"))) continue;
-		const begins = fresh(k) || is(b, ";") || (kind[b] === MARK && !/[)\]}]/.test(text[start[b]!]!)) || /^(then|do|else|and|or|not)$/.test(word(b));
+		if (
+			is(b, ".") ||
+			(is(b, ":") && end[b] === start[k] && !is(b - 1, ":")) ||
+			(is(n, ":") && start[n] === end[k] && !is(n + 1, ":"))
+		)
+			continue;
+		const begins =
+			fresh(k) ||
+			is(b, ";") ||
+			(kind[b] === MARK && !/[)\]}]/.test(text[start[b]!]!)) ||
+			/^(then|do|else|and|or|not)$/.test(word(b));
 		if (w === "class" || w === "module") {
 			if (!begins) continue;
 			let name = "";
@@ -129,6 +140,7 @@ export function ruby(t: Tokens, found: Found): void {
 			const from = fresh(k) || !word(b) ? k : b;
 			let m = n;
 			if (is(after(m), ".") && start[after(m)] === end[m]) m = after(after(m));
+			if (two(m + 1, "::") && start[m + 1] === end[m]) m += 3;
 			let name = word(m);
 			let past = after(m);
 			if (!name) {
@@ -159,7 +171,13 @@ export function ruby(t: Tokens, found: Found): void {
 		} else if (w === "end") {
 			const o = open.pop();
 			if (o?.name) found(o.name, start[o.from]!, end[k]!);
-		} else if (/^[A-Z]/.test(w) && fresh(k) && is(n, "=") && !/[=>~]/.test(text[end[n]!] ?? "") && !open.some((o) => o.does)) {
+		} else if (
+			/^[A-Z]/.test(w) &&
+			fresh(k) &&
+			is(n, "=") &&
+			!/[=>~]/.test(text[end[n]!] ?? "") &&
+			!open.some((o) => o.does)
+		) {
 			settle();
 			constant = { name: under(scope(), w), from: k, last: line(n), depth: open.length };
 		}
@@ -206,12 +224,14 @@ export function shell(t: Tokens, found: Found): void {
 		}
 	};
 	const touching = (from: number, to: number) => {
-		for (let m = from + 1; m <= to; m++) if ((kind[m] === WORD || kind[m] === STRING) && start[m]! > end[m - 1]!) {
-			let depth = 0;
-			for (let p = from; p < m; p++) if (is(p, "(")) depth++;
-			else if (is(p, ")")) depth--;
-			if (depth <= 0) return false;
-		}
+		for (let m = from + 1; m <= to; m++)
+			if ((kind[m] === WORD || kind[m] === STRING) && start[m]! > end[m - 1]!) {
+				let depth = 0;
+				for (let p = from; p < m; p++)
+					if (is(p, "(")) depth++;
+					else if (is(p, ")")) depth--;
+				if (depth <= 0) return false;
+			}
 		return true;
 	};
 	block(0, count, "");

@@ -3,7 +3,9 @@ import { reader, under } from "./read.ts";
 import type { Found } from "./symbols.ts";
 
 const MODIFIERS = new Set(
-	"export default declare abstract public private protected static readonly override async get set accessor".split(" "),
+	"export default declare abstract public private protected static readonly override async get set accessor".split(
+		" ",
+	),
 );
 /** Deeper than this nobody names things, and the call stack has an end. */
 const DEEPEST = 40;
@@ -42,7 +44,9 @@ export function javascript(t: Tokens, found: Found): void {
 		const unfinished =
 			(open && !(/[+-]/.test(text[start[b]!]!) && is(b - 1, text[start[b]!]!))) ||
 			(is(b, ">") && is(b - 1, "=")) ||
-			/^(extends|implements|keyof|typeof|in|instanceof|new|await|return|as|satisfies|is|const|let|var)$/.test(word(b));
+			/^(extends|implements|keyof|typeof|in|instanceof|new|await|return|as|satisfies|is|const|let|var)$/.test(
+				word(b),
+			);
 		if (unfinished) return false;
 		if (kind[k] === WORD) return !/^(extends|implements|in|instanceof|as|satisfies|is|of)$/.test(word(k));
 		if (kind[k] === STRING) return text[start[k]!] !== "`";
@@ -95,7 +99,8 @@ export function javascript(t: Tokens, found: Found): void {
 				k++;
 			} else if (is(k, "{") && pair[k]! > k && !inTag.has(k)) {
 				const b = back(k - 1);
-				const block = (is(b, ">") && is(b - 1, "=")) || is(b, ")") || /^(do|try|finally|else|static)$/.test(word(b));
+				const block =
+					(is(b, ">") && is(b - 1, "=")) || is(b, ")") || /^(do|try|finally|else|static)$/.test(word(b));
 				if (block) statements(k + 1, pair[k]!, scope, false, depth + 1);
 				else if (data && arrows < 2 && !isPattern(k)) properties(k + 1, pair[k]!, scope, depth + 1);
 				k = pair[k]!;
@@ -149,7 +154,8 @@ export function javascript(t: Tokens, found: Found): void {
 		for (; k < to; k = after(k)) {
 			const n = after(k);
 			const named = n < to && (kind[n] === WORD || kind[n] === STRING || is(n, "[") || is(n, "*"));
-			if (is(k, "*") || (MODIFIERS.has(word(k)) && named && !(object && breaks[n] && kind[n] === WORD))) continue;
+			if (is(k, "*") || (MODIFIERS.has(word(k)) && named && !(object && breaks[n] && kind[n] === WORD)))
+				continue;
 			break;
 		}
 		if (word(k) === "static" && is(after(k), "{")) {
@@ -210,7 +216,7 @@ export function javascript(t: Tokens, found: Found): void {
 		let from = after(k);
 		for (let m = from; m <= stop; m = jump(m) + 1) {
 			const past = types(m, stop);
-			if (past > m && (is(past, "(") || is(past, "=") || is(past, ","))) m = past;
+			if (past > m && ["(", "=", ",", "{"].some((mark) => is(past, mark))) m = past;
 			if (is(m, ",")) {
 				parts.push({ from, to: back(m - 1) });
 				from = after(m);
@@ -222,7 +228,8 @@ export function javascript(t: Tokens, found: Found): void {
 			const at = part.from;
 			if (is(at, "{") || is(at, "[")) {
 				for (let m = after(at); m < pair[at]!; m = after(m))
-					if (top && kind[m] === WORD && !is(after(m), ":") && !is(back(m - 1), "=")) add(under(scope, word(m)), whole.from, whole.to);
+					if (top && kind[m] === WORD && !is(after(m), ":") && !is(back(m - 1), "="))
+						add(under(scope, word(m)), whole.from, whole.to);
 				continue;
 			}
 			const name = under(scope, word(at));
@@ -259,7 +266,12 @@ export function javascript(t: Tokens, found: Found): void {
 			k = after(k);
 		}
 		let standard = false;
-		while (/^(export|default|declare|abstract|async)$/.test(word(k)) && !is(after(k), ":") && !is(after(k), ".") && !is(after(k), "=")) {
+		while (
+			/^(export|default|declare|abstract|async)$/.test(word(k)) &&
+			!is(after(k), ":") &&
+			!is(after(k), ".") &&
+			!is(after(k), "=")
+		) {
 			if (word(k) === "default") standard = true;
 			const n = after(k);
 			if (word(k) === "async" && word(n) !== "function") break;
@@ -281,7 +293,10 @@ export function javascript(t: Tokens, found: Found): void {
 		}
 		if (w === "const" && word(n) === "enum") k = n;
 		const next = after(k);
-		if (/^(class|interface|enum|namespace|module)$/.test(word(k)) && (kind[next] === WORD || kind[next] === STRING || (standard && w === "class"))) {
+		if (
+			/^(class|interface|enum|namespace|module)$/.test(word(k)) &&
+			(kind[next] === WORD || kind[next] === STRING || (standard && w === "class"))
+		) {
 			const kinds = word(k);
 			const open = body(next, to);
 			if (open > 0) {
@@ -292,7 +307,8 @@ export function javascript(t: Tokens, found: Found): void {
 				const last = jump(open);
 				add(full, first, last);
 				if (kinds === "enum") properties(open + 1, last, full, depth + 1);
-				else if (kinds === "namespace" || kinds === "module") statements(open + 1, last, full, true, depth + 1);
+				else if (kinds === "namespace" || kinds === "module")
+					statements(open + 1, last, full, true, depth + 1);
 				else members(open + 1, last, full, depth + 1);
 				return last;
 			}
@@ -307,13 +323,19 @@ export function javascript(t: Tokens, found: Found): void {
 			if (top) add(full, first, last);
 			let m = after(types(after(n), to));
 			while (is(m, "|") || is(m, "&")) m = after(m);
-			if (top && is(m, "{") && (m === last || jump(m) >= back(last - 1))) members(m + 1, pair[m]!, full, depth + 1);
+			if (top && is(m, "{") && (m === last || jump(m) >= back(last - 1)))
+				members(m + 1, pair[m]!, full, depth + 1);
 			return last;
 		}
-		if (/^(const|let|var|using)$/.test(w) && (kind[n] === WORD || is(n, "{") || is(n, "["))) return variables(first, k, to, scope, top, depth);
-		if (/^(import|return|throw|break|continue)$/.test(w) || (w === "" && is(k, "{") === false && !is(k, "("))) {
+		if (/^(const|let|var|using)$/.test(w) && (kind[n] === WORD || is(n, "{") || is(n, "[")))
+			return variables(first, k, to, scope, top, depth);
+		if (
+			/^(import|return|throw|break|continue)$/.test(w) ||
+			(w === "" && is(k, "{") === false && !is(k, "("))
+		) {
 			const last = finish(k, to);
-			if (w === "return" || w === "") value(k + (w ? 1 : 0), last + 1, scope, depth + 1, w === "return" && scope !== "");
+			if (w === "return" || w === "")
+				value(k + (w ? 1 : 0), last + 1, scope, depth + 1, w === "return" && scope !== "");
 			return last;
 		}
 		if (standard) {
@@ -340,7 +362,12 @@ export function javascript(t: Tokens, found: Found): void {
 				m = after(after(m));
 			}
 			if (is(m, "=") && !is(m + 1, "=") && !is(m + 1, ">")) {
-				const name = path.filter((p, i) => p !== "prototype" && !(i === 0 && /^(module|exports|this|window|globalThis)$/.test(p)) && !(i === 1 && p === "exports" && w === "module"));
+				const name = path.filter(
+					(p, i) =>
+						p !== "prototype" &&
+						!(i === 0 && /^(module|exports|this|window|globalThis)$/.test(p)) &&
+						!(i === 1 && p === "exports" && w === "module"),
+				);
 				const v = after(m);
 				const callable = /^(async|function|class)$/.test(word(v)) || arrow(v, last);
 				if (path.length > 1 && (top || callable) && w !== "this") {

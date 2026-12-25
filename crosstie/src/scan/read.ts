@@ -15,7 +15,11 @@ export function reader(t: Tokens) {
 		return k;
 	};
 	const is = (k: number, mark: string) =>
-		k >= 0 && k < count && kind[k] === MARK && end[k]! - start[k]! === mark.length && text.startsWith(mark, start[k]!);
+		k >= 0 &&
+		k < count &&
+		kind[k] === MARK &&
+		end[k]! - start[k]! === mark.length &&
+		text.startsWith(mark, start[k]!);
 	const word = (k: number) => (k >= 0 && k < count && kind[k] === WORD ? text.slice(start[k]!, end[k]!) : "");
 	const after = (k: number) => skip(k + 1);
 	const before = (k: number) => back(k - 1);

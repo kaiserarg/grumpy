@@ -18,7 +18,12 @@ function go(t: Tokens, found: Found): void {
 		let last = k;
 		for (let m = k; m < to; m = after(m)) {
 			if (is(m, ";")) return last;
-			if (m > k && fresh(m) && (kind[last] === WORD || kind[last] === STRING || /[)\]}]/.test(t.text[start[last]!]!))) return last;
+			if (
+				m > k &&
+				fresh(m) &&
+				(kind[last] === WORD || kind[last] === STRING || /[)\]}]/.test(t.text[start[last]!]!))
+			)
+				return last;
 			last = m = jump(m);
 		}
 		return last;
@@ -77,10 +82,17 @@ function go(t: Tokens, found: Found): void {
 				if (is(m, "=")) m = after(m);
 				if (!/^(struct|interface)$/.test(word(m)) || !is(after(m), "{")) return;
 				each2(after(m), (from, to) => {
-					if (is(after(from), "(") || is(after(from), ",")) for (const n of names(from, to)) add(under(name, n), from, to);
-					else if (after(from) > to || kind[after(from)] === STRING || is(after(from), ".") || is(from, "*")) {
+					if (is(after(from), "(") || is(after(from), ","))
+						for (const n of names(from, to)) add(under(name, n), from, to);
+					else if (
+						after(from) > to ||
+						kind[after(from)] === STRING ||
+						is(after(from), ".") ||
+						is(from, "*")
+					) {
 						let own = "";
-						for (let p = from; p <= to && kind[p] !== STRING && !is(p, "["); p = after(p)) own = word(p) || own;
+						for (let p = from; p <= to && kind[p] !== STRING && !is(p, "["); p = after(p))
+							own = word(p) || own;
 						if (own) add(under(name, own), from, to);
 					} else if (word(from)) add(under(name, word(from)), from, to);
 				});
@@ -113,10 +125,11 @@ const HOLDERS = {
 	kotlin: /^(class|interface|object)$/,
 	php: /^(class|interface|trait|enum)$/,
 } as Record<string, RegExp>;
-const VALUES = { rust: /^(const|static|type|macro_rules)$/, kotlin: /^(val|var|typealias)$/, php: /^(const|case)$/ } as Record<
-	string,
-	RegExp
->;
+const VALUES = {
+	rust: /^(const|static|type|macro_rules)$/,
+	kotlin: /^(val|var|typealias)$/,
+	php: /^(const|case)$/,
+} as Record<string, RegExp>;
 
 function keywords(t: Tokens, found: Found): void {
 	const { lang, kind, start, end, text } = t;
@@ -276,37 +289,55 @@ function keywords(t: Tokens, found: Found): void {
 				}
 				k = last;
 				first = -1;
-			} else if (VALUES[lang]!.test(w) && !used && !(w === "const" && /^(fn|unsafe|async|extern|val)$/.test(word(n)))) {
+			} else if (
+				VALUES[lang]!.test(w) &&
+				!used &&
+				!(w === "const" && /^(fn|unsafe|async|extern|val)$/.test(word(n)))
+			) {
 				let m = is(n, "!") || word(n) === "mut" ? after(n) : types(n, to);
 				let last = w === "macro_rules" ? jump(after(m)) : finish(m, to);
 				let name = word(m);
 				// PHP: "const int A = 1"
-				if (lang === "php") for (; m <= last && !is(m, "=") && !is(m, ";"); m = after(m)) name = word(m) || name;
-				else while (kotlin && is(after(m), ".")) {
-					m = after(after(m));
-					name += `.${word(m)}`;
-				}
+				if (lang === "php")
+					for (; m <= last && !is(m, "=") && !is(m, ";"); m = after(m)) name = word(m) || name;
+				else
+					while (kotlin && is(after(m), ".")) {
+						m = after(after(m));
+						name += `.${word(m)}`;
+					}
 				if (kotlin && w !== "typealias")
 					for (let g = after(last); g < to; g = after(last)) {
 						const own = /^(private|protected|internal|inline)$/.test(word(g)) ? after(g) : g;
 						if (!/^(get|set)$/.test(word(own)) || !(is(after(own), "(") || own !== g)) break;
 						last = finish(own, to);
 					}
-				if (name && name !== "_" && !inside && !(lang === "php" && w === "case" && !scope)) add(under(scope, clean(name)), at, last);
+				if (name && name !== "_" && !inside && !(lang === "php" && w === "case" && !scope))
+					add(under(scope, clean(name)), at, last);
 				k = last;
 				first = -1;
-			} else if (lang === "php" && w.startsWith("$") && !inside && (scope || first < 0) && (is(n, "=") || is(n, ";") || (scope && is(n, "{")))) {
+			} else if (
+				lang === "php" &&
+				w.startsWith("$") &&
+				!inside &&
+				(scope || first < 0) &&
+				(is(n, "=") || is(n, ";") || (scope && is(n, "{")))
+			) {
 				const last = is(n, "{") ? jump(n) : finish(k, to);
 				add(under(scope, w), at, last);
 				k = last;
 				first = -1;
 			} else if (is(k, "{")) {
 				// if (…) { function a() {} }, and namespaces.
-				if (lang === "php" || inside || word(before(before(k))) === "extern") block(k + 1, jump(k), scope, inside, depth + 1);
+				if (lang === "php" || inside || word(before(before(k))) === "extern")
+					block(k + 1, jump(k), scope, inside, depth + 1);
 				k = jump(k);
 				first = -1;
 			} else if (is(k, ";") || is(k, "}") || is(k, "=") || kind[k] === undefined) first = -1;
-			else if (w || (is(k, "(") && word(before(k)) === "pub") || (kind[k] === STRING && word(before(k)) === "extern")) {
+			else if (
+				w ||
+				(is(k, "(") && word(before(k)) === "pub") ||
+				(kind[k] === STRING && word(before(k)) === "extern")
+			) {
 				if (first < 0 || (ends(k) && before(k) !== lead)) first = k;
 				k = jump(k);
 				if (MODIFIER.test(w)) lead = k;
@@ -326,13 +357,15 @@ const MODIFIER =
 function typed(t: Tokens, found: Found): void {
 	const { lang, kind, start, end, text } = t;
 	const { count, skip, is, word, after, before, jump, two, fresh, types } = reader(t);
-	const add = (name: string, from: number, last: number) => found(name, start[from]!, end[Math.min(last, count - 1)]!);
+	const add = (name: string, from: number, last: number) =>
+		found(name, start[from]!, end[Math.min(last, count - 1)]!);
 	const c = lang === "c";
 	const sharp = lang === "csharp";
 
 	if (c)
 		for (let k = 0; k < count; k++) {
-			const name = kind[k] === LINE && /^#\s*define\s+(\w+)/.exec(text.slice(start[k]!, start[k]! + 300))?.[1];
+			const name =
+				kind[k] === LINE && /^#\s*define\s+(\w+)/.exec(text.slice(start[k]!, start[k]! + 300))?.[1];
 			if (name) add(name, k, k);
 		}
 
@@ -345,13 +378,14 @@ function typed(t: Tokens, found: Found): void {
 		}
 		while (c && is(k - 1, ":") && is(k - 2, ":")) {
 			let m = k - 3;
-			if (is(m, ">")) for (let depth = 0; m >= 0; m--) {
-				if (is(m, ">")) depth++;
-				else if (is(m, "<") && --depth === 0) {
-					m--;
-					break;
+			if (is(m, ">"))
+				for (let depth = 0; m >= 0; m--) {
+					if (is(m, ">")) depth++;
+					else if (is(m, "<") && --depth === 0) {
+						m--;
+						break;
+					}
 				}
-			}
 			if (!word(m)) break;
 			path.unshift(word(m));
 			k = m;
@@ -395,7 +429,10 @@ function typed(t: Tokens, found: Found): void {
 		if (k >= to) return to;
 		if (c && word(k) && is(after(k), ":") && !is(after(k) + 1, ":")) return after(k);
 		if (c && /^(public|private|protected)$/.test(word(k)) && is(after(after(k)), ":")) return after(after(k));
-		if (/^(if|for|while|switch|return|do|else|goto|case|import|package|friend)$/.test(word(k)) || (word(k) === "using" && (sharp || word(after(k)) === "namespace"))) {
+		if (
+			/^(if|for|while|switch|return|do|else|goto|case|import|package|friend)$/.test(word(k)) ||
+			(word(k) === "using" && (sharp || word(after(k)) === "namespace"))
+		) {
 			let m = k;
 			while (m < to && !is(m, ";") && !is(m, "{")) m = after(jump(m));
 			return Math.min(jump(m), to);
@@ -427,14 +464,20 @@ function typed(t: Tokens, found: Found): void {
 					sign = "()";
 					p = after(after(p));
 				}
-				for (; p < to && !is(p, "("); p = after(p)) sign += (word(p) && sign && !/\W$/.test(sign) ? " " : "") + text.slice(start[p]!, end[p]!);
+				for (; p < to && !is(p, "("); p = after(p))
+					sign += (word(p) && sign && !/\W$/.test(sign) ? " " : "") + text.slice(start[p]!, end[p]!);
 				const owner = qualified(m);
 				name = `${owner}${/^\w/.test(sign) ? " " : ""}${sign}`;
 				paren = p;
 				m = jump(p);
 				continue;
 			}
-			if (!holder && paren < 0 && !equals && /^(class|struct|interface|enum|union|namespace|record)$/.test(w)) {
+			if (
+				!holder &&
+				paren < 0 &&
+				!equals &&
+				/^(class|struct|interface|enum|union|namespace|record)$/.test(w)
+			) {
 				const n = after(m);
 				if (w !== "record" || (word(n) && /^[(<{:;]/.test(text[start[after(n)]!] ?? ""))) {
 					holder = w;
@@ -443,7 +486,8 @@ function typed(t: Tokens, found: Found): void {
 					while (is(holds, "[") || /^(alignas|__attribute__|__declspec)$/.test(word(holds)))
 						holds = is(holds, "[") ? after(jump(holds)) : after(jump(after(holds)));
 					// "class EXPORT Name {"
-					while (c && word(holds) && word(after(holds)) && word(after(holds)) !== "final") holds = after(holds);
+					while (c && word(holds) && word(after(holds)) && word(after(holds)) !== "final")
+						holds = after(holds);
 					m = Math.max(m, holds - 1);
 					if (is(holds, "{") || is(holds, ":")) m = before(holds);
 				}
@@ -470,18 +514,20 @@ function typed(t: Tokens, found: Found): void {
 						equals = true;
 					} else if (holder === "record" || !holder || c) {
 						let b = before(m);
-						if (is(b, ">")) for (let d = 0; b > k; b--) {
-							if (is(b, ">")) d++;
-							else if (is(b, "<") && --d === 0) {
-								b = before(b);
-								break;
+						if (is(b, ">"))
+							for (let d = 0; b > k; b--) {
+								if (is(b, ">")) d++;
+								else if (is(b, "<") && --d === 0) {
+									b = before(b);
+									break;
+								}
 							}
-						}
 						name = qualified(b);
 						paren = m;
 						const next = after(jump(m));
 						// A macro alone on its line isn't the start of what follows.
-						if (c && b === k && fresh(next) && (word(next) || is(next, "}") || kind[next] === undefined)) return jump(m);
+						if (c && b === k && fresh(next) && (word(next) || is(next, "}") || kind[next] === undefined))
+							return jump(m);
 					}
 				}
 				m = jump(m);
@@ -513,16 +559,16 @@ function typed(t: Tokens, found: Found): void {
 			} else if (is(m, ":") && c && paren < 0 && !holder && !equals && !two(m, "::") && !is(m - 1, ":")) {
 				variable(before(m));
 				equals = true;
-			}
-			else if (is(m, ";")) {
+			} else if (is(m, ";")) {
 				if (holder === "namespace") return m;
 				if (paren > 0) {
 					if (name) add(under(scope, name), first, m);
-					if (holder === "record") constructor(paren, under(scope, name));
+					if (holder === "record") parameters(paren, under(scope, name));
 				} else if (typedefed) add(under(scope, variables[0] || word(before(m))), first, m);
 				else {
 					if (!equals && !is(before(m), "]")) variable(before(m));
-					if (!holder || variables.length) for (const v of variables) if (v !== word(k)) add(under(scope, v), first, m);
+					if (!holder || variables.length)
+						for (const v of variables) if (v !== word(k)) add(under(scope, v), first, m);
 				}
 				return m;
 			} else if (is(m, "}")) return m;
@@ -532,7 +578,11 @@ function typed(t: Tokens, found: Found): void {
 					m = close;
 					continue;
 				}
-				if (list && (word(before(m)) || is(before(m), ">")) && (is(after(close), ",") || is(after(close), "{"))) {
+				if (
+					list &&
+					(word(before(m)) || is(before(m), ">")) &&
+					(is(after(close), ",") || is(after(close), "{"))
+				) {
 					m = close;
 					continue;
 				}
@@ -557,7 +607,7 @@ function typed(t: Tokens, found: Found): void {
 					}
 					const full = own ? under(scope, own) : scope;
 					if (own) add(full, first, last);
-					if (paren > 0) constructor(paren, full);
+					if (paren > 0) parameters(paren, full);
 					let inner = m + 1;
 					if (holder === "enum") inner = entries(inner, close, full) + 1;
 					if (inner < close) block(inner, close, full, depth + 1);
@@ -569,7 +619,8 @@ function typed(t: Tokens, found: Found): void {
 				}
 				const own = name || (m > k ? (c ? qualified(before(m)) : word(before(m))) : "");
 				let last = close;
-				if (c || (sharp && is(after(close), "="))) while (last < to && !is(last, ";")) last = after(jump(last));
+				if (c || (sharp && is(after(close), "=")))
+					while (last < to && !is(last, ";")) last = after(jump(last));
 				if (own && before(m) > k && lang !== "java") add(under(scope, own), first, Math.min(last, to - 1));
 				return last;
 			}
@@ -577,7 +628,7 @@ function typed(t: Tokens, found: Found): void {
 		return to;
 	};
 	/** record Point(int x, int y): both are members. */
-	const constructor = (open: number, scope: string) => {
+	const parameters = (open: number, scope: string) => {
 		for (let m = after(open), first = m; m <= jump(open); m = after(m)) {
 			const past = types(m, jump(open));
 			if (past > m) m = past;
