@@ -20,6 +20,11 @@ test("an app gets a key, uses it, changes, and is removed", async ({ page, conte
 	await page.getByRole("button", { name: "Done" }).click();
 	await expect(page.locator(".apps-steps")).toContainText(`ANTHROPIC_AUTH_TOKEN=${key}`);
 
+	await page.locator(".apps-connect").getByRole("button").click();
+	await page.getByRole("option", { name: "Board and memory (MCP)" }).click();
+	await expect(page.locator(".apps-steps")).toContainText(`/mcp --header "Authorization: Bearer ${key}"`);
+	await sound(page);
+
 	const row = page.getByRole("row", { name });
 	await expect(row).toContainText("Never");
 	const answer = await request.post(new URL("/v1/chat/completions", page.url()).href, {
@@ -32,8 +37,14 @@ test("an app gets a key, uses it, changes, and is removed", async ({ page, conte
 	await row.getByRole("button", { name: `Change ${name}` }).click();
 	await page.getByRole("menuitem", { name: "Change" }).click();
 	await page.getByText("Only models on this machine").click();
+	await page.getByText("The board and project memory", { exact: true }).click();
 	await page.getByRole("button", { name: "Save" }).click();
 	await expect(row).toContainText("This machine only");
+	const listed = await request.post(new URL("/mcp", page.url()).href, {
+		headers: { authorization: `Bearer ${key}`, accept: "application/json, text/event-stream" },
+		data: { jsonrpc: "2.0", id: 1, method: "tools/list" },
+	});
+	expect(await listed.text()).toContain("add_task");
 
 	await row.getByRole("button", { name: `Change ${name}` }).click();
 	await page.getByRole("menuitem", { name: "Remove" }).click();
