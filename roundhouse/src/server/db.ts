@@ -70,13 +70,16 @@ export class Db {
 
 const folder = join(import.meta.dirname, "migrations");
 
+export const migrationNames = () =>
+	readdirSync(folder)
+		.filter((file) => file.endsWith(".sql"))
+		.sort();
+
 /** Applies migrations/NNNN_name.sql in order, each once. Never edit one that is on main: add the next number. */
 function migrate(db: Db) {
 	db.raw.exec("CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY, at TEXT NOT NULL) STRICT");
 	const done = new Set(db.all<{ name: string }>("SELECT name FROM migrations").map((row) => row.name));
-	for (const name of readdirSync(folder)
-		.filter((file) => file.endsWith(".sql"))
-		.sort()) {
+	for (const name of migrationNames()) {
 		if (done.has(name)) continue;
 		db.tx(() => {
 			db.raw.exec(readFileSync(join(folder, name), "utf8"));

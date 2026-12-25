@@ -10,6 +10,7 @@ import { hold, release } from "./quota/holds.ts";
 import { record } from "./quota/ledger.ts";
 import { modeFor } from "./quota/mode.ts";
 import { reported } from "./quota/quotas.ts";
+import { redact, secretsMode } from "./redact.ts";
 import { choose } from "./router/choose.ts";
 import { gather } from "./router/facts.ts";
 import { kindOf } from "./router/kind.ts";
@@ -47,6 +48,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 	hub.bus.tell("routing", decision.id, { chosen: decision.chosen, kind });
 
 	const all = new Map(models(hub).map((model) => [model.id, model]));
+	let guard: ReturnType<typeof redact> | undefined;
 	const signal = request.signal ? AbortSignal.any([request.signal, hub.closing]) : hub.closing;
 	for (const [index, { model: id }] of usable.entries()) {
 		const model = all.get(id)!;
@@ -115,12 +117,33 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			}
 			const adapter = hub.adapters[to.protocol];
 			// Only to the model it was written for: another one would refuse what is meant for this one.
-			const raw =
+			let raw =
 				request.raw && id === request.model && adapter.takes?.(to, request.raw) ? request.raw : undefined;
 			// Apps ask for more than some models can write, and providers refuse that.
 			const maxOutput =
 				request.maxOutput && Math.min(request.maxOutput, model.maxOutput ?? request.maxOutput);
-			for await (const event of adapter.stream(to, { ...request, raw, maxOutput, signal })) {
+			let messages = request.messages;
+			let replaced = false;
+			if (!to.local) {
+				const first = guard === undefined;
+				guard ??= redact(hub, request);
+				if (guard?.count) {
+					replaced = secretsMode(hub, request.who.project) === "replace";
+					if (first) yield { type: "secrets", count: guard.count, kinds: guard.kinds, kept: replaced };
+					if (replaced) {
+						// As the app sent it, the secrets are still in it.
+						if (raw?.cant)
+							throw new ProviderError(
+								"bad_request",
+								`There is a key or a password in this (${guard.kinds.join(", ")}). It can only be replaced in a request that the hub can translate, and this one it can't: ${raw.cant}`,
+							);
+						raw = undefined;
+						messages = guard.messages;
+					}
+				}
+			}
+			const stream = adapter.stream(to, { ...request, messages, raw, maxOutput, signal });
+			for await (const event of guard && replaced ? guard.answer(stream) : stream) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);
 					continue;

@@ -11,6 +11,8 @@ import { fake } from "../server/fake.ts";
 import { seedMemory } from "./memory.ts";
 import { seed } from "./seed.ts";
 
+// A key to offer on the first page. It is never used: the providers here are pretend.
+process.env.OPENAI_API_KEY = "pretend-key-for-the-browser-tests";
 const port = Number(process.env.PORT ?? 4190);
 
 /** A hub of its own, so tests that run side by side don't see what the others did. */

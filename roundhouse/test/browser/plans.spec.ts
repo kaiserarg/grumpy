@@ -1,7 +1,7 @@
 import { expect, sound, test } from "./base.ts";
 
 test("logs are read only after a yes, and can be forgotten", async ({ page }) => {
-	await page.goto("/settings");
+	await page.goto("/settings/plans");
 	const row = page.getByRole("row", { name: /^Claude Code .*(logs|requests|read)/i });
 	await expect(row).toContainText("Not read");
 	await expect(page.getByText("Not kept", { exact: true })).toBeVisible();

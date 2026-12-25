@@ -2,7 +2,7 @@ import { expect, sound, test } from "./base.ts";
 
 test("an app gets a key, uses it, changes, and is removed", async ({ page, context, request }) => {
 	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-	await page.goto("/settings");
+	await page.goto("/settings/apps");
 	await page.getByRole("button", { name: "Add app" }).click();
 	const name = `Editor ${test.info().workerIndex}`;
 	await page.getByLabel("Name").fill(name);
