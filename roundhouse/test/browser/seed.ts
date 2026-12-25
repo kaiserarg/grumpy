@@ -293,7 +293,7 @@ function seedBoard(hub: Hub) {
 	add("A quiet mode for the notifications at night", "idea");
 	add("Map view", "idea");
 	addProject(hub, "/home/ada/code/website", { target: "main" });
-	const site = addProject(hub, "/home/ada/code/station-signs", {
+	const site = addProject(hub, "/home/ada/code/yard-signs", {
 		target: "main",
 		setup: "npm ci",
 		checks: "npm run lint && npm test",

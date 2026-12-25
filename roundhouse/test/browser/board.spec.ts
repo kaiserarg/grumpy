@@ -158,7 +158,7 @@ for (const [width, colorScheme] of [
 	test(`project settings, ${width} wide, ${colorScheme}`, async ({ page }) => {
 		await page.emulateMedia({ colorScheme });
 		await page.setViewportSize({ width, height: 900 });
-		await open(page, "station-signs");
+		await open(page, "yard-signs");
 		await page.getByRole("button", { name: "See the output" }).click();
 		const dialog = page.getByRole("dialog", { name: "Project settings" });
 		await expect(dialog.getByText("getaddrinfo EAI_AGAIN")).toBeVisible();
@@ -166,7 +166,7 @@ for (const [width, colorScheme] of [
 	});
 
 test("a project's settings are changed, and it is taken off the board", async ({ page }) => {
-	await open(page, "station-signs");
+	await open(page, "yard-signs");
 	const settings = page.getByRole("button", { name: "Project settings" });
 	const dialog = page.getByRole("dialog", { name: "Project settings" });
 	await settings.click();
@@ -187,9 +187,9 @@ test("a project's settings are changed, and it is taken off the board", async ({
 	await expect(dialog.getByText("Will be tried on main")).toBeVisible();
 
 	await dialog.getByRole("button", { name: "Take off the board" }).click();
-	const sure = page.getByRole("dialog", { name: "Take station-signs off the board?" });
+	const sure = page.getByRole("dialog", { name: "Take yard-signs off the board?" });
 	await expect(sure.getByRole("button", { name: "Keep it" })).toBeFocused();
 	await sure.getByRole("button", { name: "Take it off" }).click();
 	await expect(page).toHaveURL(/\/board\/timetable$/);
-	await expect(page.getByRole("button", { name: /station-signs/ })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: /yard-signs/ })).toHaveCount(0);
 });
