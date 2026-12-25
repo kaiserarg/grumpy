@@ -79,7 +79,7 @@ function whole({ task, runs, landings, messages }: TaskDetail, byId: Map<number,
 		.join("\n\n");
 }
 
-const project = z
+export const project = z
 	.string()
 	.max(4096)
 	.optional()

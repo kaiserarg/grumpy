@@ -320,8 +320,8 @@ function Edit({
 					The board and project memory
 				</Switch>
 				<p className="quiet">
-					With that on, it can read all tasks and what agents learned, add ideas to the board, and add to the
-					memory. It can’t start, approve or land anything.
+					With that on, it can read all tasks and what agents learned, add ideas to the board, and add to or
+					correct the memory. It can’t start, approve or land anything.
 				</p>
 			</form>
 			{error !== null && <Problem error={error} />}

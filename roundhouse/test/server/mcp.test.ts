@@ -6,6 +6,7 @@ import { addTask, editTask, place, taskNumber, tasks } from "../../src/server/bo
 import { addApp, changeApp, removeApp } from "../../src/server/gateway/keys.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { NewApp } from "../../src/shared/apps.ts";
+import { put, repo } from "./board.ts";
 import { testHub } from "./helpers.ts";
 
 /** The hub on a port, as programs meet it. */
@@ -131,4 +132,45 @@ test("long boards and long texts are cut, and say so", async () => {
 	expect(text.split("\n")).toHaveLength(101);
 	expect(text).toContain("30 more");
 	expect((await call("task", { number: 1 })).text.length).toBeLessThan(9000);
+});
+
+test("what one app learned, another recalls, until the code or a check says otherwise", async () => {
+	const { hub } = testHub();
+	const path = repo({ "src/port.ts": "export const port = 4100;\n" });
+	project(hub, "shop", path);
+	const url = await running(hub);
+	const writer = await connect(url, newApp(hub).key);
+	const reader = await connect(url, newApp(hub, "Reader").key);
+	expect((await reader.call("recall", { query: "port" })).text).toBe("Nothing is known about that yet.");
+	const claim = "The server listens on port 4100 on this machine only.";
+	const kept = await writer.call("remember", { kind: "fact", claim, ties: ["src/port.ts#port"] });
+	expect(kept).toMatchObject({ wrong: false, text: expect.stringMatching(/^Kept as \[\w+\]/) });
+	expect((await reader.call("remember", { kind: "fact", claim })).text).toContain("Known already");
+	expect((await reader.call("recall", { files: ["src/port.ts"] })).text).toContain(claim);
+
+	put(path, { "src/port.ts": "export const port = 5000;\n" });
+	expect((await reader.call("recall", { query: "port" })).text).toMatch(/changed/);
+	const id = /\[(\w+)\]/.exec(kept.text)![1]!;
+	expect((await reader.call("refute", { id, reason: "It is 5000 now." })).wrong).toBe(false);
+	expect((await reader.call("recall", { query: "port" })).text).not.toContain(claim);
+
+	// A sentence to act on, not a stack trace. And no command can be left for others to run.
+	const lost = await writer.call("remember", {
+		kind: "fact",
+		claim: "Hats are sold by size.",
+		ties: ["nope.ts"],
+	});
+	expect(lost).toMatchObject({ wrong: true, text: expect.stringContaining("nope.ts") });
+	const { tools } = await writer.client.listTools();
+	expect(tools.map((tool) => tool.name)).toEqual([
+		"projects",
+		"tasks",
+		"task",
+		"add_task",
+		"change_task",
+		"recall",
+		"remember",
+		"refute",
+	]);
+	expect(JSON.stringify(tools)).not.toContain("proof");
 });
