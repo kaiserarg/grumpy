@@ -3,7 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { knownProviders, Model } from "../../shared/model.ts";
+import { knownProviders } from "../../shared/known.ts";
+import { Model } from "../../shared/model.ts";
 import type { Hub } from "../hub.ts";
 import type { Listed } from "./adapter.ts";
 import { saveModel } from "./models.ts";
