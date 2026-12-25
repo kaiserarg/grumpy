@@ -535,6 +535,15 @@ textarea.input {
 	max-width: 52ch;
 	padding-block: 28px;
 }
+.loading {
+	color: var(--ink-2);
+	animation: arrive 150ms var(--ease) 500ms backwards;
+}
+@keyframes arrive {
+	from {
+		opacity: 0;
+	}
+}
 .problem {
 	display: flex;
 	flex-wrap: wrap;

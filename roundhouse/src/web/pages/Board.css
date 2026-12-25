@@ -334,14 +334,14 @@
 		margin: 0;
 	}
 	.board > header .tools .stepper {
-		width: 100%;
-		justify-content: space-between;
-	}
-	.board > header .tools > .button {
-		flex: 1;
+		margin-right: auto;
 	}
 	.board-settings {
 		grid-template-columns: minmax(0, 1fr);
+	}
+	.board-column .why,
+	.board-column .nothing {
+		padding-inline: var(--gutter);
 	}
 	.board-switch {
 		grid-row: 3;
@@ -382,5 +382,14 @@
 	.board-columns[data-shown="review"] [data-state="review"],
 	.board-columns[data-shown="landed"] [data-state="landed"] {
 		display: flex;
+	}
+}
+@media (max-width: 560px) {
+	.board > header .tools .stepper {
+		width: 100%;
+		justify-content: space-between;
+	}
+	.board > header .tools > .button {
+		flex: 1;
 	}
 }

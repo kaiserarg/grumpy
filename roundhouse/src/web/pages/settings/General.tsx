@@ -30,6 +30,7 @@ export default function General() {
 		onError: sayProblem,
 	});
 	const { data } = settings;
+	const apart = data?.projects.filter((project) => project.secrets).length ?? 0;
 	return (
 		<div className="settings-rows">
 			<Row name="Appearance" about="For this browser.">
@@ -62,22 +63,29 @@ export default function General() {
 						/>
 						<p>{meaning[data.secrets]}</p>
 						{data.projects.length > 0 && (
-							<div className="settings-own">
-								{data.projects.map((project) => (
-									<div key={project.id} style={{ display: "contents" }}>
-										<span>{project.name}</span>
-										<Select<SecretsMode | "same">
-											label={`Keys and passwords in ${project.name}`}
-											hideLabel
-											options={[{ id: "same", label: "Same as above" }, ...modes]}
-											value={project.secrets ?? "same"}
-											onChange={(secrets) =>
-												own.mutate({ id: project.id, secrets: secrets === "same" ? null : secrets })
-											}
-										/>
-									</div>
-								))}
-							</div>
+							<details className="settings-apart" open={apart > 0}>
+								<summary>
+									{apart
+										? `${apart} of ${data.projects.length} projects ${apart === 1 ? "does" : "do"} it differently`
+										: "Different for one project"}
+								</summary>
+								<div className="settings-own">
+									{data.projects.map((project) => (
+										<div key={project.id} style={{ display: "contents" }}>
+											<span>{project.name}</span>
+											<Select<SecretsMode | "same">
+												label={`Keys and passwords in ${project.name}`}
+												hideLabel
+												options={[{ id: "same", label: "Same as above" }, ...modes]}
+												value={project.secrets ?? "same"}
+												onChange={(secrets) =>
+													own.mutate({ id: project.id, secrets: secrets === "same" ? null : secrets })
+												}
+											/>
+										</div>
+									))}
+								</div>
+							</details>
 						)}
 					</>
 				)}
