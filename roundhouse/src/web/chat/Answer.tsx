@@ -3,11 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { memo, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import type { ChatMessage } from "../../shared/chat.ts";
-import { kindNames, modeNames } from "../../shared/llm.ts";
+import { modeNames } from "../../shared/llm.ts";
 import type { Model } from "../../shared/model.ts";
 import { api, read } from "../lib/data.ts";
+import { KindOf } from "../lib/KindOf.tsx";
 import { count, duration, money } from "../lib/words.ts";
-import { Button, IconButton, Lamp, Problem, say } from "../ui/index.tsx";
+import { Button, IconButton, Lamp, Loading, Problem, say } from "../ui/index.tsx";
 import { roomFor } from "./Composer.tsx";
 import type { Usable } from "./data.ts";
 import { copy, Markdown } from "./Markdown.tsx";
@@ -203,14 +204,23 @@ function Behind(props: { conversation: string; message: ChatMessage; usable: Usa
 			),
 	});
 	if (error) return <Problem error={error} retry={() => void refetch()} />;
-	if (!data) return <div className="chat-behind" aria-busy="true" />;
+	if (!data)
+		return (
+			<div className="chat-behind">
+				<Loading />
+			</div>
+		);
 	const { decision, tokens } = data;
 	const label = (model: string) => props.usable.list.find((one) => one.id === model)?.label ?? model;
 	const others = (decision?.considered ?? []).filter((one) => one.model !== decision?.chosen);
 	const shown = others.slice(0, 5);
 	return (
 		<div className="chat-behind">
-			{decision && <p>{decision.why}</p>}
+			{decision && (
+				<p>
+					{decision.why} {decision.because}
+				</p>
+			)}
 			{data.note?.split("\n").map((line) => (
 				<p key={line}>{line}</p>
 			))}
@@ -219,7 +229,13 @@ function Behind(props: { conversation: string; message: ChatMessage; usable: Usa
 					<>
 						<div>
 							<dt>Kind of work</dt>
-							<dd>{kindNames[decision.kind]}</dd>
+							<dd>
+								<KindOf
+									of={data.ledger !== null && state === "done" ? { ledger: data.ledger } : null}
+									kind={data.kind ?? decision.kind}
+									onChange={() => void refetch()}
+								/>
+							</dd>
 						</div>
 						<div>
 							<dt>Mode</dt>

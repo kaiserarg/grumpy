@@ -25,8 +25,9 @@ import {
 	removeBuild,
 } from "../../src/server/engines/builds.ts";
 import { addEngine, look } from "../../src/server/engines/follow.ts";
-import { progressOf } from "../../src/server/engines/log.ts";
+import { progressOf, whatWentWrong } from "../../src/server/engines/log.ts";
 import { cleanEnv } from "../../src/server/engines/process.ts";
+import { llama } from "../../src/server/engines/recipe.ts";
 import { github } from "../../src/server/engines/release.ts";
 import { judge, patience } from "../../src/server/engines/trial.ts";
 import { check, newest } from "../../src/server/engines/upstream.ts";
@@ -201,7 +202,11 @@ test("a build that fails says why, keeps its log, and can be tried again", async
 	upstream.commit("Broken", { fault: "build-fails" });
 	const id = await add(hub);
 	const failed = await build(hub, id);
-	expect(failed).toMatchObject({ state: "failed", bytes: 0, error: expect.stringContaining("code 2") });
+	expect(failed).toMatchObject({
+		state: "failed",
+		bytes: 0,
+		error: "Build stopped. engine.cpp:7: error: no such thing",
+	});
 	expect(readFileSync(join(hub.home, "engines", id, "logs", `${failed.id}.log`), "utf8")).toContain(
 		"engine.cpp:7: error",
 	);
@@ -460,6 +465,26 @@ test("a build gets what a compiler needs and no keys", () => {
 	expect(JSON.stringify(cleanEnv())).not.toContain("secret");
 });
 
+test("says what stopped a build, from what the tools wrote", () => {
+	// The first is what Ninja wrote for a real repository without a server.
+	expect(whatWentWrong(["-- Configuring", "ninja: error: unknown target 'llama-server'"])).toContain(
+		"no llama-server to build",
+	);
+	expect(
+		whatWentWrong([
+			"CMake Error at CMakeLists.txt:11 (find_package):",
+			"",
+			"  Could NOT find Vulkan",
+			"more",
+		]),
+	).toBe("Could NOT find Vulkan");
+	expect(
+		whatWentWrong(["/home/x/engines/e/a/source/src/llama.cpp:5:1: error: 'x' was not declared", ""]),
+	).toBe("src/llama.cpp:5:1: error: 'x' was not declared");
+	expect(whatWentWrong(["c++: fatal error: Killed signal terminated program cc1plus"])).toContain("memory");
+	expect(whatWentWrong(["-- Performing Test error_format - Success"])).toBeNull();
+});
+
 test("reads how far a build is", () => {
 	expect(progressOf("[ 45%] Building CXX object")).toBe(0.45);
 	expect(progressOf("[30/300] Linking")).toBe(0.1);
@@ -530,3 +555,22 @@ test.skipIf(!process.env.LAB)(
 	},
 	600_000,
 );
+
+test("older forks build their server from the examples, and glslc is asked for only where it is needed", () => {
+	const source = mkdtempSync(join(tmpdir(), "source-"));
+	onTestFinished(() => rmSync(source, { recursive: true, force: true }));
+	const put = (path: string, text = "") => {
+		mkdirSync(join(source, dirname(path)), { recursive: true });
+		writeFileSync(join(source, path), text);
+	};
+	const flags = (backend: "cpu" | "vulkan") => llama.steps({ source, backend, jobs: 2 })[0]!.args;
+	vi.stubEnv("PATH", source);
+	put("examples/server/CMakeLists.txt");
+	expect(flags("cpu")).toContain("-DLLAMA_BUILD_EXAMPLES=ON");
+	put("tools/server/CMakeLists.txt");
+	expect(flags("cpu")).toContain("-DLLAMA_BUILD_EXAMPLES=OFF");
+	put("ggml/src/ggml-vulkan/CMakeLists.txt", "find_package(Vulkan REQUIRED)");
+	expect(flags("vulkan")).toContain("-DGGML_VULKAN=ON");
+	put("ggml/src/ggml-vulkan/CMakeLists.txt", "find_package(Vulkan COMPONENTS glslc REQUIRED)");
+	expect(() => flags("vulkan")).toThrow("glslc");
+});

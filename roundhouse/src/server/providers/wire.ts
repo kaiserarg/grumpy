@@ -389,10 +389,15 @@ export function limitsOf(headers: Headers): Limit[] {
 	return limits;
 }
 
+/** Characters in one event, or in an answer that comes in one piece. */
+const longest = 64 * 1024 * 1024;
+
 /** Server-sent events from any cut of the bytes. Also takes a whole JSON answer, from servers that don't stream. */
 export class Events {
 	#decoder = new TextDecoder();
 	#rest = "";
+	/** It ends in a CR that may be half of a CRLF. */
+	#halfEnd = false;
 	#data: string[] = [];
 	#whole: boolean;
 	constructor(whole = false) {
@@ -414,8 +419,12 @@ export class Events {
 	}
 
 	*#read(text: string): Generator<string> {
+		// Most of a long line comes in pieces without an end. Those are only put aside, not searched again each time.
+		const more = !this.#whole && !this.#halfEnd && !/[\r\n]/.test(text);
 		this.#rest += text;
-		if (this.#whole) return;
+		if (this.#rest.length > longest)
+			throw new ProviderError("unknown", "The answer had a part that is too large to read.");
+		if (this.#whole || more) return;
 		let from = 0;
 		for (;;) {
 			const at = this.#rest.slice(from).search(/[\r\n]/) + from;
@@ -427,6 +436,7 @@ export class Events {
 			yield* this.#line(line);
 		}
 		this.#rest = this.#rest.slice(from);
+		this.#halfEnd = this.#rest.endsWith("\r");
 	}
 
 	*#line(line: string): Generator<string> {

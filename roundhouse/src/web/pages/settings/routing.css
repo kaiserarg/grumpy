@@ -1,0 +1,100 @@
+.routing-about {
+	max-width: 72ch;
+	color: var(--ink-2);
+}
+.routing-try {
+	display: grid;
+	gap: 16px;
+	max-width: 920px;
+}
+.routing-how {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 12px 24px;
+}
+.routing-how .field {
+	width: 220px;
+}
+.routing-how .button[type="submit"] {
+	margin-left: auto;
+}
+.routing-found {
+	display: grid;
+	gap: 14px;
+	padding-top: 16px;
+	border-top: 2px solid var(--ink);
+	max-width: 920px;
+}
+.routing-pick {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 24px;
+}
+.routing-pick h3 {
+	font-size: 20px;
+	font-weight: 640;
+}
+.routing-pick .field {
+	width: 200px;
+}
+.routing-table td:last-child .field {
+	width: 240px;
+	max-width: 100%;
+}
+.routing-table small {
+	display: block;
+	color: var(--ink-2);
+	max-width: 62ch;
+}
+.routing-ask {
+	max-width: 60ch;
+	overflow-wrap: anywhere;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+}
+@media (max-width: 700px) {
+	/* A row becomes a small sheet of its own: the name on top, the rest under it by name. */
+	.routing-table thead {
+		display: none;
+	}
+	.routing-table tbody {
+		display: block;
+		border-top: 2px solid var(--ink);
+	}
+	.routing-table tr {
+		display: grid;
+		gap: 6px;
+		padding-block: 12px;
+		border-bottom: 1px solid var(--rule);
+	}
+	.routing-table td {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 16px;
+		padding: 0;
+		border: 0;
+	}
+	.routing-table td.routing-ask {
+		display: -webkit-box;
+	}
+	.routing-table td[data-label] > :not(:first-child) {
+		text-align: right;
+	}
+	.routing-table td[data-label] > div {
+		text-align: right;
+	}
+	.routing-table td[data-label]::before {
+		content: attr(data-label);
+		flex: none;
+		color: var(--ink-2);
+	}
+	.routing-how .button[type="submit"] {
+		margin-left: 0;
+	}
+}
