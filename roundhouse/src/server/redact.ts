@@ -72,6 +72,13 @@ function* find(text: string): Generator<{ kind: string; secret: string }> {
 		}
 }
 
+/** For text that leaves for somewhere nothing comes back from, so there is nothing to put back. */
+export function withoutSecrets(text: string): string {
+	let clean = text;
+	for (const { secret } of find(text)) clean = clean.replaceAll(secret, "(hidden)");
+	return clean;
+}
+
 /** Every text in it, whatever its shape. */
 function change(value: unknown, by: (text: string) => string): unknown {
 	if (typeof value === "string") return by(value);

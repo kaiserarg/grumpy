@@ -21,6 +21,7 @@ import {
 	type RunRow,
 	reorder,
 	set,
+	stoppedByPerson,
 	type TaskRow,
 	taskBy,
 	taskRow,
@@ -478,7 +479,7 @@ export class Board {
 							: "The hub stopped.",
 				);
 				place(hub, live.task, why === "shelved" ? "idea" : "ready", {
-					stuck: why === "person" ? "You stopped it. Let it go on when you're ready." : null,
+					stuck: why === "person" ? stoppedByPerson : null,
 				});
 			}
 		});

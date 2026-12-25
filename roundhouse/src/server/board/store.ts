@@ -116,9 +116,12 @@ const stamp = (hub: Hub) => hub.now().toISOString();
 const unlanded =
 	"SELECT 1 FROM task_needs n JOIN tasks w ON w.id = n.needs WHERE n.task = t.id AND w.state <> 'landed'";
 /** Tasks that wait for a person. A stuck one counts wherever it is, a review once its checks passed. */
-const waitsForPerson = `t.state <> 'landed' AND (t.stuck IS NOT NULL
+export const waitsForPerson = `t.state <> 'landed' AND (t.stuck IS NOT NULL
 	OR (t.state = 'review' AND (SELECT l.state FROM landings l WHERE l.task = t.id ORDER BY l.id DESC LIMIT 1) = 'passed')
 	OR EXISTS (SELECT 1 FROM approvals a JOIN runs r ON r.id = a.run WHERE r.task = t.id AND r.ended_at IS NULL AND a.state = 'waiting'))`;
+
+/** Why a task is stuck after a person stopped its agent. */
+export const stoppedByPerson = "You stopped it. Let it go on when you're ready.";
 
 export function projects(hub: Hub, idle: (id: string) => string | null = () => null): Project[] {
 	return hub.db

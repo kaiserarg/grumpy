@@ -87,6 +87,11 @@
 	gap: 16px 20px;
 }
 @media (max-width: 760px) {
+	.settings-nav {
+		gap: 14px;
+		font-size: 14px;
+		font-stretch: 88%;
+	}
 	.settings-rows {
 		margin-top: -26px;
 	}
@@ -94,4 +99,13 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
 	}
+}
+.settings-address {
+	width: 100%;
+}
+.settings-address .field:not(.select) {
+	width: min(460px, 100%);
+}
+.settings-row .control .lamp {
+	white-space: normal;
 }

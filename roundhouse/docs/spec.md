@@ -69,6 +69,10 @@ A kanban board whose cards are worked by agents, modeled on `claudeagensh`: a te
 - **Safety**: an agent writes only in its worktree. Commands run in a sandbox when the system has one (bubblewrap, sandbox-exec), with no network by default; otherwise each new command asks. Nothing is pushed anywhere without a person.
 - "Split this": a model proposes tasks from a goal, and you edit them before they go on the board.
 
+### Notices
+
+A hub that works while you are away has to be able to reach you. When a task needs a person, when agents have nothing left to do, and when a limit is used up, it shows a system notification on this machine, or sends one to an address you gave (ntfy, Slack, Mattermost, Discord). Things that happen together make one notice. Names and titles leave, code and what agents said don't.
+
 ### Memory
 
 [Crosstie](../../crosstie/docs/design.md), a separate project in this repository. The board gives every agent what applies to its task, and only what changed since it last looked. The Memory page shows the graph, what holds on the current branch, what needs checking, and why.
