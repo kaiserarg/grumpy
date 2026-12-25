@@ -145,7 +145,7 @@ export function noticed(hub: Hub, id: string, failed?: ErrorCode) {
 			id,
 		);
 		if (changes) hub.bus.tell("providers", id);
-	} else if (failed === "auth" || failed === "unreachable" || failed === "overloaded") void check(hub, id);
+	} else if (failed === "auth" || failed === "unreachable") void check(hub, id);
 }
 
 /** Looks for servers on this machine that aren't in the list yet. A port where nothing listens costs nothing. */
