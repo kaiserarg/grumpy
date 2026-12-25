@@ -51,7 +51,9 @@ export async function* passOn(
 	raw: Raw,
 ): AsyncGenerator<AdapterEvent> {
 	const chat = raw.path === "/chat/completions";
-	const body: Record<string, unknown> = { ...raw.body, model: target.name };
+	// OpenRouter would move on to one of `models`, which may be turned off here, or cost more than the hub writes down.
+	const { models: _, ...rest } = raw.body;
+	const body: Record<string, unknown> = { ...rest, model: target.name };
 	if (!chat) body.input = withoutOurs(body.input);
 	// Without this a stream doesn't say what it cost. Taken out again below when the program didn't ask for it.
 	const options = body.stream_options as { include_usage?: boolean } | null | undefined;

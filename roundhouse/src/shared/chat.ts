@@ -101,7 +101,8 @@ const greeting =
 	/^(?:(?:hi|hey|hello|good (?:morning|afternoon|evening))(?: there| claude| everyone)?[\s,.!:-]+|(?:please|ok|okay|so|well)[\s,]+|(?:can|could|would|will) you (?:please |kindly )?(?=\w{3})|i(?:'d| would) like you to |i (?:want|need) you to )/i;
 
 /** A conversation's name, by rule: the first thing asked, without the politeness and the markup. */
-export function titleOf(text: string): string {
+export function titleOf(all: string): string {
+	const text = all.slice(0, 5000); // a name never needs more, and a whole pasted file could take minutes here
 	const prose = text.replace(/```[\s\S]*?(?:```|$)/g, "\n");
 	const lines = (prose.trim() ? prose : text.replace(/```\w*/g, "")).split("\n");
 	let line =

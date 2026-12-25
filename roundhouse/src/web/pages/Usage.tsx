@@ -38,7 +38,16 @@ function answer(limits: QuotaState[]): { title: string; more: string; state: Sta
 	const name = worst.named ? `“${worst.label}”` : `The ${worst.label} for ${worst.about}`;
 	if (shareOf(worst) >= 1) return { title: `${name} is used up`, more: worst.words, state: "halt" };
 	const out = runsOut(worst);
-	if (out) return { title: `${name} runs out ${due(out)}`, more: worst.words, state: "look" };
+	if (out) {
+		const { end } = worst.window;
+		// Its row below has the rest.
+		const early = end && duration(new Date(end).getTime() - new Date(out).getTime());
+		return {
+			title: `${name} runs out ${due(out)}`,
+			more: early ? `At this rate, ${early} before it resets.` : "At this rate.",
+			state: "look",
+		};
+	}
 	if (on.every((quota) => !quota.forecast.known))
 		return { title: "Too early to tell if it will last", more: worst.words, state: "idle" };
 	return {
@@ -353,7 +362,9 @@ function RequestRow({ row }: { row: Request }) {
 						<strong>{name}</strong>
 					</Button>
 				</td>
-				<td className="who">{row.who}</td>
+				<td className="who" title={row.who}>
+					{row.who}
+				</td>
 				<td className="kind">{row.kind ? (kindNames[row.kind as Kind] ?? row.kind) : ""}</td>
 				<td className="num tokens">{short(row.input + row.cached)}</td>
 				<td className="num tokens">{short(row.output)}</td>

@@ -305,7 +305,21 @@ export function gateway(hub: Hub, { quiet = 15_000 }: GatewayOptions = {}) {
 async function bodyOf(c: Context): Promise<Json> {
 	const body = await c.req.json().catch(() => null);
 	if (!isJson(body)) throw new Refused("bad_request", "The body has to be a JSON object.");
+	if (deeper(body, 500)) throw new Refused("bad_request", "The body is nested too deeply.");
 	return body;
+}
+
+/** JSON can be read at any depth, but not written again or walked through: that would end in an error far from here. */
+function deeper(value: object, most: number): boolean {
+	let level: object[] = [value];
+	for (let depth = 0; level.length; depth++) {
+		if (depth > most) return true;
+		const next: object[] = [];
+		for (const one of level)
+			for (const inner of Object.values(one)) if (inner && typeof inner === "object") next.push(inner);
+		level = next;
+	}
+	return false;
 }
 
 /** Tells one conversation from another when the program doesn't: how it began never changes. */

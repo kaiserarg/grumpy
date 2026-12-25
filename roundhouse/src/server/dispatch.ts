@@ -144,7 +144,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			// Only to the model it was written for: another one would refuse what is meant for this one.
 			let raw =
 				request.raw && id === request.model && adapter.takes?.(to, request.raw) ? request.raw : undefined;
-			let messages = request.messages;
+			let { messages, tools, format } = request;
 			let replaced = false;
 			if (!to.local) {
 				const first = guard === undefined;
@@ -161,6 +161,8 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 							);
 						raw = undefined;
 						messages = guard.messages;
+						tools = guard.hide(tools);
+						format = guard.hide(format);
 					}
 				}
 			}
@@ -169,7 +171,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			// Thinking that the provider doesn't show can't be seen passing a limit, so it gets no more than is left.
 			const capped = !raw && held.most < (wanted ?? model.maxOutput ?? 4096);
 			const maxOutput = capped ? held.most : wanted;
-			const stream = adapter.stream(to, { ...request, messages, raw, maxOutput, signal });
+			const stream = adapter.stream(to, { ...request, messages, tools, format, raw, maxOutput, signal });
 			sent = true;
 			for await (const event of guard && replaced ? guard.answer(stream) : stream) {
 				if (event.type === "limits") {

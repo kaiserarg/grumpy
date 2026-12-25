@@ -24,6 +24,18 @@ export function usage(hub: Hub) {
 		["ollama/qwen3:1.7b", 0, 0],
 	] as const;
 	hub.db.tx(() => {
+		// One whose price nobody knows. First, so that it isn't the model used last.
+		const asked = { who_type: "chat", who_id: "1", kind: "quick", mode: "auto", status: "ok" };
+		const ago = (minutes: number) => new Date(hub.now().getTime() - minutes * 60_000).toISOString();
+		add({
+			...asked,
+			at: ago(320),
+			model: "work/small-1",
+			provider: "work",
+			input: 900,
+			output: 210,
+			unpriced: 1,
+		});
 		for (let minutes = 60 * 24 * 60; minutes > 330; minutes -= 40 + random() * 160) {
 			const at = new Date(hub.now().getTime() - minutes * 60_000).toISOString();
 			const plan = random() < 0.3;
@@ -81,18 +93,6 @@ export function usage(hub: Hub) {
 							} satisfies Decision),
 			});
 		}
-		// One whose price nobody knows.
-		const asked = { who_type: "chat", who_id: "1", kind: "quick", mode: "auto", status: "ok" };
-		const ago = (minutes: number) => new Date(hub.now().getTime() - minutes * 60_000).toISOString();
-		add({
-			...asked,
-			at: ago(320),
-			model: "work/small-1",
-			provider: "work",
-			input: 900,
-			output: 210,
-			unpriced: 1,
-		});
 	});
 	hub.db.set("logs", { "claude-code": true });
 	const limit = (quota: NewQuota) => addQuota(hub, NewQuota.parse(quota));
