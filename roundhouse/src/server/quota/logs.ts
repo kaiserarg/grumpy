@@ -9,6 +9,7 @@ import { setImmediate as breathe } from "node:timers/promises";
 import type { LogChoice, LogSource, LogState } from "../../shared/logs.ts";
 import type { Hub } from "../hub.ts";
 import { catalog, matcher } from "../providers/catalog.ts";
+import { checkQuotas } from "./quotas.ts";
 
 const EVERY = 60_000;
 const CHUNK = 1 << 20;
@@ -162,6 +163,7 @@ async function readSource(hub: Hub, source: LogSource, reading: Reading) {
 		if (hub.closing.aborted || !choice(hub)[source]) break;
 	}
 	if (added) hub.bus.tell("usage");
+	checkQuotas(hub);
 }
 
 async function logsIn(folder: string): Promise<string[]> {

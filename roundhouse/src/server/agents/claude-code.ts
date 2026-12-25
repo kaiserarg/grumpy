@@ -1,8 +1,10 @@
 // Claude Code as a worker: the person's own `claude`, with their sign-in, their plan and their rules.
 // https://code.claude.com/docs/en/headless
+
 import type { Step } from "../../shared/board.ts";
 import type { Assignment, Ended, Worker } from "../board/worker.ts";
 import type { Hub } from "../hub.ts";
+import { quotaOfSource } from "../quota/quotas.ts";
 import {
 	assignment,
 	atLeast,
@@ -36,7 +38,8 @@ export async function missing(): Promise<string | null> {
 
 export const claudeCode: Worker = {
 	name: "claude-code",
-	missing,
+	// A used-up limit on the plan counts as missing, so the board waits for the reset and says so.
+	missing: async (hub) => (await missing()) ?? quotaOfSource(hub, "claude-code").out,
 	start(hub, run) {
 		const stop = new AbortController();
 		const signal = AbortSignal.any([run.signal, stop.signal]);
