@@ -23,6 +23,8 @@ try {
 	] as const) {
 		const page = await browser.newPage({ viewport: { width, height }, colorScheme });
 		await page.goto(`http://127.0.0.1:${port}/test-sign-in`);
+		if (paths.some((path) => path.startsWith("memory")))
+			await page.request.get(`http://127.0.0.1:${port}/test-memory`);
 		for (const path of paths) {
 			await page.goto(`http://127.0.0.1:${port}/${path}`);
 			await wait(700);

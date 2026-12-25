@@ -1,0 +1,418 @@
+/* The commits, as stops on a line */
+.memory-track {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 6px 14px;
+}
+.memory-track .slider {
+	padding-inline: 10px;
+}
+.memory-track .rail-line {
+	position: relative;
+	height: 36px;
+	cursor: pointer;
+}
+.memory-track .rail-line::before,
+.memory-track .gone {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 16.5px;
+	height: 3px;
+	background: var(--rule);
+}
+.memory-track .rail-line::before {
+	width: 100%;
+}
+.memory-track .gone {
+	background: var(--ink);
+}
+.memory-track .stop {
+	position: absolute;
+	top: 18px;
+	width: 5px;
+	height: 5px;
+	translate: -50% -50%;
+	border-radius: 50%;
+	background: var(--ink-2);
+	pointer-events: none;
+}
+.memory-track .stop.big {
+	width: 11px;
+	height: 11px;
+	border: 3px solid var(--ink-2);
+	background: var(--ground);
+}
+.memory-track .stop.past {
+	background: var(--ink);
+	border-color: var(--ink);
+}
+.memory-track .thumb {
+	top: 18px;
+	width: 19px;
+	height: 19px;
+	border-radius: 50%;
+	border: 5px solid var(--work);
+	background: var(--ground);
+	cursor: grab;
+}
+.memory-track .thumb[data-dragging] {
+	cursor: grabbing;
+}
+.memory-track .where {
+	grid-column: 2;
+	padding-inline: 10px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 12px;
+	min-height: 1.5em;
+}
+.memory-track .where strong {
+	font-weight: 640;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.memory-track .did {
+	margin-left: auto;
+}
+
+.memory-view {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 32px;
+	align-items: start;
+}
+.memory-left {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 24px;
+}
+@media (min-width: 1080px) {
+	.memory-view.with {
+		grid-template-columns: minmax(0, 1fr) 420px;
+	}
+}
+.memory-run {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+}
+.memory-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 22px;
+}
+
+/* The picture: files are the ground, pieces stand on it */
+.memory-picture {
+	position: relative;
+	padding-top: 4px;
+}
+.memory-picture > svg {
+	position: absolute;
+	inset: 4px auto auto 0;
+	overflow: visible;
+}
+.memory-folder {
+	position: absolute;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 12px;
+}
+.memory-folder > button {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	max-width: 100%;
+	min-height: 24px;
+	padding: 0;
+	border: 0;
+	background: none;
+	font-size: 13px;
+	font-weight: 600;
+	text-align: left;
+	cursor: pointer;
+}
+.memory-folder > button svg {
+	flex: none;
+}
+.memory-folder > button span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.memory-folder .counts {
+	display: flex;
+	gap: 12px;
+	font-size: 13.5px;
+}
+.memory-glyph {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+.memory-glyph svg {
+	width: 15px;
+	height: 15px;
+}
+.memory-picture text {
+	font-size: 12.5px;
+	font-stretch: 85%;
+	fill: var(--ink-2);
+}
+.memory-picture .ground {
+	stroke: var(--ink);
+	stroke-width: 2;
+}
+.memory-picture .edge {
+	stroke: var(--ink-2);
+}
+.memory-picture .tie {
+	fill: none;
+	stroke: var(--ink-2);
+	stroke-width: 1;
+	opacity: 0.55;
+	pointer-events: none;
+}
+.memory-picture .tie.fell {
+	stroke: var(--ink);
+	stroke-dasharray: 4 3;
+	stroke-width: 1.5;
+	opacity: 1;
+}
+.memory-picture .tie.lit {
+	stroke: var(--ink);
+	stroke-width: 2.5;
+	opacity: 1;
+}
+.memory-picture .light {
+	cursor: pointer;
+	transition: opacity 120ms var(--ease);
+}
+.memory-picture .light.dim {
+	opacity: 0.35;
+}
+.memory-picture .reach {
+	fill: transparent;
+}
+.memory-picture .frame {
+	fill: none;
+	stroke: var(--ink);
+	stroke-width: 2;
+}
+.memory-picture .lens {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: memory-arrive 200ms var(--ease);
+}
+:is(.light, .memory-glyph).holds .lens {
+	fill: var(--go);
+}
+:is(.light, .memory-glyph).check .lens {
+	fill: var(--look);
+	stroke: var(--ink);
+	stroke-width: 1;
+}
+:is(.light, .memory-glyph).shaken .lens {
+	fill: var(--ground);
+	stroke: var(--ink);
+	stroke-width: 1.75;
+}
+:is(.light, .memory-glyph).refuted .lens {
+	fill: var(--halt);
+}
+:is(.light, .memory-glyph).undone .lens {
+	fill: var(--ground);
+	stroke: var(--ink-2);
+	stroke-width: 1.75;
+}
+:is(.light, .memory-glyph):is(.replaced, .elsewhere, .withdrawn) .lens {
+	fill: var(--ink-2);
+	opacity: 0.6;
+}
+.memory-picture .ring {
+	fill: none;
+	stroke: var(--work);
+	stroke-width: 2;
+	animation: memory-arrive 200ms var(--ease);
+}
+@keyframes memory-arrive {
+	from {
+		scale: 0.2;
+		opacity: 0;
+	}
+}
+.memory-note {
+	position: absolute;
+	z-index: 2;
+	width: 320px;
+	max-width: 100%;
+	padding: 10px 14px;
+	background: var(--ground);
+	border: 1px solid var(--rule);
+	border-radius: 3px;
+	box-shadow: var(--float);
+	font-size: 13.5px;
+	pointer-events: none;
+}
+
+/* The timetable */
+.memory-find {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 230px 160px;
+	gap: 12px;
+}
+.memory-table a {
+	color: inherit;
+	font-weight: 600;
+	text-decoration: none;
+}
+.memory-table a:hover {
+	text-decoration: underline;
+}
+.memory-table small {
+	display: block;
+	font-size: 13px;
+	color: var(--ink-2);
+}
+.memory-table .about code {
+	display: block;
+	overflow-wrap: anywhere;
+}
+.memory-table .about {
+	width: 24%;
+}
+.memory-table .chosen td {
+	background: var(--field);
+}
+
+/* One piece */
+.memory-details {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 16px;
+	padding-top: 14px;
+	border-top: 2px solid var(--ink);
+}
+.memory-details .top .button {
+	color: inherit;
+}
+.memory-details .top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+.memory-details h2,
+.memory-details p {
+	overflow-wrap: anywhere;
+}
+.memory-details .why {
+	white-space: pre-wrap;
+}
+.memory-details .acts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.memory-details .part {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 10px;
+	padding-top: 14px;
+	border-top: 1px solid var(--rule);
+}
+.memory-details dl {
+	display: grid;
+	grid-template-columns: 96px minmax(0, 1fr);
+	gap: 5px 12px;
+}
+.memory-details dt {
+	color: var(--ink-2);
+}
+.memory-details dd {
+	overflow-wrap: anywhere;
+}
+.memory-details .stops > li:last-child {
+	padding-bottom: 0;
+}
+.memory-code figcaption {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 12px;
+	font-size: 13.5px;
+	margin-bottom: 6px;
+}
+.memory-code code {
+	overflow-wrap: anywhere;
+}
+.memory-code pre,
+.memory-command {
+	margin: 0;
+	padding: 10px 12px;
+	overflow: auto;
+	max-height: 340px;
+	background: var(--field);
+	font-size: 12.5px;
+	line-height: 1.55;
+	tab-size: 2;
+}
+.memory-code pre span {
+	display: block;
+	width: max-content;
+	min-width: 100%;
+}
+.memory-code .added {
+	background: color-mix(in oklab, var(--go) 18%, transparent);
+}
+.memory-code .removed {
+	background: color-mix(in oklab, var(--halt) 16%, transparent);
+}
+.memory-code .skip {
+	color: var(--ink-2);
+}
+.memory-command {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.memory-falls {
+	display: grid;
+	gap: 6px;
+	margin-top: 6px;
+	padding-left: 18px;
+	list-style: disc;
+	max-height: 220px;
+	overflow: auto;
+}
+@media (max-width: 1079px) {
+	.memory-details {
+		order: -1;
+	}
+}
+@media (max-width: 700px) {
+	.memory-find {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+	.memory-find > :first-child {
+		grid-column: 1 / -1;
+	}
+	.memory-track .where {
+		grid-column: 1 / -1;
+		padding-inline: 0;
+	}
+	.memory-track .did {
+		margin-left: 0;
+		width: 100%;
+	}
+	.memory-table :is(.about, .who) {
+		display: none;
+	}
+}
