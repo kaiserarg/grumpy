@@ -5,10 +5,11 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { Look } from "../../shared/board.ts";
 import type { Hub } from "../hub.ts";
 import { branchSha, GitError, git, gitCode } from "./git.ts";
-import { besideName } from "./worktrees.ts";
 import { Refused } from "./store.ts";
+import { besideName } from "./worktrees.ts";
 
-const spelled = (path: string) => (path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path);
+const spelled = (path: string) =>
+	path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
 const text = (...path: string[]) => {
 	try {
 		return readFileSync(join(...path), "utf8");
@@ -70,7 +71,9 @@ export async function look(hub: Hub, typed: string): Promise<Look> {
 			// Not a repository, or one that git won't touch, and then it says why.
 			if (existsSync(join(asked, ".git"))) await git(["rev-parse", "--show-toplevel"], { in: asked });
 			if (readdirSync(asked).length === 0) return found;
-			return no("This folder isn't a git repository. Run `git init` in it, commit your files, and try again.");
+			return no(
+				"This folder isn't a git repository. Run `git init` in it, commit your files, and try again.",
+			);
 		}
 		path = inside.out;
 	} catch (error) {
@@ -79,16 +82,22 @@ export async function look(hub: Hub, typed: string): Promise<Look> {
 	found.path = path;
 	found.name = basename(path);
 	found.repository = true;
-	found.branches = (await git(["for-each-ref", "--sort=-committerdate", "--format=%(refname:lstrip=2)", "refs/heads"], { in: path }))
+	found.branches = (
+		await git(["for-each-ref", "--sort=-committerdate", "--format=%(refname:lstrip=2)", "refs/heads"], {
+			in: path,
+		})
+	)
 		.split("\n")
 		.filter((name) => name && !name.startsWith("roundhouse/"));
-	if (!found.branches.length) return no("This repository has no commits yet. Make a first one, and try again.");
+	if (!found.branches.length)
+		return no("This repository has no commits yet. Make a first one, and try again.");
 	const current = (await gitCode(["symbolic-ref", "--quiet", "--short", "HEAD"], { in: path, ok: [1] })).out;
 	found.target =
 		["main", "master", "trunk", current].find((name) => found.branches.includes(name)) ?? found.branches[0]!;
 	found.clean = (await git(["status", "--porcelain", "--untracked-files=no"], { in: path })) === "";
 	Object.assign(found, suggest(path));
-	if (hub.db.get("SELECT 1 FROM projects WHERE path = ?", path)) found.problem = "This folder is on the board already.";
+	if (hub.db.get("SELECT 1 FROM projects WHERE path = ?", path))
+		found.problem = "This folder is on the board already.";
 	return found;
 }
 
@@ -105,10 +114,19 @@ export function suggest(path: string): Pick<Look, "checks" | "setup" | "from"> {
 			const named = /^(pnpm|yarn|bun|npm)@(\d+)/.exec(packageManager);
 			const uses =
 				named?.[1] ??
-				(has("pnpm-lock.yaml") ? "pnpm" : has("yarn.lock") ? "yarn" : has("bun.lock") || has("bun.lockb") ? "bun" : "npm");
+				(has("pnpm-lock.yaml")
+					? "pnpm"
+					: has("yarn.lock")
+						? "yarn"
+						: has("bun.lock") || has("bun.lockb")
+							? "bun"
+							: "npm");
 			const setup = {
 				pnpm: has("pnpm-lock.yaml") ? "pnpm install --frozen-lockfile --prefer-offline" : "pnpm install",
-				yarn: Number(named?.[2] ?? 1) > 1 || has(".yarnrc.yml") ? "yarn install --immutable" : "yarn install --frozen-lockfile",
+				yarn:
+					Number(named?.[2] ?? 1) > 1 || has(".yarnrc.yml")
+						? "yarn install --immutable"
+						: "yarn install --frozen-lockfile",
 				bun: "bun install --frozen-lockfile",
 				npm: has("package-lock.json") ? "npm ci" : "npm install",
 			}[uses]!;
@@ -130,11 +148,20 @@ export function suggest(path: string): Pick<Look, "checks" | "setup" | "from"> {
 			python.includes("[tool.ruff") && `${run}ruff check .`,
 			(python.includes("pytest") || has("tests")) && `${run}pytest`,
 		];
-		return { setup: uv ? "uv sync" : "", checks: checks.filter(Boolean).join(" && "), from: "pyproject.toml" };
+		return {
+			setup: uv ? "uv sync" : "",
+			checks: checks.filter(Boolean).join(" && "),
+			from: "pyproject.toml",
+		};
 	}
 	for (const file of ["Makefile", "makefile", "GNUmakefile"]) {
 		const goal = /^(check|test)\s*:(?!=)/m.exec(text(path, file) ?? "")?.[1];
-		if (goal) return { setup: "", checks: `make ${/^check\s*:(?!=)/m.test(text(path, file)!) ? "check" : goal}`, from: file };
+		if (goal)
+			return {
+				setup: "",
+				checks: `make ${/^check\s*:(?!=)/m.test(text(path, file)!) ? "check" : goal}`,
+				from: file,
+			};
 	}
 	return { setup: "", checks: "", from: null };
 }
@@ -162,5 +189,6 @@ export async function checkTarget(path: string, target: string) {
 	if (target.startsWith("-") || !(await branchSha(path, target))) {
 		throw new Refused(`There is no branch ${target} in ${path}.`, 400);
 	}
-	if (target.startsWith(besideName(""))) throw new Refused("Roundhouse keeps finished work there. Pick another.", 400);
+	if (target.startsWith(besideName("")))
+		throw new Refused("Roundhouse keeps finished work there. Pick another.", 400);
 }

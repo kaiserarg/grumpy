@@ -1,6 +1,8 @@
 // Projects and tasks in the database, and the rules that hold whatever happens around them.
-import type { SQLInputValue } from "node:sqlite";
+
 import { basename } from "node:path";
+import type { SQLInputValue } from "node:sqlite";
+import type { z } from "zod";
 import {
 	type Landing,
 	type LandingState,
@@ -23,7 +25,6 @@ import {
 	type WorkerName,
 	whyNot,
 } from "../../shared/board.ts";
-import type { z } from "zod";
 import type { Hub } from "../hub.ts";
 
 /** Something the person asked for that can't be done, said so that they can act on it. */
@@ -120,7 +121,9 @@ const waitsForPerson = `t.state <> 'landed' AND (t.stuck IS NOT NULL
 	OR EXISTS (SELECT 1 FROM approvals a JOIN runs r ON r.id = a.run WHERE r.task = t.id AND r.ended_at IS NULL AND a.state = 'waiting'))`;
 
 export function projects(hub: Hub, idle: (id: string) => string | null = () => null): Project[] {
-	return hub.db.all<ProjectRow>("SELECT * FROM projects ORDER BY created_at, id").map((row) => project(hub, row, idle));
+	return hub.db
+		.all<ProjectRow>("SELECT * FROM projects ORDER BY created_at, id")
+		.map((row) => project(hub, row, idle));
 }
 export function projectBy(hub: Hub, id: string, idle: (id: string) => string | null = () => null): Project {
 	const row = hub.db.get<ProjectRow>("SELECT * FROM projects WHERE id = ?", id);
@@ -160,7 +163,11 @@ function project(hub: Hub, row: ProjectRow, idle: (id: string) => string | null)
 	};
 }
 
-export function addProject(hub: Hub, path: string, edit: ProjectPatch & Pick<ProjectEdit, "target">): Project {
+export function addProject(
+	hub: Hub,
+	path: string,
+	edit: ProjectPatch & Pick<ProjectEdit, "target">,
+): Project {
 	if (hub.db.get("SELECT 1 FROM projects WHERE path = ?", path)) {
 		throw new Refused("This folder is on the board already.");
 	}
@@ -208,7 +215,11 @@ export function editProject(hub: Hub, id: string, patch: ProjectPatch) {
 		for (const [key, column] of Object.entries(columns) as [keyof ProjectEdit, string][]) {
 			const value = patch[key];
 			if (value === undefined) continue;
-			hub.db.run(`UPDATE projects SET ${column} = ? WHERE id = ?`, typeof value === "boolean" ? Number(value) : value, id);
+			hub.db.run(
+				`UPDATE projects SET ${column} = ? WHERE id = ?`,
+				typeof value === "boolean" ? Number(value) : value,
+				id,
+			);
 		}
 	});
 	hub.bus.tell("projects", id);
@@ -332,7 +343,10 @@ function toTasks(hub: Hub, rows: TaskRow[]): Task[] {
 /** In the order of the columns, and in each the order agents claim in. */
 export function tasks(hub: Hub, project: string): Task[] {
 	projectBy(hub, project);
-	return toTasks(hub, hub.db.all<TaskRow>("SELECT * FROM tasks WHERE project = ? ORDER BY rank, id", project));
+	return toTasks(
+		hub,
+		hub.db.all<TaskRow>("SELECT * FROM tasks WHERE project = ? ORDER BY rank, id", project),
+	);
 }
 export function taskRow(hub: Hub, id: number): TaskRow {
 	const row = hub.db.get<TaskRow>("SELECT * FROM tasks WHERE id = ?", id);
@@ -354,7 +368,12 @@ export const messagesOf = (hub: Hub, task: number) =>
 		'SELECT id, sender AS "from", receiver AS "to", text, at FROM agent_messages WHERE task = ? ORDER BY id',
 		task,
 	);
-export function steps(hub: Hub, id: string, after: number, limit: number): { steps: StepRow[]; more: boolean } {
+export function steps(
+	hub: Hub,
+	id: string,
+	after: number,
+	limit: number,
+): { steps: StepRow[]; more: boolean } {
 	const rows = hub.db.all<{ id: number; run: string; at: string; body: string }>(
 		"SELECT id, run, at, body FROM run_events WHERE run = ? AND id > ? ORDER BY id LIMIT ?",
 		id,
@@ -368,7 +387,13 @@ export function steps(hub: Hub, id: string, after: number, limit: number): { ste
 }
 
 /** A rank in front of `before`, or at the end of the column. */
-function rankAt(hub: Hub, project: string, state: TaskState, before: number | null, self: number | null): number {
+function rankAt(
+	hub: Hub,
+	project: string,
+	state: TaskState,
+	before: number | null,
+	self: number | null,
+): number {
 	const column = () =>
 		hub.db.all<{ id: number; rank: number }>(
 			"SELECT id, rank FROM tasks WHERE project = ? AND state = ? AND id IS NOT ? ORDER BY rank, id",
@@ -383,7 +408,8 @@ function rankAt(hub: Hub, project: string, state: TaskState, before: number | nu
 	const last = () => list[place - 1]?.rank;
 	// Halving the same gap runs out of digits after some fifty moves.
 	if (next() !== undefined && last() !== undefined && next()! - last()! < 1e-6) {
-		for (const [index, one] of list.entries()) hub.db.run("UPDATE tasks SET rank = ? WHERE id = ?", index * 1024, one.id);
+		for (const [index, one] of list.entries())
+			hub.db.run("UPDATE tasks SET rank = ? WHERE id = ?", index * 1024, one.id);
 		list = column();
 	}
 	if (next() === undefined) return (last() ?? 0) + 1024;
@@ -391,7 +417,13 @@ function rankAt(hub: Hub, project: string, state: TaskState, before: number | nu
 	return (last()! + next()!) / 2;
 }
 /** After everything as urgent as this. */
-function rankByPriority(hub: Hub, project: string, state: TaskState, priority: Priority, self: number | null) {
+function rankByPriority(
+	hub: Hub,
+	project: string,
+	state: TaskState,
+	priority: Priority,
+	self: number | null,
+) {
 	const list = hub.db.all<{ id: number; priority: Priority }>(
 		"SELECT id, priority FROM tasks WHERE project = ? AND state = ? AND id IS NOT ? ORDER BY rank, id",
 		project,
@@ -406,7 +438,8 @@ function setNeeds(hub: Hub, task: TaskRow, needs: number[]) {
 	hub.db.run("DELETE FROM task_needs WHERE task = ?", task.id);
 	for (const id of new Set(needs)) {
 		const need = hub.db.get<TaskRow>("SELECT * FROM tasks WHERE id = ?", id);
-		if (!need || need.project !== task.project) throw new Refused("It can only wait for tasks of the same project.", 400);
+		if (!need || need.project !== task.project)
+			throw new Refused("It can only wait for tasks of the same project.", 400);
 		const circle = hub.db.get(
 			`WITH RECURSIVE down (id) AS (SELECT ? UNION SELECT n.needs FROM task_needs n JOIN down ON n.task = down.id)
 				SELECT 1 FROM down WHERE id = ?`,

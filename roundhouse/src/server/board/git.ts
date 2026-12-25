@@ -22,7 +22,14 @@ export type At = {
 /** One of our worktrees. An agent can change its `.git` file, so git is told where the real one is. */
 export type Tree = { path: string; gitDir: string };
 
-const always = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false"].concat(
+const always = [
+	"-c",
+	"core.hooksPath=/dev/null",
+	"-c",
+	"core.fsmonitor=false",
+	"-c",
+	"commit.gpgSign=false",
+].concat(
 	["-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "submodule.recurse=false"],
 	["-c", "diff.ignoreSubmodules=all", "-c", "core.quotePath=false", "-c", "advice.detachedHead=false"],
 	["-c", "merge.conflictStyle=merge", "-c", "rerere.enabled=false"],
@@ -40,7 +47,14 @@ export function gitCode(args: string[], at: At): Promise<{ code: number; out: st
 	return new Promise((resolve, reject) => {
 		const child = spawn("git", [...always, ...where, ...args], {
 			cwd: tree ? tree.path : (at.in as string),
-			env: { ...env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", GIT_EDITOR: "true", ...at.env },
+			env: {
+				...env,
+				LC_ALL: "C",
+				GIT_TERMINAL_PROMPT: "0",
+				GIT_OPTIONAL_LOCKS: "0",
+				GIT_EDITOR: "true",
+				...at.env,
+			},
 			stdio: ["ignore", "pipe", "pipe"],
 			signal: at.signal,
 		});
@@ -49,7 +63,13 @@ export function gitCode(args: string[], at: At): Promise<{ code: number; out: st
 		child.stdout.on("data", (chunk) => out.push(chunk));
 		child.stderr.on("data", (chunk) => err.push(chunk));
 		child.on("error", (error) =>
-			reject(new GitError(args, null, "code" in error && error.code === "ENOENT" ? "The folder or git itself is missing." : error.message)),
+			reject(
+				new GitError(
+					args,
+					null,
+					"code" in error && error.code === "ENOENT" ? "The folder or git itself is missing." : error.message,
+				),
+			),
 		);
 		child.on("close", (code) => {
 			const text = Buffer.concat(out).toString("utf8").replace(/\n$/, "");
@@ -64,10 +84,13 @@ export const commonDir = (folder: string) =>
 
 /** Null when there is no such commit. */
 export async function sha(folder: string | Tree, name: string): Promise<string | null> {
-	const { code, out } = await gitCode(["rev-parse", "--verify", "--quiet", "--end-of-options", `${name}^{commit}`], {
-		in: folder,
-		ok: [1, 128],
-	});
+	const { code, out } = await gitCode(
+		["rev-parse", "--verify", "--quiet", "--end-of-options", `${name}^{commit}`],
+		{
+			in: folder,
+			ok: [1, 128],
+		},
+	);
 	return code === 0 ? out : null;
 }
 export const branchSha = (folder: string, branch: string) => sha(folder, `refs/heads/${branch}`);

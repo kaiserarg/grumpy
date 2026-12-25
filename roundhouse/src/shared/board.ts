@@ -44,6 +44,7 @@ export const ProjectEdit = z.object({
 });
 export type ProjectEdit = z.infer<typeof ProjectEdit>;
 export const ProjectPatch = ProjectEdit.partial();
+export type ProjectPatch = z.infer<typeof ProjectPatch>;
 export const NewProject = ProjectEdit.partial().extend({
 	path: z.string().trim().min(1).max(4096),
 	/** Make the folder and a git repository in it. */

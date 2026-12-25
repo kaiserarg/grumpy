@@ -1,0 +1,870 @@
+// A team of equals: free agents take the best ready task, and nobody hands out work.
+// The database is the truth. What is in memory here is only how to reach the work that is running.
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import type { Move, Project, Step } from "../../shared/board.ts";
+import { run as runCommand } from "../agents/sandbox.ts";
+import type { Hub } from "../hub.ts";
+import { token } from "../secrets.ts";
+import { branchSha, commonDir, contains, git, type Tree, treeAt } from "./git.ts";
+import { land, settle } from "./landing.ts";
+import {
+	claimable,
+	place,
+	projectBy,
+	projects,
+	Refused,
+	type RunRow,
+	reorder,
+	set,
+	type TaskRow,
+	taskBy,
+	taskRow,
+	told,
+} from "./store.ts";
+import type { Ended, Working } from "./worker.ts";
+import {
+	branchName,
+	closeTree,
+	commitAll,
+	conflicts,
+	line,
+	markSetUp,
+	mergeIn,
+	merging,
+	openTree,
+	setUpWith,
+	treePath,
+} from "./worktrees.ts";
+
+const silence = 5 * 60_000;
+/** Broken runs, and trips back from the checks, before a person has to look. */
+const maxFailures = 3;
+const maxReturned = 4;
+
+type Why = "person" | "shelved" | "deleted" | "silent";
+type Live = {
+	run: string;
+	task: number;
+	stop: AbortController;
+	why?: Why;
+	working?: Working;
+	/** Messages that came before the worker started. */
+	early: { from: string; text: string }[];
+	over: Promise<void>;
+};
+
+function alive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === "EPERM";
+	}
+}
+
+const boards = new WeakMap<Hub, Board>();
+export function boardOf(hub: Hub): Board {
+	let board = boards.get(hub);
+	if (!board) {
+		board = new Board(hub);
+		boards.set(hub, board);
+	}
+	return board;
+}
+
+export class Board {
+	#hub: Hub;
+	#live = new Map<string, Live>();
+	#landing = new Map<string, { id: number; stop: AbortController; over: Promise<void> }>();
+	#idle = new Map<string, string>();
+	#elsewhere: string | null = null;
+	#timer: NodeJS.Timeout | null = null;
+	#started = false;
+	#ticking = false;
+	#again = false;
+	#closed = false;
+
+	constructor(hub: Hub) {
+		this.#hub = hub;
+		hub.onClose(() => this.#close());
+	}
+
+	/** Picks up where the last hub stopped, however it stopped, and begins to hand out places. */
+	start() {
+		if (this.#timer) return;
+		const turn = () => {
+			if (!this.#own()) return;
+			if (!this.#started) {
+				this.#started = true;
+				this.#recover();
+			}
+			this.kick();
+		};
+		this.#timer = setInterval(turn, 15_000);
+		this.#timer.unref();
+		turn();
+	}
+
+	/** Two hubs on the same database would each take the other's running work for abandoned. The first one has it. */
+	#own(): boolean {
+		const { db, now } = this.#hub;
+		const owner = db.setting<{ pid: number; at: string } | null>("board_owner", null);
+		if (
+			owner &&
+			owner.pid !== process.pid &&
+			now().getTime() - Date.parse(owner.at) < 60_000 &&
+			alive(owner.pid)
+		) {
+			this.#elsewhere = "Another Roundhouse that is running on this machine has the board.";
+			return false;
+		}
+		this.#elsewhere = null;
+		db.set("board_owner", { pid: process.pid, at: now().toISOString() });
+		return true;
+	}
+
+	idle = (project: string) => this.#elsewhere ?? this.#idle.get(project) ?? null;
+
+	/** Whatever the database says is running, isn't: this process has the board, and has just started. */
+	#recover() {
+		const { db } = this.#hub;
+		db.tx(() => {
+			for (const row of db.all<{ id: string; task: number }>(
+				"SELECT id, task FROM runs WHERE ended_at IS NULL",
+			)) {
+				this.#endRun(row.id, "lost", "The hub stopped while it worked.");
+				if (taskRow(this.#hub, row.task).state === "working") place(this.#hub, row.task, "ready");
+			}
+			db.run("UPDATE tasks SET state = 'ready' WHERE state = 'working'");
+			db.run("UPDATE landings SET state = 'waiting', started_at = NULL WHERE state = 'checking'");
+		});
+	}
+
+	async #close() {
+		if (this.#timer) clearInterval(this.#timer);
+		const all = [...this.#live.values(), ...this.#landing.values()].map((one) => one.over);
+		await Promise.race([Promise.allSettled(all), wait(10_000, undefined, { ref: false })]);
+		this.#closed = true;
+		if (this.#started) this.#hub.db.set("board_owner", null);
+	}
+
+	/** Something changed that may give an agent work. Cheap to call often. */
+	kick() {
+		if (!this.#started || this.#closed || this.#hub.closing.aborted) return;
+		if (this.#ticking) {
+			this.#again = true;
+			return;
+		}
+		this.#ticking = true;
+		void this.#tick()
+			.catch((error) => console.error("The board:", error))
+			.finally(() => {
+				this.#ticking = false;
+				if (this.#again) {
+					this.#again = false;
+					this.kick();
+				}
+			});
+	}
+
+	async #tick() {
+		const hub = this.#hub;
+		this.#endSilent();
+		for (const project of projects(hub)) {
+			if (hub.closing.aborted) return;
+			if (!existsSync(project.path)) {
+				this.#setIdle(project.id, `${project.path} isn't there any more.`);
+				continue;
+			}
+			try {
+				await this.#nextLanding(project);
+				await this.#claimFor(project);
+			} catch (error) {
+				this.#setIdle(project.id, error instanceof Error ? error.message.slice(0, 500) : String(error));
+			}
+		}
+	}
+
+	#setIdle(project: string, why: string | null) {
+		if ((this.#idle.get(project) ?? null) === why) return;
+		if (why) this.#idle.set(project, why);
+		else this.#idle.delete(project);
+		this.#hub.bus.tell("projects", project);
+	}
+
+	async #claimFor(project: Project) {
+		const hub = this.#hub;
+		let why: string | null = null;
+		const missing = new Map<string, string | null>();
+		for (const task of claimable(hub, project.id)) {
+			const taken = hub.db.get<{ n: number }>(
+				"SELECT count(*) AS n FROM runs r JOIN tasks t ON t.id = r.task WHERE t.project = ? AND r.ended_at IS NULL",
+				project.id,
+			)!.n;
+			// Read again: a person may have turned it down while we asked a worker.
+			const { agents } = projectBy(hub, project.id);
+			if (taken >= agents) break;
+			const name = task.worker ?? project.worker;
+			if (!missing.has(name)) {
+				const worker = hub.workers[name];
+				missing.set(
+					name,
+					worker ? await worker.missing(hub, project) : "This worker isn't part of this version yet.",
+				);
+			}
+			const no = missing.get(name);
+			if (no) {
+				why ??= no;
+				continue;
+			}
+			if (hub.closing.aborted) return;
+			this.#claim(project, task.id);
+		}
+		this.#setIdle(project.id, why);
+	}
+
+	#claim(project: Project, id: number) {
+		const hub = this.#hub;
+		const run = token();
+		const claimed = hub.db.tx(() => {
+			const task = taskRow(hub, id);
+			if (task.state !== "ready" || task.stuck) return null;
+			const names = new Set(
+				hub.db
+					.all<{ agent: string }>(
+						"SELECT r.agent FROM runs r JOIN tasks t ON t.id = r.task WHERE t.project = ? AND r.ended_at IS NULL",
+						project.id,
+					)
+					.map((row) => row.agent),
+			);
+			let number = 1;
+			while (names.has(`Agent ${number}`)) number++;
+			const now = hub.now().toISOString();
+			hub.db.run(
+				"INSERT INTO runs (id, task, agent, worker, model, worktree, started_at, beat_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				run,
+				id,
+				`Agent ${number}`,
+				task.worker ?? project.worker,
+				task.model ?? project.model,
+				treePath(hub, project.id, task.number),
+				now,
+				now,
+			);
+			place(hub, id, "working", { retry_at: null });
+			return `Agent ${number}`;
+		});
+		if (!claimed) return;
+		const live: Live = { run, task: id, stop: new AbortController(), early: [], over: Promise.resolve() };
+		this.#live.set(run, live);
+		live.over = this.#work(live, claimed).finally(() => {
+			this.#live.delete(run);
+			this.kick();
+		});
+	}
+
+	/** One run, from the worktree to what it left behind. */
+	async #work(live: Live, agent: string) {
+		const hub = this.#hub;
+		const signal = AbortSignal.any([live.stop.signal, hub.closing]);
+		const emit = (step: Step) => this.#emit(live.run, step);
+		let ended: Ended;
+		let tree: Tree | null = null;
+		let given: string | null = null;
+		try {
+			const project = projectBy(hub, taskRow(hub, live.task).project);
+			const ready = await this.#prepare(live, project, agent, emit, signal);
+			tree = ready.tree;
+			if (ready.stuck) ended = { result: "stuck", why: ready.stuck };
+			else if (signal.aborted) ended = { result: "stopped" };
+			else {
+				const row = taskRow(hub, live.task);
+				const task = taskBy(hub, live.task);
+				given = row.feedback;
+				const name = task.worker ?? project.worker;
+				const before = hub.db.all<Pick<RunRow, "session" | "worker">>(
+					"SELECT session, worker FROM runs WHERE task = ? AND id <> ? ORDER BY started_at DESC, rowid DESC",
+					live.task,
+					live.run,
+				);
+				const feedback = [given, ready.conflict].filter(Boolean).join("\n\n");
+				live.working = hub.workers[name]!.start(hub, {
+					id: live.run,
+					agent,
+					project,
+					task,
+					worktree: ready.tree.path,
+					branch: row.branch!,
+					base: row.base_sha!,
+					model: task.model ?? project.model,
+					attempt: before.length,
+					returned: row.returned,
+					session: before.find((one) => one.worker === name && one.session)?.session ?? null,
+					feedback: feedback || null,
+					signal,
+					emit,
+					beat: () => this.#beat(live.run),
+				});
+				for (const { from, text } of live.early.splice(0)) this.#deliver(live, from, text);
+				// A worker that doesn't listen to its signal must not hold up the board for ever.
+				const cutOff = new Promise<Ended>((resolve) => {
+					const after = () =>
+						void wait(15_000, undefined, { ref: false }).then(() => resolve({ result: "stopped" }));
+					if (signal.aborted) after();
+					else signal.addEventListener("abort", after, { once: true });
+				});
+				ended = await Promise.race([live.working.done, cutOff]);
+			}
+		} catch (error) {
+			ended = signal.aborted
+				? { result: "stopped" }
+				: { result: "failed", why: error instanceof Error ? error.message : String(error) };
+		}
+		if (this.#closed) return;
+		try {
+			await this.#wrapUp(live, agent, ended, tree, given);
+		} catch (error) {
+			if (this.#closed) return;
+			const why = error instanceof Error ? error.message : String(error);
+			this.#endRun(live.run, "failed", why);
+			if (hub.db.get("SELECT 1 FROM tasks WHERE id = ?", live.task)) {
+				place(hub, live.task, "ready", { stuck: why.slice(0, 1000) });
+			}
+		}
+	}
+
+	async #prepare(
+		live: Live,
+		project: Project,
+		agent: string,
+		emit: (step: Step) => void,
+		signal: AbortSignal,
+	) {
+		const hub = this.#hub;
+		const row = taskRow(hub, live.task);
+		const now = await line(project);
+		const branch = row.branch ?? branchName(row);
+		const fresh = !(await branchSha(project.path, branch));
+		// The name goes down first: if the hub is killed after making the branch, the next one knows it is ours.
+		set(hub, live.task, { branch, base_sha: fresh ? now.tip : (row.base_sha ?? now.tip) });
+		const tree = await openTree(project, treePath(hub, project.id, row.number), { branch, from: now.tip });
+		let conflict: string | null = null;
+		if (!fresh) {
+			// What an earlier run left, and what landed since. The agent starts from both.
+			if (await commitAll(tree, `Work so far on #${row.number}`, agent)) {
+				for (const commit of new Set([now.tip, now.target])) {
+					if (await contains(tree.path, branch, commit)) continue;
+					emit({ type: "note", text: `Merged the newest ${project.target}` });
+					const files = await mergeIn(tree, commit, `Merge ${project.target}`, agent);
+					if (files.length) break;
+				}
+			}
+			const left = merging(tree) ? await conflicts(tree) : [];
+			if (left.length) {
+				conflict = `${project.target} was merged into your branch, and these files have conflicts. Edit each one so that both sides' intent is kept and no <<<<<<< or >>>>>>> lines are left. The merge is committed for you at the end:\n${left.join("\n")}`;
+			}
+			set(hub, live.task, { base_sha: await git(["merge-base", now.tip, branch], { in: project.path }) });
+		}
+		if (project.setup.trim() && setUpWith(tree) !== project.setup && !signal.aborted) {
+			emit({ type: "tool", id: "setup", kind: "command", title: project.setup });
+			const ran = await runCommand(hub, {
+				command: project.setup,
+				root: tree.path,
+				cache: join(hub.home, "cache", project.id),
+				network: true,
+				timeoutMs: project.checkMinutes * 60_000,
+				signal,
+				onOutput: (text) => {
+					this.#beat(live.run);
+					emit({ type: "delta", of: "setup", text });
+				},
+				unsandboxed: true, // A person wrote it.
+			});
+			const ok = ran.ended === "exit" && ran.code === 0;
+			emit({ type: "tool_done", id: "setup", ok, output: ran.output, code: ran.code ?? undefined });
+			if (ran.ended === "stopped") return { tree, conflict, stuck: null };
+			if (!ok) {
+				const last = ran.output.trim().split("\n").slice(-5).join("\n");
+				return { tree, conflict, stuck: `The project's setup command failed: ${project.setup}\n${last}` };
+			}
+			markSetUp(tree, project.setup);
+		}
+		return { tree, conflict, stuck: null };
+	}
+
+	async #wrapUp(live: Live, agent: string, ended: Ended, tree: Tree | null, given: string | null) {
+		const hub = this.#hub;
+		const row = hub.db.get<TaskRow>("SELECT * FROM tasks WHERE id = ?", live.task);
+		if (!row) return;
+		const summary = ended.result === "done" ? `\n\n${ended.summary}`.trimEnd() : "";
+		const committed =
+			!tree ||
+			!existsSync(tree.path) ||
+			(await commitAll(
+				tree,
+				ended.result === "done"
+					? `${row.title}${summary}\n\nTask #${row.number}`
+					: `Work so far on #${row.number}`,
+				agent,
+			));
+		hub.db.tx(() => {
+			// Feedback was read by this run. What came in meanwhile, or wasn't read to the end, stays for the next.
+			const read = ended.result !== "stopped" && given !== null && taskRow(hub, live.task).feedback === given;
+			const rest = read ? { feedback: null } : {};
+			if (ended.result === "done") {
+				this.#endRun(live.run, "done", ended.summary);
+				if (!committed) {
+					const feedback = "You said you were done, but conflict markers were still in the files.";
+					this.#comesBack(live.task, live.run, feedback);
+				} else {
+					place(hub, live.task, "review", { ...rest, failures: 0, stuck: null });
+					this.#enqueue(row.project, live.task, live.run, !projectBy(hub, row.project).review);
+				}
+			} else if (ended.result === "stuck") {
+				this.#endRun(live.run, "stuck", ended.why);
+				place(hub, live.task, "ready", { ...rest, stuck: ended.why.slice(0, 4000) });
+			} else if (ended.result === "failed") {
+				this.#endRun(live.run, "failed", ended.why);
+				const failures = row.failures + 1;
+				const pause = new Date(hub.now().getTime() + failures * 60_000).toISOString();
+				// Waiting for a quota isn't the task's fault, so it doesn't count.
+				place(hub, live.task, "ready", {
+					failures: ended.retryAt ? row.failures : failures,
+					retry_at: ended.retryAt ?? pause,
+					stuck:
+						!ended.retryAt && failures >= maxFailures
+							? `It broke ${failures} times. ${ended.why}`.slice(0, 4000)
+							: null,
+				});
+			} else {
+				const { why } = live;
+				this.#endRun(
+					live.run,
+					why === "silent" ? "lost" : "stopped",
+					why === "silent"
+						? "Nothing was heard from it for 5 minutes."
+						: why
+							? "A person stopped it."
+							: "The hub stopped.",
+				);
+				place(hub, live.task, why === "shelved" ? "idea" : "ready", {
+					stuck: why === "person" ? "You stopped it. Let it go on when you're ready." : null,
+				});
+			}
+		});
+	}
+
+	/** Its work didn't make it. The next run is told why, and starts from what is there. */
+	#comesBack(id: number, run: string | null, feedback: string) {
+		const hub = this.#hub;
+		const row = taskRow(hub, id);
+		const returned = row.returned + 1;
+		const stuck =
+			returned >= maxReturned
+				? `Its work came back ${returned} times. Last: ${feedback}`.slice(0, 4000)
+				: null;
+		place(hub, id, "ready", { feedback, returned, stuck });
+		if (run) this.#teach(run, false);
+	}
+
+	#endRun(id: string, result: string, note: string) {
+		const { db, now } = this.#hub;
+		const row = db.get<{ task: number }>("SELECT task FROM runs WHERE id = ?", id);
+		const at = now().toISOString();
+		if (
+			db.run(
+				"UPDATE runs SET ended_at = ?, result = ?, note = ? WHERE id = ? AND ended_at IS NULL",
+				at,
+				result,
+				note.slice(0, 20_000),
+				id,
+			).changes
+		) {
+			this.#hub.bus.tell("runs", id, { id: 0, run: id, task: row?.task, at, ended: result });
+		}
+	}
+
+	#emit(run: string, step: Step) {
+		if (this.#closed) return;
+		const { db, bus, now } = this.#hub;
+		const at = now().toISOString();
+		if (!db.get("SELECT 1 FROM runs WHERE id = ? AND ended_at IS NULL", run)) return;
+		this.#beat(run);
+		let id = 0;
+		if (step.type !== "delta") {
+			id = db.run(
+				"INSERT INTO run_events (run, at, body) VALUES (?, ?, ?)",
+				run,
+				at,
+				JSON.stringify(step),
+			).id;
+			if (step.type === "usage") {
+				db.run(
+					"UPDATE runs SET tokens = tokens + ?, cost = cost + ? WHERE id = ?",
+					step.tokens,
+					step.cost,
+					run,
+				);
+			}
+			if (step.type === "session") db.run("UPDATE runs SET session = ? WHERE id = ?", step.id, run);
+			if (step.type === "model") db.run("UPDATE runs SET model = ? WHERE id = ?", step.model, run);
+		}
+		bus.tell("runs", run, { id, run, task: this.#live.get(run)?.task, at, step });
+	}
+
+	#beats = new Map<string, number>();
+	#beat(run: string) {
+		const now = this.#hub.now().getTime();
+		if (this.#closed || now - (this.#beats.get(run) ?? 0) < 5000) return;
+		this.#beats.set(run, now);
+		this.#hub.db.run(
+			"UPDATE runs SET beat_at = ? WHERE id = ? AND ended_at IS NULL",
+			new Date(now).toISOString(),
+			run,
+		);
+	}
+
+	#endSilent() {
+		const { db, now } = this.#hub;
+		const before = new Date(now().getTime() - silence).toISOString();
+		// One that waits for a person's yes is quiet for a good reason.
+		for (const { id } of db.all<{ id: string }>(
+			`SELECT id FROM runs WHERE ended_at IS NULL AND beat_at < ?
+				AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.run = runs.id AND a.state = 'waiting')`,
+			before,
+		)) {
+			this.#stop(id, "silent");
+		}
+	}
+
+	#stop(run: string, why: Why): Promise<void> {
+		const live = this.#live.get(run);
+		if (!live) return Promise.resolve();
+		live.why ??= why;
+		live.stop.abort();
+		void live.working?.stop().catch(() => {});
+		return live.over;
+	}
+
+	// Landing
+
+	#enqueue(project: string, task: number | null, run: string | null, toTarget: boolean) {
+		const hub = this.#hub;
+		const { id } = hub.db.run(
+			"INSERT INTO landings (project, task, run, land, state, created_at) VALUES (?, ?, ?, ?, 'waiting', ?)",
+			project,
+			task,
+			run,
+			Number(toTarget),
+			hub.now().toISOString(),
+		);
+		hub.bus.tell("landings", id, { task });
+		if (task !== null) told(hub, task);
+	}
+
+	async #nextLanding(project: Project) {
+		const hub = this.#hub;
+		if (this.#landing.has(project.id)) return;
+		const next = () =>
+			hub.db.get<{ id: number }>(
+				"SELECT id FROM landings WHERE project = ? AND state = 'waiting' ORDER BY land DESC, id LIMIT 1",
+				project.id,
+			);
+		let row = next();
+		if (!row && (await settle(hub, project))) {
+			// The person committed while finished work waited beside. Join them, unless that failed on these commits already.
+			const { target, tip } = await line(project);
+			const tried = hub.db.get(
+				"SELECT 1 FROM landings WHERE project = ? AND task IS NULL AND state = 'failed' AND onto = ? AND head = ?",
+				project.id,
+				tip,
+				target,
+			);
+			if (!tried) this.#enqueue(project.id, null, null, true);
+			row = next();
+		}
+		if (!row || hub.closing.aborted) return;
+		const stop = new AbortController();
+		const { id } = row;
+		const over = this.#runLanding(id, stop.signal)
+			.catch((error) => {
+				if (!this.#closed) console.error("Landing:", error);
+			})
+			.finally(() => {
+				this.#landing.delete(project.id);
+				this.kick();
+			});
+		this.#landing.set(project.id, { id, stop, over });
+	}
+
+	async #runLanding(id: number, stop: AbortSignal) {
+		const hub = this.#hub;
+		const outcome = await land(hub, id, AbortSignal.any([stop, hub.closing]));
+		if (this.#closed) return;
+		const row = hub.db.get<{ project: string; task: number | null; run: string | null }>(
+			"SELECT project, task, run FROM landings WHERE id = ?",
+			id,
+		);
+		if (!row) return; // Deleted meanwhile.
+		if (outcome.state === "stopped") {
+			if (hub.closing.aborted)
+				hub.db.run("UPDATE landings SET state = 'waiting', ended_at = NULL WHERE id = ?", id);
+			return;
+		}
+		if (row.task === null) {
+			if (outcome.state === "failed") {
+				const { target } = projectBy(hub, row.project);
+				hub.db.run(
+					"UPDATE projects SET note = ? WHERE id = ?",
+					`Your commits on ${target} and the finished work on roundhouse/${target} don't go together by themselves. Merge roundhouse/${target} into ${target} to settle it. ${outcome.feedback}`.slice(
+						0,
+						2000,
+					),
+					row.project,
+				);
+				hub.bus.tell("projects", row.project);
+			}
+			return;
+		}
+		if (outcome.state === "landed") {
+			const { branch, number } = taskRow(hub, row.task);
+			const project = projectBy(hub, row.project);
+			place(hub, row.task, "landed", {
+				landed_sha: outcome.sha,
+				stuck: null,
+				feedback: null,
+				returned: 0,
+				failures: 0,
+			});
+			if (row.run) this.#teach(row.run, true);
+			await closeTree(project, treePath(hub, project.id, number));
+			await git(["branch", "--quiet", "-D", "--", branch!], { in: project.path }).catch(() => {});
+		} else if (outcome.state === "passed") {
+			told(hub, row.task);
+			hub.bus.tell("projects", row.project);
+		} else if (outcome.reason === "git") {
+			// Not something an agent can put right.
+			place(hub, row.task, "ready", { stuck: outcome.feedback.slice(0, 4000) });
+		} else this.#comesBack(row.task, row.run, outcome.feedback);
+	}
+
+	/** Stops the landing of a task, or takes it out of the queue. */
+	async #stopLanding(task: number) {
+		const hub = this.#hub;
+		hub.db.run(
+			"UPDATE landings SET state = 'stopped', ended_at = ? WHERE task = ? AND state = 'waiting'",
+			hub.now().toISOString(),
+			task,
+		);
+		const row = hub.db.get<{ id: number; project: string }>(
+			"SELECT id, project FROM landings WHERE task = ? AND state = 'checking'",
+			task,
+		);
+		const now = row && this.#landing.get(row.project);
+		if (now && now.id === row.id) {
+			now.stop.abort();
+			await now.over;
+		}
+	}
+
+	/** The router learns which models' work passes. */
+	#teach(_run: string, _good: boolean) {}
+
+	// What a person does
+
+	async move(id: number, move: Move) {
+		const task = taskBy(this.#hub, id);
+		const live = task.run && this.#live.get(task.run.id);
+		if (task.state === "working" && live && move.state !== "working") {
+			if (move.state !== "idea" && move.state !== "ready") return reorder(this.#hub, id, move); // Says why not.
+			await this.#stop(live.run, move.state === "idea" ? "shelved" : "person");
+			if (taskRow(this.#hub, id).state === move.state && move.before !== undefined)
+				reorder(this.#hub, id, move);
+		} else if (task.state === "review" && move.state === "landed") return this.approve(id);
+		else if (task.state === "review" && (move.state === "ready" || move.state === "idea")) {
+			await this.sendBack(id, "", move.state);
+			if (move.before !== undefined) reorder(this.#hub, id, move);
+		} else {
+			reorder(this.#hub, id, move);
+			if (move.state === "ready" && task.state !== "ready") this.resume(id);
+		}
+		this.kick();
+	}
+
+	/** "Land it", after a look. */
+	approve(id: number) {
+		const hub = this.#hub;
+		const task = taskBy(hub, id);
+		if (task.state !== "review") throw new Refused("There is nothing to land.");
+		if (task.landing?.state !== "passed") {
+			throw new Refused(task.landing?.land ? "It is landing already." : "Its checks haven't passed yet.");
+		}
+		this.#enqueue(task.project, id, task.landing.run, true);
+		this.kick();
+	}
+
+	async sendBack(id: number, note: string, to: "ready" | "idea" = "ready") {
+		const hub = this.#hub;
+		if (taskRow(hub, id).state !== "review") throw new Refused("It isn't in review.");
+		await this.#stopLanding(id);
+		if (taskRow(hub, id).state !== "review") throw new Refused("It landed just before.");
+		const feedback = note.trim() ? `A person looked at your work and sent it back:\n${note.trim()}` : null;
+		place(hub, id, to, { feedback, returned: 0, failures: 0, stuck: null, retry_at: null });
+		this.kick();
+	}
+
+	async stop(id: number) {
+		const { run } = taskBy(this.#hub, id);
+		if (!run || !this.#live.has(run.id)) throw new Refused("No agent is on it.");
+		await this.#stop(run.id, "person");
+	}
+
+	/** A person dealt with whatever held it up. */
+	resume(id: number, note = "") {
+		const hub = this.#hub;
+		const row = taskRow(hub, id);
+		if (row.state === "landed" || row.state === "working") return;
+		const feedback = [row.feedback, note.trim() && `A person says:\n${note.trim()}`]
+			.filter(Boolean)
+			.join("\n\n");
+		set(hub, id, { stuck: null, retry_at: null, returned: 0, failures: 0, feedback: feedback || null });
+		told(hub, id);
+		this.kick();
+	}
+
+	/** To whoever is on the task now, else to the next one. */
+	message(id: number, from: string, text: string) {
+		const hub = this.#hub;
+		const row = taskRow(hub, id);
+		if (row.state === "landed") throw new Refused("It has landed. Nobody works on it any more.");
+		const run = taskBy(hub, id).run;
+		const live = run && this.#live.get(run.id);
+		hub.db.run(
+			"INSERT INTO agent_messages (project, sender, receiver, task, text, at) VALUES (?, ?, ?, ?, ?, ?)",
+			row.project,
+			from,
+			run?.agent ?? null,
+			id,
+			text,
+			hub.now().toISOString(),
+		);
+		if (live?.working) this.#deliver(live, from, text);
+		else if (live) live.early.push({ from, text });
+		else
+			set(hub, id, {
+				feedback: [row.feedback, `${from === "person" ? "A person" : from} says:\n${text}`]
+					.filter(Boolean)
+					.join("\n\n"),
+			});
+		told(hub, id);
+	}
+	#deliver(live: Live, from: string, text: string) {
+		this.#emit(live.run, { type: "message", from, text });
+		live.working!.message(from, text);
+	}
+
+	/** From one agent to its peers: "Agent 2", or null for everyone on the project. Gives who heard it. */
+	say(
+		project: string,
+		sender: string,
+		receiver: string | null,
+		text: string,
+		task: number | null = null,
+	): string[] {
+		const hub = this.#hub;
+		hub.db.run(
+			"INSERT INTO agent_messages (project, sender, receiver, task, text, at) VALUES (?, ?, ?, ?, ?, ?)",
+			project,
+			sender,
+			receiver,
+			task,
+			text,
+			hub.now().toISOString(),
+		);
+		const heard: string[] = [];
+		for (const { id, agent } of hub.db.all<{ id: string; agent: string }>(
+			"SELECT r.id, r.agent FROM runs r JOIN tasks t ON t.id = r.task WHERE t.project = ? AND r.ended_at IS NULL",
+			project,
+		)) {
+			const live = this.#live.get(id);
+			if (!live || agent === sender || (receiver !== null && agent !== receiver)) continue;
+			if (live.working) this.#deliver(live, sender, text);
+			else live.early.push({ from: sender, text });
+			heard.push(agent);
+		}
+		return heard;
+	}
+
+	/** Everyone puts down their work now. It stays on the branches, and the tasks go back to Ready. */
+	async stopAll(project: string) {
+		const hub = this.#hub;
+		projectBy(hub, project);
+		hub.db.run("UPDATE projects SET agents = 0 WHERE id = ?", project);
+		hub.bus.tell("projects", project);
+		const mine = [...this.#live.values()].filter((live) => taskRow(hub, live.task).project === project);
+		await Promise.all(
+			mine.map(async (live) => {
+				await this.#stop(live.run, "person");
+				// The project is paused, which is reason enough: each task doesn't need its own.
+				set(hub, live.task, { stuck: null });
+				told(hub, live.task);
+			}),
+		);
+	}
+
+	/** The task, its worktree, and its branch unless there is work on it that landed nowhere. */
+	async remove(id: number): Promise<{ kept: string | null }> {
+		const hub = this.#hub;
+		const row = taskRow(hub, id);
+		const run = taskBy(hub, id).run;
+		if (run) await this.#stop(run.id, "deleted");
+		await this.#stopLanding(id);
+		const project = projectBy(hub, row.project);
+		let kept: string | null = null;
+		if (existsSync(project.path)) {
+			await closeTree(project, treePath(hub, project.id, row.number));
+			const { branch } = taskRow(hub, id);
+			const head = branch && (await branchSha(project.path, branch));
+			if (head) {
+				if (await contains(project.path, (await line(project)).tip, head)) {
+					await git(["branch", "--quiet", "-D", "--", branch], { in: project.path });
+				} else kept = branch;
+			}
+		}
+		hub.db.run("DELETE FROM tasks WHERE id = ?", id);
+		hub.bus.tell("tasks", id, { project: project.id });
+		this.kick();
+		return { kept };
+	}
+
+	/** Takes a project off the board. The repository stays as it is, with the branches of unfinished tasks. */
+	async removeProject(id: string) {
+		const hub = this.#hub;
+		const project = projectBy(hub, id);
+		await this.stopAll(id);
+		const landing = this.#landing.get(id);
+		if (landing) {
+			hub.db.run("UPDATE landings SET state = 'stopped' WHERE project = ? AND state = 'waiting'", id);
+			landing.stop.abort();
+			await landing.over;
+		}
+		if (existsSync(project.path)) {
+			const common = await commonDir(project.path);
+			for (const { number } of hub.db.all<{ number: number }>(
+				"SELECT number FROM tasks WHERE project = ?",
+				id,
+			)) {
+				const path = treePath(hub, id, number);
+				if (treeAt(common, path)) await closeTree(project, path);
+			}
+			await closeTree(project, treePath(hub, id, "landing"));
+		}
+		rmSync(join(hub.home, "worktrees", id), { recursive: true, force: true });
+		rmSync(join(hub.home, "cache", id), { recursive: true, force: true });
+		hub.db.run("DELETE FROM projects WHERE id = ?", id);
+		this.#idle.delete(id);
+		hub.bus.tell("projects", id);
+	}
+}

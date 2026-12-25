@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import type { Hub } from "../hub.ts";
 import { approvals } from "./approvals.ts";
+import { boardRoutes } from "./board.ts";
 import { chat } from "./chat.ts";
 import { events } from "./events.ts";
 import { modelRoutes } from "./models.ts";
@@ -11,6 +12,7 @@ export const api = (hub: Hub) =>
 		.route("/events", events(hub))
 		.route("/models", modelRoutes(hub))
 		.route("/chat", chat(hub))
-		.route("/approvals", approvals(hub));
+		.route("/approvals", approvals(hub))
+		.route("/board", boardRoutes(hub));
 
 export type Api = ReturnType<typeof api>;

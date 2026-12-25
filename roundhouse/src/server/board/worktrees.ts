@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Hub } from "../hub.ts";
-import { branchSha, checkouts, commonDir, contains, type Tree, git, gitCode, sha, treeAt } from "./git.ts";
+import { branchSha, checkouts, commonDir, contains, git, gitCode, sha, type Tree, treeAt } from "./git.ts";
 
 export const treePath = (hub: Hub, project: string, name: string | number) =>
 	join(hub.home, "worktrees", project, String(name));
@@ -54,7 +54,8 @@ export async function publish(
 	const places = await checkouts(path, target);
 	let waits: string | null = null;
 	if (places.length === 0) {
-		if ((await gitCode(["update-ref", ref, to, from.target], { in: path, ok: [1, 128] })).code !== 0) return "again";
+		if ((await gitCode(["update-ref", ref, to, from.target], { in: path, ok: [1, 128] })).code !== 0)
+			return "again";
 	} else {
 		const place = places[0]!;
 		// Files git doesn't know don't count: the merge itself refuses to write over one.
@@ -75,7 +76,10 @@ export async function publish(
 		}
 	}
 	if (waits) {
-		const made = await gitCode(["update-ref", besideRef, to, from.beside ?? zero], { in: path, ok: [1, 128] });
+		const made = await gitCode(["update-ref", besideRef, to, from.beside ?? zero], {
+			in: path,
+			ok: [1, 128],
+		});
 		if (made.code !== 0) return "again";
 		return {
 			waits: `${waits}, so finished work waits on the branch ${besideName(target)}. Commit or stash them, and ${target} moves forward by itself.`,
@@ -108,11 +112,14 @@ export async function openTree(
 	if (existsSync(path)) rmSync(path, { recursive: true, force: true });
 	mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
 	await git(["worktree", "prune"], { in: project.path });
-	if ("detached" in at) await git(["worktree", "add", "--quiet", "--detach", path, at.detached], { in: project.path });
+	if ("detached" in at)
+		await git(["worktree", "add", "--quiet", "--detach", path, at.detached], { in: project.path });
 	else if (await branchSha(project.path, at.branch)) {
 		await git(["worktree", "add", "--quiet", path, at.branch], { in: project.path });
 	} else {
-		await git(["worktree", "add", "--quiet", "--no-track", "-b", at.branch, path, at.from], { in: project.path });
+		await git(["worktree", "add", "--quiet", "--no-track", "-b", at.branch, path, at.from], {
+			in: project.path,
+		});
 	}
 	return treeAt(common, path)!;
 }
@@ -164,7 +171,9 @@ export async function commitAll(tree: Tree, message: string, agent: string): Pro
 	if ((await conflicts(tree)).length) return false;
 	await git(["add", "--all"], { in: tree });
 	// A repository inside this one would become a link to a commit nobody else has.
-	const links = (await git(["diff", "--cached", "--raw", "--no-renames", "-z", "HEAD"], { in: tree })).split("\0");
+	const links = (await git(["diff", "--cached", "--raw", "--no-renames", "--ignore-submodules=none", "-z", "HEAD"], { in: tree })).split(
+		"\0",
+	);
 	for (let index = 0; index + 1 < links.length; index += 2) {
 		if (links[index]!.startsWith(":000000 160000")) {
 			await git(["rm", "--cached", "--quiet", "--", `:(top,literal)${links[index + 1]}`], { in: tree });
@@ -188,7 +197,9 @@ export async function mergeIn(tree: Tree, commit: string, message: string, agent
 		env: author(agent),
 	});
 	if (code === 0) return [];
-	const files = (await git(["diff", "--name-only", "--diff-filter=U", "-z"], { in: tree })).split("\0").filter(Boolean);
+	const files = (await git(["diff", "--name-only", "--diff-filter=U", "-z"], { in: tree }))
+		.split("\0")
+		.filter(Boolean);
 	if (!files.length) throw new Error(`git could not merge: ${out.slice(0, 500)}`);
 	return files;
 }
