@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { app } from "./app.ts";
+import { startEngines } from "./engines/follow.ts";
 import { signInPath } from "./guard.ts";
 import { openHub } from "./hub.ts";
 
@@ -11,6 +12,7 @@ const server = serve({ fetch: app(hub).fetch, port, hostname: "127.0.0.1" }, () 
 		`\n  Roundhouse is running. Open this link once to sign this browser in:\n  ${page}${signInPath(hub)}\n`,
 	);
 });
+void startEngines(hub).catch((error) => console.error(error));
 
 for (const name of ["SIGINT", "SIGTERM"] as const) {
 	process.once(name, async () => {
