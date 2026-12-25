@@ -86,7 +86,8 @@ test("a card is moved with the keyboard alone, and from its menu", async ({ page
 	await expect(page.locator(".board-drop").first()).toBeAttached();
 	await page.keyboard.press("Tab");
 	await page.keyboard.press("Enter");
-	await comesBefore(page, "Keyboard card", "Write the setup guide for new people");
+	// Tab goes to the next column as a whole, which means: at its end.
+	await comesBefore(page, "Write the setup guide for new people", "Keyboard card");
 	await card(page, "Menu card").hover();
 	await card(page, "Menu card")
 		.getByRole("button", { name: /More for/ })

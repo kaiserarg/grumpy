@@ -30,7 +30,8 @@ export function FirstStart(props: {
 			}
 		>
 			<p>
-				{who} will work through {tasks} in {project.name}, one task each, until you set this back to 0.
+				{who} will work on {tasks} in {project.name}
+				{agents > 1 && ", one task each"}. Set this back to 0 to stop.
 			</p>
 			<dl className="board-facts">
 				<dt>What it costs</dt>
