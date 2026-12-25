@@ -19,7 +19,7 @@ import {
 	runnable,
 	tidy,
 } from "./builds.ts";
-import { BuildLog, progressOf } from "./log.ts";
+import { BuildLog, progressOf, whatWentWrong } from "./log.ts";
 import { cleanEnv, endLeftover, Failed, run } from "./process.ts";
 import { jobs, type Recipe, recipes } from "./recipe.ts";
 import { findRelease, releaseCommit, unpackRelease } from "./release.ts";
@@ -225,9 +225,11 @@ async function make(hub: Hub, build: BuildRow, signal: AbortSignal) {
 	try {
 		mkdirSync(folder, { recursive: true });
 		const disk = statfsSync(folder);
-		if (disk.bavail * disk.bsize < recipe.roomBytes)
+		const { backend } = await recipe.machine();
+		const room = recipe.roomBytes(backend);
+		if (disk.bavail * disk.bsize < room)
 			throw new Failed(
-				`Building needs about ${Math.round(recipe.roomBytes / 1e9)} GB of free disk while it runs. Free some, then build again.`,
+				`This needs about ${Math.round(room / 1e9)} GB of free disk while it runs. Free some, then build again.`,
 			);
 		const bin = join(folder, "bin");
 		if (build.origin === "release") {
@@ -237,9 +239,9 @@ async function make(hub: Hub, build: BuildRow, signal: AbortSignal) {
 			const source = join(folder, "source");
 			log.line(`Fetching ${build.label} (${build.sha.slice(0, 9)}) from ${engine.repo}`);
 			await fetchSource(engine, build, source, { signal, line: log.line });
-			const { backend } = await recipe.machine();
 			for (const step of recipe.steps({ source, backend, jobs: jobs() })) {
 				log.line(`\n${step.words}: ${[step.command, ...step.args].join(" ")}`);
+				const lines: string[] = [];
 				await run(step.command, step.args, {
 					cwd: source,
 					signal,
@@ -248,7 +250,12 @@ async function make(hub: Hub, build: BuildRow, signal: AbortSignal) {
 					line: (text) => {
 						log.line(text);
 						at(progressOf(text));
+						// Progress says nothing about a failure, and a big build has tens of thousands of lines.
+						if (progressOf(text) === null && lines.length < 20_000) lines.push(text);
 					},
+				}).catch((error: Failed) => {
+					const why = signal.aborted ? null : whatWentWrong(lines);
+					throw why ? new Failed(`${step.words} stopped. ${why}`, error.output) : error;
 				});
 			}
 			mkdirSync(bin, { recursive: true });

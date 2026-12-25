@@ -230,7 +230,7 @@ function BuildRow({ build, engine, onOpen }: { build: Build; engine: Shown; onOp
 		building: ["work", build.origin === "release" ? "Downloading" : "Building"],
 		trying: ["work", "Being tried"],
 		ready: used ? ["go", "In use"] : ["idle", "Ready"],
-		failed: ["halt", "Failed"],
+		failed: build.error === "Cancelled." ? ["idle", "Cancelled"] : ["halt", "Failed"],
 		removed: ["idle", "Removed"],
 	};
 	const [state, word] = states[build.state];
@@ -250,7 +250,7 @@ function BuildRow({ build, engine, onOpen }: { build: Build; engine: Shown; onOp
 				) : (
 					<Lamp state={state}>{word}</Lamp>
 				)}
-				{build.error && <small>{build.error}</small>}
+				{build.error && build.error !== "Cancelled." && <small>{build.error}</small>}
 			</td>
 			<td>
 				{build.trial ? (

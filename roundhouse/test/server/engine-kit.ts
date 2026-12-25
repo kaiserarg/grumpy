@@ -73,7 +73,7 @@ export function fakeUpstream() {
 		about: "For tests.",
 		server: "fake-server",
 		programs: ["fake-server"],
-		roomBytes: 1,
+		roomBytes: () => 1,
 		version: ["--version"],
 		built: "out",
 		machine: async () => ({

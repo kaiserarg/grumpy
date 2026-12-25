@@ -14,7 +14,7 @@ export type Recipe = RecipeInfo & {
 	server: string;
 	programs: string[];
 	/** Free disk a build needs while it runs. */
-	roomBytes: number;
+	roomBytes(backend: Backend): number;
 	machine(): Promise<Machine>;
 	/** Commands that build `source`. Children get no shell, so nothing here is ever parsed by one. */
 	steps(at: { source: string; backend: Backend; jobs: number }): Step[];
@@ -168,7 +168,8 @@ export const llama: Recipe = {
 	about: "Runs GGUF models on nearly any processor or graphics card.",
 	server: "llama-server",
 	programs: ["llama-server", "llama-bench"],
-	roomBytes: 4e9,
+	// Measured for the processor: 0.4 GB. Kernels for graphics cards are far larger, and that is a guess.
+	roomBytes: (backend) => (backend === "cpu" || backend === "metal" ? 2e9 : 6e9),
 	version: ["--version"],
 	built: "build/bin",
 	machine: llamaMachine,
@@ -183,7 +184,7 @@ export const llama: Recipe = {
 			);
 		return [
 			{
-				words: "Set up the build",
+				words: "Setting up the build",
 				command: "cmake",
 				args: [
 					"-S",
@@ -207,7 +208,7 @@ export const llama: Recipe = {
 				],
 			},
 			{
-				words: "Build",
+				words: "Building",
 				command: "cmake",
 				args: ["--build", build, "--parallel", String(jobs), "--target", "llama-server", "llama-bench"],
 			},
