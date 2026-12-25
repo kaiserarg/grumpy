@@ -354,6 +354,7 @@ textarea.input {
 	max-height: 100%;
 	overflow: auto;
 	background: var(--ground);
+	border: 1px solid var(--rule); /* at night a shadow alone shows no edge */
 	border-radius: 3px;
 	box-shadow: var(--float);
 }
@@ -550,7 +551,10 @@ textarea.input {
 	justify-items: start;
 	gap: 14px;
 	max-width: 52ch;
-	padding-block: 28px;
+	padding-block: 12px 28px;
+}
+.page > .empty {
+	padding-top: 0; /* the page's own gap is above it */
 }
 .loading {
 	color: var(--ink-2);
