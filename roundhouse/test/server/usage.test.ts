@@ -145,9 +145,10 @@ test("200,000 requests: every question the page asks is answered quickly", { tim
 	});
 	const times: Record<string, number> = {};
 	const time = (name: string, work: () => unknown) => {
-		const started = performance.now();
+		// Processor time, not the clock: other work on the machine shouldn't fail this.
+		const started = process.cpuUsage();
 		work();
-		times[name] = Math.round(performance.now() - started);
+		times[name] = Math.round(process.cpuUsage(started).user / 1000);
 	};
 	time("year by model", () => overTime(hub, "year", "model", "paid"));
 	time("month by who", () => overTime(hub, "month", "who", "tokens"));

@@ -393,9 +393,9 @@ test("a month of heavy use is read in a few milliseconds", () => {
 	const known = models(hub);
 	quotaFor(hub, ask(), known);
 	const times = Array.from({ length: 9 }, () => {
-		const started = performance.now();
+		const started = process.cpuUsage();
 		quotaFor(hub, ask(), known);
-		return performance.now() - started;
+		return process.cpuUsage(started).user / 1000;
 	}).sort((a, b) => a - b);
 	console.log(`quotaFor, 4 quotas, 200 models, 40,000 rows: ${times[4]!.toFixed(1)} ms`);
 	expect(times[4]).toBeLessThan(100); // far above what it takes, for a busy machine
