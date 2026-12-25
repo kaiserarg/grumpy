@@ -9,7 +9,16 @@ import { Add, Withdraw } from "./memory/Dialogs.tsx";
 import { Glyph, Picture } from "./memory/Picture.tsx";
 import { Timetable } from "./memory/Timetable.tsx";
 import { type Stop, Track } from "./memory/Track.tsx";
-import { changesBetween, plural, standOf, stateMeans, states, stepWords } from "./memory/words.ts";
+import {
+	type Change,
+	changesBetween,
+	changeWord,
+	plural,
+	standOf,
+	stateMeans,
+	states,
+	stepWords,
+} from "./memory/words.ts";
 import "./Memory.css";
 
 export default function Memory() {
@@ -157,15 +166,24 @@ function Known(props: { project: ListedProject; projects: ListedProject[]; piece
 	}, [now.data]);
 	const stands = now.data ?? kept;
 	const before = at > 0 ? film[at - 1]?.data : undefined;
-	const changed = useMemo(
-		() => new Set<Id>(before && now.data ? changesBetween(before, now.data).map(({ id }) => id) : []),
+	const changes = useMemo(
+		() => (before && now.data ? changesBetween(before, now.data) : undefined),
 		[before, now.data],
+	);
+	const changed = useMemo(
+		() => new Map((changes ?? []).map((change) => [change.id, changeWord(change)])),
+		[changes],
 	);
 	const stops = ids.map((id, i): Stop => {
 		const [was, is] = [i > 0 ? film[i - 1]?.data : undefined, film[i]?.data];
-		const did = was && is ? stepWords(changesBetween(was, is)) : undefined;
-		if (id === null) return { commit: null, subject: "Now, with what isn't committed yet", on: null, did };
-		return { commit: id, subject: commits[i]!.subject, on: commits[i]!.on, did };
+		const steps = was && is ? changesBetween(was, is) : [];
+		const did = stepWords(steps);
+		const doubt = steps.some(
+			(step) => step.now === "check" || step.now === "shaken" || step.now === "undone",
+		);
+		if (id === null)
+			return { commit: null, subject: "Now, with what isn't committed yet", on: null, did, doubt };
+		return { commit: id, subject: commits[i]!.subject, on: commits[i]!.on, did, doubt };
 	});
 
 	const go = (to: number) => {
@@ -245,6 +263,10 @@ function Known(props: { project: ListedProject; projects: ListedProject[]; piece
 			)}
 			{all && all.length > 0 && shown && (
 				<>
+					<p className="memory-lead">
+						What has been learned here, beside the code it is about. When that code changes, a piece asks to
+						be checked, and what rests on it is shaken.
+					</p>
 					{run && (
 						<div className="memory-run">
 							<span>
@@ -258,24 +280,33 @@ function Known(props: { project: ListedProject; projects: ListedProject[]; piece
 							</Button>
 						</div>
 					)}
-					{stops.length > 0 && <Track stops={stops} at={at} go={go} />}
-					<div className={`memory-view ${chosen ? "with" : ""}`}>
-						<div className="memory-left">
-							<Legend pieces={shown} stands={stands} />
-							<Picture
-								pieces={shown}
-								stands={stands}
-								changed={changed}
-								chosen={chosen?.id}
-								choose={(id) => navigate(id === chosen?.id ? home : to(id))}
-							/>
-							<Section title="Pieces">
-								<Timetable pieces={shown} stands={stands} chosen={chosen?.id} to={to} />
-							</Section>
+					{stops.length > 0 && (
+						<div className="memory-when">
+							<Track stops={stops} at={at} go={go} />
+							<Changes changes={changes} first={at === 0} now={commit === null} pieces={byId} to={to} />
 						</div>
+					)}
+					<div className="memory-view">
+						{stands ? (
+							<>
+								<Legend pieces={shown} stands={stands} />
+								<Picture
+									pieces={shown}
+									stands={stands}
+									changed={changed}
+									chosen={chosen?.id}
+									choose={(id) => navigate(id === chosen?.id ? home : to(id))}
+								/>
+							</>
+						) : (
+							!now.error && <p className="quiet">Asking git what holds on this commit.</p>
+						)}
 						{pieceId && !chosen && !pieces.isFetching && (
 							<p className="quiet">That piece isn't in this project's memory.</p>
 						)}
+						<Section title="Find a piece">
+							<Timetable pieces={shown} stands={stands} chosen={chosen?.id} to={to} />
+						</Section>
 						{chosen && (
 							<Details
 								key={chosen.id}
@@ -321,6 +352,43 @@ function Known(props: { project: ListedProject; projects: ListedProject[]; piece
 				/>
 			)}
 		</Page>
+	);
+}
+
+/** What the commit on show did to what is known. Always as high, so that the picture under it stays where it is. */
+function Changes(props: {
+	changes: Change[] | undefined;
+	first: boolean;
+	now: boolean;
+	pieces: Map<Id, Piece>;
+	to: (id: Id) => string;
+}) {
+	const { changes, pieces } = props;
+	const known = (changes ?? []).filter(({ id }) => pieces.has(id));
+	const some = known.length > 4 ? known.slice(0, 3) : known;
+	return (
+		<ul className="memory-changes" aria-label="What this commit changed">
+			{some.map((change) => (
+				<li key={change.id}>
+					<Glyph state={change.now}>
+						<strong>{changeWord(change)}</strong>
+					</Glyph>
+					<Link to={props.to(change.id)}>{pieces.get(change.id)!.claim}</Link>
+				</li>
+			))}
+			{known.length > some.length && (
+				<li className="quiet">And {known.length - some.length} more, ringed in the picture</li>
+			)}
+			{known.length === 0 && (props.first || changes) && (
+				<li className="quiet">
+					{props.first
+						? "The first commit on this line. Move on to see what each one changed."
+						: props.now
+							? "Nothing is different since the last commit. Move back along the line to see how it came to this."
+							: "This commit changed nothing that is known."}
+				</li>
+			)}
+		</ul>
 	);
 }
 

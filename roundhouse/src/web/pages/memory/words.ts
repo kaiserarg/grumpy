@@ -1,5 +1,4 @@
 import type { Id, Kind, Piece, Stand, Stands, State, Tie } from "../../../shared/memory.ts";
-import type { State as Lamp } from "../../ui/index.tsx";
 
 /** In the order a person cares about them. */
 export const states: State[] = [
@@ -43,16 +42,6 @@ export const stateMeans: Record<State, string> = {
 	elsewhere: "Learned later, or on another branch.",
 	withdrawn: "Struck from the record.",
 };
-export const lamps: Record<State, Lamp> = {
-	check: "look",
-	shaken: "look",
-	holds: "go",
-	refuted: "halt",
-	undone: "idle",
-	replaced: "idle",
-	elsewhere: "idle",
-	withdrawn: "idle",
-};
 export const applies = (state: State) => state === "holds" || state === "check" || state === "shaken";
 
 export const kindWords: Record<Kind, string> = {
@@ -73,25 +62,27 @@ export const tieName = (tie: Pick<Tie, "path" | "symbol" | "lines">) =>
 export const byWhom = ({ by }: Pick<Piece, "by">) =>
 	by.trust === "outside" ? `${by.agent}, from outside` : by.agent;
 
+export type Change = { id: Id; now: State; before: State };
+/** What a commit did to a piece: "Learned", "Undone", "Back". */
+export function changeWord({ now, before }: Pick<Change, "now" | "before">): string {
+	if (now !== "holds") return stateWords[now];
+	return before === "elsewhere" ? "Learned" : before === "undone" ? "Back" : "Holds again";
+}
 /** What a step from one commit to the next did, in words: "2 learned, 1 to check". */
-export function stepWords(changes: { now: State; before: State }[]): string {
+export function stepWords(changes: Change[]): string {
 	const counts = new Map<string, number>();
-	for (const { now, before } of changes) {
-		const word =
-			now === "holds"
-				? before === "elsewhere"
-					? "learned"
-					: before === "undone"
-						? "back"
-						: "holds again"
-				: stateWords[now].toLowerCase();
+	for (const change of changes) {
+		const word = changeWord(change).toLowerCase();
 		counts.set(word, (counts.get(word) ?? 0) + 1);
 	}
 	return [...counts].map(([word, n]) => `${n} ${word}`).join(", ");
 }
-export function changesBetween(before: Stands, now: Stands) {
-	return Object.keys(now).flatMap((id) => {
-		const [was, is] = [standOf(before, id).state, now[id]!.state];
-		return was === is ? [] : [{ id, before: was, now: is }];
-	});
+/** What needs a look comes first. */
+export function changesBetween(before: Stands, now: Stands): Change[] {
+	return Object.keys(now)
+		.flatMap((id) => {
+			const [was, is] = [standOf(before, id).state, now[id]!.state];
+			return was === is ? [] : [{ id, before: was, now: is }];
+		})
+		.sort((a, b) => states.indexOf(a.now) - states.indexOf(b.now));
 }

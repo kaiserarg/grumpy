@@ -10,6 +10,8 @@ export type Stop = {
 	on: string | null;
 	/** What this step did to the memory, once it is known. */
 	did?: string;
+	/** Something can be relied on less since. */
+	doubt?: boolean;
 };
 
 /** The commits of a branch as stops on a line. Move along it, and the memory follows. */
@@ -37,11 +39,11 @@ export function Track(props: { stops: Stop[]; at: number; go: (at: number) => vo
 					{stops.map((stop, i) => (
 						<span
 							key={stop.commit ?? "now"}
-							className={`stop ${stop.did || i === last ? "big" : ""} ${i <= at ? "past" : ""}`}
+							className={`stop ${stop.did || i === last ? "big" : ""} ${i <= at ? "past" : ""} ${stop.doubt ? "doubt" : ""}`}
 							style={{ left: last ? `${(i / last) * 100}%` : 0 }}
 						/>
 					))}
-					<SliderThumb className="thumb" aria-valuetext={words} />
+					<SliderThumb className="thumb" aria-valuetext={here.did ? `${words}: ${here.did}` : words} />
 				</SliderTrack>
 			</Slider>
 			<IconButton label="One commit on" onPress={() => go(at + 1)} isDisabled={at === last}>

@@ -1,30 +1,48 @@
-// Where each piece stands in the picture. Files are the ground, side by side. A piece about a file stands on it, and
-// a piece that rests on others stands above them. It depends on what was ever learned and not on the commit that is
-// shown: moving along the history changes the lamps and never their places.
+// Where each piece stands in the picture. A file is a heading, what is known about it stands under it, and what rests
+// on a piece follows on its line. It depends on what was ever learned and not on the commit that is shown: moving
+// along the history changes the lamps and the words, never their places.
 import type { Id, Piece } from "../../../shared/memory.ts";
 
-export type Spot = { id: Id; x: number; y: number };
-export type Bay = { path: string; name: string; x: number; width: number; y: number };
-/** The part of a folder that is on one street. */
-export type Block = {
+/** The middle of its lamp, and the room for its words. */
+export type Spot = { id: Id; x: number; y: number; words: number; lines: number; lane: number };
+export type Head = {
+	key: string;
 	/** "" is the top folder, null is for pieces that aren't about a file. */
 	folder: string | null;
+	name: string;
 	x: number;
-	width: number;
-	/** The ground under it. */
 	y: number;
-	open: boolean;
-	bays: Bay[];
-	pieces: Id[];
+	width: number;
 };
-export type Plan = { blocks: Block[]; height: number; spots: Map<Id, Spot>; scale: number };
+/** A tie. `near`: it can be drawn as a line that turns no more than twice and passes no other piece. */
+export type Tie = { from: Id; to: Id; near: boolean; path: string };
+export type Plan = {
+	height: number;
+	/** Lamps only: too many pieces to read them all. */
+	dense: boolean;
+	heads: Head[];
+	files: Head[];
+	/** In the order they are read. */
+	spots: Map<Id, Spot>;
+	ties: Tie[];
+	/** The pieces of each file, by its key. */
+	members: Map<string, Id[]>;
+};
 
 /** More folders than this and they are joined under the folder above. */
 const FOLDERS = 24;
-/** Room under the ground for the names of files and folders. */
-const NAMES = 62;
-const GAP = 28;
-const LETTER = 6.4;
+/** What one lane can hold and still be read without getting lost. */
+const READABLE = 40;
+const LANE_GAP = 48;
+const HEAD = 48;
+const BLOCK_GAP = 26;
+/** A claim is not squeezed into less than this. */
+const COLUMN = 215;
+const CELL = 24;
+/** From the middle of a lamp to its words. */
+export const TO_WORDS = 18;
+export const LINE = 20;
+const LETTER = 6.8;
 
 const cut = (folder: string, depth: number) => folder.split("/").slice(0, depth).join("/");
 
@@ -36,158 +54,272 @@ export function foldersOf(paths: string[]): Map<string, string> {
 	return new Map([...own].map(([path, folder]) => [path, cut(folder, depth)]));
 }
 
-/** How many pieces lie under a piece, one on the other. A circle counts as the ground. */
-function levelsOf(pieces: Map<Id, Piece>): Map<Id, number> {
-	const levels = new Map<Id, number>();
-	const open = new Set<Id>();
-	const level = (id: Id): number => {
-		const known = levels.get(id);
-		if (known !== undefined) return known;
-		if (open.has(id) || open.size > 1000) return 0;
-		open.add(id);
-		const under = pieces.get(id)!.from.filter((from) => pieces.has(from));
-		const found = under.length === 0 ? 0 : 1 + Math.max(...under.map(level));
-		open.delete(id);
-		levels.set(id, found);
-		return found;
-	};
-	for (const id of pieces.keys()) level(id);
-	return levels;
-}
+type File = { path: string | null; folder: string | null; list: Piece[] };
 
-type Tower = { path: string; name: string; floors: Piece[][]; columns: number };
-
-export function layout(pieces: Piece[], width: number, isOpen: (folder: string | null) => boolean): Plan {
+export function layout(pieces: Piece[], width: number, everything = false): Plan {
 	const ordered = [...pieces].sort((a, b) => (a.on === b.on ? (a.id < b.id ? -1 : 1) : a.on < b.on ? -1 : 1));
 	const byId = new Map(ordered.map((piece) => [piece.id, piece]));
-	const levels = levelsOf(byId);
-	const scale = pieces.length <= 60 ? 1.45 : pieces.length <= 160 ? 1.2 : 1;
-	const [step, floor] = [Math.round(21 * scale), Math.round(28 * scale)];
-
-	/** A piece without a file stands where the first piece it rests on stands. */
-	const homes = new Map<Id, string | null>();
-	const home = (piece: Piece): string | null => {
-		const seen = new Set<Id>();
-		for (let at: Piece | undefined = piece; at && !seen.has(at.id); ) {
-			if (at.ties[0]) return at.ties[0].path;
-			seen.add(at.id);
-			at = at.from.map((id) => byId.get(id)).find((one) => one !== undefined);
+	const files = filesOf(ordered, byId);
+	const lanes = width >= 1000 ? 2 : 1;
+	const plan =
+		everything || pieces.length <= READABLE * lanes ? readable(files, width, lanes) : dense(files, width);
+	for (const { path, list } of files)
+		plan.members.set(
+			keyOf(path),
+			list.map(({ id }) => id),
+		);
+	const known = new Set(plan.ties.map(({ from, to }) => `${from} ${to}`));
+	for (const { id, from } of ordered) {
+		for (const premise of new Set(from)) {
+			const [a, b] = [plan.spots.get(premise), plan.spots.get(id)];
+			if (!a || !b || a === b || known.has(`${premise} ${id}`)) continue;
+			plan.ties.push({ from: premise, to: id, near: false, path: plan.dense ? curve(a, b) : aside(a, b) });
 		}
-		return null;
-	};
-	for (const piece of ordered) homes.set(piece.id, home(piece));
-	const folderOf = foldersOf([...new Set([...homes.values()].filter((path) => path !== null))]);
-
-	const folders = new Map<string | null, Map<string | null, Piece[]>>();
-	for (const piece of ordered) {
-		const path = homes.get(piece.id)!;
-		const folder = path === null ? null : folderOf.get(path)!;
-		const files = folders.get(folder) ?? new Map<string | null, Piece[]>();
-		folders.set(folder, files);
-		files.set(path, [...(files.get(path) ?? []), piece]);
 	}
-
-	const spots = new Map<Id, Spot>();
-	const blocks: Block[] = [];
-	type Placed = { block: Block; tower: Tower | null; x: number; width: number };
-	let street: Placed[] = [];
-	let [x, top] = [0, 0];
-
-	const endStreet = () => {
-		if (street.length === 0) return;
-		// Spread over the whole width, unless that would leave a few files far apart.
-		const spare = width - (x - GAP);
-		const more = Math.min(spare / street.length, 70);
-		let moved = 0;
-		const high = Math.max(1, ...street.map(({ tower }) => tower?.floors.length ?? 1));
-		const ground = top + high * floor + 8;
-		for (const { block, tower, x: at, width: wide } of street) {
-			const [left, room] = [at + moved, wide + more];
-			moved += more;
-			if (block.bays.length === 0 && block.width === 0) block.x = left;
-			block.width = left + room - block.x;
-			block.y = ground;
-			if (!tower) continue;
-			block.bays.push({ path: tower.path, name: tower.name, x: left, width: room, y: ground });
-			tower.floors.forEach((list, level) => {
-				const most = left + room - step / 2;
-				const near = (piece: Piece) => {
-					const under = piece.from
-						.flatMap((id) => spots.get(id) ?? [])
-						.filter((s) => s.x >= left && s.x <= most);
-					return under.length === 0 ? left : under.reduce((sum, spot) => sum + spot.x, 0) / under.length;
-				};
-				const wish = list.map((piece) => ({ piece, x: level === 0 ? left : near(piece) }));
-				wish.sort((a, b) => a.x - b.x);
-				let last = left - step / 2 + 2;
-				const xs = wish.map((one, i) => {
-					last = Math.min(Math.max(one.x, last + step), most - (wish.length - 1 - i) * step);
-					return last;
-				});
-				wish.forEach(({ piece }, i) => {
-					spots.set(piece.id, { id: piece.id, x: xs[i]!, y: ground - floor * (level + 0.5) - 1 });
-				});
-			});
-		}
-		top = ground + NAMES;
-		street = [];
-		x = 0;
-	};
-
-	const names = [...folders.keys()].sort((a, b) =>
-		a === null ? 1 : b === null ? -1 : a.localeCompare(b, "en"),
-	);
-	for (const folder of names) {
-		const files = [...folders.get(folder)!].sort(([a], [b]) => (a ?? "").localeCompare(b ?? "", "en"));
-		const open = isOpen(folder);
-		const title = folder === null ? "The whole project" : folder || "Top folder";
-		const towers = open ? files.map(([path, list]) => towerOf(path, folder, list, levels)) : [null];
-		const sizes = towers.map((tower) => {
-			const label = tower ? tower.name.length * LETTER + 10 : 150;
-			const least = towers.length === 1 ? title.length * 7.4 + 24 : 0;
-			return Math.min(width, Math.max(Math.min(label, 200), least, (tower?.columns ?? 0) * step + 6));
-		});
-		const whole = sizes.reduce((sum, size) => sum + size + 8, 0);
-		if (x + whole > width && whole <= width && x > width * 0.6) endStreet();
-		let block: Block | null = null;
-		towers.forEach((tower, i) => {
-			const size = sizes[i]!;
-			if (x + size > width + 1) {
-				endStreet();
-				block = null;
-			}
-			if (!block) {
-				const all = files.flatMap(([, list]) => list.map((piece) => piece.id));
-				block = { folder, x, width: 0, y: 0, open, bays: [], pieces: all };
-				blocks.push(block);
-			}
-			street.push({ block, tower, x, width: size });
-			x += size + 8;
-		});
-		x += GAP - 8;
-	}
-	endStreet();
-	return { blocks, height: top, spots, scale };
+	return plan;
 }
 
-/** On the ground side by side, and more than one high when there are many. What rests on something goes above. */
-function towerOf(path: string | null, folder: string | null, list: Piece[], levels: Map<Id, number>): Tower {
-	const ground = list.filter((piece) => levels.get(piece.id) === 0);
-	const high = ground.length <= 6 ? 1 : ground.length <= 24 ? 3 : 5;
-	const columns = Math.ceil(ground.length / high);
-	const floors: Piece[][] = [];
-	for (let i = 0; i < ground.length; i += columns) floors.push(ground.slice(i, i + columns));
-	const rest = list.filter((piece) => levels.get(piece.id)! > 0);
-	for (const level of [...new Set(rest.map((piece) => levels.get(piece.id)!))].sort((a, b) => a - b)) {
-		const same = rest.filter((piece) => levels.get(piece.id) === level);
-		// As high as what it rests on needs, also when that stands on another file.
-		while (floors.length < level) floors.push([]);
-		for (let i = 0; i < same.length; i += 8) floors.push(same.slice(i, i + 8));
+/** The file or folder that a piece is shown with. Without a file of its own, it is that of the first piece it rests on. */
+function homeOf(piece: Piece, byId: Map<Id, Piece>): string | null {
+	const seen = new Set<Id>();
+	for (let at: Piece | undefined = piece; at && !seen.has(at.id); ) {
+		if (at.ties[0]) return at.ties[0].path;
+		seen.add(at.id);
+		at = at.from.map((id) => byId.get(id)).find((one) => one !== undefined);
 	}
-	return {
-		path: path ?? "",
-		name: path === null ? "" : folder ? path.slice(folder.length + 1) : path,
-		floors,
-		columns: Math.max(...floors.map((one) => one.length)),
+	return null;
+}
+
+function filesOf(ordered: Piece[], byId: Map<Id, Piece>): File[] {
+	const lists = new Map<string | null, Piece[]>();
+	for (const piece of ordered) {
+		const path = homeOf(piece, byId);
+		const list = lists.get(path);
+		if (list) list.push(piece);
+		else lists.set(path, [piece]);
+	}
+	const folders = foldersOf([...lists.keys()].filter((path) => path !== null));
+	const name = (one: string | null) => one ?? "\uffff";
+	return [...lists]
+		.map(([path, list]) => ({ path, folder: path === null ? null : folders.get(path)!, list }))
+		.sort(
+			(a, b) =>
+				name(a.folder).localeCompare(name(b.folder), "en") || name(a.path).localeCompare(name(b.path), "en"),
+		);
+}
+
+/** How many pieces of the same file lie before a piece, one resting on the other. A circle counts as a start. */
+function depthsOf(list: Piece[]): Map<Id, number> {
+	const mine = new Map(list.map((piece) => [piece.id, piece]));
+	const depths = new Map<Id, number>();
+	const open = new Set<Id>();
+	const depth = (id: Id): number => {
+		const known = depths.get(id);
+		if (known !== undefined) return known;
+		if (open.has(id) || open.size > 1000) return -1;
+		open.add(id);
+		const under = mine.get(id)!.from.filter((from) => mine.has(from));
+		const found = 1 + Math.max(-1, ...under.map(depth));
+		open.delete(id);
+		depths.set(id, found);
+		return found;
 	};
+	for (const id of mine.keys()) depth(id);
+	return depths;
+}
+
+/** No path is a space alone, so this can't be mistaken for a file. */
+const keyOf = (path: string | null) => path ?? " ";
+const named = ({ path, folder }: File) =>
+	path === null ? "" : folder ? path.slice(folder.length + 1) : path;
+
+/** Every claim in words. Files share the lanes; a long chain of reasons gets the whole width. */
+function readable(files: File[], width: number, lanes: number): Plan {
+	const lane = (width - LANE_GAP * (lanes - 1)) / lanes;
+	const ends = Array.from({ length: lanes }, () => 0);
+	const plan: Plan = {
+		height: 0,
+		dense: false,
+		heads: [],
+		files: [],
+		spots: new Map(),
+		ties: [],
+		members: new Map(),
+	};
+	for (const file of files) {
+		const depths = depthsOf(file.list);
+		const deep = 1 + Math.max(...depths.values());
+		const across = deep * COLUMN <= width;
+		const whole = across && deep * COLUMN > lane;
+		const at = whole ? 0 : ends.indexOf(Math.min(...ends));
+		const top = whole ? Math.max(...ends) : ends[at]!;
+		const [x, wide] = [at * (lane + LANE_GAP), whole ? width : lane];
+		plan.heads.push({
+			key: keyOf(file.path),
+			folder: file.folder,
+			name: named(file),
+			x,
+			y: top,
+			width: wide,
+		});
+		const end = block(plan, file.list, depths, {
+			x,
+			y: top + HEAD,
+			width: wide,
+			deep,
+			across,
+			lane: at * (lane + LANE_GAP),
+		});
+		if (whole) ends.fill(end + BLOCK_GAP);
+		else ends[at] = end + BLOCK_GAP;
+	}
+	plan.height = Math.max(0, Math.max(...ends) - BLOCK_GAP);
+	return plan;
+}
+
+function block(
+	plan: Plan,
+	list: Piece[],
+	depths: Map<Id, number>,
+	room: { x: number; y: number; width: number; deep: number; across: boolean; lane: number },
+): number {
+	const { across, deep } = room;
+	const step = across ? room.width / deep : Math.min(24, (room.width - COLUMN) / Math.max(1, deep - 1));
+	const before = (piece: Piece) =>
+		piece.from.filter((id) => (depths.get(id) ?? Number.POSITIVE_INFINITY) < depths.get(piece.id)!);
+	const after = new Map<Id, Piece[]>();
+	const starts: Piece[] = [];
+	const leads = new Set<Id>();
+	for (const piece of list) {
+		for (const id of before(piece)) leads.add(id);
+		const parent = before(piece).find((id) => depths.get(id) === depths.get(piece.id)! - 1);
+		if (parent) after.set(parent, [...(after.get(parent) ?? []), piece]);
+		else starts.push(piece);
+	}
+
+	const rows: Piece[][] = [];
+	// What follows a piece stands beside it, or below it where there is no room beside it. A stack and not a
+	// recursion, because a chain can be long.
+	const todo = starts.map((piece) => ({ piece, beside: false })).reverse();
+	for (let next = todo.pop(); next; next = todo.pop()) {
+		const { piece, beside } = next;
+		if (beside) rows.at(-1)!.push(piece);
+		else rows.push([piece]);
+		const follow = (after.get(piece.id) ?? []).map((one, i) => ({ piece: one, beside: across && i === 0 }));
+		todo.push(...follow.reverse());
+	}
+
+	const right = room.x + room.width;
+	const rowOf = new Map<Id, number>();
+	let y = room.y;
+	rows.forEach((row, i) => {
+		const spots = row.map((piece): Spot => {
+			const x = room.x + 10 + depths.get(piece.id)! * step;
+			const edge = across && leads.has(piece.id) ? x + step - 38 : right;
+			const words = Math.min(620, edge - x - TO_WORDS);
+			// Room for the longest word about its state too, so that nothing moves when the state does.
+			// A narrow column wastes more at the ends of its lines.
+			const wide = (piece.claim.length + 11) * LETTER + (words < 300 ? 24 : 0);
+			const lines = Math.min(6, Math.ceil(wide / words));
+			return { id: piece.id, x, y, words, lines, lane: room.lane };
+		});
+		for (const spot of spots) {
+			plan.spots.set(spot.id, spot);
+			rowOf.set(spot.id, i);
+		}
+		y += Math.max(...spots.map(({ lines }) => lines)) * LINE + 14;
+	});
+
+	for (const piece of list) {
+		for (const id of new Set(before(piece))) {
+			const [a, b] = [plan.spots.get(id)!, plan.spots.get(piece.id)!];
+			const [from, to] = [rowOf.get(id)!, rowOf.get(piece.id)!];
+			const own = after.get(id)?.includes(piece);
+			const between = rows.slice(Math.min(from, to) + 1, Math.max(from, to));
+			const free = !between.flat().some((one) => depths.get(one.id)! >= depths.get(piece.id)!);
+			const near = own || (across && free && depths.get(id) === depths.get(piece.id)! - 1);
+			if (near) plan.ties.push({ from: id, to: piece.id, near, path: line(a, b, across ? b.x - 22 : a.x) });
+		}
+	}
+	return y - 14;
+}
+
+/** Lamps only, file by file, in lanes that are read like the columns of a newspaper. */
+function dense(files: File[], width: number): Plan {
+	const lanes = Math.max(1, Math.min(4, Math.floor(width / 340)));
+	const lane = (width - LANE_GAP * (lanes - 1)) / lanes;
+	const names = Math.min(150, lane * 0.4);
+	const fit = Math.floor((lane - names) / CELL);
+	const high = (file: File) => Math.ceil(file.list.length / fit) * CELL + 6;
+	const total = files.reduce(
+		(sum, file, i) => sum + high(file) + (file.folder === files[i - 1]?.folder ? 0 : 50),
+		0,
+	);
+	const plan: Plan = {
+		height: 0,
+		dense: true,
+		heads: [],
+		files: [],
+		spots: new Map(),
+		ties: [],
+		members: new Map(),
+	};
+	let [at, y] = [0, 0];
+	let last: string | null | undefined;
+	for (const file of files) {
+		if (y > 0 && y + high(file) / 2 > total / lanes && at < lanes - 1) {
+			at++;
+			y = 0;
+			last = undefined;
+		}
+		const x = at * (lane + LANE_GAP);
+		if (file.folder !== last) {
+			if (y > 0) y += 16;
+			plan.heads.push({ key: `${file.folder} ${at}`, folder: file.folder, name: "", x, y, width: lane });
+			y += 34;
+			last = file.folder;
+		}
+		plan.files.push({
+			key: keyOf(file.path),
+			folder: file.folder,
+			name: named(file),
+			x,
+			y,
+			width: names - 8,
+		});
+		const depths = depthsOf(file.list);
+		const list = [...file.list].sort((a, b) => depths.get(a.id)! - depths.get(b.id)!);
+		list.forEach((piece, i) => {
+			const spot = { x: x + names + ((i % fit) + 0.5) * CELL, y: y + (Math.floor(i / fit) + 0.5) * CELL };
+			plan.spots.set(piece.id, { id: piece.id, ...spot, words: 0, lines: 1, lane: x });
+		});
+		y += high(file);
+		plan.height = Math.max(plan.height, y);
+	}
+	return plan;
+}
+
+/** Along to `turn`, up or down there, and on. */
+function line(a: Spot, b: Spot, turn: number) {
+	if (a.y === b.y) return `M${a.x} ${a.y}H${b.x}`;
+	const down = Math.sign(b.y - a.y);
+	const r = Math.min(8, Math.abs(b.y - a.y) / 2);
+	const start = turn > a.x ? `H${turn - r}Q${turn} ${a.y} ${turn} ${a.y + down * r}` : "";
+	return `M${a.x} ${a.y}${start}V${b.y - down * r}Q${turn} ${b.y} ${turn + r} ${b.y}H${b.x}`;
+}
+/** To another file: over its own row, up or down in the margin of the lane, and in from above. There are no words
+ * there to cross, and it can't be taken for the line of a piece that it passes. */
+function aside(a: Spot, b: Spot) {
+	const [margin, from, to] = [b.lane - 9, a.y - 16, b.y - 16];
+	const down = Math.sign(to - from);
+	const out = Math.sign(margin - a.x);
+	const r = Math.min(8, Math.abs(to - from) / 2);
+	const along = `H${margin - out * r}Q${margin} ${from} ${margin} ${from + down * r}V${to - down * r}Q${margin} ${to} ${margin + r} ${to}`;
+	return `M${a.x} ${a.y}V${from}${down ? along : ""}H${b.x}V${b.y}`;
+}
+/** Between lamps there is room for a bow. It passes over the lamps of its own row. */
+function curve(a: Spot, b: Spot) {
+	if (a.y === b.y) return `M${a.x} ${a.y}Q${(a.x + b.x) / 2} ${a.y - 26} ${b.x} ${b.y}`;
+	const middle = (a.y + b.y) / 2;
+	return `M${a.x} ${a.y}C${a.x} ${middle} ${b.x} ${middle} ${b.x} ${b.y}`;
 }

@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import type { Kind, Piece, Stands, State } from "../../../shared/memory.ts";
 import { ago } from "../../lib/words.ts";
-import { Button, Field, Lamp, Select } from "../../ui/index.tsx";
-import { applies, byWhom, kindWords, lamps, standOf, states, stateWords, tieName } from "./words.ts";
+import { Button, Field, Select } from "../../ui/index.tsx";
+import { Glyph } from "./Picture.tsx";
+import { applies, byWhom, kindWords, standOf, states, stateWords, tieName } from "./words.ts";
 
 type Which = "here" | "all" | State;
 const SOME = 100;
@@ -93,7 +94,7 @@ export function Timetable(props: {
 							{found.slice(0, all ? undefined : SOME).map(({ piece, stand }) => (
 								<tr key={piece.id} className={piece.id === props.chosen ? "chosen" : ""}>
 									<td>
-										<Lamp state={lamps[stand.state]}>{stateWords[stand.state]}</Lamp>
+										<Glyph state={stand.state}>{stateWords[stand.state]}</Glyph>
 									</td>
 									<td>
 										<Link to={props.to(piece.id)}>{piece.claim}</Link>
