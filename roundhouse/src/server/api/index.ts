@@ -9,9 +9,11 @@ import { engineRoutes } from "./engines.ts";
 import { events } from "./events.ts";
 import { files } from "./files.ts";
 import { logRoutes } from "./logs.ts";
+import { memoryRoutes } from "./memory.ts";
 import { modelRoutes } from "./models.ts";
 import { quotaRoutes } from "./quotas.ts";
 import { routing } from "./routing.ts";
+import { usageRoutes } from "./usage.ts";
 
 export const api = (hub: Hub) =>
 	new Hono()
@@ -21,7 +23,9 @@ export const api = (hub: Hub) =>
 		.route("/files", files(hub))
 		.route("/apps", appRoutes(hub))
 		.route("/routing", routing(hub))
+		.route("/memory", memoryRoutes(hub))
 		.route("/quotas", quotaRoutes(hub))
+		.route("/usage", usageRoutes(hub))
 		.route("/approvals", approvals(hub))
 		.route("/logs", logRoutes(hub))
 		.route("/board", boardRoutes(hub))

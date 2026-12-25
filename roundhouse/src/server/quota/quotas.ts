@@ -286,6 +286,7 @@ function state(hub: Hub, row: QuotaRow): QuotaState {
 	return {
 		id: row.id,
 		label: row.label || `${amountOf(row.unit, row.amount)} ${each(row.span)}`,
+		named: row.label !== "",
 		scope,
 		about,
 		unit: row.unit,

@@ -6,6 +6,7 @@ import type { Hub } from "../../src/server/hub.ts";
 import { addKnown } from "../../src/server/providers/health.ts";
 import { editModel, saveModel } from "../../src/server/providers/models.ts";
 import { conversations } from "./seed-chat.ts";
+import { usage } from "./seed-usage.ts";
 
 /** What the browser tests and screenshots start with. Add to it for your page; keep what is there. */
 export function seed(hub: Hub) {
@@ -45,6 +46,7 @@ export function seed(hub: Hub) {
 	hub.db.run("UPDATE apps SET used_at = ? WHERE id = ?", hub.now().toISOString(), notes.app.id);
 	seedModels(hub, model);
 	seedLocal(hub);
+	usage(hub);
 }
 
 /** Providers in every state, a long list with most of it off, and some answers to take speeds from. */
