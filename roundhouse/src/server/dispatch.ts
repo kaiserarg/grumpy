@@ -1,4 +1,5 @@
 import type { Decision, ErrorCode, Mode, RunEvent, RunRequest, Usage } from "../shared/llm.ts";
+import { type Loan, localModels } from "./engines/index.ts";
 import type { Hub } from "./hub.ts";
 import { ProviderError } from "./providers/adapter.ts";
 import { models, target } from "./providers/models.ts";
@@ -48,7 +49,8 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 	const signal = request.signal ? AbortSignal.any([request.signal, hub.closing]) : hub.closing;
 	for (const [index, { model: id }] of usable.entries()) {
 		const model = all.get(id)!;
-		const started = performance.now();
+		let started = performance.now();
+		let loan: Loan | undefined;
 		let firstMs: number | null = null;
 		let wrote = false;
 		const finish = (status: "ok" | "error" | "stopped", usage: Usage, error?: string) =>
@@ -64,6 +66,15 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 			});
 		try {
 			const to = target(hub, model);
+			if (model.provider === "engine") {
+				const local = localModels(hub);
+				const why = local.wait(model.name);
+				if (why) yield { type: "waiting", model: id, why };
+				loan = await local.borrow(model.name, signal);
+				Object.assign(to, { baseUrl: `${loan.url}/v1`, key: loan.key });
+				// Loading happens once; the ledger's times are about the model.
+				started = performance.now();
+			}
 			for await (const event of hub.adapters[to.protocol].stream(to, { ...request, signal })) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);
@@ -98,6 +109,8 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				retryAt: problem.retryAt?.toISOString(),
 			};
 			return;
+		} finally {
+			loan?.release();
 		}
 	}
 }
