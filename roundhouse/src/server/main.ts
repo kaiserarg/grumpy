@@ -2,6 +2,7 @@ import { createInterface } from "node:readline/promises";
 import { serve } from "@hono/node-server";
 import { app } from "./app.ts";
 import { applyRestore } from "./backup.ts";
+import { startEngines } from "./engines/follow.ts";
 import { signInPath } from "./guard.ts";
 import { homeFolder, openHub } from "./hub.ts";
 import { startProviders } from "./providers/health.ts";
@@ -26,7 +27,8 @@ if (restored)
 const hub = openHub();
 startProviders(hub);
 const server = serve({ fetch: app(hub).fetch, port, hostname: "127.0.0.1" }, () => {
-	settleHolds(hub);
+	settleHolds(hub); // once we have the port, no other hub is using this database
+	void startEngines(hub).catch((error) => console.error(error)); // the same: it stops builds left behind
 	const link = `${developing ?? `http://127.0.0.1:${port}`}${signInPath(hub)}`;
 	const opened = !developing && openBrowser(link);
 	console.log(

@@ -89,13 +89,22 @@ function changePart(part: Part, by: (text: string) => string): Part {
 	return part;
 }
 
+/** Every text in an app's own request. Not pictures, files and signatures: long, and never a key. */
+function lookThrough(value: unknown, look: (text: string) => void) {
+	if (typeof value === "string") {
+		if (!value.startsWith("data:")) look(value);
+	} else if (value && typeof value === "object")
+		for (const [key, one] of Object.entries(value))
+			if (!["data", "file_data", "signature", "encrypted_content"].includes(key)) lookThrough(one, look);
+}
+
 export class Redaction {
 	/** What the provider gets. */
 	readonly messages: Message[];
 	readonly kinds: string[];
 	#secrets = new Map<string, string>(); // marker → secret
 
-	constructor(salt: string, messages: Message[]) {
+	constructor(salt: string, messages: Message[], alsoIn?: unknown) {
 		const markers = new Map<string, string>(); // secret → marker
 		const kinds = new Set<string>();
 		const look = (text: string) => {
@@ -109,6 +118,7 @@ export class Redaction {
 			return text;
 		};
 		for (const message of messages) for (const part of message.content) changePart(part, look);
+		lookThrough(alsoIn, look);
 		this.kinds = [...kinds];
 		if (!markers.size) {
 			this.messages = messages;
@@ -198,12 +208,16 @@ export function secretsMode(hub: Hub, project?: string): SecretsMode {
 }
 
 /** What a cloud model may see of this request. Null when nobody wants it looked at. */
-export function redact(hub: Hub, request: Pick<RunRequest, "messages" | "who">): Redaction | null {
+export function redact(hub: Hub, request: Pick<RunRequest, "messages" | "who" | "raw">): Redaction | null {
 	if (secretsMode(hub, request.who.project) === "off") return null;
 	let salt = hub.db.setting("secrets_salt", "");
 	if (!salt) {
 		salt = token();
 		hub.db.set("secrets_salt", salt);
 	}
-	return new Redaction(salt, request.messages);
+	return new Redaction(salt, request.messages, request.raw?.body);
 }
+
+/** Whether something in this request has to be replaced before it goes to a cloud model. */
+export const hides = (hub: Hub, request: RunRequest) =>
+	secretsMode(hub, request.who.project) === "replace" && !!redact(hub, request)?.count;

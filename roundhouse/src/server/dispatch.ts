@@ -103,6 +103,10 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 		});
 		try {
 			const to = target(hub, model);
+			const adapter = hub.adapters[to.protocol];
+			// Only to the model it was written for: another one would refuse what is meant for this one.
+			let raw =
+				request.raw && id === request.model && adapter.takes?.(to, request.raw) ? request.raw : undefined;
 			// Apps ask for more than some models can write, and providers refuse that.
 			const maxOutput =
 				request.maxOutput && Math.min(request.maxOutput, model.maxOutput ?? request.maxOutput);
@@ -113,11 +117,20 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				guard ??= redact(hub, request);
 				if (guard?.count) {
 					replaced = secretsMode(hub, request.who.project) === "replace";
-					if (replaced) messages = guard.messages;
 					if (first) yield { type: "secrets", count: guard.count, kinds: guard.kinds, kept: replaced };
+					if (replaced) {
+						// As the app sent it, the secrets are still in it.
+						if (raw?.cant)
+							throw new ProviderError(
+								"bad_request",
+								`There is a key or a password in this (${guard.kinds.join(", ")}). It can only be replaced in a request that the hub can translate, and this one it can't: ${raw.cant}`,
+							);
+						raw = undefined;
+						messages = guard.messages;
+					}
 				}
 			}
-			const stream = hub.adapters[to.protocol].stream(to, { ...request, messages, maxOutput, signal });
+			const stream = adapter.stream(to, { ...request, messages, raw, maxOutput, signal });
 			for await (const event of guard && replaced ? guard.answer(stream) : stream) {
 				if (event.type === "limits") {
 					reported(hub, model.provider, id, event.limits);
@@ -147,7 +160,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				}
 				wrote = true;
 				if (event.type === "text" || event.type === "thinking") written += event.text.length;
-				else written += JSON.stringify(event.args ?? null).length;
+				else if (event.type === "tool_call") written += JSON.stringify(event.args ?? null).length;
 				yield event;
 			}
 			throw new ProviderError("unknown", "The answer stopped before it was finished.");
@@ -172,6 +185,7 @@ export async function* dispatch(hub: Hub, request: RunRequest): AsyncGenerator<R
 				code: problem.code,
 				message: problem.message,
 				retryAt: problem.retryAt?.toISOString(),
+				raw: problem.raw,
 			};
 			return;
 		} finally {

@@ -1,7 +1,15 @@
 // OpenAI's Responses API, without its memory: nothing is stored there, and the whole conversation goes along each time.
 import type { Message, Part, Stop, Usage } from "../../shared/llm.ts";
 import { type AdapterEvent, type Call, ProviderError, type Target } from "./adapter.ts";
-import { guessUsage, readArgs, soften, strict, writeArgs } from "./calls.ts";
+import {
+	guessUsage,
+	type ResponsesUsage,
+	readArgs,
+	responsesUsage,
+	soften,
+	strict,
+	writeArgs,
+} from "./calls.ts";
 import { address, type Caller, parse } from "./wire.ts";
 
 type Item = Record<string, unknown> & {
@@ -22,11 +30,7 @@ type Event = {
 	response?: {
 		error?: unknown;
 		incomplete_details?: { reason?: string } | null;
-		usage?: {
-			input_tokens?: number;
-			output_tokens?: number;
-			input_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
-		} | null;
+		usage?: ResponsesUsage | null;
 	};
 };
 
@@ -85,16 +89,7 @@ export async function* responses(caller: Caller, target: Target, call: Call): As
 			case "response.completed":
 			case "response.incomplete": {
 				const counted = event.response?.usage;
-				if (counted) {
-					const cacheRead = counted.input_tokens_details?.cached_tokens ?? 0;
-					const cacheWrite = counted.input_tokens_details?.cache_write_tokens ?? 0;
-					usage = {
-						input: Math.max(0, (counted.input_tokens ?? 0) - cacheRead - cacheWrite),
-						output: counted.output_tokens ?? 0,
-						cacheRead,
-						cacheWrite,
-					};
-				}
+				if (counted) usage = responsesUsage(counted);
 				const why = event.response?.incomplete_details?.reason;
 				stop =
 					refused || why === "content_filter"

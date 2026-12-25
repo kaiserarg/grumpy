@@ -11,6 +11,7 @@ import {
 	TextField as AriaTextField,
 	type TextFieldProps as AriaTextFieldProps,
 	UNSTABLE_Toast as AriaToast,
+	UNSTABLE_ToastContent as AriaToastContent,
 	FieldError,
 	Heading,
 	Input,
@@ -354,7 +355,9 @@ export function Toasts() {
 		<ToastRegion queue={queue} className="toasts">
 			{({ toast }) => (
 				<AriaToast toast={toast} className="toast">
-					<span>{toast.content.text}</span>
+					<AriaToastContent>
+						<Text slot="title">{toast.content.text}</Text>
+					</AriaToastContent>
 					{toast.content.action && (
 						<Button
 							small

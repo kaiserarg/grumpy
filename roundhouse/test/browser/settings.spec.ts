@@ -2,7 +2,7 @@ import { expect, sound, test } from "./base.ts";
 
 for (const colorScheme of ["light", "dark"] as const)
 	for (const width of [1440, 390])
-		for (const path of ["welcome", "settings/general", "settings/agents", "settings/data"])
+		for (const path of ["welcome", "settings/general", "settings/agents", "settings/apps", "settings/data"])
 			test(`${path}, ${width} wide, ${colorScheme}`, async ({ page }) => {
 				await page.emulateMedia({ colorScheme });
 				await page.setViewportSize({ width, height: 900 });

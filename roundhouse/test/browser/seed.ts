@@ -1,3 +1,4 @@
+import { addApp } from "../../src/server/gateway/keys.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { addKnown } from "../../src/server/providers/health.ts";
 import { editModel, saveModel } from "../../src/server/providers/models.ts";
@@ -44,6 +45,9 @@ export function seed(hub: Hub) {
 		);
 	project("shop", "Shop");
 	project("atlas", "Atlas");
+	addApp(hub, { name: "Claude Code", mode: null, private: false, limit: { amount: 5, span: "day" } });
+	const notes = addApp(hub, { name: "Notes", mode: "thrifty", private: true, limit: null });
+	hub.db.run("UPDATE apps SET used_at = ? WHERE id = ?", hub.now().toISOString(), notes.app.id);
 	seedModels(hub, model);
 }
 
