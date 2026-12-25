@@ -36,6 +36,9 @@ How the harder cases are decided:
 - **A confirmation clears `shaken`** when it was made after the premise fell. Until something else falls, the piece stands on its own.
 - **`outside` pieces and events** never replace, refute, confirm or withdraw what a person or an agent wrote.
 - **A shallow clone** can't answer for commits before its edge. Untied pieces from there are in `check`, not `elsewhere`.
+- **A partial clone** is read without asking the remote for the log. Code that isn't there, and can't be fetched, never makes a piece `holds`.
+- **Clocks** differ between machines. Whoever writes about a piece knows what was said about it before, so the new event's time is at least a millisecond later than all of that, even if another machine wrote it with a clock a year ahead.
+- **Before the first commit** there is no commit to name, so an untied piece from then counts everywhere. The same goes for one written on an orphan branch before its first commit.
 
 What follows from this:
 

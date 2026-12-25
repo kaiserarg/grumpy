@@ -10,6 +10,8 @@ type RunOptions = { input?: string | Buffer; cwd?: string; env?: Record<string, 
 export class GitError extends Error {
 	readonly code: number | string;
 	readonly stderr: string;
+	/** A partial clone lacks an object, and the remote that has it can't be asked. */
+	readonly isAway: boolean;
 	constructor(args: string[], code: number | string, stderr: string) {
 		const said = stderr.replace(/:\/\/[^/@\s]+@/g, "://").trim();
 		const command = args.find((arg, i) => !arg.startsWith("-") && args[i - 1] !== "-c") ?? "";
@@ -17,6 +19,7 @@ export class GitError extends Error {
 		this.name = "GitError";
 		this.code = code;
 		this.stderr = said;
+		this.isAway = /from promisor remote/.test(said);
 	}
 }
 
@@ -94,7 +97,13 @@ export class Git {
 		if (major < 2 || (major === 2 && minor < 36)) {
 			throw new Error(`Crosstie needs git 2.36 or newer. This is ${version.trim()}.`);
 		}
-		return new Git(await ask("--show-toplevel"), await ask("--git-common-dir"));
+		const top = await ask("--show-toplevel").catch((error: Error) => {
+			if (!/must be run in a work tree/.test(error.message)) throw error;
+			throw new Error(
+				"There are no files here, only git's own. Go to a folder where a branch is checked out.",
+			);
+		});
+		return new Git(top, await ask("--git-common-dir"));
 	}
 
 	/** Runs git and gives what it printed. Rejects with a GitError when it fails. */
@@ -119,7 +128,11 @@ export class Git {
 	}
 }
 
+/** How long to leave a remote alone that didn't answer. */
+const ALONE = 60_000;
+
 type Question = {
+	name: string;
 	contents: boolean;
 	resolve: (found: Found | Read | null) => void;
 	reject: (error: Error) => void;
@@ -135,6 +148,8 @@ class Lookup {
 	/** The object whose content is on its way. */
 	#found: Found | null = null;
 	#closed = false;
+	/** Until then we don't try the remote of a partial clone. */
+	#alone = 0;
 
 	constructor(cwd: string) {
 		this.#cwd = cwd;
@@ -147,13 +162,15 @@ class Lookup {
 		return new Promise((resolve, reject) => {
 			const child = this.#child ?? this.#start();
 			if (this.#waiting.length === 0) this.#hold(child, true);
-			this.#waiting.push({ contents: command === "contents", resolve, reject });
+			this.#waiting.push({ name, contents: command === "contents", resolve, reject });
 			child.stdin.write(`${command} ${name}\n`);
 		});
 	}
 
 	#start() {
-		const child = spawn("git", ["cat-file", "--batch-command"], { cwd: this.#cwd, env: environment() });
+		// No protocol is allowed, so git gives up at once instead of trying the remote for each object.
+		const env = environment(Date.now() < this.#alone ? { GIT_ALLOW_PROTOCOL: "none" } : {});
+		const child = spawn("git", ["cat-file", "--batch-command"], { cwd: this.#cwd, env });
 		this.#child = child;
 		let stderr = "";
 		child.stderr.on("data", (data) => {
@@ -164,7 +181,18 @@ class Lookup {
 		const ended = (code: number | string) => {
 			if (this.#child !== child) return;
 			this.#child = null;
-			this.#fail(new GitError(["cat-file"], code, stderr));
+			const error = new GitError(["cat-file"], code, stderr);
+			const waiting = this.#waiting;
+			if (!error.isAway || waiting.length === 0) return this.#fail(error);
+			// The first question was about something we can't get. That is no answer to the others.
+			this.#waiting = [];
+			this.#keep(Buffer.alloc(0));
+			this.#found = null;
+			this.#alone = Date.now() + ALONE;
+			waiting.shift()!.resolve(null);
+			for (const { contents, name, resolve, reject } of waiting) {
+				this.ask(contents ? "contents" : "info", name).then(resolve, reject);
+			}
 		};
 		child.on("error", (error: NodeJS.ErrnoException) => ended(error.code ?? "error"));
 		child.on("close", (code, signal) => ended(code ?? signal ?? "stopped"));

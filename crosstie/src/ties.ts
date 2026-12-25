@@ -91,6 +91,8 @@ export function openTies(where: string | Git): Ties {
 	const trees = new Map<string, Map<string, string>>();
 	const changes = new Map<string, Changes>();
 	let held = 0;
+	/** Blobs that git couldn't give: a partial clone may have them later. */
+	let unread = 0;
 
 	const kept = <T>(map: Map<string, T>, key: string, value: T, most: number) => {
 		map.set(key, value);
@@ -111,7 +113,10 @@ export function openTies(where: string | Git): Ties {
 		if (busy) return busy;
 		const read = async () => {
 			const content = data?.get(id) ?? (id.startsWith("disk:") ? undefined : (await git.read(id))?.data);
-			if (!content) return null;
+			if (!content) {
+				unread++;
+				return null;
+			}
 			const made = new Code(path, content);
 			codes.set(key, made);
 			held += made.size;
@@ -438,6 +443,7 @@ export function openTies(where: string | Git): Ties {
 		const byName = new Map<string, string[]>();
 		for (const i of lost) {
 			const { tie, from } = items[i]!;
+			const before = unread;
 			const change = from ? past.get(from) : undefined;
 			const committed = followed.get(tie.path) ?? change?.renamed.get(tie.path) ?? tie.path;
 			const path = now.renamed.get(committed) ?? committed;
@@ -468,7 +474,7 @@ export function openTies(where: string | Git): Ties {
 			if (!out[i] && !now.id(tie.path)) out[i] = await rewritten(git, now, tie, places);
 			out[i] ??= { state: "gone" };
 			const key = change && keyOf(items[i]!);
-			if (key && settled(items[i]!, out[i]!)) onShelf(git).set(key, out[i]);
+			if (key && unread === before && settled(items[i]!, out[i]!)) onShelf(git).set(key, out[i]);
 		}
 		shelf?.flush();
 		return out as Checked[];
@@ -484,6 +490,9 @@ export function openTies(where: string | Git): Ties {
 		const { path, symbol, lines } = asked;
 		if (symbol && lines)
 			throw new TieError(`Tie to ${path}#${symbol} or to ${path}:${lines.join("-")}, not to both.`);
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: they are what we look for
+		if (/[\u0000-\u001f\u007f]/.test(path))
+			throw new TieError(`${JSON.stringify(path)} has a control character in its name. Those aren't kept.`);
 		if (!inside(path))
 			throw new TieError(`"${path}" is not a file in this repository. Give a path from its top folder.`);
 		const id = now.id(path);
@@ -494,6 +503,11 @@ export function openTies(where: string | Git): Ties {
 				.run(["check-ignore", "--", `./${path}`], { env: { GIT_LITERAL_PATHSPECS: "0" } })
 				.catch((error: GitError) => {
 					if (error instanceof GitError && error.code === 1) return "";
+					const module = /is in submodule '(.+)'/.exec(error.message)?.[1];
+					if (module) {
+						const why = `${module} is another repository, with a memory of its own`;
+						throw new TieError(`${why}. Tie to a file in this one.`);
+					}
 					throw error;
 				});
 			if (ignored)
@@ -573,6 +587,8 @@ export function openTies(where: string | Git): Ties {
 			const known = recalled(git, blob, key);
 			if (known !== undefined) return known !== null;
 			let spot = await look(git, blob, tie.path, tie, tie.hash);
+			// A partial clone may lack it for now. That is no answer to keep.
+			if (!spot && !(await code(git, blob, tie.path))) return false;
 			if (!isAt(tie, spot) && tie.symbol && !tie.signature) {
 				const file = await code(git, blob, tie.path);
 				const name = tie.symbol.split(".").at(-1)!;
