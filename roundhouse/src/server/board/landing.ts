@@ -1,9 +1,9 @@
 // The way onto the target branch: one at a time per project. Merge, check the merged result, then move the branch.
 import { join } from "node:path";
-import { open } from "crosstie";
 import type { Landing } from "../../shared/board.ts";
 import { run } from "../agents/sandbox.ts";
 import type { Hub } from "../hub.ts";
+import { memoryOf } from "../memory/memories.ts";
 import { contains, git, sha } from "./git.ts";
 import { commandsOf, type LandingRow, noteProject, projectBy, taskRow, trialOf } from "./store.ts";
 import { headOf, type Line, line, mergeIn, openTree, publish, resetTree, treePath } from "./worktrees.ts";
@@ -160,7 +160,7 @@ export async function land(hub: Hub, id: number, signal: AbortSignal): Promise<O
 				continue;
 			}
 			noteProject(hub, project.id, moved === "moved" ? null : moved.waits);
-			await remember(hub, project.path, now.tip, merged, task && String(task.number));
+			await remember(hub, project, now.tip, merged, task && String(task.number));
 			return finish(
 				{ state: "landed", sha: merged },
 				{ ...about, note: moved === "moved" ? undefined : moved.waits },
@@ -216,19 +216,23 @@ export async function settle(
 }
 
 /** Crosstie hears which commits became which, so what was learned on the branch holds on the target. */
-async function remember(hub: Hub, path: string, from: string, to: string, task: string | null) {
+async function remember(
+	hub: Hub,
+	project: { id: string; name: string; path: string },
+	from: string,
+	to: string,
+	task: string | null,
+) {
 	try {
-		const commits = (await git(["rev-list", "--max-count=500", `${from}..${to}`], { in: path })).split("\n");
-		const memory = await open(path);
-		try {
-			await memory.landed(
-				commits.filter((commit) => commit && commit !== to),
-				to,
-				{ agent: "board", trust: "agent", task: task ?? undefined },
-			);
-		} finally {
-			memory.close();
-		}
+		const commits = (
+			await git(["rev-list", "--max-count=500", `${from}..${to}`], { in: project.path })
+		).split("\n");
+		const memory = await memoryOf(hub, project);
+		await memory.landed(
+			commits.filter((commit) => commit && commit !== to),
+			to,
+			{ agent: "board", trust: "agent", task: task ?? undefined },
+		);
 	} catch (error) {
 		// The work has landed either way.
 		console.error("Memory did not hear about a landing:", error instanceof Error ? error.message : error);
