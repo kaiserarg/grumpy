@@ -1,6 +1,7 @@
 import { ArrowClockwise, CaretDown, Check, Copy, ThumbsDown, ThumbsUp } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import type { ChatMessage } from "../../shared/chat.ts";
 import { kindNames, modeNames } from "../../shared/llm.ts";
 import type { Model } from "../../shared/model.ts";
@@ -38,6 +39,7 @@ export const Answer = memo(function Answer(props: {
 	const { message, usable, onAgain } = props;
 	const [open, setOpen] = useState(false);
 	const [copied, setCopied] = useState(false);
+	const navigate = useNavigate();
 	const model = usable.list.find((one) => one.id === message.model);
 	const name = model?.label ?? message.model?.split("/").slice(1).join("/") ?? null;
 	const writing = message.state === "writing";
@@ -62,9 +64,8 @@ export const Answer = memo(function Answer(props: {
 							? `${name ?? "A model"} is writing`
 							: message.thinking
 								? `${name ?? "A model"} is thinking, ${count(message.thinking)} words so far`
-								: name
-									? `Waiting for ${name}`
-									: "Choosing a model"}
+								: (message.waiting ?? (name ? `Waiting for ${name}` : "Choosing a model"))}
+						{!message.text && <Since at={message.at} />}
 					</Lamp>
 				</p>
 			)}
@@ -87,6 +88,12 @@ export const Answer = memo(function Answer(props: {
 			{message.state === "failed" && message.error && (
 				<div className="failed">
 					<Problem error={message.error.message} retry={props.last ? () => onAgain({}) : undefined} />
+					{/* The hub's own words name the page when that is where it is put right. */}
+					{message.error.message.includes("Models page") && (
+						<Button small onPress={() => navigate("/models")}>
+							Open Models
+						</Button>
+					)}
 					{props.last && larger && (
 						<Button small onPress={() => onAgain({ model: larger.id })}>
 							Answer with {larger.label}, which has room for it
@@ -166,6 +173,22 @@ export const Answer = memo(function Answer(props: {
 		</div>
 	);
 });
+
+/** How long it has been, once that is worth knowing: a small machine can take a minute to read a question. */
+function Since({ at }: { at: string }) {
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, []);
+	const seconds = Math.floor((now - Date.parse(at)) / 1000);
+	if (seconds < 5) return null;
+	return (
+		<span className="since">
+			{seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`}
+		</span>
+	);
+}
 
 /** Why this model, and what it took. */
 function Behind(props: { conversation: string; message: ChatMessage; usable: Usable }) {

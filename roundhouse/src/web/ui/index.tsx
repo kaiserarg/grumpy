@@ -1,5 +1,5 @@
 // The parts every page is made of. Behavior is React Aria's; the look is ui.css. See docs/look.md.
-import { CaretDown, X } from "@phosphor-icons/react";
+import { CaretDown, Minus, Plus, X } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import {
 	Button as AriaButton,
@@ -12,7 +12,9 @@ import {
 	type TextFieldProps as AriaTextFieldProps,
 	UNSTABLE_Toast as AriaToast,
 	UNSTABLE_ToastContent as AriaToastContent,
+	ComboBox,
 	FieldError,
+	Group,
 	Heading,
 	Input,
 	type Key,
@@ -23,6 +25,7 @@ import {
 	MenuTrigger,
 	Modal,
 	ModalOverlay,
+	NumberField,
 	Popover,
 	SelectValue,
 	Text,
@@ -138,6 +141,83 @@ export function Select<K extends string>(props: {
 				</ListBox>
 			</Popover>
 		</AriaSelect>
+	);
+}
+
+/** A small whole number, with a button on each side. */
+export function Stepper(props: {
+	label: string;
+	value: number;
+	min: number;
+	max: number;
+	onChange: (value: number) => void;
+}) {
+	return (
+		<NumberField
+			className="stepper"
+			value={props.value}
+			minValue={props.min}
+			maxValue={props.max}
+			onChange={(value) => !Number.isNaN(value) && value !== props.value && props.onChange(value)}
+		>
+			<Label>{props.label}</Label>
+			<Group className="box">
+				<AriaButton slot="decrement" className="button icon">
+					<Minus size={14} aria-hidden />
+				</AriaButton>
+				<Input className="number" />
+				<AriaButton slot="increment" className="button icon">
+					<Plus size={14} aria-hidden />
+				</AriaButton>
+			</Group>
+		</NumberField>
+	);
+}
+
+/** Text with suggestions under it. Anything can be typed. */
+export function Suggest(props: {
+	label: string;
+	help?: ReactNode;
+	placeholder?: string;
+	value: string;
+	onChange: (value: string) => void;
+	options: string[];
+	mono?: boolean;
+	autoFocus?: boolean;
+}) {
+	return (
+		<ComboBox
+			className="field"
+			allowsCustomValue
+			menuTrigger="input"
+			autoFocus={props.autoFocus}
+			inputValue={props.value}
+			onInputChange={props.onChange}
+			items={props.options.map((id) => ({ id }))}
+			// The server already picked what fits.
+			defaultFilter={() => true}
+		>
+			<Label>{props.label}</Label>
+			<Input
+				className={`input ${props.mono ? "mono" : ""}`}
+				placeholder={props.placeholder}
+				spellCheck={false}
+			/>
+			{props.help && (
+				<Text slot="description" className="help">
+					{props.help}
+				</Text>
+			)}
+			<Popover className="popover">
+				<ListBox className="list">
+					{(option: { id: string }) => (
+						<ListBoxItem className={`item ${props.mono ? "mono" : ""}`} id={option.id} textValue={option.id}>
+							{option.id}
+						</ListBoxItem>
+					)}
+				</ListBox>
+			</Popover>
+		</ComboBox>
 	);
 }
 

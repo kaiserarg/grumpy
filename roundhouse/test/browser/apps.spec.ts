@@ -22,6 +22,7 @@ test("an app gets a key, uses it, changes, and is removed", async ({ page, conte
 
 	await page.locator(".apps-connect").getByRole("button").click();
 	await page.getByRole("option", { name: "Board and memory (MCP)" }).click();
+	await expect(page.getByRole("listbox")).toHaveCount(0); // it fades, and a half faded color fails the check
 	await expect(page.locator(".apps-steps")).toContainText(`/mcp --header "Authorization: Bearer ${key}"`);
 	await sound(page);
 

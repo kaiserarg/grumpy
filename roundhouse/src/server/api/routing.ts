@@ -1,4 +1,4 @@
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import type { Decision, Mode, RunRequest } from "../../shared/llm.ts";
 import { Feedback, Preview } from "../../shared/routing.ts";
 import type { Hub } from "../hub.ts";
@@ -6,22 +6,17 @@ import { choose } from "../router/choose.ts";
 import { gather } from "../router/facts.ts";
 import { kindOf } from "../router/kind.ts";
 import { feedback } from "../router/learn.ts";
-
-const body = async (c: Context): Promise<unknown> => c.req.json().catch(() => null);
+import { body } from "./check.ts";
 
 export const routing = (hub: Hub) =>
 	new Hono()
-		.post("/feedback", async (c) => {
-			const input = Feedback.safeParse(await body(c));
-			if (!input.success) return c.json({ error: "Send { ledger, signal: up, down, none or retry }." }, 400);
-			if (!feedback(hub, input.data.ledger, input.data.signal))
-				return c.json({ error: "That answer isn't in the ledger." }, 404);
+		.post("/feedback", body(Feedback), (c) => {
+			const { ledger, signal } = c.req.valid("json");
+			if (!feedback(hub, ledger, signal)) return c.json({ error: "That answer isn't in the ledger." }, 404);
 			return c.json({ ok: true });
 		})
-		.post("/preview", async (c) => {
-			const input = Preview.safeParse(await body(c));
-			if (!input.success) return c.json({ error: "Send { text }, and what else it needs." }, 400);
-			const ask = input.data;
+		.post("/preview", body(Preview), (c) => {
+			const ask = c.req.valid("json");
 			const request: RunRequest = {
 				model: ask.model,
 				messages: [

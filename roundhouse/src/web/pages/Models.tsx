@@ -119,7 +119,9 @@ export default function Models() {
 				{files.data ? (
 					<Files
 						{...files.data}
-						engines={engines.data?.engines ?? []}
+						engines={engines.data?.engines}
+						recipes={engines.data?.recipes ?? []}
+						machines={engines.data?.machines ?? {}}
 						onGet={() => setOpen({ type: "get" })}
 						onOwn={() => setOpen({ type: "own" })}
 					/>

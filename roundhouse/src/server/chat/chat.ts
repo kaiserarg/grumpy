@@ -53,6 +53,7 @@ type Live = {
 	message: number;
 	text: string;
 	thinking: string;
+	waiting: string | null;
 	model: string | null;
 	stop: AbortController;
 	ended: Promise<void>;
@@ -139,6 +140,7 @@ export class Chats {
 				ms: row.ms,
 				rating: row.rating,
 				thinking: now && !now.text ? words(now.thinking) : 0,
+				waiting: now?.waiting ?? null,
 			};
 		});
 		return { ...conversation, messages, tokens: roughTokens(characters, images) };
@@ -415,6 +417,7 @@ export class Chats {
 			message,
 			text: "",
 			thinking: "",
+			waiting: null,
 			model: null,
 			stop: new AbortController(),
 			ended: Promise.resolve(),
@@ -444,6 +447,7 @@ export class Chats {
 				text: live.text.slice(told),
 				thinking: live.text ? 0 : words(live.thinking),
 				model: live.model,
+				waiting: live.waiting,
 			} satisfies Grown);
 			told = live.text.length;
 		};
@@ -482,6 +486,7 @@ export class Chats {
 					notes.push(`${from} couldn't answer, so ${to} did. ${event.why}`);
 					live.model = event.to;
 					live.thinking = "";
+					live.waiting = null;
 					set({ note: notes.join("\n"), model: live.model });
 					soon();
 				} else if (event.type === "secrets") {
@@ -493,10 +498,15 @@ export class Chats {
 					);
 					set({ note: notes.join("\n") });
 					soon();
+				} else if (event.type === "waiting") {
+					live.waiting = event.why;
+					soon();
 				} else if (event.type === "text") {
+					live.waiting = null;
 					live.text += event.text;
 					soon();
 				} else if (event.type === "thinking") {
+					live.waiting = null;
 					live.thinking += event.text;
 					if (!live.text) soon();
 				} else if (event.type === "done") {
