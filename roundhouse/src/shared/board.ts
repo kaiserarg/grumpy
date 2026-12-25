@@ -250,3 +250,13 @@ export function whyNot(task: Pick<Task, "state" | "branch" | "landing">, to: Tas
 	}
 	return null;
 }
+
+/** What a step says in one line, for a card. Null for steps that aren't worth one. */
+export function stepLine(step: Step): string | null {
+	const first = (text: string) => text.trim().split("\n", 1)[0]!.slice(0, 200) || null;
+	if (step.type === "tool") return first(step.title);
+	if (step.type === "said" || step.type === "note") return first(step.text);
+	if (step.type === "edit") return `Changed ${step.path}`;
+	if (step.type === "approval") return first(`Wants to run ${step.command}`);
+	return null;
+}
