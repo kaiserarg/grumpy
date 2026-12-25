@@ -82,6 +82,7 @@ export function fakeUpstream() {
 			tools: [],
 			canBuild: true,
 			canRelease: false,
+			releaseWords: null,
 		}),
 		steps: ({ source }) => [{ words: "Build", command: "sh", args: [join(source, "build.sh"), source] }],
 		releases: () => ["-bin-test.tar.gz"],

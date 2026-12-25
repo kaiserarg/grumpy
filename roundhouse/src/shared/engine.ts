@@ -128,6 +128,8 @@ export type Machine = {
 	canBuild: boolean;
 	/** Whether the project's own ready-made program exists for this kind of machine. */
 	canRelease: boolean;
+	/** What that program computes on. Null when there is none. */
+	releaseWords: string | null;
 };
 
 export type RecipeInfo = { id: string; name: string; repo: string; follow: string; about: string };

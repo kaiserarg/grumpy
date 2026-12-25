@@ -8,7 +8,7 @@ import { buildFor, holdBuild } from "./builds.ts";
 import { budget, estimate, size } from "./fit.ts";
 import type { Shape } from "./gguf.ts";
 import { machine } from "./machine.ts";
-import { type LocalServer, reason, runFolder, startServer, sweep } from "./server.ts";
+import { help, type LocalServer, reason, runFolder, startServer, sweep } from "./server.ts";
 
 /** What the runner needs to know about a file. files.ts reads it from the database. */
 export type Runnable = {
@@ -237,7 +237,11 @@ export class Runner {
 				server: build.server,
 				env: { ...settings(file), ...build.env },
 				model: file.path,
-				args: ["--ctx-size", String(file.context), "--alias", file.id, ...file.args],
+				args: [
+					...["--ctx-size", String(file.context), "--alias", file.id],
+					...(await cache(file, build)),
+					...file.args,
+				],
 				folder: runFolder(this.#hub.home),
 				signal: this.#hub.closing,
 			});
@@ -366,12 +370,17 @@ export class Runner {
 function settings(file: Runnable): Record<string, string> {
 	const more: Record<string, string> = {};
 	const has = (flag: string) => file.args.includes(flag);
-	// Its own default keeps up to 8 GB of old prompts, and splits the context between four answers at once.
-	if (!has("--cache-ram")) more.LLAMA_ARG_CACHE_RAM = "256";
+	// Its own default splits the context between four answers at once.
 	if (!has("--parallel")) more.LLAMA_ARG_N_PARALLEL = "1";
 	else more.LLAMA_ARG_KV_UNIFIED = "1";
 	return more;
 }
+
+/** The default keeps up to 8 GB of old prompts. An argument, because forks have it without the setting's variable. */
+const cache = async (file: Runnable, build: { server: string; env: Record<string, string> }) =>
+	!file.args.includes("--cache-ram") && (await help(build.server, build.env)).includes("--cache-ram")
+		? ["--cache-ram", "256"]
+		: [];
 
 function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 	return new Promise((resolve, reject) => {

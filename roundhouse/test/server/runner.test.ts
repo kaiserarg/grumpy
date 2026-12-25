@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
@@ -83,6 +83,18 @@ it("gives a server no keys from the environment", async () => {
 	const { env } = starts("one")[0]!;
 	expect(env).not.toHaveProperty("ANTHROPIC_API_KEY");
 	expect(env).not.toHaveProperty("LLAMA_ARG_TOOLS");
+});
+
+it("stops an engine that answers without the key, as a fork may, and leaves no key behind", async () => {
+	const { hub, runner, starts, order } = await setup(["one", "two"]);
+	(await runner.borrow("one", never)).release();
+	const { args } = starts("one")[0]!;
+	expect(args.join(" ")).toContain("--cache-ram 256");
+	expect(readdirSync(runFolder(hub.home)).filter((name) => name.endsWith(".key"))).toEqual([]);
+	order("two", "open");
+	await expect(runner.borrow("two", never)).rejects.toThrow("answers without a key");
+	expect(starts("two").some(({ pid }) => alive(pid))).toBe(false);
+	expect(runner.state("two")).toMatchObject({ state: "failed" });
 });
 
 it("answers through dispatch, saying that it loads first", async () => {

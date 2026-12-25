@@ -27,6 +27,7 @@ import {
 import { addEngine, look } from "../../src/server/engines/follow.ts";
 import { progressOf } from "../../src/server/engines/log.ts";
 import { cleanEnv } from "../../src/server/engines/process.ts";
+import { llama } from "../../src/server/engines/recipe.ts";
 import { github } from "../../src/server/engines/release.ts";
 import { judge, patience } from "../../src/server/engines/trial.ts";
 import { check, newest } from "../../src/server/engines/upstream.ts";
@@ -530,3 +531,22 @@ test.skipIf(!process.env.LAB)(
 	},
 	600_000,
 );
+
+test("older forks build their server from the examples, and glslc is asked for only where it is needed", () => {
+	const source = mkdtempSync(join(tmpdir(), "source-"));
+	onTestFinished(() => rmSync(source, { recursive: true, force: true }));
+	const put = (path: string, text = "") => {
+		mkdirSync(join(source, dirname(path)), { recursive: true });
+		writeFileSync(join(source, path), text);
+	};
+	const flags = (backend: "cpu" | "vulkan") => llama.steps({ source, backend, jobs: 2 })[0]!.args;
+	vi.stubEnv("PATH", source);
+	put("examples/server/CMakeLists.txt");
+	expect(flags("cpu")).toContain("-DLLAMA_BUILD_EXAMPLES=ON");
+	put("tools/server/CMakeLists.txt");
+	expect(flags("cpu")).toContain("-DLLAMA_BUILD_EXAMPLES=OFF");
+	put("ggml/src/ggml-vulkan/CMakeLists.txt", "find_package(Vulkan REQUIRED)");
+	expect(flags("vulkan")).toContain("-DGGML_VULKAN=ON");
+	put("ggml/src/ggml-vulkan/CMakeLists.txt", "find_package(Vulkan COMPONENTS glslc REQUIRED)");
+	expect(() => flags("vulkan")).toThrow("glslc");
+});

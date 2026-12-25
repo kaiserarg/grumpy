@@ -1,10 +1,11 @@
 // How an engine is built, and whether this machine can. A fork uses the same recipe with another address.
 import { execFile } from "node:child_process";
-import { accessSync, constants, existsSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
 import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import type { Machine, RecipeInfo, Tool } from "../../shared/engine.ts";
+import { Failed } from "./process.ts";
 
 export type Backend = Machine["backend"];
 export type Step = { words: string; command: string; args: string[] };
@@ -58,6 +59,9 @@ function install(packages: { apt: string; dnf: string; pacman: string; brew: str
 	return `Install ${packages.apt} with your system's package manager.`;
 }
 
+/** Where Linux keeps its libraries. */
+const libraries = ["/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib"];
+
 const backendWords: Record<Backend, string> = {
 	cuda: "NVIDIA graphics card, through CUDA",
 	metal: "Apple graphics, through Metal",
@@ -66,13 +70,29 @@ const backendWords: Record<Backend, string> = {
 };
 
 async function llamaMachine(): Promise<Machine> {
+	if (process.platform === "win32")
+		return {
+			backend: "cpu",
+			backendWords: backendWords.cpu,
+			tools: [],
+			canBuild: false,
+			canRelease: false,
+			releaseWords: null,
+		};
 	const mac = process.platform === "darwin";
 	const nvidia = !mac && which("nvidia-smi") !== null && (await works("nvidia-smi", ["-L"]));
 	const nvcc = which("nvcc") !== null;
-	const headers = ["/usr/include", process.env.VULKAN_SDK && join(process.env.VULKAN_SDK, "include")].some(
-		(folder) => folder && existsSync(join(folder, "vulkan/vulkan.h")),
-	);
-	const vulkan = !mac && which("glslc") !== null && headers;
+	const sdk = process.env.VULKAN_SDK;
+	// What docs/build.md asks for: the headers, the loader to link with, and Python for the shader compiler it builds.
+	const vulkan =
+		!mac &&
+		["/usr/include", sdk && join(sdk, "include")].some(
+			(folder) => folder && existsSync(join(folder, "vulkan/vulkan.h")),
+		) &&
+		[...libraries, sdk && join(sdk, "lib")].some(
+			(folder) => folder && existsSync(join(folder, "libvulkan.so")),
+		) &&
+		which("python3") !== null;
 	const backend: Backend =
 		mac && process.arch === "arm64" ? "metal" : nvidia && nvcc ? "cuda" : vulkan ? "vulkan" : "cpu";
 	const compiler = mac
@@ -96,7 +116,7 @@ async function llamaMachine(): Promise<Machine> {
 				: install({ apt: "build-essential", dnf: "gcc-c++ make", pacman: "base-devel", brew: "gcc" }),
 		},
 	];
-	const canBuild = process.platform !== "win32" && tools.every((tool) => tool.found);
+	const canBuild = tools.every((tool) => tool.found);
 	if (nvidia && !nvcc) {
 		tools.push({
 			name: "CUDA toolkit",
@@ -106,15 +126,38 @@ async function llamaMachine(): Promise<Machine> {
 			}.`,
 			get: "https://developer.nvidia.com/cuda-downloads",
 		});
+	} else if (backend === "cpu" && !mac && existsSync("/dev/dri/renderD128")) {
+		tools.push({
+			name: "Vulkan",
+			found: false,
+			why: "There is a graphics card, but without Vulkan's files a build uses the processor only.",
+			get: install({
+				apt: "libvulkan-dev python3",
+				dnf: "vulkan-headers vulkan-loader-devel python3",
+				pacman: "vulkan-headers vulkan-icd-loader python",
+				brew: "",
+			}),
+		});
 	}
+	const ready = llama.releases()[0];
 	return {
 		backend,
 		backendWords: backendWords[backend],
 		tools,
 		canBuild,
-		canRelease: llama.releases().length > 0,
+		canRelease: ready !== undefined,
+		releaseWords: !ready
+			? null
+			: backendWords[ready.includes("macos") ? "metal" : ready.includes("vulkan") ? "vulkan" : "cpu"],
 	};
 }
+
+/** Older versions compile their shaders with the system's glslc. Newer ones build their own compiler. */
+const needsGlslc = (source: string) =>
+	["ggml/src/ggml-vulkan/CMakeLists.txt", "ggml/src/CMakeLists.txt"].some((name) => {
+		const path = join(source, name);
+		return existsSync(path) && /find_package\(Vulkan[^)]*glslc[^)]*REQUIRED/.test(readFileSync(path, "utf8"));
+	});
 
 export const llama: Recipe = {
 	id: "llama.cpp",
@@ -132,6 +175,12 @@ export const llama: Recipe = {
 	steps({ source, backend, jobs }) {
 		const on = { cuda: "GGML_CUDA", metal: "GGML_METAL", vulkan: "GGML_VULKAN", cpu: null }[backend];
 		const build = join(source, "build");
+		// Forks from before 2025 keep the server among the examples.
+		const oldTree = !existsSync(join(source, "tools/server")) && existsSync(join(source, "examples/server"));
+		if (backend === "vulkan" && which("glslc") === null && needsGlslc(source))
+			throw new Failed(
+				`This version needs one more program to build for Vulkan, glslc. ${install({ apt: "glslc", dnf: "glslc", pacman: "shaderc", brew: "shaderc" })}`,
+			);
 		return [
 			{
 				words: "Set up the build",
@@ -146,13 +195,15 @@ export const llama: Recipe = {
 					// One program that can be moved, instead of ten libraries that expect the source folder.
 					"-DBUILD_SHARED_LIBS=OFF",
 					"-DLLAMA_BUILD_TESTS=OFF",
-					"-DLLAMA_BUILD_EXAMPLES=OFF",
+					`-DLLAMA_BUILD_EXAMPLES=${oldTree ? "ON" : "OFF"}`,
 					"-DLLAMA_BUILD_SERVER=ON",
 					// We have our own page. This one would be downloaded during the build.
 					"-DLLAMA_BUILD_UI=OFF",
 					"-DLLAMA_USE_PREBUILT_UI=OFF",
 					"-DLLAMA_OPENSSL=OFF",
 					...(on ? [`-D${on}=ON`] : []),
+					// Metal is on by itself on every Mac, also where we said "processor only".
+					...(process.platform === "darwin" && !on ? ["-DGGML_METAL=OFF"] : []),
 				],
 			},
 			{
@@ -166,9 +217,7 @@ export const llama: Recipe = {
 		if (process.platform === "darwin") return process.arch === "arm64" ? ["-bin-macos-arm64.tar.gz"] : [];
 		if (process.platform !== "linux" || !["x64", "arm64"].includes(process.arch)) return [];
 		const plain = `-bin-ubuntu-${process.arch}.tar.gz`;
-		const loader = ["/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib"].some(
-			(folder) => existsSync(join(folder, "libvulkan.so.1")),
-		);
+		const loader = libraries.some((folder) => existsSync(join(folder, "libvulkan.so.1")));
 		const card = existsSync("/dev/nvidia0") || existsSync("/dev/dri/renderD128");
 		return loader && card ? [`-bin-ubuntu-vulkan-${process.arch}.tar.gz`, plain] : [plain];
 	},

@@ -99,6 +99,7 @@ export async function requestBuild(hub: Hub, engineId: string): Promise<string> 
 	const machine = await recipeOf(engineRow(hub, engineId)).machine();
 	if (!machine.canBuild) {
 		const missing = machine.tools.filter((tool) => !tool.found);
+		if (!missing.length) throw new EngineProblem("The hub can't build engines on this kind of machine yet.");
 		throw new EngineProblem(
 			`This machine can't build yet. Missing: ${missing.map((tool) => `${tool.name} (${tool.get})`).join(", ")}.${
 				machine.canRelease ? " Or use the project's own release." : ""
