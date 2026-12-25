@@ -8,7 +8,7 @@ import type { Model } from "../../shared/model.ts";
 import { api, read } from "../lib/data.ts";
 import { KindOf } from "../lib/KindOf.tsx";
 import { count, duration, money } from "../lib/words.ts";
-import { Button, IconButton, Lamp, Problem, say } from "../ui/index.tsx";
+import { Button, IconButton, Lamp, Loading, Problem, say } from "../ui/index.tsx";
 import { roomFor } from "./Composer.tsx";
 import type { Usable } from "./data.ts";
 import { copy, Markdown } from "./Markdown.tsx";
@@ -204,7 +204,12 @@ function Behind(props: { conversation: string; message: ChatMessage; usable: Usa
 			),
 	});
 	if (error) return <Problem error={error} retry={() => void refetch()} />;
-	if (!data) return <div className="chat-behind" aria-busy="true" />;
+	if (!data)
+		return (
+			<div className="chat-behind">
+				<Loading />
+			</div>
+		);
 	const { decision, tokens } = data;
 	const label = (model: string) => props.usable.list.find((one) => one.id === model)?.label ?? model;
 	const others = (decision?.considered ?? []).filter((one) => one.model !== decision?.chosen);

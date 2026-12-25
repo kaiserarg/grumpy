@@ -3,7 +3,7 @@ import { NavLink, Outlet } from "react-router";
 import { api, read, useLive } from "./lib/data.ts";
 import { ModeFoot } from "./Mode.tsx";
 import { routes } from "./routes.tsx";
-import { Toasts } from "./ui/index.tsx";
+import { Loading, Toasts } from "./ui/index.tsx";
 import "./shell.css";
 
 export function Shell() {
@@ -27,7 +27,13 @@ export function Shell() {
 				</nav>
 				<ModeFoot />
 			</header>
-			<Suspense fallback={<main className="page" aria-busy="true" />}>
+			<Suspense
+				fallback={
+					<main className="page">
+						<Loading>Opening…</Loading>
+					</main>
+				}
+			>
 				<Outlet />
 			</Suspense>
 			<Toasts />

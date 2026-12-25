@@ -75,6 +75,7 @@
 	fill: var(--ink);
 }
 .models-plan .names button {
+	overflow: clip;
 	position: absolute;
 	display: flex;
 	align-items: center;
@@ -250,10 +251,23 @@
 	width: 16%;
 }
 .models-files th:first-child {
-	width: 26%;
+	width: 20%;
 }
 .models-files th:nth-child(2) {
-	width: 30%;
+	width: 26%;
+}
+.models-files th:nth-child(3) {
+	width: 22%;
+}
+.models-files .select .button {
+	width: 100%;
+	margin-block: -4px 2px;
+}
+.models-idle {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
 }
 .models-builds th:first-child {
 	width: 20%;

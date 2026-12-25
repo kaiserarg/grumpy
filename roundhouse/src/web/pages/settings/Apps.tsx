@@ -147,9 +147,7 @@ function Table({ apps, open }: { apps: App[]; open: (open: Open) => void }) {
 						<td className="apps-name">
 							<strong>{app.name}</strong>
 						</td>
-						<td data-label="Key ends in">
-							<code>{app.hint}</code>
-						</td>
+						<td data-label="Key ends in">{app.hint ? <code>{app.hint}</code> : "needs a new key"}</td>
 						<td data-label="Mode">
 							{app.private ? "This machine only" : modes.find((one) => one.id === (app.mode ?? "hub"))!.label}
 						</td>

@@ -61,7 +61,7 @@ function Settings({ onClose, project }: { onClose: () => void; project: Project 
 		}
 		// To the next project first, so that this page doesn't ask for one that is just going.
 		onClose();
-		navigate(`/board/${other.id}`);
+		await navigate(`/board/${other.id}`, { flushSync: true });
 		try {
 			await off();
 			say(`${project.name} is off the board.`);

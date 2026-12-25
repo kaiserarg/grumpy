@@ -1,6 +1,6 @@
 import { type ComponentType, lazy, Suspense } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router";
-import { Page } from "../ui/index.tsx";
+import { Loading, Page } from "../ui/index.tsx";
 import "./Settings.css";
 
 /** Each has its own file in pages/settings and its own address. */
@@ -23,7 +23,7 @@ export default function Settings() {
 					</NavLink>
 				))}
 			</nav>
-			<Suspense fallback={<div aria-busy="true" />}>
+			<Suspense fallback={<Loading>Opening…</Loading>}>
 				<Routes>
 					{sections.map(({ path, page: Section }) => (
 						<Route key={path} path={path} element={<Section />} />
