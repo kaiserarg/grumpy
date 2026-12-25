@@ -247,6 +247,30 @@ const known: Record<string, Known> = {
 			return found.pieces.length ? found.text : "Nothing is known about that yet.";
 		},
 	},
+	check_note: {
+		about: "Say whether a saved note marked check or shaken is still true, after looking at the code.",
+		args: {
+			id: text("The note's id, as in [r4muoil5]."),
+			still_true: { type: "boolean", about: "True if it holds, false if not." },
+			reason: text("When it is false: what is true instead."),
+		},
+		needs: ["id", "still_true"],
+		kind: "memory",
+		title: (args) => `${yes(args.still_true) ? "Confirm" : "Refute"} note ${str(args.id)}`,
+		also: { id: ["note", "piece"], still_true: ["true", "holds"], reason: ["why"] },
+		async do(desk, args) {
+			if (!desk.memory) throw new Problem("This project's memory is not available. Go on without it.");
+			const id = str(args.id).replace(/[[\]\s]/g, "");
+			if (yes(args.still_true)) {
+				await desk.memory.confirm(id, desk.by());
+				return "Confirmed.";
+			}
+			const reason = str(args.reason).trim();
+			if (!reason) throw new Problem("Give the reason: what is true instead?");
+			await desk.memory.refute(id, reason, desk.by());
+			return "Marked as no longer true.";
+		},
+	},
 	message: {
 		about: "Send a short message to the other agents on this project.",
 		args: {

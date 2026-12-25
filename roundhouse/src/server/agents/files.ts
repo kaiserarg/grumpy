@@ -96,7 +96,9 @@ export async function list(root: string, path: string, cap: number): Promise<str
 			const name = parts.length > depth ? `${parts.slice(0, depth).join("/")}/` : file;
 			seen.set(name, (seen.get(name) ?? 0) + 1);
 		}
-		const text = [...seen].map(([name, count]) => (name.endsWith("/") ? `${name} (${count} files)` : name));
+		const text = [...seen].map(([name, count]) =>
+			name.endsWith("/") ? `${name} (${count} ${count === 1 ? "file" : "files"})` : name,
+		);
 		if (best && text.join("\n").length > cap) break;
 		best = text.join("\n");
 	}

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, linkSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { open } from "crosstie";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { confine, diff, edit, list, read, search, write } from "../../src/server/agents/files.ts";
 import { hubWorker } from "../../src/server/agents/loop.ts";
@@ -103,7 +104,13 @@ function desk(
 		});
 	};
 	const session = () => steps.findLast((step) => step.type === "session")?.id ?? null;
-	return { hub, calls, worktree, path, steps, start, stop, session, git, left };
+	const notes = async () => {
+		const memory = await open(worktree);
+		const all = await memory.standing();
+		memory.close();
+		return all;
+	};
+	return { notes, hub, calls, worktree, path, steps, start, stop, session, git, left };
 }
 /** What the model was sent last, as text. */
 const seen = (call: { messages: Message[] } | undefined) => JSON.stringify(call?.messages);
@@ -262,19 +269,28 @@ describe("the loop", () => {
 			answer("", [finish]),
 			answer("", [["recall", { query: "printer" }]]),
 			answer("", [finish]),
-			answer("", [finish]),
 		]);
 		await at.start().done;
 		await at.start({ id: "r2" }).done;
 		expect(seen(at.calls[2])).toMatch(/What earlier work learned.*read by the printer/);
-		expect(seen(at.calls[3]?.messages && { messages: at.calls[3].messages.slice(-1) })).toContain("printer");
+		expect(seen({ messages: at.calls[3]!.messages.slice(-1) })).toContain("printer");
+		const [note] = await at.notes();
+		at.left.push(
+			answer("", [["check_note", { id: note!.piece.id, still_true: false, reason: "Nobody does." }]]),
+		);
+		at.left.push(answer("", [finish]));
+		await at.start({ id: "r3" }).done;
+		expect((await at.notes())[0]!.state).toBe("refuted");
 	});
 
 	test("tells its peers", async () => {
 		const heard: unknown[] = [];
-		const at = desk([answer("", [["message", { to: "agent 2", text: "I have a.txt." }], third]), answer("", [finish])], {
-			run: { say: (to, text) => (heard.push([to, text]), ["Agent 2"]) },
-		});
+		const at = desk(
+			[answer("", [["message", { to: "agent 2", text: "I have a.txt." }], third]), answer("", [finish])],
+			{
+				run: { say: (to, text) => (heard.push([to, text]) ? ["Agent 2"] : []) },
+			},
+		);
 		await at.start().done;
 		expect(heard).toEqual([["Agent 2", "I have a.txt."]]);
 		expect(seen(at.calls[1])).toContain("Sent to Agent 2.");

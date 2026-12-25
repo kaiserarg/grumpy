@@ -397,6 +397,7 @@ async function ask(
 	for await (const event of events) {
 		if (event.type === "routed") show(event.decision.chosen, event.decision.why);
 		else if (event.type === "switched") show(event.to, event.why);
+		else if (event.type === "waiting") run.emit({ type: "note", text: event.why });
 		else if (event.type === "text") run.emit({ type: "delta", of: "said", text: event.text });
 		else if (event.type === "thinking") run.emit({ type: "delta", of: "thinking", text: event.text });
 		else if (event.type === "done" || event.type === "error") return event;
