@@ -31,6 +31,15 @@ export const quotaRoutes = (hub: Hub) =>
 				return said(c, error);
 			}
 		})
+		.get("/scopes", (c) => {
+			const list = (sql: string) => hub.db.all<{ id: string; name: string }>(sql);
+			return c.json({
+				provider: list("SELECT id, name FROM providers ORDER BY local, name"),
+				model: list("SELECT id, label AS name FROM models WHERE enabled = 1 ORDER BY label"),
+				project: list("SELECT id, name FROM projects ORDER BY name"),
+				app: list("SELECT id, name FROM apps ORDER BY name"),
+			});
+		})
 		.get("/suggest", (c) => {
 			const plan = Plan.safeParse(c.req.query("plan"));
 			return plan.success
