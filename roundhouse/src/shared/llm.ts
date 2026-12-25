@@ -142,6 +142,8 @@ export type RunEvent =
 	| { type: "switched"; from: string; to: string; why: string }
 	/** Keys or passwords were found in what goes to a cloud model. `kept`: they were replaced, and didn't leave. */
 	| { type: "secrets"; count: number; kinds: string[]; kept: boolean }
+	/** A model on this machine is being started first. `why` is a sentence to show until something else comes. */
+	| { type: "waiting"; model: string; why: string }
 	| { type: "text"; text: string }
 	| { type: "thinking"; text: string }
 	| { type: "tool_call"; id: string; name: string; args: unknown }
