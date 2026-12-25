@@ -21,7 +21,10 @@ test("point at a model, choose it with the keyboard, and turn it off and on agai
 	await expect(sonnet).toHaveCount(0);
 
 	await page.getByRole("link", { name: "Anthropic" }).click();
-	await page.getByRole("row", { name: /Claude Sonnet 5.6/ }).getByText("Claude Sonnet 5.6").click();
+	await page
+		.getByRole("row", { name: /Claude Sonnet 5.6/ })
+		.getByText("Claude Sonnet 5.6")
+		.click();
 	await expect(page.getByRole("switch", { name: /Claude Sonnet 5.6/ })).toBeChecked();
 });
 
@@ -77,4 +80,5 @@ test("on a phone the drawing is stepped through", async ({ page }) => {
 	await page.goto("/models/openrouter");
 	await expect(page.getByRole("heading", { name: "OpenRouter" })).toBeVisible();
 	await sound(page);
+	expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
 });

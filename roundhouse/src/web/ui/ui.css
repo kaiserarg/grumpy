@@ -502,6 +502,7 @@ textarea.input {
 
 /* A page */
 .page {
+	position: relative; /* holds .sr text, which would otherwise make the whole window scroll */
 	height: 100%;
 	overflow-y: auto;
 	padding: 30px var(--gutter) 64px;
