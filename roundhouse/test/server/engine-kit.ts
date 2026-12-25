@@ -73,7 +73,7 @@ export function fakeUpstream() {
 		about: "For tests.",
 		server: "fake-server",
 		programs: ["fake-server"],
-		roomBytes: 1,
+		roomBytes: () => 1,
 		version: ["--version"],
 		built: "out",
 		machine: async () => ({
@@ -82,6 +82,7 @@ export function fakeUpstream() {
 			tools: [],
 			canBuild: true,
 			canRelease: false,
+			releaseWords: null,
 		}),
 		steps: ({ source }) => [{ words: "Build", command: "sh", args: [join(source, "build.sh"), source] }],
 		releases: () => ["-bin-test.tar.gz"],
