@@ -5,6 +5,7 @@ import { addApp } from "../../src/server/gateway/keys.ts";
 import type { Hub } from "../../src/server/hub.ts";
 import { addKnown } from "../../src/server/providers/health.ts";
 import { editModel, saveModel } from "../../src/server/providers/models.ts";
+import { correct, setPick } from "../../src/server/router/corrections.ts";
 import type { Sample } from "./memory.ts";
 import { seedBoard } from "./seed-board.ts";
 import { conversations } from "./seed-chat.ts";
@@ -64,6 +65,8 @@ export function seed(hub: Hub, sample: Sample) {
 	const notes = addApp(hub, { name: "Notes", mode: "thrifty", private: true, projects: false, limit: null });
 	hub.db.run("UPDATE apps SET used_at = ? WHERE id = ?", hub.now().toISOString(), notes.app.id);
 	seedModels(hub, model);
+	correct(hub, "Go over the numbers for the spring sale once more", "hard");
+	setPick(hub, "writing", "anthropic/claude-haiku-5-5");
 	seedTasks(hub);
 	seedLocal(hub);
 	seedBoard(hub, sample);

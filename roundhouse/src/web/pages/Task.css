@@ -572,21 +572,13 @@
 	.task h1 {
 		font-size: 23px;
 	}
-	.task-line {
-		grid-template-columns: minmax(0, 1fr);
-	}
 	.task-line li {
-		grid-template-columns: 84px minmax(0, 1fr) auto;
-		gap: 10px;
-		padding: 0 0 10px 24px;
+		padding-right: 6px;
+		font-size: 12.5px;
+		font-stretch: 85%;
 	}
-	.task-line li::before {
-		inset: 10px auto -4px 4px;
-		width: 3px;
-		height: auto;
-	}
-	.task-line li::after {
-		top: 5px;
+	.task-line time {
+		display: none;
 	}
 	.task-needs.review {
 		grid-template-columns: minmax(0, 1fr);
@@ -607,5 +599,36 @@
 	}
 	.task .file > header {
 		top: -20px;
+	}
+}
+/* A low screen is for what the agent does now: everything above it gives way. */
+@media (max-height: 800px) {
+	.page.task {
+		gap: 16px;
+		padding-top: 20px;
+	}
+	.task .name {
+		gap: 4px;
+	}
+	.task h1 {
+		font-size: 23px;
+	}
+	.task-line li {
+		padding-top: 16px;
+	}
+	.task-line time {
+		display: none;
+	}
+	.task-needs {
+		padding-block: 12px;
+	}
+	.task-needs .ask {
+		gap: 6px;
+	}
+	.task-run .pane {
+		height: max(260px, calc(100dvh - 370px));
+	}
+	.task:has(> .task-needs) .pane {
+		height: max(220px, calc(100dvh - 575px));
 	}
 }

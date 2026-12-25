@@ -22,6 +22,7 @@ import {
 import { act } from "./data.ts";
 import { Ask } from "./dialogs.tsx";
 import { FirstEngine } from "./FirstEngine.tsx";
+import { runs, runsOn } from "./runsOn.ts";
 
 export const useFiles = () => useLive(["files"], ["files", "models"], () => read(api.files.$get()));
 
@@ -41,17 +42,6 @@ function Fits({ fit }: { fit: Fit | null }) {
 	);
 }
 
-function runs(file: LocalFile): [State, string] {
-	const words: Record<LocalFile["run"]["state"], [State, string]> = {
-		off: ["idle", "Starts when used"],
-		starting: ["work", "Loading"],
-		on: ["go", file.run.uses ? "Answering" : "Running"],
-		stopping: ["work", "Stopping"],
-		failed: ["halt", "Didn't start"],
-	};
-	return words[file.run.state];
-}
-
 const memory = (machine: Machine) =>
 	[
 		`${bytes(machine.ram)} of memory`,
@@ -61,6 +51,7 @@ const memory = (machine: Machine) =>
 export function Files({
 	machine,
 	files,
+	idleMinutes,
 	engines,
 	recipes,
 	machines,
@@ -69,6 +60,7 @@ export function Files({
 }: {
 	machine: Machine;
 	files: LocalFile[];
+	idleMinutes: number;
 	/** Undefined until they are read. */
 	engines: (Engine & { canRelease?: boolean })[] | undefined;
 	recipes: RecipeInfo[];
@@ -103,6 +95,7 @@ export function Files({
 						<tr>
 							<th>Model</th>
 							<th>This machine</th>
+							<th>Engine</th>
 							<th>State</th>
 							<th>
 								<span className="sr">Change it</span>
@@ -111,15 +104,19 @@ export function Files({
 					</thead>
 					<tbody>
 						{files.map((file) => (
-							<FileRow key={file.id} file={file} onOpen={(what) => setOpen({ what, id: file.id })} />
+							<FileRow
+								key={file.id}
+								file={file}
+								engines={engines ?? []}
+								onOpen={(what) => setOpen({ what, id: file.id })}
+							/>
 						))}
 					</tbody>
 				</table>
 			)}
+			{files.length > 0 && <IdleChoice minutes={idleMinutes} />}
 			{files.length > 0 && engines && <FirstEngine engines={engines} recipes={recipes} machines={machines} />}
-			{opened && open?.what === "settings" && (
-				<FileSettings file={opened} engines={engines ?? []} onClose={close} />
-			)}
+			{opened && open?.what === "settings" && <FileSettings file={opened} onClose={close} />}
 			{opened && open?.what === "log" && <FileLog file={opened} onClose={close} />}
 			{opened && open?.what === "remove" && <RemoveFile file={opened} onClose={close} />}
 		</div>
@@ -128,14 +125,22 @@ export function Files({
 
 function FileRow({
 	file,
+	engines,
 	onOpen,
 }: {
 	file: LocalFile;
+	engines: Engine[];
 	onOpen: (what: "settings" | "log" | "remove") => void;
 }) {
 	const param = { id: file.id };
 	const [state, word] = runs(file);
 	const busy = file.run.state === "on" || file.run.state === "starting";
+	const on = runsOn(file, engines);
+	// It didn't start, and the engine has a build that was good before this one.
+	const before =
+		file.run.state === "failed" && !file.pinnedBuild
+			? on?.engine.builds.find((build) => build.id === on.engine.previous && build.state === "ready")
+			: undefined;
 	const cancel = () =>
 		act(read(api.files[":id"].$delete({ param })), `The download of ${file.label} was cancelled.`);
 	return (
@@ -145,6 +150,7 @@ function FileRow({
 				<small>{[file.quant, bytes(file.bytes)].filter(Boolean).join(", ")}</small>
 			</td>
 			<td>{file.state === "downloading" ? null : <Fits fit={file.fit} />}</td>
+			<td>{file.state === "ready" && <EngineChoice file={file} engines={engines} />}</td>
 			<td>
 				{file.state === "downloading" ? (
 					<Meter
@@ -161,6 +167,19 @@ function FileRow({
 					<>
 						<Lamp state={state}>{word}</Lamp>
 						{file.run.why && <small>{file.run.why}</small>}
+						{on && before && (
+							<Button
+								small
+								onPress={() =>
+									act(
+										read(api.engines[":id"].back.$post({ param: { id: on.engine.id } })),
+										`Back on ${on.engine.name} ${before.label}.`,
+									)
+								}
+							>
+								Go back to {before.label}
+							</Button>
+						)}
 						{file.run.since && busy && <small>Since {ago(file.run.since)}</small>}
 					</>
 				)}
@@ -215,6 +234,95 @@ function FileRow({
 	);
 }
 
+const auto = "auto";
+/** Where a person says which engine runs a model: whatever works, one engine, or one build of it for good. */
+function EngineChoice({ file, engines }: { file: LocalFile; engines: Engine[] }) {
+	const first = engines.find((engine) => engine.current);
+	const on = runsOn(file, engines);
+	if (!engines.some((engine) => engine.builds.some((build) => build.state === "ready")))
+		return <span className="quiet">None yet</span>;
+	const nameOf = (engine: Engine) =>
+		engines.some((other) => other !== engine && other.name === engine.name)
+			? `${engine.name}, ${engine.follow.replace(/^\w+:/, "")}`
+			: engine.name;
+	const using = (engine: Engine) => engine.builds.find((build) => build.id === engine.current)?.label;
+	const options = [
+		{
+			id: auto,
+			label: first ? `Automatic (${nameOf(first)})` : "Automatic",
+			note: "The first engine below that has a build in use.",
+		},
+		...engines.flatMap((engine) => [
+			{
+				id: `engine ${engine.id}`,
+				label: nameOf(engine),
+				note: engine.current ? `The build in use, now ${using(engine)}.` : "It has no build in use yet.",
+				disabled: !engine.current,
+			},
+			...engine.builds
+				.filter((build) => build.state === "ready")
+				.map((build) => ({
+					id: `build ${engine.id} ${build.id}`,
+					label: `${nameOf(engine)} ${build.label}`,
+					note: "Stays on this build.",
+				})),
+		]),
+	];
+	const value =
+		file.pinnedBuild && on
+			? `build ${on.engine.id} ${file.pinnedBuild}`
+			: file.engine
+				? `engine ${file.engine}`
+				: auto;
+	return (
+		<>
+			<Select
+				label={`Engine for ${file.label}`}
+				hideLabel
+				options={options}
+				value={value}
+				onChange={(chosen) => {
+					const [, engine = null, pinnedBuild = null] = chosen.split(" ");
+					void act(
+						read(api.files[":id"].$patch({ param: { id: file.id }, json: { engine, pinnedBuild } })),
+						`${file.label} runs on ${options.find((one) => one.id === chosen)?.label} from its next answer.`,
+					);
+				}}
+			/>
+			<small>
+				{on?.build
+					? file.pinnedBuild
+						? "Pinned to this build"
+						: on.build.label
+					: "It has no build in use yet"}
+			</small>
+		</>
+	);
+}
+
+/** Loaded models hold gigabytes, so how long they may is a choice to have next to them. */
+function IdleChoice({ minutes }: { minutes: number }) {
+	const known = [5, 15, 60, 240, 0];
+	const words = (one: number) =>
+		one === 0
+			? "Never"
+			: one % 60 === 0
+				? `After ${one / 60} ${one === 60 ? "hour" : "hours"}`
+				: `After ${one} minutes`;
+	return (
+		<div className="models-idle">
+			<span className="quiet">Take a model out of memory when nobody uses it</span>
+			<Select
+				label="Take a model out of memory when nobody uses it"
+				hideLabel
+				options={[...new Set([...known, minutes])].map((one) => ({ id: String(one), label: words(one) }))}
+				value={String(minutes)}
+				onChange={(chosen) => act(read(api.files.idle.$put({ json: { minutes: Number(chosen) } })))}
+			/>
+		</div>
+	);
+}
+
 function RemoveFile({ file, onClose }: { file: LocalFile; onClose: () => void }) {
 	return (
 		<Ask
@@ -262,24 +370,11 @@ function FileLog({ file, onClose }: { file: LocalFile; onClose: () => void }) {
 	);
 }
 
-const auto = "auto";
-function FileSettings({
-	file,
-	engines,
-	onClose,
-}: {
-	file: LocalFile;
-	engines: Engine[];
-	onClose: () => void;
-}) {
+function FileSettings({ file, onClose }: { file: LocalFile; onClose: () => void }) {
 	const [context, setContext] = useState(file.context === null ? "" : String(file.context));
-	const [engine, setEngine] = useState(file.engine ?? auto);
-	const [build, setBuild] = useState(file.pinnedBuild ?? auto);
 	const [args, setArgs] = useState(file.args.join(" "));
 	const size = Number(context.replaceAll(",", ""));
 	const wrong = context.trim() !== "" && !(Number.isInteger(size) && size >= 512);
-	const builds =
-		engines.find((one) => one.id === engine)?.builds.filter((one) => one.state === "ready") ?? [];
 	return (
 		<Ask
 			title={`How ${file.label} runs`}
@@ -292,8 +387,6 @@ function FileSettings({
 						param: { id: file.id },
 						json: {
 							context: context.trim() === "" ? null : size,
-							engine: engine === auto ? null : engine,
-							pinnedBuild: engine === auto || build === auto ? null : build,
 							args: args.split(/\s+/).filter(Boolean),
 						},
 					}),
@@ -312,31 +405,6 @@ function FileSettings({
 				}
 				help={`More takes more memory.${file.maxContext ? ` The model was made for up to ${short(file.maxContext)}.` : ""}`}
 			/>
-			<div className="pair">
-				<Select
-					label="Engine"
-					value={engine}
-					onChange={(id) => {
-						setEngine(id);
-						setBuild(auto);
-					}}
-					options={[
-						{ id: auto, label: "Any that works" },
-						...engines.map(({ id, name }) => ({ id, label: name })),
-					]}
-				/>
-				{engine !== auto && (
-					<Select
-						label="Build"
-						value={build}
-						onChange={setBuild}
-						options={[
-							{ id: auto, label: "The one in use", note: "Changes when a new build is promoted." },
-							...builds.map(({ id, label }) => ({ id, label, note: "Stays on this one." })),
-						]}
-					/>
-				)}
-			</div>
 			<Field
 				label="Extra llama-server arguments"
 				mono

@@ -1,4 +1,5 @@
 // Screenshots to look at: node scripts/shots.ts OUT_DIR PATH [PATH ...]. Uses the browser tests' server and data.
+// SIZES=phone,low takes only those.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
@@ -20,7 +21,10 @@ try {
 		["wide", 1440, 900, "light"],
 		["dark", 1440, 900, "dark"],
 		["phone", 390, 844, "light"],
+		["low", 1280, 720, "light"],
+		["zoom", 720, 450, "light"], // 1440 wide at 200%
 	] as const) {
+		if (process.env.SIZES && !process.env.SIZES.split(",").includes(name)) continue;
 		const page = await browser.newPage({ viewport: { width, height }, colorScheme });
 		await page.goto(`http://127.0.0.1:${port}/test-sign-in`);
 		// The page is ready when it has asked for nothing for a while. The stream of events never ends.
